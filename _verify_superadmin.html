@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SuperAdmin - Organizations - NanoSec Security</title>
+    <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="/css/site.css?v=XkjVe0Su9rx4zBmQ6j2DdLqLF-ThZeQLuAhO3ey5Eio" />
+    <style>
+        html, body { background-color: #121212; color: #e5e7eb; min-height: 100vh; }
+
+        .navbar-dark-custom { background-color: #000 !important; border-bottom: 1px solid #1f1f1f; }
+
+        .navbar-brand { color: #4169E1 !important; font-weight: 800; }
+        .navbar-brand:hover { color: #3b82f6 !important; }
+
+        .nav-link { color: #e5e7eb !important; font-size: .875rem; font-weight: 500; padding: .5rem .9rem; border-radius: 6px; transition: color .15s, background-color .15s; }
+        .nav-link:hover, .nav-link:focus { color: #f38b1c !important; background-color: rgba(243,139,28,.08); }
+
+        .card { background-color: #1e1e1e; border: 1px solid #2a2a2a; color: #e5e7eb; }
+        .card-header { background-color: #252525; border-bottom: 1px solid #2a2a2a; font-weight: 600; }
+
+        .table { --bs-table-bg: #1e1e1e; --bs-table-border-color: #2e2e2e; color: #e5e7eb; }
+        .table th { color: #9ca3af; border-bottom-color: #333; }
+
+        .form-control, .form-select { background-color: #1e1e1e; border-color: #3a3a3a; color: #e5e7eb; }
+        .form-control:focus, .form-select:focus { background-color: #252525; border-color: #f38b1c; color: #e5e7eb; box-shadow: 0 0 0 3px rgba(243,139,28,.2); }
+        .form-control::placeholder { color: #6b7280; }
+        .input-group-text { background-color: #252525; border-color: #3a3a3a; color: #9ca3af; }
+
+        .btn-primary { background-color: #f38b1c; border-color: #f38b1c; color: #fff; font-weight: 600; }
+        .btn-primary:hover { background-color: #d97a14; border-color: #d97a14; }
+    </style>
+</head>
+<body>
+    <header>
+        <nav class="navbar navbar-expand-sm navbar-dark navbar-dark-custom mb-3">
+            <div class="container">
+                <div class="d-flex align-items-center">
+                    <a class="navbar-brand d-flex align-items-center" href="/SuperAdmin">
+                        <svg width="24" height="24" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-1">
+                            <circle cx="34" cy="54" r="10" fill="#4169E1"/>
+                            <path d="M22 42 C 22 28, 46 28, 46 42" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
+                            <path d="M18 36 C 18 18, 50 18, 50 36" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
+                            <path d="M14 30 C 14 8, 54 8, 54 30" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
+                        </svg>
+                        <span>NanoSec</span>
+                    </a>
+                </div>
+                <button class="navbar-toggler" type="button"
+                        data-bs-toggle="collapse" data-bs-target=".navbar-collapse"
+                        aria-controls="navbarSupportedContent"
+                        aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="navbar-collapse collapse">
+                    <ul class="navbar-nav me-auto">
+                            <li class="nav-item">
+                                <a class="nav-link" href="/SuperAdmin">
+                                    <i class="bi bi-shield-shaded me-1 text-warning"></i>SuperAdmin Dashboard
+                                </a>
+                            </li>
+                    </ul>
+                    <ul class="navbar-nav ms-auto align-items-center">
+                            <li class="nav-item me-3 text-muted" style="font-size: 0.85rem;">
+                                <i class="bi bi-person-circle me-1"></i>mwichigish@gmail.com
+                                    <span class="badge bg-warning text-dark ms-1">SuperAdmin</span>
+                            </li>
+                            <li class="nav-item">
+                                <form method="post" action="/Account/Logout" class="d-inline">
+                                    <button type="submit" class="nav-link btn btn-link p-0" style="color:#e5e7eb;">
+                                        <i class="bi bi-box-arrow-right me-1"></i>Sign out
+                                    </button>
+                                </form>
+                            </li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <div class="container">
+        <main role="main" class="pb-4">
+            
+<div class="container-fluid px-0">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="fw-bold mb-1"><i class="bi bi-shield-shaded me-2 text-warning"></i>SuperAdmin Dashboard</h3>
+            <p class="text-muted mb-0" style="font-size: 0.9rem;">Multi-tenant oversight, firm registrations, and tenant portal management</p>
+        </div>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#registerOrgModal">
+            <i class="bi bi-plus-lg me-1"></i>Register New Security Firm
+        </button>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card bg-dark border-secondary shadow-sm">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.75rem; letter-spacing: 0.5px;">Registered Firms</span>
+                        <h2 class="fw-bold text-white mt-1 mb-0">0</h2>
+                    </div>
+                    <div class="p-3 rounded-3" style="background: rgba(243, 139, 28, 0.15); color: #f38b1c;">
+                        <i class="bi bi-building fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card bg-dark border-secondary shadow-sm">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.75rem; letter-spacing: 0.5px;">Active Sites</span>
+                        <h2 class="fw-bold text-white mt-1 mb-0">0</h2>
+                    </div>
+                    <div class="p-3 rounded-3" style="background: rgba(13, 202, 240, 0.15); color: #0dcaf0;">
+                        <i class="bi bi-geo-alt-fill fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card bg-dark border-secondary shadow-sm">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.75rem; letter-spacing: 0.5px;">Platform Users</span>
+                        <h2 class="fw-bold text-white mt-1 mb-0">1</h2>
+                    </div>
+                    <div class="p-3 rounded-3" style="background: rgba(25, 135, 84, 0.15); color: #198754;">
+                        <i class="bi bi-people-fill fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Organizations Table Card -->
+    <div class="card bg-dark border-secondary shadow-sm">
+        <div class="card-header bg-dark border-secondary py-3 d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 fw-semibold text-white"><i class="bi bi-diagram-3-fill me-2 text-warning"></i>Security Organizations & Tenant URLs</h5>
+            <span class="badge bg-secondary">0 Organizations</span>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle mb-0" style="background-color: transparent;">
+                    <thead class="table-dark text-muted" style="border-bottom: 1px solid #374151; font-size: 0.8rem; text-transform: uppercase;">
+                        <tr>
+                            <th class="ps-4">Firm Name</th>
+                            <th>Reg. Number</th>
+                            <th>Tenant URL / Slug</th>
+                            <th>Contact</th>
+                            <th class="text-center">Sites</th>
+                            <th class="text-center">Users</th>
+                            <th class="text-center">Status</th>
+                            <th class="pe-4 text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Register Org Modal -->
+<div class="modal fade" id="registerOrgModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark text-white border-secondary">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title fw-bold"><i class="bi bi-building-add me-2 text-warning"></i>Register New Security Firm</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" action="/SuperAdmin/CreateOrganization">
+                
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label text-muted">Firm / Company Name <span class="text-danger">*</span></label>
+                        <input name="name" class="form-control bg-black text-white border-secondary" placeholder="e.g. Apex Security Solutions" required />
+                        <small class="text-muted">A direct tenant URL will automatically be generated from this name (e.g. <code>/org/apex-security-solutions</code>).</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-muted">Business Registration Number</label>
+                        <input name="registrationNumber" class="form-control bg-black text-white border-secondary" placeholder="e.g. REG-9842" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-muted">Contact Email <span class="text-danger">*</span></label>
+                        <input name="contactEmail" type="email" class="form-control bg-black text-white border-secondary" placeholder="ops@apexsecurity.com" required />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-muted">Phone Number</label>
+                        <input name="phone" class="form-control bg-black text-white border-secondary" placeholder="+254 700 123 456" />
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Register Firm</button>
+                </div>
+            <input name="__RequestVerificationToken" type="hidden" value="CfDJ8JoqTsFNqj9AvOA3yL-moPIPcdZA_WC7Fo3dJ08jd9aIcst18n6NLw1evvN0CtmL4eQaI6L1DulkVyChcGk2TN_EPSjGgolCjUeiSp8igP6qqnX0aAL1nJK08vJDGiB-UVAjpVo75IW4MToPP-2Kq4HxjEy7ANltoXwNN-hCjYeq0A6E9uLnZ_KBJZ5mkRrUfQ" /></form>
+        </div>
+    </div>
+</div>
+        </main>
+    </div>
+
+    <script src="/lib/jquery/dist/jquery.min.js"></script>
+    <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/js/site.js?v=hRQyftXiu1lLX2P9Ly9xa4gHJgLeR1uGN5qegUobtGo"></script>
+
+    
+</body>
+</html>

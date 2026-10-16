@@ -1,0 +1,37 @@
+@model dynamic
+@{
+    ViewData["Title"] = "Add Supervisor";
+    var sites = ViewBag.AvailableSites as List<Security_firm_project.Models.Site> ?? new();
+}
+
+<h2>Add Supervisor</h2>
+
+<form asp-action="AddSupervisor" method="post" class="row g-3">
+    @Html.AntiForgeryToken()
+    <div class="col-md-6">
+        <label class="form-label" for="email">Email</label>
+        <input type="email" class="form-control" id="email" name="email" required />
+    </div>
+    <div class="col-md-6">
+        <label class="form-label" for="password">Password</label>
+        <input type="password" class="form-control" id="password" name="password" required />
+    </div>
+    <div class="col-md-6">
+        <label class="form-label" for="region">Region (optional)</label>
+        <input type="text" class="form-control" id="region" name="region" />
+    </div>
+    <div class="col-md-6">
+        <label class="form-label" for="siteId">Site (optional)</label>
+        <select class="form-select" id="siteId" name="siteId">
+            <option value="">-- No site --</option>
+            @foreach (var s in sites)
+            {
+                <option value="@s.Id">@s.Name</option>
+            }
+        </select>
+    </div>
+    <div class="col-12">
+        <button type="submit" class="btn btn-primary">Create Supervisor</button>
+        <a asp-action="Supervisors" class="btn btn-secondary ms-2">Cancel</a>
+    </div>
+</form>

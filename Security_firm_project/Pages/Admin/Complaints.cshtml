@@ -1,0 +1,119 @@
+@page
+@model Security_firm_project.Pages.Admin.ComplaintsModel
+@{
+    ViewData["Title"] = "Complaints";
+    var statuses = Model.Tab == "guard" ? Security_firm_project.Pages.Admin.ComplaintsModel.GuardStatuses : Security_firm_project.Pages.Admin.ComplaintsModel.ClientStatuses;
+    string Eat(DateTime utc) => utc.AddHours(3).ToString("dd MMM yyyy HH:mm");
+}
+<h3 class="mb-3"><i class="bi bi-chat-left-dots me-2"></i>Complaints</h3>
+
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item">
+        <a class="nav-link @(Model.Tab == "guard" ? "active" : "")" href="/Admin/Complaints?tab=guard" id="tabGuardComplaints">
+            <i class="bi bi-shield-check me-1"></i>Guard complaints
+            <span class="badge bg-secondary ms-1">@Model.GuardTotal</span>
+            @if (Model.GuardOpen > 0) { <span class="badge bg-warning text-dark ms-1" title="Not resolved">@Model.GuardOpen open</span> }
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(Model.Tab == "client" ? "active" : "")" href="/Admin/Complaints?tab=client" id="tabClientComplaints">
+            <i class="bi bi-person-vcard me-1"></i>Client complaints
+            <span class="badge bg-secondary ms-1">@Model.ClientTotal</span>
+            @if (Model.ClientOpen > 0) { <span class="badge bg-warning text-dark ms-1" title="Not resolved or closed">@Model.ClientOpen open</span> }
+        </a>
+    </li>
+</ul>
+
+<p class="small text-muted mb-2">
+    @if (Model.Tab == "guard")
+    {
+        <text>Complaints logged by guards and supervisors in the Digital OB (entry type "Complaint").</text>
+    }
+    else
+    {
+        <text>Complaints submitted by clients from the client portal.</text>
+    }
+</p>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <input type="hidden" name="tab" value="@Model.Tab" />
+    <div class="col-auto">
+        <label class="form-label small mb-0">Status</label>
+        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">All statuses</option>
+            <option value="Unresolved" selected="@(Model.Status == "Unresolved")">Unresolved (open)</option>
+            @foreach (var s in statuses) { <option value="@s" selected="@(Model.Status == s)">@s</option> }
+        </select>
+    </div>
+    <div class="col-auto">
+        <label class="form-label small mb-0">Site</label>
+        <select name="siteId" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">All sites</option>
+            @foreach (var s in Model.Sites) { <option value="@s.Id" selected="@(Model.SiteId == s.Id)">@s.Name</option> }
+        </select>
+    </div>
+    <div class="col-auto">
+        <a class="btn btn-sm btn-outline-secondary" href="/Admin/Reports?type=requests&kind=@(Model.Tab == "guard" ? "Guard complaint" : "Client complaint")&run=true"><i class="bi bi-bar-chart-line me-1"></i>Report</a>
+    </div>
+</form>
+
+@if (Model.Tab == "guard")
+{
+    if (!Model.GuardComplaints.Any())
+    {
+        <p class="text-muted">No guard complaints match.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm table-striped align-middle small" id="guardComplaintsTable">
+                <thead><tr><th>#</th><th>Logged (EAT)</th><th>Site</th><th>Raised by</th><th>Category</th><th>Priority</th><th>Description</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var o in Model.GuardComplaints)
+                {
+                    <tr>
+                        <td>@o.Id</td>
+                        <td class="text-nowrap">@Eat(o.Timestamp)</td>
+                        <td>@o.Site?.Name</td>
+                        <td>@o.GuardId</td>
+                        <td>@o.IncidentType</td>
+                        <td>@o.Priority</td>
+                        <td>@o.Description</td>
+                        <td><span class="badge @(o.Status == "Resolved" ? "bg-success" : o.Status == "Assigned" ? "bg-info text-dark" : "bg-warning text-dark")">@o.Status</span></td>
+                        <td><a class="btn btn-sm btn-outline-primary py-0" href="/Incidents/Detail?id=@o.Id">Open</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+else
+{
+    if (!Model.ClientComplaints.Any())
+    {
+        <p class="text-muted">No client complaints match.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm table-striped align-middle small" id="clientComplaintsTable">
+                <thead><tr><th>#</th><th>Submitted (EAT)</th><th>Client</th><th>Site</th><th>Subject</th><th>Description</th><th>Status</th></tr></thead>
+                <tbody>
+                @foreach (var c in Model.ClientComplaints)
+                {
+                    <tr>
+                        <td>@c.Id</td>
+                        <td class="text-nowrap">@Eat(c.CreatedAt)</td>
+                        <td>@c.ClientUserId</td>
+                        <td>@c.Site?.Name</td>
+                        <td>@c.Subject</td>
+                        <td>@c.Description</td>
+                        <td><span class="badge @(c.Status == "Resolved" || c.Status == "Closed" ? "bg-success" : "bg-warning text-dark")">@c.Status</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+}

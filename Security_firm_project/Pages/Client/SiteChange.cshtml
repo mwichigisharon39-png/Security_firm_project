@@ -1,0 +1,50 @@
+@page
+@model Security_firm_project.Pages.Client.SiteChangeModel
+@{
+    ViewData["Title"] = "Site Change";
+}
+<h3 class="mb-1"><i class="bi bi-arrow-left-right me-2"></i>Site change</h3>
+<p class="text-muted small mb-3">Current site: <b>@(Model.CurrentSiteName ?? "none")</b>. Send a reason first; once an admin approves, pick your new site here.</p>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2">@Model.StatusMessage</div>
+}
+
+@if (Model.Open?.Status == "Approved")
+{
+    <div class="card card-body mb-3 border-success" id="selectSiteForm">
+        <div class="alert alert-success py-2 mb-2"><i class="bi bi-check-circle me-1"></i>Your site change request was approved. Select your new site.
+            @if (!string.IsNullOrEmpty(Model.Open.ReviewNote)) { <div class="small mt-1">Admin note: @Model.Open.ReviewNote</div> }
+        </div>
+        <form method="post" asp-page-handler="SelectSite" class="d-flex gap-2" onsubmit="return confirm('Move to the selected site?');">
+            <select asp-for="ToSiteId" asp-items="Model.TargetSites" class="form-select form-select-sm" required>
+                <option value="">-- Select new site --</option>
+            </select>
+            <button class="btn btn-success btn-sm text-nowrap">Confirm new site</button>
+        </form>
+    </div>
+}
+else if (Model.Open?.Status == "Pending")
+{
+    <div class="alert alert-warning py-2">Your request is pending admin review.</div>
+}
+else
+{
+    <form method="post" class="card card-body mb-3" id="siteChangeForm">
+        <label class="form-label">Reason for changing site</label>
+        <textarea asp-for="Reason" class="form-control form-control-sm mb-2" rows="3" minlength="5" maxlength="1000" required></textarea>
+        <button class="btn btn-warning btn-sm"><i class="bi bi-send me-1"></i>Send request</button>
+    </form>
+}
+
+<h5>My requests</h5>
+@if (!Model.MyRequests.Any())
+{
+    <p class="text-muted small">No requests yet.</p>
+}
+else
+{
+    <partial name="_SiteChangeRequestTable" model="Model.MyRequests" />
+}
+<a class="btn btn-sm btn-link mt-2" asp-page="/Client/Dashboard">Back to portal</a>

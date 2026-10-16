@@ -1,0 +1,621 @@
+@page
+@model Security_firm_project.Pages.Admin.DashboardModel
+@{
+    ViewData["Title"] = "Admin Dashboard";
+}
+
+<style>
+    .role-header { background:linear-gradient(135deg,#1c0a00 0%,#3d1a00 100%); border-radius:14px; padding:1.25rem 1.75rem; margin-bottom:1.5rem; }
+    .role-header h2 { font-size:1.3rem; font-weight:700; margin:0; color:#f38b1c; }
+    .role-header p  { font-size:.8rem; color:#6b7280; margin:.2rem 0 0; }
+
+    .kpi-card { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; padding:.9rem 1rem; transition:transform .15s; }
+    .kpi-card:hover { transform:translateY(-2px); }
+    .kpi-val  { font-size:1.9rem; font-weight:700; color:#f38b1c; line-height:1; }
+    .kpi-lbl  { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#6b7280; }
+    .kpi-icon { width:44px; height:44px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:1.2rem; }
+
+    .data-card { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; overflow:hidden; }
+
+    .nav-tabs .nav-link        { color:#9ca3af; background:transparent; border-color:#2a2a2a; font-size:.82rem; padding:.45rem .9rem; }
+    .nav-tabs .nav-link.active { color:#f38b1c; background:#1e1e1e; border-color:#2a2a2a #2a2a2a #1e1e1e; font-weight:600; }
+    .nav-tabs .nav-link:hover  { color:#f38b1c; }
+
+    /* Tables styling */
+    .table { background-color: #1e1e1e !important; color: #e5e7eb !important; --bs-table-bg: #1e1e1e !important; }
+    .table th { background-color: #252525 !important; color: #9ca3af !important; border-bottom: 1px solid #333 !important; }
+    .table td { color: #e5e7eb !important; background-color: transparent !important; border-bottom: 1px solid #2e2e2e !important; }
+    .table-hover tbody tr:hover td { background-color: rgba(59, 130, 246, 0.08) !important; color: #f8fafc !important; }
+
+    .audit-pill        { font-size:.7rem; font-weight:600; padding:2px 8px; border-radius:12px; }
+    .audit-attendance  { background:#052e16; color:#86efac; }
+    .audit-incident    { background:#2d0a0a; color:#fca5a5; }
+    .audit-supervision { background:#0c1a2e; color:#93c5fd; }
+    .audit-complaint   { background:#2d1f00; color:#fcd34d; }
+
+    .badge-p-high     { background:#fee2e2; color:#dc2626; font-size:.7rem; padding:2px 7px; border-radius:12px; font-weight:600; }
+    .badge-p-critical { background:#fce7f3; color:#9d174d; font-size:.7rem; padding:2px 7px; border-radius:12px; font-weight:600; }
+    .badge-p-medium   { background:#fef3c7; color:#92400e; font-size:.7rem; padding:2px 7px; border-radius:12px; font-weight:600; }
+    .badge-p-low      { background:#d1fae5; color:#065f46; font-size:.7rem; padding:2px 7px; border-radius:12px; font-weight:600; }
+
+    .status-active   { background:#052e16; color:#86efac; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+    .status-inactive { background:#2a2a2a; color:#9ca3af; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+
+    .assign-btn  { background:rgba(243,139,28,.1); color:#f38b1c; border:1px solid rgba(243,139,28,.25); font-size:.72rem; border-radius:6px; padding:2px 9px; text-decoration:none; white-space:nowrap; }
+    .assign-btn:hover { background:rgba(243,139,28,.2); color:#f38b1c; }
+
+    .empty-msg { color:#6b7280; font-size:.82rem; padding:1.25rem; }
+
+    .tab-section-label {
+        padding:.6rem 1rem;
+        font-size:.75rem;
+        color:#9ca3af;
+        border-bottom:1px solid #2a2a2a;
+        display:flex;
+        align-items:center;
+        gap:.5rem;
+        background:#252525;
+    }
+</style>
+
+<!-- Page header -->
+<div class="role-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <h2><i class="bi bi-shield-fill-check me-2"></i>Admin Dashboard</h2>
+        <p>System-wide operations overview &mdash; @DateTime.Now.ToString("dddd, dd MMMM yyyy, HH:mm")</p>
+    </div>
+</div>
+
+<!-- KPI row -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-sm-4 col-xl-2">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(3,105,161,.15);">
+                <i class="bi bi-building" style="color:#0ea5e9;"></i>
+            </div>
+            <div><div class="kpi-val">@Model.TotalSites</div><div class="kpi-lbl">Sites</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-sm-4 col-xl-2">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(6,95,70,.15);">
+                <i class="bi bi-person-check-fill" style="color:#22c55e;"></i>
+            </div>
+            <div><div class="kpi-val">@Model.TodayCheckIns</div><div class="kpi-lbl">Today Check-Ins</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-sm-4 col-xl-2">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(220,38,38,.15);">
+                <i class="bi bi-exclamation-triangle-fill" style="color:#ef4444;"></i>
+            </div>
+            <div><div class="kpi-val">@Model.HighPriorityIncidents</div><div class="kpi-lbl">High/Critical</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-sm-4 col-xl-2">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(243,139,28,.15);">
+                <i class="bi bi-journal-text" style="color:#f38b1c;"></i>
+            </div>
+            <div><div class="kpi-val">@Model.TotalOBEntries</div><div class="kpi-lbl">OB Entries</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-sm-4 col-xl-2">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(30,64,175,.15);">
+                <i class="bi bi-clipboard2-check-fill" style="color:#60a5fa;"></i>
+            </div>
+            <div><div class="kpi-val">@Model.TotalVisitsThisMonth</div><div class="kpi-lbl">Visits/Month</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-sm-4 col-xl-2">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(146,64,14,.15);">
+                <i class="bi bi-chat-left-dots-fill" style="color:#f59e0b;"></i>
+            </div>
+            <div><div class="kpi-val">@Model.OpenComplaints</div><div class="kpi-lbl">Open Complaints</div></div>
+        </div>
+    </div>
+</div>
+
+<!-- â”€â”€ Tab bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<ul class="nav nav-tabs mb-0" id="adminTabs" role="tablist">
+    <li class="nav-item">
+        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabGuards">
+            <i class="bi bi-person-badge-fill me-1"></i>Guards / Employees
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabSupervisors">
+            <i class="bi bi-person-video3 me-1"></i>Supervisors
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabClients">
+            <i class="bi bi-briefcase me-1"></i>Clients
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabAttendance">
+            <i class="bi bi-geo-alt me-1"></i>Attendance Logs
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabIncidents">
+            <i class="bi bi-exclamation-triangle me-1"></i>Incidents &amp; Complaints
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabAudit">
+            <i class="bi bi-journal-check me-1"></i>System Audit
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content data-card" style="border-top:none;border-radius:0 0 12px 12px;">
+
+    <!-- â”€â”€ Tab 1: Guards / Employees â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <div class="tab-pane fade show active p-0" id="tabGuards">
+        <div class="tab-section-label">
+            <i class="bi bi-person-badge-fill" style="color:#22c55e;"></i>
+            Guard Name / Email &nbsp;Â·&nbsp; Assigned Site &nbsp;Â·&nbsp; Today's Check-In Status
+            <span class="ms-auto badge bg-secondary">@Model.Guards.Count</span>
+        </div>
+        @if (!Model.Guards.Any())
+        {
+            <p class="empty-msg">No guard records yet â€” submit a check-in or add seed data.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
+                    <thead>
+                        <tr>
+                            <th>Guard Name / Email</th>
+                            <th>Assigned Site</th>
+                            <th>Contact</th>
+                            <th>Last Check-In</th>
+                            <th>Today's Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var g in Model.Guards)
+                        {
+                            <tr>
+                                <td>
+                                    <i class="bi bi-person-circle me-1" style="color:#22c55e;"></i>
+                                    @g.GuardId
+                                </td>
+                                <td>@(string.IsNullOrEmpty(g.AssignedSite) ? "Unassigned" : g.AssignedSite)</td>
+                                <td>
+                                    <a href="mailto:@g.Contact" style="color:#60a5fa;text-decoration:none;">
+                                        @g.Contact
+                                    </a>
+                                </td>
+                                <td style="white-space:nowrap;">
+                                    @(g.LastCheckIn == DateTime.MinValue ? "â€”" : g.LastCheckIn.ToString("dd MMM yyyy HH:mm"))
+                                </td>
+                                <td>
+                                    @if (g.IsCheckedIn)
+                                    {
+                                        <span class="audit-pill audit-attendance">âœ“ Active today</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="status-inactive">Offline</span>
+                                    }
+                                </td>
+                                <td>
+                                    <button type="button" class="assign-btn btn btn-link p-0"
+                                            data-bs-toggle="modal" data-bs-target="#assignSiteModal"
+                                            data-guardid="@g.GuardId" data-assignedsite="@g.AssignedSite">
+                                        <i class="bi bi-building me-1"></i>Assign Site
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+<!-- Assign Site Modal -->
+<div class="modal fade" id="assignSiteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Assign Site to Guard</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" asp-page-handler="AssignSite">
+                @Html.AntiForgeryToken()
+                <div class="modal-body">
+                    <input type="hidden" id="assignGuardId" name="guardId" />
+                    <div class="mb-3">
+                        <label class="form-label">Select site</label>
+                        <select id="assignSiteSelect" name="siteId" class="form-select" required>
+                            <option value="">-- Select site --</option>
+                            @foreach (var s in Model.AllSites)
+                            {
+                                <option value="@s.Id">@s.Name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Assign</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        var assignModal = document.getElementById('assignSiteModal');
+        if (assignModal) {
+            assignModal.addEventListener('show.bs.modal', function (event) {
+                var button = event.relatedTarget;
+                var guardId = button.getAttribute('data-guardid');
+                var assignedSite = button.getAttribute('data-assignedsite');
+                document.getElementById('assignGuardId').value = guardId || '';
+                var sel = document.getElementById('assignSiteSelect');
+                if (assignedSite && sel) {
+                    for (var i = 0; i < sel.options.length; i++) {
+                        if (sel.options[i].text === assignedSite) { sel.selectedIndex = i; break; }
+                    }
+                }
+            });
+        }
+    </script>
+}
+        }
+    </div>
+
+    <!-- â”€â”€ Tab 2: Supervisors â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <div class="tab-pane fade p-0" id="tabSupervisors">
+        <div class="tab-section-label">
+            <i class="bi bi-person-video3" style="color:#60a5fa;"></i>
+            Supervisor Name / Email &nbsp;Â·&nbsp; Coverage Sites &nbsp;Â·&nbsp; Last Visit Log
+            <span class="ms-auto badge bg-secondary">@Model.Supervisors.Count</span>
+        </div>
+        @if (!Model.Supervisors.Any())
+        {
+            <p class="empty-msg">No supervisor records yet â€” log a site visit to populate this table.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
+                    <thead>
+                        <tr>
+                            <th>Supervisor Name / Email</th>
+                            <th>Coverage Region</th>
+                            <th>Assigned Sites</th>
+                            <th>Contact</th>
+                            <th>Last Visit</th>
+                            <th>Total Visits</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in Model.Supervisors)
+                        {
+                            <tr>
+                                <td>
+                                    <i class="bi bi-person-video3 me-1" style="color:#60a5fa;"></i>
+                                    @s.SupervisorId
+                                </td>
+                                <td>
+                                    <span class="audit-pill audit-supervision">@(string.IsNullOrEmpty(s.Region) ? "â€”" : s.Region)</span>
+                                </td>
+                                <td class="text-truncate" style="max-width:160px;">@s.SitesCovered</td>
+                                <td>
+                                    <a href="mailto:@s.Contact" style="color:#60a5fa;text-decoration:none;">
+                                        @s.Contact
+                                    </a>
+                                </td>
+                                <td style="white-space:nowrap;">
+                                    @(s.LastVisit == DateTime.MinValue ? "â€”" : s.LastVisit.ToString("dd MMM yyyy HH:mm"))
+                                </td>
+                                <td>
+                                    @if (s.TotalVisits > 0)
+                                    {
+                                        <span class="audit-pill audit-attendance">@s.TotalVisits visit(s)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="status-inactive">No visits yet</span>
+                                    }
+                                </td>
+                                <td>
+                                    <a asp-page="/SitePages/Index" class="assign-btn"
+                                       style="background:rgba(96,165,250,.1);color:#60a5fa;border-color:rgba(96,165,250,.25);">
+                                        <i class="bi bi-building me-1"></i>Assign Site
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <!-- â”€â”€ Tab 3: Clients â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <div class="tab-pane fade p-0" id="tabClients">
+        <div class="tab-section-label">
+            <i class="bi bi-briefcase" style="color:#a78bfa;"></i>
+            Client Account &nbsp;Â·&nbsp; Assigned Sites &nbsp;Â·&nbsp; Complaint Summary
+            <span class="ms-auto badge bg-secondary">@Model.Clients.Count</span>
+        </div>
+        @if (!Model.Clients.Any())
+        {
+            <p class="empty-msg">No client records yet â€” clients appear here once they submit a complaint or are linked to a site.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
+                    <thead>
+                        <tr>
+                            <th>Client Name / Email</th>
+                            <th>Account Email</th>
+                            <th>Assigned Sites</th>
+                            <th>Contact Phone</th>
+                            <th>Open / Total Complaints</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model.Clients)
+                        {
+                            <tr>
+                                <td>
+                                    <i class="bi bi-person-workspace me-1" style="color:#a78bfa;"></i>
+                                    @c.ClientId
+                                </td>
+                                <td>
+                                    <a href="mailto:@c.AccountEmail" style="color:#60a5fa;text-decoration:none;">
+                                        @c.AccountEmail
+                                    </a>
+                                </td>
+                                <td class="text-truncate" style="max-width:200px;">
+                                    @(string.IsNullOrEmpty(c.AssignedSites) ? "â€”" : c.AssignedSites)
+                                </td>
+                                <td>@c.ContactPhone</td>
+                                <td>
+                                    @if (c.OpenComplaints > 0)
+                                    {
+                                        <span class="audit-pill audit-complaint">@c.OpenComplaints open</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="audit-pill audit-attendance">0 open</span>
+                                    }
+                                    <span class="text-muted ms-1">/ @c.TotalComplaints</span>
+                                </td>
+                                <td>
+                                    <span class="status-active">@c.Status</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <!-- â”€â”€ Tab 4: Attendance Logs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <div class="tab-pane fade p-0" id="tabAttendance">
+        <div class="tab-section-label">
+            <i class="bi bi-geo-alt-fill" style="color:#22c55e;"></i>
+            All system check-ins â€” most recent 20 entries
+            <span class="ms-auto badge bg-secondary">@Model.RecentCheckIns.Count</span>
+        </div>
+        @if (!Model.RecentCheckIns.Any())
+        {
+            <p class="empty-msg">No attendance records yet.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
+                    <thead>
+                        <tr>
+                            <th>Guard</th><th>Site</th><th>Latitude</th><th>Longitude</th><th>Geofence</th><th>Photo</th><th>Timestamp</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var a in Model.RecentCheckIns)
+                        {
+                            <tr>
+                                <td>@a.GuardId</td>
+                                <td>@(a.Site?.Name ?? "â€”")</td>
+                                <td>@a.Latitude.ToString("F5")</td>
+                                <td>@a.Longitude.ToString("F5")</td>
+                                <td>
+                                    @if (a.IsWithinGeofence)
+                                    {
+                                        <span class="audit-pill audit-attendance">âœ“ Within</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="audit-pill audit-incident">âœ— Outside</span>
+                                    }
+                                </td>
+                                <td>
+                                    @{
+                                        var dashPhotoUrl = a.PhotoPath;
+                                        var dashPhotoOk = !string.IsNullOrWhiteSpace(dashPhotoUrl);
+                                        var dashPhotoSrc = dashPhotoOk ? $"{dashPhotoUrl}?v={a.Id}-{a.Timestamp.Ticks}" : null;
+                                    }
+                                    @if (dashPhotoOk)
+                                    {
+                                        <a href="@dashPhotoUrl" target="_blank" rel="noopener" title="View verification photo">
+                                            <img src="@dashPhotoSrc" alt="Photo"
+                                                 style="width:28px; height:28px; object-fit:cover; border-radius:4px; border:1px solid #444; background:#111;"
+                                                 onerror="this.onerror=null; this.style.display='none'; var s=document.createElement('span'); s.className='text-muted'; s.style.fontSize='0.7rem'; s.textContent='Missing'; this.parentNode.appendChild(s);" />
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted" style="font-size:0.75rem;">No photo</span>
+                                    }
+                                </td>
+                                <td style="white-space:nowrap;">@a.Timestamp.ToString("dd MMM yyyy HH:mm")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <!-- â”€â”€ Tab 5: Incidents & Complaints â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <div class="tab-pane fade p-0" id="tabIncidents">
+
+        <!-- Incidents sub-section -->
+        <div class="tab-section-label">
+            <i class="bi bi-exclamation-triangle-fill" style="color:#ef4444;"></i>
+            Digital OB Incidents
+            <span class="ms-auto badge bg-secondary">@Model.RecentIncidents.Count</span>
+        </div>
+        @if (!Model.RecentIncidents.Any())
+        {
+            <p class="empty-msg">No incidents recorded.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
+                    <thead>
+                        <tr><th>Guard</th><th>Site</th><th>Type</th><th>Description</th><th>Priority</th><th>Time</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var inc in Model.RecentIncidents)
+                        {
+                            var pc = inc.Priority?.ToLower() switch
+                            {
+                                "critical" => "badge-p-critical",
+                                "high"     => "badge-p-high",
+                                "medium"   => "badge-p-medium",
+                                _          => "badge-p-low"
+                            };
+                            <tr>
+                                <td>@inc.GuardId</td>
+                                <td>@(inc.Site?.Name ?? "â€”")</td>
+                                <td>@inc.IncidentType</td>
+                                <td class="text-truncate" style="max-width:200px;">@inc.Description</td>
+                                <td><span class="@pc">@inc.Priority</span></td>
+                                <td style="white-space:nowrap;">@inc.Timestamp.ToString("dd MMM HH:mm")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <!-- Complaints sub-section -->
+        <div class="tab-section-label" style="border-top:2px solid #2a2a2a;margin-top:0;">
+            <i class="bi bi-chat-left-dots-fill" style="color:#f59e0b;"></i>
+            Client Complaints &amp; Feedback
+            <span class="ms-auto badge bg-secondary">@Model.RecentComplaints.Count</span>
+        </div>
+        @if (!Model.RecentComplaints.Any())
+        {
+            <p class="empty-msg">No complaints submitted.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
+                    <thead>
+                        <tr><th>Client</th><th>Site</th><th>Subject</th><th>Description</th><th>Site Change Reason</th><th>Status</th><th>Date</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model.RecentComplaints)
+                        {
+                            var sc = c.Status?.ToLower() switch
+                            {
+                                "resolved" => "audit-attendance",
+                                "closed"   => "status-inactive",
+                                _          => "audit-complaint"
+                            };
+                            <tr>
+                                <td>@c.ClientUserId</td>
+                                <td>
+                                    <div>@(c.Site?.Name ?? "â€”")</div>
+                                    @if (!string.IsNullOrWhiteSpace(c.SiteChangeReason))
+                                    {
+                                        <span class="badge" style="background:rgba(245,158,11,.15);color:#fbbf24;font-size:.65rem;border:1px solid rgba(245,158,11,.3);">Changed</span>
+                                    }
+                                </td>
+                                <td>@c.Subject</td>
+                                <td class="text-truncate" style="max-width:180px;">@c.Description</td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(c.SiteChangeReason))
+                                    {
+                                        <span class="badge text-start" style="background:rgba(245,158,11,.15);color:#fcd34d;font-size:.7rem;border:1px solid rgba(245,158,11,.3);max-width:220px;white-space:normal;display:inline-block;" title="@c.SiteChangeReason">
+                                            <i class="bi bi-info-circle me-1"></i>@c.SiteChangeReason
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted" style="font-size:.72rem;">â€”</span>
+                                    }
+                                </td>
+                                <td><span class="audit-pill @sc">@c.Status</span></td>
+                                <td style="white-space:nowrap;">@c.CreatedAt.ToString("dd MMM HH:mm")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <!-- â”€â”€ System Audit â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <div class="tab-pane fade p-0" id="tabAudit">
+        <div class="tab-section-label">
+            <i class="bi bi-journal-check" style="color:#f38b1c;"></i>
+            Unified audit trail â€” last 40 entries across all operational tables
+        </div>
+        @if (!Model.AuditLog.Any())
+        {
+            <p class="empty-msg">No audit entries yet.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
+                    <thead>
+                        <tr><th>Timestamp</th><th>Actor</th><th>Category</th><th>Action</th><th>Detail</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in Model.AuditLog)
+                        {
+                            var auditCls = entry.Category.ToLower() switch
+                            {
+                                "attendance"  => "audit-attendance",
+                                "incident"    => "audit-incident",
+                                "supervision" => "audit-supervision",
+                                "complaint"   => "audit-complaint",
+                                _             => ""
+                            };
+                            <tr>
+                                <td style="white-space:nowrap;">@entry.Timestamp.ToString("dd MMM yyyy HH:mm")</td>
+                                <td>@entry.Actor</td>
+                                <td><span class="audit-pill @auditCls">@entry.Category</span></td>
+                                <td>@entry.Action</td>
+                                <td class="text-truncate" style="max-width:240px;color:#9ca3af;">@entry.Detail</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+</div>

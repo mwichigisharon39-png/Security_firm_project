@@ -1,0 +1,141 @@
+@page
+@model Security_firm_project.Pages.Supervisor.IncidentsModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Incidents";
+}
+<h3 class="mb-1"><i class="bi bi-person-gear me-2"></i>Incidents &amp; guard assignment</h3>
+<p class="text-muted small mb-3">
+    Incidents an admin assigned to you (any priority) and simple incidents (Low / Medium) at your site can be handed to <b>one</b> guard of the incident's site. Optionally tell the guard how to handle it.
+    Your site(s): @(Model.MySites.Count == 0 ? "none" : string.Join(", ", Model.MySites.Select(s => s.Name)))
+</p>
+
+@if (Model.AssignedToMeOpen > 0)
+{
+    <div class="alert alert-warning py-2" id="assignedToMeBanner"><i class="bi bi-bell-fill me-1"></i><b>@Model.AssignedToMeOpen</b> incident(s) assigned to you by the admin need a guard. They are listed first.</div>
+}
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2" id="incidentStatus">@Model.StatusMessage</div>
+}
+
+<div class="mb-2">
+    <a class="btn btn-sm @(Model.Show == "all" ? "btn-outline-secondary" : "btn-primary")" asp-page="/Supervisor/Incidents">Open</a>
+    <a class="btn btn-sm @(Model.Show == "all" ? "btn-primary" : "btn-outline-secondary")" asp-page="/Supervisor/Incidents" asp-route-Show="all">All (incl. resolved)</a>
+</div>
+
+@if (!Model.Entries.Any())
+{
+    <div class="text-center text-muted py-4 border rounded">No incidents for you right now.</div>
+}
+<div class="ob-sections">
+@foreach (var __sec in Security_firm_project.Services.IncidentSections.Split(Model.Entries, awaiting: User.IsInRole("Admin") || User.IsInRole("Supervisor")))
+{
+    <details class="ob-section mb-2" open="@__sec.Open" data-ob-section="@__sec.Key">
+        <summary class="fw-semibold px-2 py-2" style="cursor:pointer;"><i class="bi @__sec.Icon me-1"></i>@__sec.Title <span class="badge @__sec.Badge ms-1">@__sec.Items.Count</span></summary>
+        @if (__sec.Items.Count == 0)
+        {
+            <p class="text-muted small px-3 py-2 mb-0">@__sec.Empty</p>
+        }
+        else
+        {
+    foreach (var e in __sec.Items)
+    {
+        var mine = IncidentAssignment.IsAssignedTo(e, Model.Supervisor);
+        var guards = Model.GuardsBySite.TryGetValue(e.SiteId, out var gl) ? gl : new();
+        Model.Loggers.TryGetValue(e.GuardId ?? "", out var logger);
+        <div class="card mb-3 @(mine && e.Status != "Resolved" ? "border-warning" : "")" data-ob-id="@e.Id">
+            <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+                <b>OB #@e.Id</b>
+                <span class="badge @(e.Priority is "High" or "Critical" ? "bg-danger" : e.Priority == "Medium" ? "bg-warning text-dark" : "bg-secondary")">@e.Priority</span>
+                <span class="badge bg-dark">@e.Status</span>
+                @if (mine) { <span class="badge bg-warning text-dark" data-assigned-to-me="@e.Id"><i class="bi bi-person-check me-1"></i>Assigned to you by admin</span> }
+                <span class="ms-auto small text-muted"><i class="bi bi-geo-alt me-1"></i>@e.Site?.Name</span>
+            </div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-lg-5">
+                        <div class="small text-muted">@e.EntryType / @e.IncidentType</div>
+                        <div class="mb-2">@e.Description</div>
+                        @if (!string.IsNullOrEmpty(e.PhotoPath) || !string.IsNullOrEmpty(e.VoiceNotePath))
+                        {
+                            <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+                                @if (!string.IsNullOrEmpty(e.PhotoPath))
+                                {
+                                    <a href="/@e.PhotoPath" target="_blank" title="View incident photo">
+                                        <img src="/@e.PhotoPath" alt="Incident Photo" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid #4ade80;" />
+                                    </a>
+                                }
+                                @if (!string.IsNullOrEmpty(e.VoiceNotePath))
+                                {
+                                    <audio controls style="height:30px;max-width:180px;">
+                                        <source src="/@e.VoiceNotePath" />
+                                    </audio>
+                                }
+                            </div>
+                        }
+                        <div class="small" data-logged-by="@e.Id">
+                            <i class="bi bi-pencil-square me-1"></i><b>Logged by:</b>
+                            @(logger != null ? (logger.Username ?? logger.Email) : e.GuardId)
+                            @if (logger != null) { <span class="text-muted">(@logger.Role@(string.IsNullOrEmpty(logger.PhoneNumber) ? "" : ", " + logger.PhoneNumber))</span> }
+                            <span class="text-muted">on @e.Timestamp.ToLocalTime().ToString("dd MMM yyyy HH:mm")</span>
+                            @if (__sec.Key != "unresolved") { <div class="small text-success">@Security_firm_project.Services.IncidentSections.ResolvedInfo(e)</div> }<partial name="_IncidentVerification" model="e" />
+                        </div>
+                        @if (!string.IsNullOrEmpty(e.AssignedSupervisor)) { <div class="small text-muted">Supervisor: @e.AssignedSupervisor</div> }
+                        @if (e.EscalatedToAdminAt != null)
+                        {
+                            <div class="mt-1"><span class="badge bg-danger">Escalated to admin</span> <span class="small text-muted">by @e.EscalatedBy @(string.IsNullOrEmpty(e.EscalationNote) ? "" : ": " + e.EscalationNote)</span></div>
+                        }
+                        else if (!IncidentAssignment.IsAssignable(e) && e.Status != "Resolved")
+                        {
+                            <div class="mt-1"><span class="badge bg-danger">With admin (@e.Priority)</span></div>
+                        }
+                        @if (!string.IsNullOrEmpty(e.AssignedGuardId))
+                        {
+                            <div class="mt-2 small" data-ob-guard="@e.Id">Handled by <b>@e.AssignedGuardId</b> <span class="badge @(e.GuardStatus == "Resolved" ? "bg-success" : e.GuardStatus == "InProgress" ? "bg-info text-dark" : "bg-primary")">@e.GuardStatus</span>
+                                <span class="text-muted">assigned by @e.GuardAssignedBy @e.GuardAssignedAt?.ToLocalTime().ToString("dd MMM HH:mm")</span></div>
+                            @if (!string.IsNullOrEmpty(e.HandlingInstructions)) { <div class="small" data-ob-how="@e.Id"><b>How to handle:</b> @e.HandlingInstructions</div> }
+                            @if (!string.IsNullOrEmpty(e.GuardResolutionNote)) { <div class="small fst-italic">"@e.GuardResolutionNote"</div> }
+                        }
+                    </div>
+                    <div class="col-lg-7">
+                        @if (IncidentAssignment.IsAssignable(e))
+                        {
+                            <form method="post" asp-page-handler="Assign" asp-route-id="@e.Id" asp-route-Show="@Model.Show">
+                                <div class="small fw-semibold mb-1">Guards at @e.Site?.Name &mdash; pick one</div>
+                                @if (!guards.Any())
+                                {
+                                    <div class="small text-warning">No guards are assigned to this site.</div>
+                                }
+                                else
+                                {
+                                    <table class="table table-sm mb-2" data-site-guards="@e.Id">
+                                        <thead><tr><th></th><th>Guard</th><th>Phone</th><th>Status</th></tr></thead>
+                                        <tbody>
+                                        @foreach (var g in guards)
+                                        {
+                                            var rid = $"g{e.Id}_{g.GuardId.GetHashCode():x}";
+                                            <tr>
+                                                <td><input class="form-check-input" type="radio" name="guardId" id="@rid" value="@g.GuardId" required checked="@(string.Equals(g.GuardId, e.AssignedGuardId, StringComparison.OrdinalIgnoreCase))" /></td>
+                                                <td><label for="@rid">@(g.User.Username ?? g.GuardId)</label></td>
+                                                <td>@(string.IsNullOrEmpty(g.User.PhoneNumber) ? "-" : g.User.PhoneNumber)</td>
+                                                <td>@if (g.OnShift) { <span class="badge bg-success">On shift</span> } else { <span class="badge bg-secondary">Off shift</span> }</td>
+                                            </tr>
+                                        }
+                                        </tbody>
+                                    </table>
+                                    <label class="small fw-semibold mb-1" for="how@(e.Id)">How to handle <span class="text-muted fw-normal">(optional)</span></label>
+                                    <textarea name="howToHandle" id="how@(e.Id)" maxlength="1000" rows="2" class="form-control form-control-sm mb-2" placeholder="Instructions for the guard">@e.HandlingInstructions</textarea>
+                                    <button class="btn btn-sm btn-primary"><i class="bi bi-person-check me-1"></i>@(string.IsNullOrEmpty(e.AssignedGuardId) ? "Assign selected guard" : "Reassign to selected guard")</button>
+                                }
+                            </form>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+        }
+    </details>
+}
+</div>

@@ -1,0 +1,47 @@
+@* Admin dashboard: red banner for open Critical incidents not yet acknowledged, or escalated (no admin action within 2h). Runs the lazy overdue/escalation check. *@
+@using Microsoft.EntityFrameworkCore
+@using Security_firm_project.Services
+@inject Security_firm_project.Data.Security_firm_projectContext CbDb
+@inject IEmailSender CbEmail
+@inject Microsoft.Extensions.Logging.ILoggerFactory CbLog
+@{
+    var cbList = new List<Security_firm_project.Models.DigitalOB>();
+    if (User.IsInRole("Admin"))
+    {
+        var cbOrg = EmergencyExitService.OrgId(User);
+        try
+        {
+            await IncidentVerification.CheckOverdueAsync(CbDb, CbEmail, CbLog.CreateLogger("CriticalIncidents"), cbOrg);
+            cbList = await CbDb.DigitalOB.Include(o => o.Site)
+                .Where(o => o.Site != null && o.Site.OrganizationId == cbOrg && o.Priority == CriticalIncidents.Critical && o.Status != "Resolved"
+                         && (o.AcknowledgedAt == null || o.CriticalEscalatedAt != null))
+                .OrderByDescending(o => o.CriticalEscalatedAt != null).ThenBy(o => o.Timestamp).Take(20).ToListAsync();
+        }
+        catch { }
+    }
+    var cbReturn = Context.Request.Path + Context.Request.QueryString;
+}
+@if (cbList.Count > 0)
+{
+    <div class="alert alert-danger border-danger border-2 mb-3" role="alert" data-critical-banner="@cbList.Count">
+        <div class="fw-bold mb-1"><i class="bi bi-exclamation-octagon-fill me-1"></i>@cbList.Count Critical incident@(cbList.Count == 1 ? "" : "s") need admin attention <a class="alert-link ms-2 small" href="/Admin/Incidents?tab=open&amp;priority=Critical">View all</a></div>
+        <ul class="mb-0 small">
+            @foreach (var c in cbList)
+            {
+                <li class="mb-1">
+                    <a class="alert-link" href="@CriticalIncidents.DetailLink(c.Id)">OB #@c.Id</a> &middot; @c.Site?.Name &middot; @EmergencyExitService.Eat(c.Timestamp) &middot; @EmergencyExitService.Trunc(c.Description ?? "", 90)
+                    @if (c.CriticalEscalatedAt != null) { <span class="badge bg-dark ms-1">ESCALATED @EmergencyExitService.Eat(c.CriticalEscalatedAt, "HH:mm")</span> }
+                    @if (c.AcknowledgedAt == null)
+                    {
+                        <form method="post" action="/Incidents/Detail?handler=Acknowledge&id=@c.Id" class="d-inline ms-1">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="returnUrl" value="@cbReturn" />
+                            <button class="btn btn-sm btn-light py-0">Acknowledge</button>
+                        </form>
+                    }
+                    else { <span class="text-muted">ack'd by @c.AcknowledgedBy</span> }
+                </li>
+            }
+        </ul>
+    </div>
+}

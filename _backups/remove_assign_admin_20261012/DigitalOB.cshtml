@@ -1,0 +1,459 @@
+@model List<Security_firm_project.Models.DigitalOB>
+@{
+    ViewData["Title"] = "Admin - Digital OB";
+    var allSites = ViewBag.Sites as List<Security_firm_project.Models.Site> ?? new();
+    string guardFilter = ViewBag.GuardFilter ?? "";
+    int? siteFilter = ViewBag.SiteFilter as int?;
+    string priorityFilter = ViewBag.PriorityFilter ?? "";
+    string categoryFilter = ViewBag.CategoryFilter ?? "";
+    string typeFilter = ViewBag.TypeFilter ?? "";
+    string statusFilter = ViewBag.StatusFilter ?? "";
+    string dateFrom = ViewBag.DateFrom ?? "";
+    string dateTo = ViewBag.DateTo ?? "";
+    var supervisors = ViewBag.SupervisorOptions as List<string> ?? new();
+    var admins = ViewBag.AdminOptions as List<string> ?? new();
+    string obStatus = TempData["OBStatus"] as string ?? "";
+}
+
+@if (!string.IsNullOrEmpty(obStatus))
+{
+    <div class="alert alert-info alert-dismissible fade show" role="alert">
+        <i class="bi bi-info-circle me-1"></i>@obStatus
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<!-- Tab navigation -->
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Dashboard">
+            <i class="bi bi-speedometer2 me-1"></i>Overview
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Index">
+            <i class="bi bi-people me-1"></i>Guards
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(ViewBag.ActiveTab == "Supervisors" ? "active" : "")" asp-controller="Admin" asp-action="Supervisors">
+            <i class="bi bi-person-badge me-1"></i>Supervisors
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(ViewBag.ActiveTab == "Clients" ? "active" : "")" asp-controller="Admin" asp-action="Clients">
+            <i class="bi bi-person-vcard me-1"></i>Clients
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Sites">
+            <i class="bi bi-building me-1"></i>Sites
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Attendance">
+            <i class="bi bi-calendar-check me-1"></i>Attendance
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Visitors">
+            <i class="bi bi-person-lines-fill me-1"></i>Visitors
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="AddClient">
+            <i class="bi bi-person-plus me-1"></i>Add Client
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="AuditLogs">
+            <i class="bi bi-journal-check me-1"></i>Audit Logs
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link active" asp-controller="Admin" asp-action="DigitalOB">
+            <i class="bi bi-journal-text me-1"></i>Digital OB
+        </a>
+    </li>
+</ul>
+
+<!-- Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card h-100">
+            <div class="card-body p-3 d-flex align-items-center gap-3">
+                <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background: rgba(14,165,233,0.15); width:44px; height:44px;">
+                    <i class="bi bi-journal-text fs-5" style="color:#38bdf8;"></i>
+                </div>
+                <div>
+                    <div class="fs-4 fw-bold text-white">@ViewBag.TotalEntries</div>
+                    <div class="small text-muted text-uppercase fw-semibold" style="font-size:0.7rem;">Total Entries</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card h-100">
+            <div class="card-body p-3 d-flex align-items-center gap-3">
+                <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background: rgba(239,68,68,0.15); width:44px; height:44px;">
+                    <i class="bi bi-exclamation-octagon-fill fs-5" style="color:#f87171;"></i>
+                </div>
+                <div>
+                    <div class="fs-4 fw-bold text-danger">@ViewBag.CriticalCount</div>
+                    <div class="small text-muted text-uppercase fw-semibold" style="font-size:0.7rem;">Critical</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card h-100">
+            <div class="card-body p-3 d-flex align-items-center gap-3">
+                <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background: rgba(243,139,28,0.15); width:44px; height:44px;">
+                    <i class="bi bi-exclamation-triangle-fill fs-5" style="color:#f38b1c;"></i>
+                </div>
+                <div>
+                    <div class="fs-4 fw-bold text-warning">@ViewBag.HighCount</div>
+                    <div class="small text-muted text-uppercase fw-semibold" style="font-size:0.7rem;">High Priority</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card h-100">
+            <div class="card-body p-3 d-flex align-items-center gap-3">
+                <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background: rgba(34,197,94,0.15); width:44px; height:44px;">
+                    <i class="bi bi-clock-history fs-5" style="color:#4ade80;"></i>
+                </div>
+                <div>
+                    <div class="fs-4 fw-bold text-white">@ViewBag.TodayCount</div>
+                    <div class="small text-muted text-uppercase fw-semibold" style="font-size:0.7rem;">Today's Entries</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-4">
+    <div class="card-header"><i class="bi bi-funnel me-2"></i>Filter OB Records</div>
+    <div class="card-body">
+        <form method="get" asp-action="DigitalOB" asp-controller="Admin">
+            <div class="row g-3">
+                <div class="col-md-2">
+                    <label class="form-label">Guard</label>
+                    <input type="text" name="guardFilter" class="form-control" value="@guardFilter" placeholder="guard@email.com" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Site</label>
+                    <select name="siteFilter" class="form-select">
+                        <option value="">All Sites</option>
+                        @foreach (var s in allSites)
+                        {
+                            if (siteFilter == s.Id)
+                            {
+                                <option value="@s.Id" selected>@s.Name</option>
+                            }
+                            else
+                            {
+                                <option value="@s.Id">@s.Name</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Priority</label>
+                    <select name="priorityFilter" class="form-select">
+                        <option value="">All</option>
+                        @foreach (var p in new[] { "Low", "Medium", "High", "Critical" })
+                        {
+                            if (priorityFilter == p)
+                            {
+                                <option value="@p" selected>@p</option>
+                            }
+                            else
+                            {
+                                <option value="@p">@p</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Category</label>
+                    <select name="categoryFilter" class="form-select">
+                        <option value="">All</option>
+                        @foreach (var c in new[] { "Routine Log", "Security Breach", "Visitor", "Maintenance" })
+                        {
+                            if (categoryFilter == c)
+                            {
+                                <option value="@c" selected>@c</option>
+                            }
+                            else
+                            {
+                                <option value="@c">@c</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">From</label>
+                    <input type="date" name="dateFrom" class="form-control" value="@dateFrom" />
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label">To</label>
+                    <input type="date" name="dateTo" class="form-control" value="@dateTo" />
+                </div>
+                <div class="col-md-1 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-search"></i></button>
+                </div>
+            </div>
+            <div class="row g-3 mt-0">
+                <div class="col-md-2">
+                    <label class="form-label">Type</label>
+                    <select name="typeFilter" class="form-select">
+                        <option value="">Incidents + Complaints</option>
+                        @foreach (var t in new[] { "Incident", "Complaint" })
+                        {
+                            <option value="@t" selected="@(typeFilter == t)">@t</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Status</label>
+                    <select name="statusFilter" class="form-select">
+                        <option value="">All</option>
+                        @foreach (var st in new[] { "Open", "Assigned", "Resolved" })
+                        {
+                            <option value="@st" selected="@(statusFilter == st)">@st</option>
+                        }
+                    </select>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Incident / Complaint quick split -->
+<ul class="nav nav-pills mb-3 gap-2">
+    <li class="nav-item">
+        <a class="nav-link @(string.IsNullOrEmpty(typeFilter) ? "active" : "")"
+           asp-action="DigitalOB" asp-route-typeFilter=""
+           asp-route-statusFilter="@statusFilter" asp-route-priorityFilter="@priorityFilter">
+            <i class="bi bi-collection me-1"></i>All
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(typeFilter == "Incident" ? "active" : "")"
+           asp-action="DigitalOB" asp-route-typeFilter="Incident"
+           asp-route-statusFilter="@statusFilter" asp-route-priorityFilter="@priorityFilter">
+            <i class="bi bi-exclamation-octagon me-1"></i>Incidents
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(typeFilter == "Complaint" ? "active" : "")"
+           asp-action="DigitalOB" asp-route-typeFilter="Complaint"
+           asp-route-statusFilter="@statusFilter" asp-route-priorityFilter="@priorityFilter">
+            <i class="bi bi-chat-left-dots me-1"></i>Complaints
+        </a>
+    </li>
+</ul>
+
+<!-- OB Records Table -->
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-journal-text me-2 text-warning"></i>Digital Occurrence Book</span>
+        <span>
+            <span class="badge bg-primary ms-2">@Model.Count records</span>
+            @if (Model.Count == 200)
+            {
+                <span class="badge bg-secondary ms-1">Showing latest 200</span>
+            }
+        </span>
+    </div>
+    <div class="card-body p-0">
+        @if (!Model.Any())
+        {
+            <p class="p-3 text-muted mb-0 small">No OB entries found for the selected filters.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0" style="font-size: 0.83rem;">
+                    <thead>
+                        <tr>
+                            <th>Priority</th>
+                            <th>Type</th>
+                            <th>Shift</th>
+                            <th>Category</th>
+                            <th>Guard</th>
+                            <th>Site</th>
+                            <th>Description</th>
+                            <th><i class="bi bi-mic-fill text-danger me-1"></i>Voice</th>
+                            <th>Timestamp</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in Model)
+                        {
+                            var badgeClass = entry.Priority?.ToLower() switch
+                            {
+                                "critical" => "bg-danger",
+                                "high"     => "bg-danger bg-opacity-75",
+                                "medium"   => "bg-warning text-dark",
+                                _          => "bg-secondary"
+                            };
+                            var categoryIcon = entry.IncidentType switch
+                            {
+                                "Security Breach" => "bi-shield-exclamation text-danger",
+                                "Visitor"         => "bi-person-walking text-info",
+                                "Maintenance"     => "bi-wrench text-warning",
+                                _                 => "bi-journal text-muted"
+                            };
+                            var isComplaint = entry.EntryType == "Complaint";
+                            var typeBadge = isComplaint ? "bg-info text-dark" : "bg-danger bg-opacity-75";
+                            var typeIcon = isComplaint ? "bi-chat-left-dots" : "bi-exclamation-octagon";
+                            var isNight = entry.Shift == "Night";
+                            var shiftIcon = isNight ? "bi-moon-stars text-info" : "bi-sun text-warning";
+                            var shiftLabel = string.IsNullOrWhiteSpace(entry.Shift) ? "Day" : entry.Shift;
+                            var statusBadge = entry.Status switch
+                            {
+                                "Resolved" => "bg-success",
+                                "Assigned" => "bg-primary",
+                                _          => "bg-secondary"
+                            };
+                            <tr>
+                                <td>
+                                    <span class="badge @badgeClass" style="font-size: 0.68rem;">@entry.Priority</span>
+                                </td>
+                                <td>
+                                    <span class="badge @typeBadge" style="font-size: 0.68rem;">
+                                        <i class="bi @typeIcon me-1"></i>@(string.IsNullOrEmpty(entry.EntryType) ? "Incident" : entry.EntryType)
+                                    </span>
+                                </td>
+                                <td><i class="bi @shiftIcon me-1"></i>@shiftLabel</td>
+                                <td>
+                                    <i class="bi @categoryIcon me-1"></i><strong>@entry.IncidentType</strong>
+                                </td>
+                                <td><i class="bi bi-person me-1 text-muted"></i>@entry.GuardId</td>
+                                <td>@(entry.Site?.Name ?? $"Site #{entry.SiteId}")</td>
+                                <td class="text-truncate" style="max-width: 280px;">@entry.Description</td>
+                                <td style="min-width:180px;">
+                                    @if (!string.IsNullOrEmpty(entry.VoiceNotePath))
+                                    {
+                                        <audio controls style="height:28px;width:180px;">
+                                            <source src="/@entry.VoiceNotePath" />
+                                            Your browser does not support audio.
+                                        </audio>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">—</span>
+                                    }
+                                </td>
+                                <td class="text-muted small" style="white-space: nowrap;">@entry.Timestamp.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
+                                <td>
+                                    <span class="badge @statusBadge" style="font-size: 0.68rem;">@(string.IsNullOrEmpty(entry.Status) ? "Open" : entry.Status)</span>
+                                </td>
+                            </tr>
+                            <tr class="table-light">
+                                <td colspan="10" style="padding: 0.6rem 0.9rem;">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-6">
+                            <form method="post" asp-action="AssignOB" asp-controller="Admin" class="d-flex flex-wrap gap-2 align-items-end">
+                                <input type="hidden" name="id" value="@entry.Id" />
+                                <div>
+                                    <label class="form-label mb-0" style="font-size:0.7rem;">Assign Supervisor</label>
+                                    <select name="assignedSupervisor" class="form-select form-select-sm" style="min-width:150px;">
+                                        <option value="">— none —</option>
+                                        @foreach (var sv in supervisors)
+                                        {
+                                            <option value="@sv" selected="@(entry.AssignedSupervisor == sv)">@sv</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-0" style="font-size:0.7rem;">Assign Admin</label>
+                                    <select name="assignedAdmin" class="form-select form-select-sm" style="min-width:150px;">
+                                        <option value="">— none —</option>
+                                        @foreach (var ad in admins)
+                                        {
+                                            <option value="@ad" selected="@(entry.AssignedAdmin == ad)">@ad</option>
+                                        }
+                                    </select>
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-primary align-self-end">
+                                    <i class="bi bi-person-check me-1"></i>Assign
+                                </button>
+                            </form>
+                        </div>
+                        <div class="col-md-6">
+                            @if (entry.Status == "Resolved")
+                            {
+                                <div class="small mb-1">
+                                    <span class="badge bg-success"><i class="bi bi-check2-circle me-1"></i>Resolved</span>
+                                    @if (entry.ResolvedAt.HasValue)
+                                    {
+                                        <span class="text-muted ms-1">@entry.ResolvedAt.Value.ToLocalTime().ToString("dd MMM yyyy HH:mm")</span>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrEmpty(entry.ResolutionNotes))
+                                {
+                                    <div class="small text-muted mb-1">“@entry.ResolutionNotes”</div>
+                                }
+                                <form method="post" asp-action="ReopenOB" asp-controller="Admin" class="d-inline">
+                                    <input type="hidden" name="id" value="@entry.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                        <i class="bi bi-arrow-counterclockwise me-1"></i>Reopen
+                                    </button>
+                                </form>
+                            }
+                            else
+                            {
+                                <form method="post" asp-action="ResolveOB" asp-controller="Admin" class="d-flex flex-column gap-1">
+                                    <input type="hidden" name="id" value="@entry.Id" />
+                                    <textarea name="resolutionNotes" class="form-control form-control-sm" rows="1"
+                                              placeholder="Resolution notes (optional)"></textarea>
+                                    <div class="d-flex justify-content-end">
+                                        <button type="submit" class="btn btn-sm btn-success">
+                                            <i class="bi bi-check2-circle me-1"></i>Mark Resolved
+                                        </button>
+                                    </div>
+                                </form>
+                            }
+                        </div>
+                    </div>
+                                    @if (!string.IsNullOrEmpty(entry.AssignedGuardId) || entry.EscalatedToAdminAt != null)
+                                    {
+                                        <div class="small mt-2 guard-assignment" data-ob-guard="@entry.Id">
+                                            @if (!string.IsNullOrEmpty(entry.AssignedGuardId))
+                                            {
+                                                <i class="bi bi-person-check me-1"></i><text>Guard: <b>@entry.AssignedGuardId</b></text>
+                                                <span class="badge @(entry.GuardStatus == "Resolved" ? "bg-success" : entry.GuardStatus == "InProgress" ? "bg-info text-dark" : "bg-primary") ms-1">@entry.GuardStatus</span>
+                                                <span class="text-muted ms-1">assigned by @entry.GuardAssignedBy @entry.GuardAssignedAt?.ToLocalTime().ToString("dd MMM HH:mm")</span>
+                                                @if (!string.IsNullOrEmpty(entry.GuardResolutionNote)) { <span class="fst-italic ms-1">"@entry.GuardResolutionNote"</span> }
+                                            }
+                                            @if (entry.EscalatedToAdminAt != null)
+                                            {
+                                                <span class="badge bg-danger ms-1">Escalated by @entry.EscalatedBy @entry.EscalatedToAdminAt?.ToLocalTime().ToString("dd MMM HH:mm")</span>
+                                                @if (!string.IsNullOrEmpty(entry.EscalationNote)) { <span class="ms-1">@entry.EscalationNote</span> }
+                                            }
+                                        </div>
+                                    }
+                                    @if ((entry.AssignedSupervisor != null || entry.AssignedAdmin != null) && entry.Status != "Resolved")
+                                    {
+                                        <div class="small text-muted mt-2">
+                                            <i class="bi bi-person-badge me-1"></i>
+                                            Supervisor: @(entry.AssignedSupervisor ?? "—")
+                                            <span class="mx-2">·</span>
+                                            Admin: @(entry.AssignedAdmin ?? "—")
+                                        </div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

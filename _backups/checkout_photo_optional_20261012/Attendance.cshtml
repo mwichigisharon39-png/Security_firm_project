@@ -1,0 +1,658 @@
+@model List<Security_firm_project.Models.Attendance>
+@using Security_firm_project.Models
+@{
+    ViewData["Title"] = "Admin - Attendance";
+    var allSites         = ViewBag.Sites as List<Security_firm_project.Models.Site> ?? new();
+    string guardFilter   = ViewBag.GuardFilter ?? "";
+    int? siteFilter      = ViewBag.SiteFilter as int?;
+    string dateFilter    = ViewBag.DateFilter ?? "";
+    string svFilter      = ViewBag.SvFilter ?? "";
+    int? svSiteFilter    = ViewBag.SvSiteFilter as int?;
+    string svDateFilter  = ViewBag.SvDateFilter ?? "";
+    string activeInner   = ViewBag.AttendanceTab ?? "guards";
+    var supervisorVisits = ViewBag.SupervisorVisits as List<Security_firm_project.Models.SupervisorVisit> ?? new();
+}
+
+<style>
+    .card { background-color: #1e293b !important; color: #e2e8f0 !important; border: 1px solid #334155 !important; }
+    .card-header { background-color: #182234 !important; border-bottom: 1px solid #334155 !important; color: #f8fafc !important; font-weight: 600; }
+    .table { background-color: transparent !important; color: #e2e8f0 !important; --bs-table-bg: transparent !important; }
+    .table thead th { background-color: #182234 !important; color: #94a3b8 !important; border-bottom: 1px solid #334155 !important; font-weight: 600; font-size: 0.82rem; }
+    .table tbody td { color: #e2e8f0 !important; background-color: transparent !important; border-bottom: 1px solid rgba(51, 65, 85, 0.4) !important; vertical-align: middle; }
+    .table-hover tbody tr:hover td { background-color: rgba(59, 130, 246, 0.08) !important; color: #f8fafc !important; }
+    .att-tab-btn {
+        background-color: #1e293b;
+        color: #94a3b8;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 0.5rem 1.1rem;
+        font-size: 0.88rem;
+        font-weight: 600;
+        transition: all 0.2s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .att-tab-btn:hover {
+        background-color: #283548;
+        color: #f8fafc;
+        border-color: #475569;
+    }
+    .att-tab-btn.active {
+        background-color: #2563eb !important;
+        color: #ffffff !important;
+        border-color: #3b82f6 !important;
+        box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+    }
+    .att-badge {
+        font-size: 0.72rem;
+        padding: 2px 8px;
+        border-radius: 12px;
+        font-weight: 700;
+    }
+    .att-tab-btn.active .att-badge {
+        background-color: rgba(255, 255, 255, 0.25);
+        color: #ffffff;
+    }
+    .att-tab-btn:not(.active) .att-badge {
+        background-color: rgba(148, 163, 184, 0.2);
+        color: #94a3b8;
+    }
+</style>
+
+<!-- â”€â”€ Page navigation tabs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<ul class="nav nav-tabs mb-4" style="border-bottom: 1px solid #334155;">
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Dashboard">
+            <i class="bi bi-speedometer2 me-1"></i>Overview
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Index">
+            <i class="bi bi-people me-1"></i>Guards
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(ViewBag.ActiveTab == "Supervisors" ? "active" : "")" asp-controller="Admin" asp-action="Supervisors">
+            <i class="bi bi-person-badge me-1"></i>Supervisors
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(ViewBag.ActiveTab == "Clients" ? "active" : "")" asp-controller="Admin" asp-action="Clients">
+            <i class="bi bi-person-vcard me-1"></i>Clients
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Sites">
+            <i class="bi bi-building me-1"></i>Sites
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link active" asp-controller="Admin" asp-action="Attendance">
+            <i class="bi bi-calendar-check me-1"></i>Attendance
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Visitors">
+            <i class="bi bi-person-lines-fill me-1"></i>Visitors
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="AddClient">
+            <i class="bi bi-person-plus me-1"></i>Add Client
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="AuditLogs">
+            <i class="bi bi-journal-check me-1"></i>Audit Logs
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(ViewBag.ActiveTab == "DigitalOB" ? "active" : "")" asp-controller="Admin" asp-action="DigitalOB">
+            <i class="bi bi-journal-text me-1"></i>Digital OB
+        </a>
+    </li>
+</ul>
+
+<!-- â”€â”€ Inner sub-tabs: Guards vs Supervisors â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<div class="d-flex align-items-center gap-2 mb-4" id="attendanceInnerTabs">
+    <button class="att-tab-btn @(activeInner == "guards" ? "active" : "")"
+            id="tab-guards-btn"
+            onclick="switchInnerTab('guards')"
+            type="button">
+        <i class="bi bi-shield-shaded"></i>
+        <span>Guard Check-Ins</span>
+        <span class="att-badge" id="badge-guards-count">@Model.Count</span>
+    </button>
+    <button class="att-tab-btn @(activeInner == "supervisors" ? "active" : "")"
+            id="tab-supervisors-btn"
+            onclick="switchInnerTab('supervisors')"
+            type="button">
+        <i class="bi bi-person-badge"></i>
+        <span>Supervisor Attendance</span>
+        <span class="att-badge" id="badge-sv-count">@supervisorVisits.Count</span>
+    </button>
+</div>
+
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<!--  GUARD CHECK-INS PANEL                                                       -->
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<div id="panel-guards" style="display:@(activeInner == "guards" ? "block" : "none")">
+
+    @if (TempData["AttendanceSuccess"] is string attOk && !string.IsNullOrEmpty(attOk))
+    {
+        <div class="alert alert-success d-flex align-items-center gap-2" role="alert" id="attendanceSuccess"><i class="bi bi-check-circle-fill"></i><span>@attOk</span></div>
+    }
+    @if (TempData["AttendanceError"] is string attErr && !string.IsNullOrEmpty(attErr))
+    {
+        <div class="alert alert-warning d-flex align-items-center gap-2" role="alert" id="attendanceError"><i class="bi bi-exclamation-triangle-fill"></i><span>@attErr</span></div>
+    }
+
+    <div class="card mb-4">
+        <div class="card-header"><i class="bi bi-funnel me-2"></i>Filter Guard Check-Ins</div>
+        <div class="card-body">
+            <form method="get" asp-action="Attendance" asp-controller="Admin">
+                <input type="hidden" name="attendanceTab" value="guards" />
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Guard (email / ID)</label>
+                        <input type="text" name="guardFilter" class="form-control"
+                               value="@guardFilter" placeholder="guard@security.com" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Site</label>
+                        <select name="siteFilter" class="form-select">
+                            <option value="">All Sites</option>
+                            @foreach (var s in allSites)
+                            {
+                                <option value="@s.Id" selected="@(siteFilter == s.Id)">@s.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Date</label>
+                        <input type="date" name="dateFilter" class="form-control" value="@dateFilter" />
+                    </div>
+                    <div class="col-md-1 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary w-100"><i class="bi bi-search"></i></button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <i class="bi bi-list-check me-2"></i>Guard Attendance Records
+            <span class="badge bg-primary ms-2">@Model.Count</span>
+            @if (Model.Count == 200)
+            {
+                <span class="badge bg-secondary ms-1">Showing latest 200</span>
+            }
+        </div>
+        <div class="card-body p-0">
+            @if (!Model.Any())
+            {
+                <p class="p-3 text-muted">No guard attendance records found for the selected filters.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Guard</th>
+                                <th>Site</th>
+                                <th>Time In</th>
+                                <th>Time Out</th>
+                                <th>Shift</th>
+                                <th>Geofence Zone</th>
+                                <th>Site Radius</th>
+                                <th>Location</th>
+                                <th>Site Verification Photo</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in Model)
+                            {
+                                <tr>
+                                    <td><i class="bi bi-person me-1"></i>@a.GuardId</td>
+                                    <td>@(a.Site?.Name ?? "â€”")</td>
+                                    <td>@a.Timestamp.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
+                                    <td>
+                                        @if (a.CheckOutTimestamp.HasValue)
+                                        {
+                                            var mins = (int)Math.Round((a.CheckOutTimestamp.Value - a.Timestamp).TotalMinutes);
+                                            <div class="d-flex flex-column gap-1">
+                                                <span class="badge" style="background:#052e16;color:#86efac;font-size:.7rem;"><i class="bi bi-box-arrow-right me-1"></i>@a.CheckOutTimestamp.Value.ToLocalTime().ToString("dd MMM yyyy HH:mm")</span>
+                                                <span class="text-muted" style="font-size:.66rem;">@($"{mins / 60}h {mins % 60}m on shift")</span>
+                                                @if (a.CheckOutByAdmin)
+                                                {
+                                                    <span class="badge closed-by-admin" style="background:#3b2a5e;color:#d8b4fe;font-size:.62rem;" title="@(string.IsNullOrEmpty(a.CheckOutNote) ? "No note" : a.CheckOutNote)">
+                                                        <i class="bi bi-person-gear me-1"></i>Closed by admin @(string.IsNullOrEmpty(a.CheckOutClosedBy) ? "" : "· " + a.CheckOutClosedBy)
+                                                    </span>
+                                                    @if (!string.IsNullOrEmpty(a.CheckOutNote))
+                                                    {
+                                                        <span class="text-muted fst-italic" style="font-size:.64rem; max-width:180px; white-space:normal;">“@a.CheckOutNote”</span>
+                                                    }
+                                                }
+                                                @if (a.CheckOutWithinGeofence == true)
+                                                {
+                                                    <span class="badge bg-success" style="font-size:.62rem;"><i class="bi bi-check-circle me-1"></i>Out: Within</span>
+                                                }
+                                                else if (a.CheckOutWithinGeofence == false)
+                                                {
+                                                    <span class="badge bg-danger" style="font-size:.62rem;"><i class="bi bi-x-circle me-1"></i>Out: Outside</span>
+                                                }
+                                                @if (a.CheckOutLatitude.HasValue && a.CheckOutLongitude.HasValue)
+                                                {
+                                                    <a href="@($"https://www.google.com/maps?q={a.CheckOutLatitude},{a.CheckOutLongitude}")" target="_blank" rel="noopener" class="text-info" style="font-size:.64rem; font-family:monospace;" title="Check-out location">
+                                                        <i class="bi bi-geo-alt"></i>@a.CheckOutLatitude.Value.ToString("F5"), @a.CheckOutLongitude.Value.ToString("F5")
+                                                    </a>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(a.CheckOutPhotoPath))
+                                                {
+                                                    <a href="@a.CheckOutPhotoPath" target="_blank" rel="noopener" title="Check-out photo">
+                                                        <img src="@a.CheckOutPhotoPath" alt="Check-out photo" style="width:28px;height:28px;object-fit:cover;border-radius:4px;border:1px solid #444;" onerror="this.style.display='none';" />
+                                                    </a>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            var isStale = (DateTime.UtcNow - a.Timestamp) > TimeSpan.FromHours(24);
+                                            <div class="d-flex flex-column gap-1 align-items-start">
+                                                @if (isStale)
+                                                {
+                                                    <span class="badge" style="background:#3a1515;color:#fca5a5;font-size:.7rem;" title="Open for more than 24 hours — the guard can no longer check out"><i class="bi bi-exclamation-octagon me-1"></i>Open &gt; 24h (stale)</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge" style="background:#3a2f00;color:#fbbf24;font-size:.7rem;"><i class="bi bi-hourglass-split me-1"></i>On shift</span>
+                                                }
+                                                <button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 btn-close-shift" style="font-size:.68rem;"
+                                                        data-id="@a.Id" data-guard="@a.GuardId" data-site="@(a.Site?.Name ?? "")"
+                                                        data-checkin="@a.Timestamp.ToLocalTime().ToString("yyyy-MM-ddTHH:mm")"
+                                                        data-checkin-label="@a.Timestamp.ToLocalTime().ToString("dd MMM yyyy HH:mm")"
+                                                        onclick="openCloseShiftModal(this)">
+                                                    <i class="bi bi-door-closed me-1"></i>Close shift
+                                                </button>
+                                            </div>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (a.Shift == "Night")
+                                        {
+                                            <span class="badge" style="background:#1c3a5e;color:#93c5fd;font-size:.7rem;"><i class="bi bi-moon-stars me-1"></i>Night</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge" style="background:#3a2f00;color:#fbbf24;font-size:.7rem;"><i class="bi bi-sun me-1"></i>@(string.IsNullOrWhiteSpace(a.Shift) ? "Day" : a.Shift)</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (a.IsWithinGeofence)
+                                        {
+                                            <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Within</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger"><i class="bi bi-x-circle me-1"></i>Outside</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (a.Site != null)
+                                        {
+                                            <div class="d-flex flex-column gap-1">
+                                                <span class="badge" style="background:#1c3a5e;color:#60a5fa;font-size:.65rem;">
+                                                    <i class="bi bi-circle me-1"></i>@a.Site.GeofenceRadiusMeters m base
+                                                </span>
+                                                <span class="badge" style="background:#2d2000;color:#fbbf24;font-size:.65rem;">
+                                                    <i class="bi bi-circle-dotted me-1"></i>+@a.Site.GeofenceBufferMeters m buffer
+                                                </span>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">â€”</span>
+                                        }
+                                    </td>
+                                    <td class="small">
+                                        <div class="d-flex flex-column gap-1">
+                                            <span class="text-light fw-semibold" style="font-family: monospace; font-size: 0.78rem;">
+                                                <i class="bi bi-geo-alt me-1 text-danger"></i>@a.Latitude.ToString("F5"), @a.Longitude.ToString("F5")
+                                            </span>
+                                            @if (a.Latitude != 0 || a.Longitude != 0)
+                                            {
+                                                var gMapsUrl = $"https://www.google.com/maps?q={a.Latitude},{a.Longitude}";
+                                                <div class="d-flex align-items-center gap-1 mt-1">
+                                                    <a href="@gMapsUrl" target="_blank"
+                                                       class="btn btn-sm btn-outline-info py-0 px-2 d-inline-flex align-items-center gap-1"
+                                                       style="font-size: 0.72rem;" title="Open in Google Maps">
+                                                        <i class="bi bi-geo-alt-fill text-danger"></i>
+                                                        <span>Google Maps</span>
+                                                        <i class="bi bi-box-arrow-up-right text-muted ms-1" style="font-size: 0.6rem;"></i>
+                                                    </a>
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-secondary py-0 px-2"
+                                                            style="font-size: 0.72rem;"
+                                                            onclick="openGoogleMapsModal('@a.Latitude', '@a.Longitude', '@a.GuardId', '@(a.Site?.Name ?? "Deployment Site")')"
+                                                            title="Preview Map">
+                                                        <i class="bi bi-map"></i>
+                                                    </button>
+                                                </div>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td>
+                                        @{
+                                            var photoUrl = a.PhotoPath;
+                                            var photoOk = !string.IsNullOrWhiteSpace(photoUrl);
+                                            var photoSrc = photoOk ? $"{photoUrl}?v={a.Id}-{a.Timestamp.Ticks}" : null;
+                                            var siteJs = (a.Site?.Name ?? "Site").Replace("\\", "\\\\").Replace("'", "\\'");
+                                            var guardJs = (a.GuardId ?? "").Replace("\\", "\\\\").Replace("'", "\\'");
+                                            var timeJs = a.Timestamp.ToLocalTime().ToString("dd MMM yyyy HH:mm");
+                                        }
+                                        @if (photoOk)
+                                        {
+                                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-primary py-0 px-2 d-inline-flex align-items-center gap-1"
+                                                        onclick="viewAdminPhoto('@photoSrc','@siteJs','@guardJs','@timeJs')">
+                                                    <img src="@photoSrc" alt="Photo"
+                                                         class="admin-att-photo-thumb"
+                                                         style="width:28px;height:28px;object-fit:cover;border-radius:4px;border:1px solid #334155;background:#0f172a;"
+                                                         onerror="this.onerror=null;this.replaceWith(Object.assign(document.createElement('span'),{className:'badge',style:'background:#7f1d1d;color:#fecaca;border:1px solid #991b1b;font-size:0.65rem;',textContent:'Missing'}));" />
+                                                    <span style="font-size:0.75rem;">View Photo</span>
+                                                </button>
+                                                <a href="@photoUrl" target="_blank" rel="noopener"
+                                                   class="btn btn-sm btn-outline-secondary py-0 px-2"
+                                                   style="font-size:0.72rem;" title="Open photo file">
+                                                    <i class="bi bi-box-arrow-up-right"></i>
+                                                </a>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; font-size:0.7rem;">No photo</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<!--  SUPERVISOR ATTENDANCE PANEL                                                  -->
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<div id="panel-supervisors" style="display:@(activeInner == "supervisors" ? "block" : "none")">
+
+    <div class="card mb-4">
+        <div class="card-header"><i class="bi bi-funnel me-2"></i>Filter Supervisor Attendance</div>
+        <div class="card-body">
+            <form method="get" asp-action="Attendance" asp-controller="Admin">
+                <input type="hidden" name="attendanceTab" value="supervisors" />
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Supervisor (ID / name)</label>
+                        <input type="text" name="svFilter" class="form-control"
+                               value="@svFilter" placeholder="supervisor@security.com" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Site</label>
+                        <select name="svSiteFilter" class="form-select">
+                            <option value="">All Sites</option>
+                            @foreach (var s in allSites)
+                            {
+                                <option value="@s.Id" selected="@(svSiteFilter == s.Id)">@s.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Date</label>
+                        <input type="date" name="svDateFilter" class="form-control" value="@svDateFilter" />
+                    </div>
+                    <div class="col-md-1 d-flex align-items-end">
+                        <button type="submit" class="btn btn-primary w-100"><i class="bi bi-search"></i></button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <i class="bi bi-person-badge me-2"></i>Supervisor Site Visit Records
+            <span class="badge bg-primary ms-2">@supervisorVisits.Count</span>
+            @if (supervisorVisits.Count == 200)
+            {
+                <span class="badge bg-secondary ms-1">Showing latest 200</span>
+            }
+        </div>
+        <div class="card-body p-0">
+            @if (!supervisorVisits.Any())
+            {
+                <p class="p-3 text-muted">No supervisor attendance records found for the selected filters.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Supervisor</th>
+                                <th>Site</th>
+                                <th>Visit Time</th>
+                                <th>Guards on Duty</th>
+                                <th>Site Condition</th>
+                                <th>Remarks</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var v in supervisorVisits)
+                            {
+                                <tr>
+                                    <td><i class="bi bi-person-badge me-1"></i>@v.SupervisorId</td>
+                                    <td>
+                                        <div class="fw-semibold text-light">@(v.Site?.Name ?? "â€”")</div>
+                                        @if (v.Site != null && (v.Site.Latitude != 0 || v.Site.Longitude != 0))
+                                        {
+                                            <div class="d-flex align-items-center gap-1 mt-1">
+                                                <a href="https://www.google.com/maps?q=@v.Site.Latitude,@v.Site.Longitude" target="_blank"
+                                                   class="btn btn-sm btn-outline-info py-0 px-2 d-inline-flex align-items-center gap-1"
+                                                   style="font-size:0.7rem;" title="View Site on Google Maps">
+                                                    <i class="bi bi-geo-alt-fill text-danger"></i>
+                                                    <span>Site Map</span>
+                                                    <i class="bi bi-box-arrow-up-right text-muted ms-1" style="font-size:0.58rem;"></i>
+                                                </a>
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-secondary py-0 px-2"
+                                                        style="font-size:0.7rem;"
+                                                        onclick="openGoogleMapsModal('@v.Site.Latitude', '@v.Site.Longitude', 'Site: @v.Site.Name', '@(v.SupervisorId)')"
+                                                        title="Preview Site on Map">
+                                                    <i class="bi bi-map"></i>
+                                                </button>
+                                            </div>
+                                        }
+                                    </td>
+                                    <td>@v.VisitTime.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
+                                    <td>
+                                        <span class="badge" style="background:#1c3a5e;color:#60a5fa;">
+                                            <i class="bi bi-people me-1"></i>@v.GuardsOnDuty
+                                        </span>
+                                    </td>
+                                    <td>
+                                        @if (v.IsSiteSatisfactory)
+                                        {
+                                            <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Satisfactory</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger"><i class="bi bi-x-circle me-1"></i>Unsatisfactory</span>
+                                        }
+                                    </td>
+                                    <td class="small text-muted" style="max-width:260px;white-space:pre-wrap;">
+                                        @(string.IsNullOrWhiteSpace(v.Remarks) ? "â€”" : v.Remarks)
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- â”€â”€ Verification photo modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<div class="modal fade" id="adminPhotoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="background:#1e293b; color:#e2e8f0; border:1px solid #334155;">
+            <div class="modal-header" style="border-bottom:1px solid #334155;">
+                <h5 class="modal-title" style="font-size:1rem; color:#f8fafc;">
+                    <i class="bi bi-camera-fill text-primary me-2"></i>Guard Presence Verification Photo
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center p-3">
+                <img id="adminPhotoImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Verification Photo"
+                     class="img-fluid rounded mb-3 shadow"
+                     style="max-height:420px;object-fit:contain;width:100%;border:1px solid #334155;" />
+                <div class="d-flex justify-content-between align-items-center text-muted small px-2">
+                    <div><i class="bi bi-person me-1"></i><strong id="adminPhotoGuard" class="text-light">â€”</strong></div>
+                    <div><i class="bi bi-building me-1"></i><span id="adminPhotoSite" class="text-light">â€”</span></div>
+                    <div><i class="bi bi-clock me-1"></i><span id="adminPhotoTime" class="text-light">â€”</span></div>
+                </div>
+            </div>
+            <div class="modal-footer" style="border-top:1px solid #334155;">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- â”€â”€ Google Maps preview modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<div class="modal fade" id="mapsPreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content" style="background:#1e293b; color:#e2e8f0; border:1px solid #334155;">
+            <div class="modal-header py-2 px-3" style="border-bottom:1px solid #334155;">
+                <h6 class="modal-title d-flex align-items-center gap-2 mb-0" style="color:#f8fafc;">
+                    <i class="bi bi-geo-alt-fill text-danger"></i>
+                    <span id="mapsModalTitle">Location Map</span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white btn-sm" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0" style="height:420px;">
+                <iframe id="mapsModalFrame" src="about:blank" width="100%" height="100%"
+                        style="border:0;border-radius:0 0 0.375rem 0.375rem;"
+                        allowfullscreen loading="lazy"></iframe>
+            </div>
+            <div class="modal-footer py-2" style="border-top:1px solid #334155;">
+                <a id="mapsModalOpenLink" href="#" target="_blank"
+                   class="btn btn-sm btn-outline-info d-flex align-items-center gap-1">
+                    <i class="bi bi-box-arrow-up-right"></i> Open in Google Maps
+                </a>
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function switchInnerTab(tab) {
+        document.getElementById('panel-guards').style.display      = (tab === 'guards')      ? 'block' : 'none';
+        document.getElementById('panel-supervisors').style.display = (tab === 'supervisors') ? 'block' : 'none';
+        document.getElementById('tab-guards-btn').classList.toggle('active',      tab === 'guards');
+        document.getElementById('tab-supervisors-btn').classList.toggle('active', tab === 'supervisors');
+    }
+
+    function viewAdminPhoto(url, site, guard, time) {
+        var img = document.getElementById('adminPhotoImg');
+        var err = document.getElementById('adminPhotoError');
+        if (err) err.style.display = 'none';
+        img.onload = function () { if (err) err.style.display = 'none'; img.style.display = ''; };
+        img.onerror = function () {
+            img.style.display = 'none';
+            if (err) {
+                err.style.display = 'block';
+                err.innerHTML = 'Could not load photo. <a class="link-info" href="' + (url || '#') + '" target="_blank" rel="noopener">Open file directly</a>';
+            }
+        };
+        if (url) { img.style.display = ''; img.src = url; }
+        else { img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; img.style.display = 'none'; }
+        document.getElementById('adminPhotoSite').textContent     = site || 'â€”';
+        document.getElementById('adminPhotoGuard').textContent    = guard || 'â€”';
+        document.getElementById('adminPhotoTime').textContent     = time || 'â€”';
+        new bootstrap.Modal(document.getElementById('adminPhotoModal')).show();
+    }
+
+    function openGoogleMapsModal(lat, lng, guardId, site) {
+        const url = `https://maps.google.com/maps?q=${lat},${lng}&output=embed`;
+        document.getElementById('mapsModalTitle').textContent = `${guardId} â€” ${site}`;
+        document.getElementById('mapsModalFrame').src = url;
+        document.getElementById('mapsModalOpenLink').href = `https://www.google.com/maps?q=${lat},${lng}`;
+        new bootstrap.Modal(document.getElementById('mapsPreviewModal')).show();
+    }
+</script>
+
+<!-- Admin: close an open guard shift -->
+<div class="modal fade" id="closeShiftModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="post" action="/Admin/CloseShift" class="modal-content bg-dark text-light border-secondary" id="closeShiftForm">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="closeShiftId" />
+            <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title" style="font-size:.95rem;"><i class="bi bi-door-closed text-warning me-2"></i>Close shift as admin</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="font-size:.85rem;">
+                <div class="mb-2"><span class="text-muted">Guard:</span> <strong id="closeShiftGuard"></strong> <span class="text-muted ms-2">Site:</span> <strong id="closeShiftSite"></strong></div>
+                <div class="mb-3"><span class="text-muted">Checked in:</span> <strong id="closeShiftCheckIn"></strong></div>
+                <label class="form-label" for="closeShiftTime">Check-out time</label>
+                <input type="datetime-local" class="form-control form-control-sm mb-1" name="checkOutTime" id="closeShiftTime" required />
+                <div class="form-text text-muted mb-3" style="font-size:.72rem;">Defaults to now. Can't be earlier than the check-in or in the future.</div>
+                <label class="form-label" for="closeShiftNote">Reason / note <span class="text-muted">(optional)</span></label>
+                <textarea class="form-control form-control-sm mb-3" name="note" id="closeShiftNote" rows="2" maxlength="500" placeholder="e.g. Guard forgot to check out; confirmed by supervisor"></textarea>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="closeShiftConfirm" required />
+                    <label class="form-check-label" for="closeShiftConfirm">I confirm I want to close this shift. It will be marked "Closed by admin".</label>
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-warning btn-sm" id="closeShiftSubmit"><i class="bi bi-door-closed me-1"></i>Close shift</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    function closeShiftPad(n) { return String(n).padStart(2, '0'); }
+    function closeShiftLocalNow() {
+        const d = new Date();
+        return d.getFullYear() + '-' + closeShiftPad(d.getMonth() + 1) + '-' + closeShiftPad(d.getDate()) + 'T' + closeShiftPad(d.getHours()) + ':' + closeShiftPad(d.getMinutes());
+    }
+    function openCloseShiftModal(btn) {
+        document.getElementById('closeShiftId').value = btn.dataset.id;
+        document.getElementById('closeShiftGuard').textContent = btn.dataset.guard || '';
+        document.getElementById('closeShiftSite').textContent = btn.dataset.site || '-';
+        document.getElementById('closeShiftCheckIn').textContent = btn.dataset.checkinLabel || '';
+        const t = document.getElementById('closeShiftTime');
+        const now = closeShiftLocalNow();
+        t.min = btn.dataset.checkin; t.max = now; t.value = now;
+        document.getElementById('closeShiftNote').value = '';
+        document.getElementById('closeShiftConfirm').checked = false;
+        new bootstrap.Modal(document.getElementById('closeShiftModal')).show();
+    }
+    document.getElementById('closeShiftForm').addEventListener('submit', function (e) {
+        const t = document.getElementById('closeShiftTime');
+        if (t.value && t.min && t.value < t.min) { e.preventDefault(); alert('Check-out time cannot be earlier than the check-in.'); return; }
+        if (!confirm('Close ' + document.getElementById('closeShiftGuard').textContent + "'s shift with check-out " + t.value.replace('T', ' ') + '?')) { e.preventDefault(); return; }
+        document.getElementById('closeShiftSubmit').disabled = true;
+    });
+</script>

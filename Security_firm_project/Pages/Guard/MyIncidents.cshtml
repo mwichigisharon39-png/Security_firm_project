@@ -1,0 +1,75 @@
+@page
+@model Security_firm_project.Pages.Guard.MyIncidentsModel
+@{
+    ViewData["Title"] = "My Assigned Incidents";
+}
+<h3 class="mb-1"><i class="bi bi-clipboard-check me-2"></i>My assigned incidents</h3>
+<p class="text-muted small mb-3">Incidents your supervisor has asked you to handle. Mark them in progress, then resolved with a short note.</p>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2" id="incidentStatus">@Model.StatusMessage</div>
+}
+@if (!Model.Entries.Any())
+{
+    <div class="text-muted py-4 text-center">No incidents are assigned to you.</div>
+}
+<div class="ob-sections">
+@foreach (var __sec in Security_firm_project.Services.IncidentSections.Split(Model.Entries, Security_firm_project.Services.IncidentSections.IsResolvedForGuard))
+{
+    <details class="ob-section mb-2" open="@__sec.Open" data-ob-section="@__sec.Key">
+        <summary class="fw-semibold px-2 py-2" style="cursor:pointer;"><i class="bi @__sec.Icon me-1"></i>@__sec.Title <span class="badge @__sec.Badge ms-1">@__sec.Items.Count</span></summary>
+        @if (__sec.Items.Count == 0)
+        {
+            <p class="text-muted small px-3 py-2 mb-0">@__sec.Empty</p>
+        }
+        else
+        {
+    <div class="row g-3">
+    @foreach (var e in __sec.Items)
+    {
+        <div class="col-12 col-lg-6" data-ob-id="@e.Id">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between">
+                    <span>OB #@e.Id &middot; @e.Site?.Name &middot; <span class="badge bg-secondary">@e.Priority</span></span>
+                    <span class="badge @(e.GuardStatus == "Resolved" ? "bg-success" : e.GuardStatus == "InProgress" ? "bg-info text-dark" : "bg-primary")">@(e.GuardStatus == "InProgress" ? "In progress" : e.GuardStatus)</span>
+                </div>
+                <div class="card-body">
+                    <div class="small text-muted mb-1">@e.EntryType / @e.IncidentType &middot; logged @e.Timestamp.ToLocalTime().ToString("dd MMM HH:mm") by @e.GuardId</div>
+                    <p class="mb-2">@e.Description</p>
+                    @if (!string.IsNullOrEmpty(e.HandlingInstructions))
+                    {
+                        <div class="alert alert-info py-1 px-2 small mb-2" data-ob-how="@e.Id"><b>How to handle:</b> @e.HandlingInstructions</div>
+                    }
+                    <div class="small text-muted mb-2">Assigned by @e.GuardAssignedBy @e.GuardAssignedAt?.ToLocalTime().ToString("dd MMM HH:mm")</div>
+                    <partial name="_IncidentVerification" model="e" />
+                    @if (e.GuardStatus == "Resolved")
+                    {
+                        <div class="small"><b>Resolution:</b> @e.GuardResolutionNote (@e.GuardResolvedAt?.ToLocalTime().ToString("dd MMM HH:mm"))</div>
+                    }
+                    else
+                    {
+                        <form method="post" asp-page-handler="Update" asp-route-id="@e.Id" enctype="multipart/form-data" class="d-flex flex-column gap-2">
+                            <textarea name="note" maxlength="500" rows="2" class="form-control form-control-sm" placeholder="Short note (required to resolve)">@e.GuardResolutionNote</textarea>
+                            <partial name="_ResolutionPhotoInput" />
+                            <div class="d-flex gap-2">
+                                @if (e.GuardStatus != "InProgress") { <button name="status" value="InProgress" class="btn btn-sm btn-outline-info">Mark in progress</button> }
+                                @if (Security_firm_project.Services.CriticalIncidents.IsCritical(e))
+                                {
+                                    <a class="btn btn-sm btn-outline-danger" href="@Security_firm_project.Services.CriticalIncidents.DetailLink(e.Id)" title="Critical incidents are resolved by an admin">Post update / ready for review</a>
+                                }
+                                else
+                                {
+                                    <button name="status" value="Resolved" class="btn btn-sm btn-success">Mark resolved</button>
+                                }
+                            </div>
+                        </form>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+    </div>
+        }
+    </details>
+}
+</div>

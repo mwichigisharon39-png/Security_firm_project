@@ -1,0 +1,76 @@
+@* Guard & supervisor portals: pop-up for ANY unread message (and new thread replies). Polls /Guard/Messages?handler=Unread every 60s and updates the nav badge.
+   Warnings => mandatory (no dismiss until opened). Other messages => "Later" suppresses for this browser session (sessionStorage) until something new arrives.
+   Skipped on the Messages pages themselves. *@
+@{
+    var gwPath = Context.Request.Path.Value ?? "";
+    var gwIsGuard = User.IsInRole("Guard");
+    var gwIsSup = !gwIsGuard && User.IsInRole("Supervisor") && !User.IsInRole("Admin");
+    var gwList = gwIsGuard ? "/Guard/Messages" : "/Supervisor/MyMessages";
+    var gwRecipient = gwIsGuard || gwIsSup;
+    var gwShow = gwRecipient && !gwPath.StartsWith("/Messages", StringComparison.OrdinalIgnoreCase) && !gwPath.StartsWith(gwList, StringComparison.OrdinalIgnoreCase)
+                 && !gwPath.StartsWith("/Supervisor/GuardMessages", StringComparison.OrdinalIgnoreCase);
+    var gwOnMessages = gwRecipient && !gwShow;
+}
+@if (gwShow || gwOnMessages)
+{
+    if (gwShow)
+    {
+        <div class="modal fade" id="guardMsgModal" tabindex="-1" aria-labelledby="gmTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content" id="gmContent">
+                    <div class="modal-header" id="gmHeader"><h5 class="modal-title" id="gmTitle"></h5></div>
+                    <div class="modal-body"><div class="list-group" id="gmList"></div></div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" id="gmLater">Later</button>
+                        <a class="btn btn-primary" id="gmOpen" href="@gwList"><i class="bi bi-envelope-open me-1"></i>Open messages</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    <script>
+        (function () {
+            var SHOW = @(gwShow ? "true" : "false");
+            var KEY = 'nanosecMsgLater';
+            var LIST = '@gwList';
+            var modal = null, lastSig = null;
+            function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+            function setBadges(n) {
+                document.querySelectorAll('.my-msg-badge').forEach(function (b) { b.textContent = n; b.setAttribute('data-guard-messages-unread', n); b.classList.toggle('d-none', !(n > 0)); });
+            }
+            function render(d) {
+                var el = document.getElementById('guardMsgModal');
+                if (!el || !d || !d.count) { if (modal) modal.hide(); return; }
+                var sig = d.items.map(function (i) { return i.key; }).join(',') + '|' + d.count;
+                if (!d.mandatory && sessionStorage.getItem(KEY) === sig) return;
+                if (sig === lastSig && el.classList.contains('show')) return;
+                lastSig = sig;
+                document.getElementById('gmTitle').innerHTML = (d.mandatory ? '<i class="bi bi-exclamation-triangle me-1"></i>' : '<i class="bi bi-envelope me-1"></i>')
+                    + 'You have ' + d.count + ' unread message' + (d.count === 1 ? '' : 's') + (d.mandatory ? ' (including a warning)' : '');
+                document.getElementById('gmHeader').className = 'modal-header ' + (d.mandatory ? 'bg-danger text-white' : 'bg-primary text-white');
+                document.getElementById('gmContent').className = 'modal-content ' + (d.mandatory ? 'border-danger' : '');
+                document.getElementById('gmList').innerHTML = d.items.map(function (i) {
+                    return '<a class="list-group-item list-group-item-action" href="' + esc(i.url) + '"><span class="badge ' + esc(i.badge) + ' me-2">' + esc(i.type) + '</span>'
+                        + esc(i.subject) + ' <span class="small text-muted d-block">' + esc(i.sent) + '</span></a>';
+                }).join('') + (d.count > d.items.length ? '<div class="small text-muted mt-2">and ' + (d.count - d.items.length) + ' more...</div>' : '');
+                document.getElementById('gmOpen').setAttribute('href', d.url || LIST);
+                var later = document.getElementById('gmLater');
+                later.classList.toggle('d-none', !!d.mandatory);
+                later.onclick = function () { sessionStorage.setItem(KEY, sig); if (modal) modal.hide(); };
+                if (modal) modal.dispose();
+                if (window.bootstrap) {
+                    modal = new bootstrap.Modal(el, { backdrop: d.mandatory ? 'static' : true, keyboard: !d.mandatory });
+                    if (!d.mandatory) el.addEventListener('hidden.bs.modal', function () { sessionStorage.setItem(KEY, sig); }, { once: true });
+                    modal.show();
+                } else { el.style.display = 'block'; el.classList.add('show'); }
+            }
+            function poll() {
+                fetch(LIST + '?handler=Unread', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+                    .then(function (r) { return r.ok && (r.headers.get('content-type') || '').indexOf('json') >= 0 ? r.json() : null; })
+                    .then(function (d) { if (!d) return; setBadges(d.count); if (SHOW) render(d); })
+                    .catch(function () { });
+            }
+            document.addEventListener('DOMContentLoaded', function () { poll(); setInterval(poll, 60000); });
+        })();
+    </script>
+}

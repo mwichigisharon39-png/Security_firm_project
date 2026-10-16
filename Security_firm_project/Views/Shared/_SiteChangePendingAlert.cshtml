@@ -1,0 +1,10 @@
+@inject Security_firm_project.Data.Security_firm_projectContext ScDb
+@{ var scPending = Security_firm_project.Services.SiteChangePending.Count(ScDb, User); }
+@if (scPending > 0)
+{
+    <div class="alert alert-warning d-flex align-items-center gap-2 py-2" id="siteChangePendingAlert">
+        <i class="bi bi-arrow-left-right"></i>
+        <span><b>@scPending</b> client site change request(s) waiting for approval.</span>
+        <a class="alert-link ms-auto" href="/Admin/Clients#site-change-requests">Review</a>
+    </div>
+}

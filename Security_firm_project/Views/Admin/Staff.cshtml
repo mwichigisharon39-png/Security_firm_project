@@ -1,0 +1,146 @@
+@model List<Security_firm_project.Models.StaffMember>
+@{
+    ViewData["Title"] = "Admin - Staff Directory";
+    var sites = ViewBag.Sites as List<Security_firm_project.Models.Site> ?? new();
+    int? siteFilter = ViewBag.SiteFilter as int?;
+    var zones = ViewBag.Zones as List<Security_firm_project.Models.Zone> ?? new();
+    int? zoneFilter = ViewBag.ZoneFilter as int?;
+    string search = ViewBag.Search ?? "";
+    bool showInactive = ViewBag.ShowInactive is bool b && b;
+    string ok = TempData["Success"] as string ?? "";
+    string err = TempData["Error"] as string ?? "";
+}
+
+@if (!string.IsNullOrEmpty(ok)) { <div class="alert alert-success alert-dismissible fade show"><i class="bi bi-check-circle me-1"></i>@ok<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div> }
+@if (!string.IsNullOrEmpty(err)) { <div class="alert alert-danger alert-dismissible fade show"><i class="bi bi-exclamation-triangle me-1"></i>@err<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div> }
+
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Dashboard"><i class="bi bi-speedometer2 me-1"></i>Overview</a></li>
+    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Index"><i class="bi bi-people me-1"></i>Guards</a></li>
+    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Supervisors"><i class="bi bi-person-badge me-1"></i>Supervisors</a></li>
+    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Clients"><i class="bi bi-person-vcard me-1"></i>Clients<partial name="_SiteChangePendingBadge" /></a></li>
+    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Zones"><i class="bi bi-geo-alt-fill me-1"></i>Zones</a></li>
+    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Attendance"><i class="bi bi-calendar-check me-1"></i>Attendance</a></li>
+    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Shifts"><i class="bi bi-clock-history me-1"></i>Shifts</a></li>
+    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Visitors"><i class="bi bi-person-lines-fill me-1"></i>Visitors</a></li>
+    <li class="nav-item"><a class="nav-link active" asp-controller="Admin" asp-action="Staff"><i class="bi bi-person-rolodex me-1"></i>Staff Directory</a></li>
+    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="AddClient"><i class="bi bi-person-plus me-1"></i>Add Client</a></li>
+    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="AuditLogs"><i class="bi bi-journal-check me-1"></i>Audit Logs</a></li>
+    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="DigitalOB"><i class="bi bi-journal-text me-1"></i>Digital OB</a></li>
+</ul>
+
+<div class="card mb-4">
+    <div class="card-header fw-semibold"><i class="bi bi-person-plus me-1"></i>Add a staff member (visitor host)</div>
+    <div class="card-body">
+        <form method="post" asp-controller="Admin" asp-action="CreateStaff" class="row g-2" id="createStaffForm">
+            <div class="col-12 col-md-3"><label class="form-label small">Name *</label><input name="Name" class="form-control form-control-sm" maxlength="120" required /></div>
+            <div class="col-12 col-md-3"><label class="form-label small">Position *</label><input name="Position" class="form-control form-control-sm" maxlength="100" placeholder="e.g. Secretary" required list="positionList" /></div>
+            <div class="col-12 col-md-6"><label class="form-label small">Office location</label><input name="OfficeLocation" class="form-control form-control-sm" maxlength="200" placeholder="e.g. Block B, 2nd floor, Room 204" /></div>
+            <div class="col-12 col-md-4"><label class="form-label small">Email <span class="text-muted">(needed for visitor notifications)</span></label><input name="Email" type="email" class="form-control form-control-sm" maxlength="256" /></div>
+            <div class="col-12 col-md-3"><label class="form-label small">Phone</label><input name="Phone" type="tel" class="form-control form-control-sm" maxlength="30" /></div>
+            <div class="col-12 col-md-5 col-lg-2"><label class="form-label small">Zone</label>
+                <select name="ZoneId" class="form-select form-select-sm staff-zone"><option value="">All zones (org-wide)</option><option value="0">Standalone / no zone</option>@foreach (var z in zones) { <option value="@z.Id">@z.Name</option> }</select></div>
+            <div class="col-12 col-md-5 col-lg-2"><label class="form-label small">Site</label>
+                <select name="SiteId" class="form-select form-select-sm staff-site"><option value="">All sites in zone</option>@foreach (var s in sites) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")">@s.Name</option> }</select></div>
+            <div class="col-12 col-md-2 col-lg-1 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-plus-lg me-1"></i>Add</button></div>
+        </form>
+        <datalist id="positionList">@foreach (var p in Model.Select(m => m.Position).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => p)) { <option value="@p"></option> }</datalist>
+        <hr />
+        <form method="post" asp-controller="Admin" asp-action="ImportStaffCsv" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
+            <span class="small text-muted"><i class="bi bi-filetype-csv me-1"></i>Import CSV (header: <code>Name,Position,OfficeLocation,Email,Phone,Zone,Site</code>; Zone/Site by name, optional; existing Name+Position rows are updated):</span>
+            <input type="file" name="file" accept=".csv,text/csv" class="form-control form-control-sm" style="width:auto" required />
+            <button class="btn btn-sm btn-outline-primary"><i class="bi bi-upload me-1"></i>Import</button>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-person-rolodex me-1"></i>Staff directory (@Model.Count)</span>
+        <form method="get" asp-controller="Admin" asp-action="Staff" class="d-flex gap-2 flex-wrap align-items-center">
+            <select name="siteFilter" class="form-select form-select-sm" style="width:auto">
+                <option value="">All sites</option>
+                @foreach (var s in sites) { <option value="@s.Id" selected="@(siteFilter == s.Id)">@s.Name</option> }
+            </select>
+            <select name="zoneFilter" class="form-select form-select-sm" style="width:auto">
+                <option value="">All zones</option>
+                <option value="0" selected="@(zoneFilter == 0)">Standalone / no zone</option>
+                @foreach (var z in zones) { <option value="@z.Id" selected="@(zoneFilter == z.Id)">@z.Name</option> }
+            </select>
+            <input type="search" name="search" value="@search" placeholder="Name, position, office, email" class="form-control form-control-sm" style="width:auto" />
+            <label class="small text-nowrap"><input type="checkbox" name="showInactive" value="true" checked="@showInactive" /> Show inactive</label>
+            <button class="btn btn-sm btn-outline-primary">Filter</button>
+            <a asp-action="Staff" class="btn btn-sm btn-outline-secondary">Clear</a>
+        </form>
+    </div>
+    <div class="card-body p-0">
+        @if (!Model.Any())
+        {
+            <div class="p-4 text-center text-muted">No staff found. Add hosts above so guards can pick them on the visitor log.</div>
+        }
+        else
+        {
+        <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" id="staffTable">
+            <thead><tr><th>Name</th><th>Position</th><th>Office location</th><th>Email</th><th>Phone</th><th>Zone</th><th>Site</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var s in Model)
+            {
+                <tr data-staff-id="@s.Id" class="@(s.IsActive ? "" : "opacity-50")">
+                    <td class="fw-semibold">@s.Name</td>
+                    <td>@s.Position</td>
+                    <td>@(s.OfficeLocation ?? "-")</td>
+                    <td>@if (string.IsNullOrEmpty(s.Email)) { <span class="text-warning small" title="Host cannot be notified by email">none</span> } else { @s.Email }</td>
+                    <td>@(s.Phone ?? "-")</td>
+                    <td>@(s.SiteId != null ? (s.Site?.Zone?.Name ?? "Standalone") : (s.Zone?.Name ?? "All zones"))</td>
+                    <td>@(s.Site?.Name ?? (s.ZoneId != null ? "All sites in zone" : "All sites"))</td>
+                    <td>@if (s.IsActive) { <span class="badge bg-success">Active</span> } else { <span class="badge bg-secondary">Inactive</span> }</td>
+                    <td class="text-end text-nowrap">
+                        <button type="button" class="btn btn-sm btn-outline-info py-0 px-2" data-bs-toggle="collapse" data-bs-target="#edit-@s.Id"><i class="bi bi-pencil"></i></button>
+                        <form method="post" asp-controller="Admin" asp-action="ToggleStaffActive" class="d-inline"><input type="hidden" name="id" value="@s.Id" /><button class="btn btn-sm btn-outline-warning py-0 px-2" title="@(s.IsActive ? "Deactivate" : "Activate")"><i class="bi @(s.IsActive ? "bi-pause-circle" : "bi-play-circle")"></i></button></form>
+                        <form method="post" asp-controller="Admin" asp-action="DeleteStaff" class="d-inline" onsubmit="return confirm('Delete @s.Name? Past visits keep the recorded host details.');"><input type="hidden" name="id" value="@s.Id" /><button class="btn btn-sm btn-outline-danger py-0 px-2" title="Delete"><i class="bi bi-trash"></i></button></form>
+                    </td>
+                </tr>
+                <tr class="collapse" id="edit-@s.Id">
+                    <td colspan="9">
+                        <form method="post" asp-controller="Admin" asp-action="EditStaff" class="row g-2">
+                                            <input type="hidden" name="Id" value="@s.Id" />
+                            <div class="col-12 col-md-3"><input name="Name" value="@s.Name" class="form-control form-control-sm" maxlength="120" required placeholder="Name" /></div>
+                            <div class="col-12 col-md-3"><input name="Position" value="@s.Position" class="form-control form-control-sm" maxlength="100" required list="positionList" placeholder="Position" /></div>
+                            <div class="col-12 col-md-6"><input name="OfficeLocation" value="@s.OfficeLocation" class="form-control form-control-sm" maxlength="200" placeholder="Office location" /></div>
+                            <div class="col-12 col-md-3"><input name="Email" type="email" value="@s.Email" class="form-control form-control-sm" maxlength="256" placeholder="Email" /></div>
+                            <div class="col-12 col-md-3"><input name="Phone" type="tel" value="@s.Phone" class="form-control form-control-sm" maxlength="30" placeholder="Phone" /></div>
+                            @{ var curZone = s.SiteId != null ? (s.Site?.ZoneId ?? 0) : s.ZoneId; }
+                            <div class="col-6 col-md-2"><select name="ZoneId" class="form-select form-select-sm staff-zone"><option value="" selected="@(curZone == null)">All zones (org-wide)</option><option value="0" selected="@(curZone == 0)">Standalone / no zone</option>@foreach (var z in zones) { <option value="@z.Id" selected="@(curZone == z.Id)">@z.Name</option> }</select></div>
+                            <div class="col-6 col-md-2"><select name="SiteId" class="form-select form-select-sm staff-site"><option value="">All sites in zone</option>@foreach (var site in sites) { <option value="@site.Id" data-zone="@(site.ZoneId?.ToString() ?? "0")" selected="@(s.SiteId == site.Id)">@site.Name</option> }</select></div>
+                            <div class="col-6 col-md-1 d-flex align-items-center"><label class="small"><input type="checkbox" name="IsActive" value="true" checked="@s.IsActive" /> Active</label><input type="hidden" name="IsActive" value="false" /></div>
+                            <div class="col-6 col-md-2"><button class="btn btn-sm btn-primary w-100">Save</button></div>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Zone <-> Site linkage: zone filters the site list; picking a site sets its (single) zone.
+        document.querySelectorAll('form').forEach(f => {
+            const zone = f.querySelector('.staff-zone'), site = f.querySelector('.staff-site');
+            if (!zone || !site) return;
+            const filter = () => {
+                const z = zone.value;
+                [...site.options].forEach(o => { if (!o.value) return; const show = z === '' || o.dataset.zone === z; o.hidden = !show; o.disabled = !show; });
+                if (site.selectedOptions[0] && site.selectedOptions[0].disabled) site.value = '';
+                site.options[0].textContent = z === '' ? 'All sites' : (z === '0' ? 'No specific site' : 'All sites in zone');
+            };
+            zone.addEventListener('change', filter);
+            site.addEventListener('change', () => { const o = site.selectedOptions[0]; if (o && o.value) { zone.value = o.dataset.zone; filter(); } });
+            filter();
+        });
+    </script>
+}

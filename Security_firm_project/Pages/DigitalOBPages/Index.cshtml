@@ -1,0 +1,619 @@
+﻿@page
+@model Security_firm_project.Pages.DigitalOBPages.IndexModel
+@{
+    ViewData["Title"] = "Digital OB Log";
+}
+
+<style>
+    .page-hdr { background:linear-gradient(135deg,#1a2e1a,#1f3d1f); border-radius:14px; padding:1.2rem 1.6rem; margin-bottom:1.25rem; }
+    .page-hdr h2 { font-size:1.25rem; font-weight:700; margin:0; color:#86efac; }
+    .page-hdr p  { font-size:.78rem; color:#6b7280; margin:.15rem 0 0; }
+    .panel { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; overflow:hidden; }
+    .panel-hdr { background:#252525; border-bottom:1px solid #2a2a2a; padding:.6rem 1rem; font-weight:600; font-size:.875rem; }
+    .bp-high     { background:#fee2e2; color:#dc2626; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+    .bp-critical { background:#fce7f3; color:#9d174d; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+    .bp-medium   { background:#fef3c7; color:#92400e; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+    .bp-low      { background:#d1fae5; color:#065f46; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+    .lbl { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#6b7280; }
+
+    /* â”€â”€ Voice Recorder â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+    #voiceRecorderSection { margin-top:.75rem; }
+    #recorderWidget {
+        background:#111827;
+        border:1px solid #374151;
+        border-radius:10px;
+        padding:.75rem 1rem;
+        display:flex;
+        align-items:center;
+        gap:.75rem;
+        flex-wrap:wrap;
+    }
+    #btnRecord {
+        width:42px; height:42px;
+        border-radius:50%;
+        border:2px solid #ef4444;
+        background:transparent;
+        color:#ef4444;
+        font-size:1.1rem;
+        cursor:pointer;
+        transition:all .2s;
+        display:flex; align-items:center; justify-content:center;
+        flex-shrink:0;
+    }
+    #btnRecord.recording { background:#ef4444; color:#fff; animation:pulse 1s infinite; }
+    #btnRecord:disabled  { opacity:.4; cursor:not-allowed; }
+    @@keyframes pulse {
+        0%,100% { box-shadow:0 0 0 0 rgba(239,68,68,.5); }
+        50%      { box-shadow:0 0 0 8px rgba(239,68,68,0); }
+    }
+    #recorderTimer { font-size:.78rem; color:#9ca3af; min-width:38px; }
+    #recorderStatus { font-size:.75rem; color:#6b7280; flex:1; }
+    #recorderStatus.active  { color:#f87171; }
+    #recorderStatus.ready   { color:#34d399; }
+    #audioPlayback { flex:1; min-width:200px; }
+    #audioPlayback audio { width:100%; height:32px; }
+    #btnDiscard { font-size:.75rem; color:#6b7280; background:none; border:none; cursor:pointer; text-decoration:underline; }
+    #btnDiscard:hover { color:#ef4444; }
+    #criticalBanner {
+        display:none;
+        background:linear-gradient(90deg,#7f1d1d,#9d174d);
+        border-radius:8px;
+        padding:.55rem .85rem;
+        font-size:.78rem;
+        color:#fca5a5;
+        gap:.5rem;
+        align-items:center;
+        margin-top:.5rem;
+    }
+    #criticalBanner.show { display:flex; }
+    #voiceNoteHiddenInput { display:none; }
+</style>
+
+<div class="page-hdr d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <h2><i class="bi bi-journal-text me-2"></i>Digital Occurrence Book</h2>
+        <p>All incident and routine log entries across sites</p>
+    </div>
+    <button class="btn btn-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#newEntryForm">
+        <i class="bi bi-plus-lg me-1"></i>New Entry
+    </button>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") d-flex align-items-center gap-2 mb-3">
+        <i class="bi @(Model.IsSuccess ? "bi-check-circle-fill" : "bi-trash3-fill")"></i>@Model.StatusMessage
+    </div>
+}
+
+<!-- New Entry Form (collapsible) -->
+<div class="collapse mb-3" id="newEntryForm">
+    <div class="panel">
+        <div class="panel-hdr"><i class="bi bi-pencil-square me-1" style="color:#f38b1c;"></i>Log New Entry</div>
+        <div class="p-3">
+            <form method="post" enctype="multipart/form-data" id="obForm">
+                <div class="row g-2 mb-2">
+                    <div class="col-12 col-md-7">
+                        <label class="form-label lbl">Entry Type</label>
+                        <div class="btn-group w-100" role="group" aria-label="Entry type">
+                            <input type="radio" class="btn-check" asp-for="NewEntry.EntryType" value="Incident" id="typeIncident" autocomplete="off" />
+                            <label class="btn btn-outline-info btn-sm" for="typeIncident"><i class="bi bi-exclamation-octagon me-1"></i>Incident</label>
+                            <input type="radio" class="btn-check" asp-for="NewEntry.EntryType" value="Complaint" id="typeComplaint" autocomplete="off" />
+                            <label class="btn btn-outline-warning btn-sm" for="typeComplaint"><i class="bi bi-chat-left-text me-1"></i>Complaint</label>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-5">
+                        <label class="form-label lbl">Shift</label>
+                        @if (Model.IsGuardUser)
+                        {
+                            <div class="form-control form-control-sm bg-transparent" aria-readonly="true"><i class="bi @(Model.NewEntry.Shift == "Night" ? "bi-moon-stars" : "bi-sun") me-1"></i>@(Model.GuardShiftLabel ?? Model.NewEntry.Shift + " shift")</div>
+                        }
+                        else
+                        {
+                        <div class="btn-group w-100" role="group" aria-label="Shift">
+                            <input type="radio" class="btn-check" asp-for="NewEntry.Shift" value="Day" id="shiftDay" autocomplete="off" />
+                            <label class="btn btn-outline-light btn-sm" for="shiftDay"><i class="bi bi-sun me-1"></i>Day</label>
+                            <input type="radio" class="btn-check" asp-for="NewEntry.Shift" value="Night" id="shiftNight" autocomplete="off" />
+                            <label class="btn btn-outline-secondary btn-sm" for="shiftNight"><i class="bi bi-moon-stars me-1"></i>Night</label>
+                        </div>
+                        }
+                    </div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-md-4">
+                        <label class="form-label lbl">Guard ID</label>
+                        @if (Model.IsGuardUser)
+                        {
+                            <input asp-for="NewEntry.GuardId" class="form-control form-control-sm" readonly />
+                        }
+                        else
+                        {
+                            <input asp-for="NewEntry.GuardId" class="form-control form-control-sm" placeholder="guard@security.com" required />
+                        }
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label lbl">Site</label>
+                        <select asp-for="NewEntry.SiteId" asp-items="Model.SiteList" class="form-select form-select-sm" required>
+                            <option value="">-- Select site --</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label lbl">Category</label>
+                        <select asp-for="NewEntry.IncidentType" class="form-select form-select-sm" required>
+                            <option value="Routine Log">Routine Log</option>
+                            <option value="Security Breach">Security Breach</option>
+                            <option value="Visitor">Visitor</option>
+                            <option value="Maintenance">Maintenance</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label lbl">Priority</label>
+                        <select asp-for="NewEntry.Priority" class="form-select form-select-sm" id="prioritySelect" required>
+                            <option value="Low">Low</option>
+                            <option value="Medium">Medium</option>
+                            <option value="High">High</option>
+                            <option value="Critical">Critical</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label lbl">Description</label>
+                    <textarea asp-for="NewEntry.Description" class="form-control form-control-sm" rows="2" required></textarea>
+                </div>
+
+                <!-- â•â• Voice Recorder Section â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+                <!-- Media Section: Photo and Audio -->
+                <div class="row g-2 mb-2">
+                    <!-- Photo Section -->
+                    <div class="col-12 col-md-6">
+                        <div class="p-2 rounded h-100" style="background:#111827;border:1px solid #374151;">
+                            <label class="form-label lbl mb-2"><i class="bi bi-camera-fill text-info me-1"></i>Incident Photo <span class="text-muted" style="font-weight:400;text-transform:none;">(optional)</span></label>
+                            <partial name="_CameraCapture" view-data='new ViewDataDictionary(ViewData) { ["Name"] = "IncidentPhoto", ["Base64Name"] = "IncidentPhotoBase64", ["FileName"] = "incident.jpg", ["Hint"] = "Point the camera at the incident, then Capture." }' />
+                        </div>
+                    </div>
+
+                    <!-- Voice Recorder Section -->
+                    <div class="col-12 col-md-6">
+                        <div class="p-2 rounded h-100" style="background:#111827;border:1px solid #374151;" id="voiceRecorderSection">
+                    <label class="form-label lbl d-flex align-items-center gap-1">
+                        <i class="bi bi-mic-fill" style="color:#f87171;"></i>
+                        Voice Note
+                        <span class="text-muted" style="font-weight:400;text-transform:none;letter-spacing:0;">(optional â€” required for Critical incidents)</span>
+                    </label>
+
+                    <!-- Critical warning banner -->
+                    <div id="criticalBanner">
+                        <i class="bi bi-exclamation-triangle-fill"></i>
+                        <span>âš  Critical incident detected â€” please record a voice note to accompany this log entry.</span>
+                    </div>
+
+                    <div id="recorderWidget" class="mt-2">
+                        <!-- Record / Stop button -->
+                        <button type="button" id="btnRecord" title="Start recording">
+                            <i class="bi bi-mic-fill" id="btnRecordIcon"></i>
+                        </button>
+
+                        <!-- Timer -->
+                        <span id="recorderTimer">0:00</span>
+
+                        <!-- Status text -->
+                        <span id="recorderStatus">Tap mic to record</span>
+
+                        <!-- Playback (hidden until recording is ready) -->
+                        <div id="audioPlayback" style="display:none;">
+                            <audio id="audioPreview" controls></audio>
+                        </div>
+
+                        <!-- Discard link -->
+                        <button type="button" id="btnDiscard" style="display:none;" title="Discard recording">
+                            <i class="bi bi-x-circle me-1"></i>Discard
+                        </button>
+                    </div>
+
+                            <!-- Hidden file input sent with the form -->
+                            <input type="file" name="VoiceNote" id="voiceNoteHiddenInput" accept="audio/*" />
+                        </div>
+                    </div>
+                </div>
+                <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+
+                <div class="mt-3 d-flex align-items-center gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm" id="btnSubmit">
+                        <i class="bi bi-send me-1"></i>Submit
+                    </button>
+                    <span id="submitNote" class="text-muted" style="font-size:.72rem;display:none;">
+                        Recording will be attached automatically.
+                    </span>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Filters -->
+<form method="get" class="d-flex gap-2 mb-3 flex-wrap">
+    <select name="FilterPriority" class="form-select form-select-sm" style="max-width:160px;">
+        <option value="">All Priorities</option>
+        @foreach (var p in new[] { "Low", "Medium", "High", "Critical" })
+        {
+            if (Model.FilterPriority == p)
+            {
+                <option value="@p" selected>@p</option>
+            }
+            else
+            {
+                <option value="@p">@p</option>
+            }
+        }
+    </select>
+    <select name="FilterSiteId" class="form-select form-select-sm" style="max-width:200px;">
+        <option value="">All Sites</option>
+        @foreach (var item in Model.SiteList)
+        {
+            if (Model.FilterSiteId?.ToString() == item.Value)
+            {
+                <option value="@item.Value" selected>@item.Text</option>
+            }
+            else
+            {
+                <option value="@item.Value">@item.Text</option>
+            }
+        }
+    </select>
+    <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-funnel me-1"></i>Filter</button>
+    <a asp-page="./Index" class="btn btn-secondary btn-sm">Clear</a>
+</form>
+
+<!-- Split tabs: Incidents vs Complaints -->
+<ul class="nav nav-pills mb-2 gap-1" style="font-size:.82rem;">
+    @{
+        string TabClass(string t) => (Model.FilterEntryType ?? "") == t ? "nav-link active" : "nav-link";
+    }
+    <li class="nav-item"><a class="@TabClass("")" asp-page="./Index" asp-route-FilterEntryType=""
+        asp-route-FilterPriority="@Model.FilterPriority" asp-route-FilterSiteId="@Model.FilterSiteId"
+        style="background:@((Model.FilterEntryType ?? "") == "" ? "#2563eb" : "#2a2a2a");color:#e5e7eb;">All</a></li>
+    <li class="nav-item"><a class="@TabClass("Incident")" asp-page="./Index" asp-route-FilterEntryType="Incident"
+        asp-route-FilterPriority="@Model.FilterPriority" asp-route-FilterSiteId="@Model.FilterSiteId"
+        style="background:@(Model.FilterEntryType == "Incident" ? "#0ea5e9" : "#2a2a2a");color:#e5e7eb;"><i class="bi bi-exclamation-octagon me-1"></i>Incidents</a></li>
+    <li class="nav-item"><a class="@TabClass("Complaint")" asp-page="./Index" asp-route-FilterEntryType="Complaint"
+        asp-route-FilterPriority="@Model.FilterPriority" asp-route-FilterSiteId="@Model.FilterSiteId"
+        style="background:@(Model.FilterEntryType == "Complaint" ? "#d97706" : "#2a2a2a");color:#e5e7eb;"><i class="bi bi-chat-left-text me-1"></i>Complaints</a></li>
+</ul>
+
+<!-- Entries table -->
+<div class="panel">
+    <div class="panel-hdr d-flex align-items-center justify-content-between">
+        <span><i class="bi bi-list-ul me-1" style="color:#f38b1c;"></i>Log Entries</span>
+        <span class="badge bg-secondary">@Model.Entries.Count</span>
+    </div>
+    @if (!Model.Entries.Any())
+    {
+        <p class="text-muted small p-3 mb-0">No entries found.</p>
+    }
+    else
+    {
+        <div class="ob-sections">
+        @foreach (var __sec in Security_firm_project.Services.IncidentSections.Split(Model.Entries, awaiting: User.IsInRole("Admin") || User.IsInRole("Supervisor")))
+        {
+            <details class="ob-section mb-2" open="@__sec.Open" data-ob-section="@__sec.Key">
+                <summary class="fw-semibold px-2 py-2" style="cursor:pointer;"><i class="bi @__sec.Icon me-1"></i>@__sec.Title <span class="badge @__sec.Badge ms-1">@__sec.Items.Count</span></summary>
+                @if (__sec.Items.Count == 0)
+                {
+                    <p class="text-muted small px-3 py-2 mb-0">@__sec.Empty</p>
+                }
+                else
+                {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
+                    <thead>
+                        <tr><th>Guard</th><th>Type</th><th>Site</th><th>Category</th><th>Description</th><th>Priority</th><th>Status</th><th>Photo</th><th>Voice</th><th>Time</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in __sec.Items)
+                        {
+                            var pc = e.Priority?.ToLower() switch
+                            {
+                                "critical" => "bp-critical",
+                                "high"     => "bp-high",
+                                "medium"   => "bp-medium",
+                                _          => "bp-low"
+                            };
+                            var typeCls = e.EntryType == "Complaint" ? "bp-medium" : "bp-high";
+                            var statusCls = e.Status switch { "Resolved" => "bp-low", "Assigned" => "bp-medium", _ => "bp-high" };
+                            <tr>
+                                <td>@e.GuardId</td>
+                                <td><span class="@typeCls">@e.EntryType</span><span class="text-muted d-block" style="font-size:.68rem;"><i class="bi @(e.Shift == "Night" ? "bi-moon-stars" : "bi-sun") me-1"></i>@(string.IsNullOrEmpty(e.Shift) ? "Day" : e.Shift)</span></td>
+                                <td>@(e.Site?.Name ?? "â€”")</td>
+                                <td>@e.IncidentType</td>
+                                <td class="text-truncate" style="max-width:200px;">@e.Description</td>
+                                <td><span class="@pc">@e.Priority</span></td>
+                                <td><span class="@statusCls">@e.Status</span></td>
+                                <td>
+                                    @if (!string.IsNullOrEmpty(e.PhotoPath))
+                                    {
+                                        <a href="/@e.PhotoPath" target="_blank" title="View incident photo">
+                                            <img src="/@e.PhotoPath" alt="photo" style="width:36px;height:36px;object-fit:cover;border-radius:4px;border:1px solid #444;" />
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrEmpty(e.VoiceNotePath))
+                                    {
+                                        <audio controls style="height:28px;min-width:160px;">
+                                            <source src="/@e.VoiceNotePath" />
+                                        </audio>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">â€”</span>
+                                    }
+                                </td>
+                                <td style="white-space:nowrap;">@e.Timestamp.ToString("dd MMM HH:mm")@if (__sec.Key != "unresolved") { <div class="small text-success">@Security_firm_project.Services.IncidentSections.ResolvedInfo(e)</div> }<partial name="_IncidentVerification" model="e" /></td>
+                                <td>
+                                    @if (User.IsInRole("Admin"))
+                                    {
+                                        <form method="post" asp-page-handler="Delete" class="d-inline">
+                                            <input type="hidden" name="id" value="@e.Id" />
+                                            <button type="submit" class="btn btn-sm py-0 px-1"
+                                                    style="background:transparent;border:none;color:#6b7280;"
+                                                    onclick="return confirm('Delete this entry?')">
+                                                <i class="bi bi-trash3"></i>
+                                            </button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                            @if (Model.CanManage)
+                            {
+                                <tr style="background:#181818;">
+                                    <td colspan="10" class="py-2">
+                                        <div class="row g-2 align-items-end">
+                                            <div class="col-12 col-lg-5">
+                                                <form method="post" asp-page-handler="Assign" class="d-flex flex-wrap gap-1 align-items-center">
+                                                    <input type="hidden" name="AssignId" value="@e.Id" />
+                                                    <span class="lbl me-1">Assign</span>
+                                                    <select name="AssignSupervisor" class="form-select form-select-sm" style="max-width:170px;">
+                                                        <option value="">-- Supervisor --</option>
+                                                        @foreach (var o in Model.SupervisorOptions)
+                                                        {
+                                                            <option value="@o.Value" selected="@(o.Value == e.AssignedSupervisor)">@o.Text</option>
+                                                        }
+                                                    </select>
+                                                    <select name="AssignAdmin" class="form-select form-select-sm" style="max-width:150px;">
+                                                        <option value="">-- Admin --</option>
+                                                        @foreach (var o in Model.AdminOptions)
+                                                        {
+                                                            <option value="@o.Value" selected="@(o.Value == e.AssignedAdmin)">@o.Text</option>
+                                                        }
+                                                    </select>
+                                                    <button type="submit" class="btn btn-sm btn-outline-info py-0"><i class="bi bi-person-check me-1"></i>Save</button>
+                                                </form>
+                                            </div>
+                                            <div class="col-12 col-lg-7">
+                                                @if (e.Status == "Resolved")
+                                                {
+                                                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                                                        <span class="bp-low">Resolved @e.ResolvedAt?.ToString("dd MMM HH:mm")</span>
+                                                        <span class="text-muted small">@(string.IsNullOrEmpty(e.ResolutionNotes) ? "No notes" : e.ResolutionNotes)</span>
+                                                        <form method="post" asp-page-handler="Reopen" class="d-inline">
+                                                            <input type="hidden" name="id" value="@e.Id" />
+                                                            <button type="submit" class="btn btn-sm btn-outline-secondary py-0">Reopen</button>
+                                                        </form>
+                                                    </div>
+                                                }
+                                                else if (Security_firm_project.Services.CriticalIncidents.IsCritical(e) && !User.IsInRole("Admin"))
+                                                {
+                                                    <span class="small text-danger"><i class="bi bi-shield-exclamation me-1"></i>Critical - only an admin can resolve. <a href="@Security_firm_project.Services.CriticalIncidents.DetailLink(e.Id)">Timeline / updates</a></span>
+                                                }
+                                                else
+                                                {
+                                                    <form method="post" asp-page-handler="Resolve" enctype="multipart/form-data" class="d-flex flex-wrap gap-1 align-items-center">
+                                                        <input type="hidden" name="ResolveId" value="@e.Id" />
+                                                        <span class="lbl me-1">Resolve</span>
+                                                        <input type="text" name="ResolutionNotes" class="form-control form-control-sm" style="max-width:280px;" placeholder="Resolution notes (required)" required />
+                                                        <partial name="_ResolutionPhotoInput" />
+                                                        <button type="submit" class="btn btn-sm btn-outline-success py-0"><i class="bi bi-check2-all me-1"></i>Mark Resolved</button>
+                                                    </form>
+                                                }
+                                            </div>
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(e.AssignedSupervisor) || !string.IsNullOrEmpty(e.AssignedAdmin))
+                                        {
+                                            <div class="text-muted mt-1" style="font-size:.72rem;">
+                                                <i class="bi bi-person-arms-up me-1"></i>
+                                                Sup: @(string.IsNullOrEmpty(e.AssignedSupervisor) ? "—" : e.AssignedSupervisor)
+                                                <span class="mx-1">|</span>
+                                                Admin: @(string.IsNullOrEmpty(e.AssignedAdmin) ? "—" : e.AssignedAdmin)
+                                            </div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+                }
+            </details>
+        }
+        </div>
+    }
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    'use strict';
+
+    // â”€â”€ DOM refs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    const priorityEl      = document.getElementById('prioritySelect');
+    const criticalBanner  = document.getElementById('criticalBanner');
+    const btnRecord       = document.getElementById('btnRecord');
+    const btnRecordIcon   = document.getElementById('btnRecordIcon');
+    const btnDiscard      = document.getElementById('btnDiscard');
+    const timerEl         = document.getElementById('recorderTimer');
+    const statusEl        = document.getElementById('recorderStatus');
+    const audioPlayback   = document.getElementById('audioPlayback');
+    const audioPreview    = document.getElementById('audioPreview');
+    const hiddenInput     = document.getElementById('voiceNoteHiddenInput');
+    const submitNote      = document.getElementById('submitNote');
+    const form            = document.getElementById('obForm');
+
+    // â”€â”€ State â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    let mediaRecorder = null;
+    let chunks        = [];
+    let timerInterval = null;
+    let seconds       = 0;
+    let recordedBlob  = null;
+    let stream        = null;
+
+    // â”€â”€ Priority change â†’ show/hide critical banner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    priorityEl?.addEventListener('change', () => {
+        const isCritical = priorityEl.value === 'Critical';
+        criticalBanner.classList.toggle('show', isCritical);
+        if (isCritical && !recordedBlob) {
+            statusEl.textContent = 'Recording recommended for Critical incidents';
+        }
+    });
+
+    // â”€â”€ Timer helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    function startTimer() {
+        seconds = 0;
+        timerEl.textContent = '0:00';
+        timerInterval = setInterval(() => {
+            seconds++;
+            const m = Math.floor(seconds / 60);
+            const s = String(seconds % 60).padStart(2, '0');
+            timerEl.textContent = `${m}:${s}`;
+
+            // Auto-stop at 10 minutes
+            if (seconds >= 600) stopRecording();
+        }, 1000);
+    }
+
+    function stopTimer() {
+        clearInterval(timerInterval);
+        timerInterval = null;
+    }
+
+    // â”€â”€ Start recording â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    async function startRecording() {
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch (e) {
+            statusEl.textContent = 'Microphone access denied.';
+            statusEl.className   = '';
+            return;
+        }
+
+        chunks = [];
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+            ? 'audio/webm;codecs=opus'
+            : MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')
+                ? 'audio/ogg;codecs=opus'
+                : 'audio/wav';
+
+        mediaRecorder = new MediaRecorder(stream, { mimeType });
+        mediaRecorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+        mediaRecorder.onstop = onRecordingStopped;
+        mediaRecorder.start(250); // collect every 250 ms
+
+        btnRecord.classList.add('recording');
+        btnRecordIcon.className = 'bi bi-stop-fill';
+        btnRecord.title         = 'Stop recording';
+        statusEl.textContent    = 'Recordingâ€¦';
+        statusEl.className      = 'active';
+        btnDiscard.style.display = 'none';
+        audioPlayback.style.display = 'none';
+        submitNote.style.display = 'none';
+        startTimer();
+    }
+
+    // â”€â”€ Stop recording â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    function stopRecording() {
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+            mediaRecorder.stop();
+        }
+        stopTimer();
+        stream?.getTracks().forEach(t => t.stop());
+    }
+
+    // â”€â”€ Recording stopped â†’ attach to form â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    function onRecordingStopped() {
+        const mime = mediaRecorder.mimeType || 'audio/webm';
+        recordedBlob = new Blob(chunks, { type: mime });
+
+        const ext = mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : 'webm';
+        const file = new File([recordedBlob], `voice-note.${ext}`, { type: mime });
+
+        // Attach to the hidden file input via DataTransfer
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        hiddenInput.files = dt.files;
+
+        // Show playback
+        audioPreview.src = URL.createObjectURL(recordedBlob);
+        audioPlayback.style.display = 'block';
+
+        btnRecord.classList.remove('recording');
+        btnRecordIcon.className  = 'bi bi-mic-fill';
+        btnRecord.title          = 'Re-record';
+        statusEl.textContent     = `Ready (${timerEl.textContent})`;
+        statusEl.className       = 'ready';
+        btnDiscard.style.display = 'inline';
+        submitNote.style.display = 'inline';
+    }
+
+    // â”€â”€ Record / stop toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    btnRecord?.addEventListener('click', () => {
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+            stopRecording();
+        } else {
+            startRecording();
+        }
+    });
+
+    // â”€â”€ Discard recording â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    btnDiscard?.addEventListener('click', () => {
+        recordedBlob = null;
+        chunks       = [];
+        const dt = new DataTransfer();
+        hiddenInput.files = dt.files;
+
+        audioPreview.src = '';
+        audioPlayback.style.display  = 'none';
+        btnDiscard.style.display     = 'none';
+        submitNote.style.display     = 'none';
+        timerEl.textContent          = '0:00';
+        statusEl.textContent         = 'Tap mic to record';
+        statusEl.className           = '';
+    });
+
+    // â”€â”€ Pre-submit guard: warn if Critical and no recording â”€â”€â”€â”€â”€â”€â”€
+    form?.addEventListener('submit', e => {
+        if (priorityEl?.value === 'Critical' && !hiddenInput.files.length) {
+            const go = confirm(
+                'âš  This is a Critical incident but no voice note has been recorded.\n\n' +
+                'Press OK to submit without a recording, or Cancel to go back and record one.'
+            );
+            if (!go) e.preventDefault();
+        }
+    });
+
+    // â”€â”€ MediaRecorder not supported â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+    if (!window.MediaRecorder) {
+        if (btnRecord) {
+            btnRecord.disabled = true;
+            statusEl.textContent = 'Voice recording not supported in this browser.';
+        }
+    }
+})();
+</script>
+}
+

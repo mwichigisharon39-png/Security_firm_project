@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Client Portal - NanoSec Security</title>
+    
+    <link rel="stylesheet" href="/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="/css/site.css?v=XkjVe0Su9rx4zBmQ6j2DdLqLF-ThZeQLuAhO3ey5Eio" />
+    <link rel="stylesheet" href="/Security_firm_project.styles.css?v=wqpMqZoQBn1AfIrHgiipBA-Tbc7ItkHwVrxNHM_BGA8" />
+    <style>
+        html, body { background-color:#121212; color:#e5e7eb; min-height:100vh; }
+
+        .navbar-custom { background-color:#000 !important; border-bottom:1px solid #1f1f1f; }
+        .navbar-brand  { color:#4169E1 !important; font-weight:800; font-size:1.2rem; letter-spacing:.4px; }
+        .navbar-brand:hover { color:#3b82f6 !important; }
+
+        .nav-link { color:#e5e7eb !important; font-size:.875rem; font-weight:500; padding:.45rem .85rem !important; border-radius:6px; transition:color .15s,background-color .15s; }
+        .nav-link:hover, .nav-link:focus { color:#f38b1c !important; background-color:rgba(243,139,28,.09); }
+
+        .role-badge { font-size:.65rem; font-weight:700; padding:2px 7px; border-radius:10px; vertical-align:middle; margin-left:4px; }
+        .role-badge-admin      { background:rgba(243,139,28,.15); color:#f38b1c; }
+        .role-badge-supervisor { background:rgba(96,165,250,.15);  color:#60a5fa; }
+        .role-badge-guard      { background:rgba(34,197,94,.15);   color:#22c55e; }
+        .role-badge-client     { background:rgba(167,139,250,.15); color:#a78bfa; }
+
+        .navbar-toggler { border-color:#333; }
+        .navbar-toggler-icon { filter:invert(1); }
+
+        .card { background-color:#1e1e1e; border:1px solid #2a2a2a; color:#e5e7eb; }
+        .card-header { background-color:#252525; border-bottom:1px solid #2a2a2a; font-weight:600; }
+
+        .table { --bs-table-bg:#1e1e1e; --bs-table-striped-bg:#242424; --bs-table-hover-bg:#2a2a2a; --bs-table-border-color:#2e2e2e; color:#e5e7eb; }
+        .table th { color:#9ca3af; border-bottom-color:#333; }
+        .table td { border-color:#2e2e2e; }
+
+        .form-control, .form-select { background-color:#1e1e1e; border-color:#3a3a3a; color:#e5e7eb; }
+        .form-control:focus, .form-select:focus { background-color:#252525; border-color:#f38b1c; color:#e5e7eb; box-shadow:0 0 0 3px rgba(243,139,28,.2); }
+        .form-control::placeholder { color:#6b7280; }
+        .input-group-text { background-color:#252525; border-color:#3a3a3a; color:#9ca3af; }
+
+        .btn-primary { background-color:#f38b1c; border-color:#f38b1c; color:#fff; font-weight:600; }
+        .btn-primary:hover, .btn-primary:focus { background-color:#d97a14; border-color:#d97a14; }
+        .btn-secondary { background-color:#2a2a2a; border-color:#3a3a3a; color:#e5e7eb; }
+
+        .alert-success { background-color:#052e16; border-color:#166534; color:#86efac; }
+        .alert-danger  { background-color:#2d0a0a; border-color:#7f1d1d; color:#fca5a5; }
+        .alert-warning { background-color:#2d1f00; border-color:#78350f; color:#fcd34d; }
+        .alert-info    { background-color:#0c1a2e; border-color:#1e40af; color:#93c5fd; }
+    </style>
+</head>
+<body>
+    <header b-yvs1aibw00>
+        <nav b-yvs1aibw00 class="navbar navbar-expand-sm navbar-dark navbar-custom mb-3">
+            <div b-yvs1aibw00 class="container">
+
+                <!-- Brand — links to role home -->
+                    <a class="navbar-brand" href="/Client/Dashboard">
+                        <svg b-yvs1aibw00 width="24" height="24" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-1">
+                            <circle b-yvs1aibw00 cx="34" cy="48" r="12" fill="#4169E1"/>
+                            <path b-yvs1aibw00 d="M24 36 C 24 22, 44 22, 44 36" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
+                            <path b-yvs1aibw00 d="M20 30 C 20 12, 48 12, 48 30" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
+                            <path b-yvs1aibw00 d="M16 24 C 16 2, 52 2, 52 24" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
+                        </svg>
+                        NanoSec
+                        <span b-yvs1aibw00 class="role-badge role-badge-client">Client</span>
+                    </a>
+
+                <button b-yvs1aibw00 class="navbar-toggler" type="button"
+                        data-bs-toggle="collapse" data-bs-target=".navbar-collapse"
+                        aria-controls="navbarSupportedContent"
+                        aria-expanded="false" aria-label="Toggle navigation">
+                    <span b-yvs1aibw00 class="navbar-toggler-icon"></span>
+                </button>
+
+                <div b-yvs1aibw00 class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
+                    <ul b-yvs1aibw00 class="navbar-nav flex-grow-1 gap-1">
+
+                            <li b-yvs1aibw00 class="nav-item">
+                                <a class="nav-link" href="/Client/Dashboard">
+                                    <i b-yvs1aibw00 class="bi bi-speedometer2 me-1"></i>Portal
+                                </a>
+                            </li>
+
+                    </ul>
+
+                    <!-- Right: username + sign-out -->
+                    <ul b-yvs1aibw00 class="navbar-nav align-items-center gap-2">
+                            <li b-yvs1aibw00 class="nav-item d-none d-sm-block">
+                                <span b-yvs1aibw00 style="font-size:.78rem;color:#6b7280;">
+                                    <i b-yvs1aibw00 class="bi bi-person-circle me-1"></i>maryoti@gmail.com
+                                </span>
+                            </li>
+                            <li b-yvs1aibw00 class="nav-item">
+                                <form method="post" action="/Account/Logout" class="d-inline">
+                                    <button b-yvs1aibw00 type="submit" class="nav-link btn btn-link p-0"
+                                            style="color:#e5e7eb;font-size:.875rem;">
+                                        <i b-yvs1aibw00 class="bi bi-box-arrow-right me-1"></i>Sign out
+                                    </button>
+                                </form>
+                            </li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <div b-yvs1aibw00 class="container">
+        <main b-yvs1aibw00 role="main" class="pb-4">
+            
+<style>
+    .role-header { background:linear-gradient(135deg,#0c1a2e 0%,#1a2d4a 100%); border-radius:14px; padding:1.25rem 1.75rem; margin-bottom:1.5rem; }
+    .role-header h2 { font-size:1.3rem; font-weight:700; margin:0; color:#93c5fd; }
+    .role-header p  { font-size:.8rem; color:#6b7280; margin:.2rem 0 0; }
+    .portal-card { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; }
+    .portal-card .card-header { background:#252525; border-bottom:1px solid #2a2a2a; font-weight:600; font-size:.9rem; }
+    .section-label { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#6b7280; }
+    .status-open     { background:#2d1f00; color:#fcd34d; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .status-resolved { background:#052e16; color:#86efac; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .status-closed   { background:#1f1f1f; color:#9ca3af; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .guard-dot { width:8px; height:8px; background:#22c55e; border-radius:50%; display:inline-block; margin-right:5px; }
+    /* Tables styling */
+    .table { background-color:#1e1e1e !important; color:#e5e7eb !important; --bs-table-bg:#1e1e1e !important; }
+    .table th { background-color:#252525 !important; color:#9ca3af !important; border-bottom:1px solid #333 !important; }
+    .table td { color:#e5e7eb !important; background-color:transparent !important; border-bottom:1px solid #2e2e2e !important; }
+    .table-hover tbody tr:hover td { background-color:rgba(96,165,250,.08) !important; color:#fff !important; }
+</style>
+
+<!-- Header -->
+<div class="role-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <h2><i class="bi bi-person-workspace me-2"></i>Client Portal</h2>
+        <p>Logged in as <strong style="color:#93c5fd;">maryoti@gmail.com</strong> &mdash; Wednesday, 07 October 2026</p>
+    </div>
+</div>
+
+<!-- Status message -->
+
+<div class="row g-3">
+
+    <!-- ── Site Overview ────────────────────────────────────── -->
+    <div class="col-12 col-md-6">
+        <div class="portal-card h-100">
+            <div class="card-header d-flex align-items-center gap-2">
+                <i class="bi bi-building" style="color:#93c5fd;"></i> Your Sites
+            </div>
+            <div class="p-3">
+                    <div class="list-group list-group-flush">
+                            <div class="list-group-item bg-transparent" style="border-color:#2a2a2a!important;">
+                                <div class="fw-600 small">westview</div>
+                                <div class="text-muted" style="font-size:.74rem;">P.O BOX 45-02 Wiyaki</div>
+                                <div class="text-muted mt-1" style="font-size:.72rem;">
+                                    <i class="bi bi-geo-alt me-1"></i>-0.0001, 36.8127
+                                    &nbsp;&nbsp;
+                                    <i class="bi bi-circle me-1"></i>Geofence: 100 m
+                                </div>
+                            </div>
+                    </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Active Guards ─────────────────────────────────────── -->
+    <div class="col-12 col-md-6">
+        <div class="portal-card h-100">
+            <div class="card-header d-flex align-items-center gap-2">
+                <i class="bi bi-person-check-fill" style="color:#22c55e;"></i> Active Guards Today
+            </div>
+            <div class="p-0">
+                    <table class="table table-sm mb-0" style="font-size:.82rem;">
+                        <thead>
+                            <tr><th>Guard</th><th>Site</th><th>Time</th></tr>
+                        </thead>
+                        <tbody>
+                                <tr>
+                                    <td><span class="guard-dot"></span>Kiprono.110</td>
+                                    <td>westview</td>
+                                    <td>
+                                        <div class="d-flex align-items-center justify-content-between">
+                                            <span>09:11</span>
+                                                <a href="https://www.google.com/maps?q=-0.0001,36.8127" target="_blank"
+                                                   class="btn btn-sm btn-outline-info py-0 px-1 ms-1 d-inline-flex align-items-center gap-1"
+                                                   style="font-size:.68rem;" title="View Location on Google Maps">
+                                                    <i class="bi bi-geo-alt-fill text-danger"></i>
+                                                    <span>Map</span>
+                                                </a>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td><span class="guard-dot"></span>Kiprono.110</td>
+                                    <td>westview</td>
+                                    <td>
+                                        <div class="d-flex align-items-center justify-content-between">
+                                            <span>09:07</span>
+                                                <a href="https://www.google.com/maps?q=-0.0001,36.8127" target="_blank"
+                                                   class="btn btn-sm btn-outline-info py-0 px-1 ms-1 d-inline-flex align-items-center gap-1"
+                                                   style="font-size:.68rem;" title="View Location on Google Maps">
+                                                    <i class="bi bi-geo-alt-fill text-danger"></i>
+                                                    <span>Map</span>
+                                                </a>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td><span class="guard-dot"></span>Kiprono.110</td>
+                                    <td>westview</td>
+                                    <td>
+                                        <div class="d-flex align-items-center justify-content-between">
+                                            <span>08:27</span>
+                                                <a href="https://www.google.com/maps?q=-1.262917,36.7755349" target="_blank"
+                                                   class="btn btn-sm btn-outline-info py-0 px-1 ms-1 d-inline-flex align-items-center gap-1"
+                                                   style="font-size:.68rem;" title="View Location on Google Maps">
+                                                    <i class="bi bi-geo-alt-fill text-danger"></i>
+                                                    <span>Map</span>
+                                                </a>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td><span class="guard-dot"></span>Kiprono.110</td>
+                                    <td>westview</td>
+                                    <td>
+                                        <div class="d-flex align-items-center justify-content-between">
+                                            <span>08:26</span>
+                                                <a href="https://www.google.com/maps?q=-0.0001,36.8127" target="_blank"
+                                                   class="btn btn-sm btn-outline-info py-0 px-1 ms-1 d-inline-flex align-items-center gap-1"
+                                                   style="font-size:.68rem;" title="View Location on Google Maps">
+                                                    <i class="bi bi-geo-alt-fill text-danger"></i>
+                                                    <span>Map</span>
+                                                </a>
+                                        </div>
+                                    </td>
+                                </tr>
+                        </tbody>
+                    </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Submit Complaint ──────────────────────────────────── -->
+    <div class="col-12 col-md-6">
+        <div class="portal-card">
+            <div class="card-header d-flex align-items-center gap-2">
+                <i class="bi bi-chat-left-text" style="color:#f38b1c;"></i> Submit Complaint / Feedback
+            </div>
+            <div class="p-3">
+                <form method="post" id="complaintForm" action="/Client/Dashboard?handler=Complaint">
+                    <div class="mb-2">
+                        <label class="form-label section-label">Site</label>
+
+                            <div id="assignedSiteDisplay" class="d-flex align-items-center gap-2 py-2 px-3 rounded border mb-1" style="background:#0f172a; border-color:#334155 !important; font-size:.88rem;">
+                                <i class="bi bi-building text-info"></i>
+                                <span class="fw-bold" style="color:#38bdf8;" id="assignedSiteLabel">westview</span>
+                                <span class="badge ms-1" style="background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3); font-size:.68rem;">Your Site</span>
+                                <button type="button" id="btnChangeSite"
+                                        class="btn btn-link btn-sm ms-auto text-warning p-0"
+                                        style="font-size:.75rem;text-decoration:none;"
+                                        onclick="showSiteChange()">
+                                    <i class="bi bi-pencil me-1"></i>Change
+                                </button>
+                            </div>
+                            <input type="hidden" name="ComplaintForm.SiteId" id="defaultSiteInput" value="14" />
+                            <div id="siteChangePanel" style="display:none;" class="p-2 mb-2 rounded" data-site-change="1">
+                                <div class="section-label mb-1 text-warning"><i class="bi bi-arrow-left-right me-1"></i>Site change (optional — not part of complaint body)</div>
+                                <select name="ComplaintForm.SiteId" id="siteChangePicker" class="form-select form-select-sm mb-2">
+                                    <option value="">-- Select a different site --</option>
+                                <option selected="selected" value="14">westview</option>
+</select>
+                                <div id="siteChangeReasonWrapper">
+                                    <label class="form-label section-label d-flex align-items-center gap-1">
+                                        <i class="bi bi-info-circle text-warning"></i> Reason for changing site
+                                        <span class="text-danger">*</span>
+                                    </label>
+                                    <textarea name="SiteChangeReason" id="siteChangeReason"
+                                              class="form-control form-control-sm" rows="2"
+                                              placeholder="Please explain why you are using a different site..."
+                                              disabled></textarea>
+                                </div>
+                                <button type="button" class="btn btn-link btn-sm text-muted p-0 mt-1"
+                                        style="font-size:.75rem;" onclick="cancelSiteChange()">
+                                    <i class="bi bi-arrow-left me-1"></i>Use my assigned site
+                                </button>
+                            </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label section-label">Subject / Type</label>
+                        <select class="form-select form-select-sm" required data-val="true" data-val-required="The Subject field is required." id="ComplaintForm_Subject" name="ComplaintForm.Subject">
+                            <option value="">-- Select type --</option>
+                            <option value="Guard Misconduct">Guard Misconduct</option>
+                            <option value="Site Security Issue">Site Security Issue</option>
+                            <option value="Response Time">Response Time</option>
+                            <option value="Equipment Issue">Equipment Issue</option>
+                            <option value="General Feedback">General Feedback</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label section-label">Description</label>
+                        <textarea class="form-control form-control-sm" rows="4" placeholder="Describe the issue in detail..." required data-val="true" data-val-required="The Description field is required." id="ComplaintForm_Description" name="ComplaintForm.Description">
+</textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm w-100">
+                        <i class="bi bi-send me-1"></i>Submit Complaint
+                    </button>
+                <input name="__RequestVerificationToken" type="hidden" value="CfDJ8JoqTsFNqj9AvOA3yL-moPLclc5vpUG-T1zf63FnHjYNDSo0hnXqtzDNDe54191RKYZwO12v8vSpGUQDPa1GO8iai8yJWTa74hYhS2gI_zJQYQmQjajYTENwygoP695h3SbXdjFxRe3T04LMMRoDlkshRg-TFPa-bM-iJWmOZur_wUnvg13mpGtvzVwxxAzKdg" /></form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── My Complaints ─────────────────────────────────────── -->
+    <div class="col-12 col-md-6">
+        <div class="portal-card">
+            <div class="card-header d-flex align-items-center gap-2">
+                <i class="bi bi-list-check" style="color:#f38b1c;"></i> My Complaints
+                <span class="ms-auto badge bg-secondary">5</span>
+            </div>
+            <div class="p-0">
+                    <table class="table table-sm mb-0" style="font-size:.82rem;">
+                        <thead>
+                            <tr><th>Subject</th><th>Site</th><th>Status</th><th>Date</th></tr>
+                        </thead>
+                        <tbody>
+                                <tr>
+                                    <td>General Feedback</td>
+                                    <td>westview</td>
+                                    <td><span class="status-open">Open</span></td>
+                                    <td>07 Oct</td>
+                                </tr>
+                                <tr>
+                                    <td>General Feedback</td>
+                                    <td>westview</td>
+                                    <td><span class="status-open">Open</span></td>
+                                    <td>07 Oct</td>
+                                </tr>
+                                <tr>
+                                    <td>General Feedback</td>
+                                    <td>westview</td>
+                                    <td><span class="status-open">Open</span></td>
+                                    <td>07 Oct</td>
+                                </tr>
+                                <tr>
+                                    <td>General Feedback</td>
+                                    <td>westview</td>
+                                    <td><span class="status-open">Open</span></td>
+                                    <td>07 Oct</td>
+                                </tr>
+                                <tr>
+                                    <td>Site Security Issue</td>
+                                    <td>westview</td>
+                                    <td><span class="status-open">Open</span></td>
+                                    <td>06 Oct</td>
+                                </tr>
+                        </tbody>
+                    </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Recent Site Incidents ─────────────────────────────── -->
+    <div class="col-12">
+        <div class="portal-card">
+            <div class="card-header d-flex align-items-center gap-2">
+                <i class="bi bi-shield-exclamation" style="color:#f38b1c;"></i> Recent Site Incidents
+            </div>
+            <div class="p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm mb-0" style="font-size:.82rem;">
+                            <thead>
+                                <tr><th>Site</th><th>Type</th><th>Description</th><th>Priority</th><th>Time</th></tr>
+                            </thead>
+                            <tbody>
+                                    <tr>
+                                        <td>westview</td>
+                                        <td>Maintenance</td>
+                                        <td class="text-truncate" style="max-width:200px;">test</td>
+                                        <td>
+                                            <span class="badge-priority-critical">Critical</span>
+                                        </td>
+                                        <td>07 Oct 06:39</td>
+                                    </tr>
+                                    <tr>
+                                        <td>westview</td>
+                                        <td>Security Breach</td>
+                                        <td class="text-truncate" style="max-width:200px;">QA OB 1791351374002</td>
+                                        <td>
+                                            <span class="badge-priority-medium">Medium</span>
+                                        </td>
+                                        <td>07 Oct 05:36</td>
+                                    </tr>
+                            </tbody>
+                        </table>
+                    </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<style>
+    .badge-priority-high     { background:#fee2e2; color:#dc2626; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .badge-priority-critical { background:#fce7f3; color:#9d174d; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .badge-priority-medium   { background:#fef3c7; color:#92400e; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .badge-priority-low      { background:#d1fae5; color:#065f46; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+</style>
+
+
+        </main>
+    </div>
+
+    <!-- Include jQuery, Bootstrap JS bundle and site scripts for Razor Pages -->
+    <script src="/lib/jquery/dist/jquery.min.js"></script>
+    <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/js/site.js?v=hRQyftXiu1lLX2P9Ly9xa4gHJgLeR1uGN5qegUobtGo"></script>
+
+    
+<script>
+    // Site-change is separate from complaint fields: reason is disabled (not required)
+    // while the panel is hidden, so it never blocks complaint submit.
+    function setSiteChangeMode(active) {
+        const display = document.getElementById('assignedSiteDisplay');
+        const defaultInput = document.getElementById('defaultSiteInput');
+        const panel = document.getElementById('siteChangePanel');
+        const picker = document.getElementById('siteChangePicker');
+        const reason = document.getElementById('siteChangeReason');
+
+        if (display) display.style.display = active ? 'none' : 'flex';
+        if (defaultInput) defaultInput.disabled = !!active;
+        if (panel) panel.style.display = active ? 'block' : 'none';
+
+        if (picker) {
+            picker.disabled = !active;
+            if (!active) picker.value = '';
+        }
+        if (reason) {
+            if (active) {
+                reason.disabled = false;
+                reason.setAttribute('required', 'required');
+            } else {
+                reason.value = '';
+                reason.removeAttribute('required');
+                reason.disabled = true; // disabled fields are skipped by constraint validation AND not posted
+            }
+        }
+        if (active && picker) picker.focus();
+    }
+
+    function showSiteChange() { setSiteChangeMode(true); }
+    function cancelSiteChange() { setSiteChangeMode(false); }
+
+    // Ensure initial state: reason cannot block submit
+    document.addEventListener('DOMContentLoaded', function () {
+        setSiteChangeMode(false);
+    });
+</script>
+
+</body>
+</html>

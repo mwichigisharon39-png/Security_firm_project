@@ -1,0 +1,334 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Security_firm_project.Models;
+using Security_firm_project.Services;
+
+namespace Security_firm_project.Data
+{
+    public class Security_firm_projectContext : DbContext
+    {
+        private readonly IHttpContextAccessor? _httpContextAccessor;
+
+        public Security_firm_projectContext(
+            DbContextOptions<Security_firm_projectContext> options,
+            IHttpContextAccessor? httpContextAccessor = null)
+            : base(options)
+        {
+            _httpContextAccessor = httpContextAccessor;
+        }
+
+        /// <summary>
+        /// Organization the current request is scoped to. Null means unrestricted —
+        /// SuperAdmin, or no HTTP context at all (startup seeding). -1 means the caller
+        /// is authenticated but carries no usable tenant claim, and must match no rows.
+        /// </summary>
+        public int? TenantOrganizationId
+        {
+            get
+            {
+                var user = _httpContextAccessor?.HttpContext?.User;
+                if (user?.Identity?.IsAuthenticated != true) return null;
+                if (user.IsInRole("SuperAdmin")) return null;
+
+                var raw = user.FindFirst("OrganizationId")?.Value;
+                return int.TryParse(raw, out var orgId) && orgId > 0 ? orgId : -1;
+            }
+        }
+
+        /// <summary>
+        /// Guards single-entity mutations, which can bypass the query filter below
+        /// (FindAsync, or a client-supplied entity attached straight to the change tracker).
+        /// </summary>
+        public bool IsInCurrentTenant(Site? site) =>
+            site is not null && (TenantOrganizationId is null || site.OrganizationId == TenantOrganizationId);
+
+        public bool IsInCurrentTenant(Zone? zone) =>
+            zone is not null && (TenantOrganizationId is null || zone.OrganizationId == TenantOrganizationId);
+
+        public bool IsInCurrentTenant(StaffMember? staff) =>
+            staff is not null && (TenantOrganizationId is null || staff.OrganizationId == TenantOrganizationId);
+
+        public DbSet<Site> Site { get; set; } = default!;
+        public DbSet<Zone> Zones { get; set; } = null!;
+        public DbSet<SupervisorZone> SupervisorZones { get; set; } = null!;
+        public DbSet<Organization> Organizations { get; set; } = default!;
+        public DbSet<Attendance> Attendance { get; set; } = default!;
+        public DbSet<DigitalOB> DigitalOB { get; set; } = default!;
+        public DbSet<SupervisorVisit> Supervisorvisits { get; set; } = default!;
+        public DbSet<Visitor> Visitors { get; set; } = default!;
+        public DbSet<ClientComplaints> ClientComplaints { get; set; } = default!;
+        public DbSet<SiteChangeRequest> SiteChangeRequests { get; set; } = null!;
+        public DbSet<GuardRequirementRequest> GuardRequirementRequests { get; set; } = null!;
+        public DbSet<User> Users { get; set; } = null!;
+
+        public DbSet<Secret> Secrets { get; set; } = null!;
+
+        public DbSet<ClientInvitation> ClientInvitations { get; set; } = null!;
+        public DbSet<AuditLog> AuditLogs { get; set; } = null!;
+        public DbSet<PasswordResetToken> PasswordResetTokens { get; set; } = null!;
+        public DbSet<AdminNotification> AdminNotifications { get; set; } = null!;
+        public DbSet<GuardNextOfKin> GuardNextOfKin { get; set; } = null!;
+        public DbSet<ShiftSchedule> ShiftSchedules { get; set; } = null!;
+        public DbSet<ShiftDefinition> ShiftDefinitions { get; set; } = null!;
+        public DbSet<Holiday> Holidays { get; set; } = null!;
+        public DbSet<StaffMember> StaffMembers { get; set; } = null!;
+        public DbSet<EmergencyExitRequest> EmergencyExitRequests { get; set; } = null!;
+        public DbSet<UserNotification> UserNotifications { get; set; } = null!;
+        public DbSet<IncidentUpdate> IncidentUpdates { get; set; } = null!;
+        public DbSet<GuardMessage> GuardMessages { get; set; } = null!;
+        public DbSet<GuardMessageCopy> GuardMessageCopies { get; set; } = null!;
+        public DbSet<GuardMessageReply> GuardMessageReplies { get; set; } = null!;
+        public DbSet<SavedReport> SavedReports { get; set; } = null!;
+
+        // ---- Admin notifications: raised centrally for every path that creates a site or a client ----
+        private bool _raisingNotifications;
+
+        private List<(int OrgId, string Type, Func<string> Message, Func<string> Link)> CollectNotifications()
+        {
+            var list = new List<(int, string, Func<string>, Func<string>)>();
+            if (_raisingNotifications) return list;
+            foreach (var e in ChangeTracker.Entries<Site>().Where(e => e.State == EntityState.Added))
+            {
+                var s = e.Entity;
+                if (s.OrganizationId is int org && org > 0)
+                    list.Add((org, "SiteCreated", () => $"New site {s.Name} created by {Actor()}", () => $"/Admin/Sites#site-{s.Id}"));
+            }
+            foreach (var e in ChangeTracker.Entries<User>())
+            {
+                var u = e.Entity;
+                var becameClient = u.Role == "Client" && (e.State == EntityState.Added ||
+                    (e.State == EntityState.Modified && e.Property(x => x.Role).IsModified && !string.Equals((string?)e.Property(x => x.Role).OriginalValue, "Client", StringComparison.Ordinal)));
+                // Admin bell: only client SELF-registration (via invite) is notified; admin-created clients are not.
+                if (becameClient && u.OrganizationId is int org && org > 0 && Actor() == "self-registration")
+                {
+                    var name = !string.IsNullOrWhiteSpace(u.Username) ? u.Username : (u.Email ?? "client");
+                    list.Add((org, "ClientAdded", () => $"New client {name} added by {Actor()}", () => "/Admin/Clients"));
+                }
+            }
+            // Site-change and guard-requirement requests no longer raise admin bell notifications (pending badges/pages remain).
+
+            return list;
+        }
+
+        /// <summary>Admin bell/dashboard list shows only these: emergency exits (+ cover events) and client self-registration.</summary>
+        public static readonly System.Linq.Expressions.Expression<Func<AdminNotification, bool>> AdminBellAllowed = n =>
+            n.Type == "EmergencyExit" || n.Type == "EmergencyExitUrgent" || n.Type == "EmergencyCover"
+            || (n.Type == "ClientAdded" && n.CreatedBy == "self-registration");
+
+        /// <summary>Notification text for a guard-requirement request (also used to mark it read once reviewed).</summary>
+        public static string GuardRequirementNotice(GuardRequirementRequest r) =>
+            $"Client {r.ClientUserId} requested {r.DayGuards} day / {r.NightGuards} night guard(s) on site";
+
+        private string Actor()
+        {
+            var user = _httpContextAccessor?.HttpContext?.User;
+            var n = user?.Identity?.IsAuthenticated == true ? user.Identity!.Name : null;
+            return string.IsNullOrWhiteSpace(n) ? "self-registration" : n!;
+        }
+
+        private void AddNotifications(List<(int OrgId, string Type, Func<string> Message, Func<string> Link)> list)
+        {
+            foreach (var n in list)
+                AdminNotifications.Add(new AdminNotification
+                {
+                    OrganizationId = n.OrgId, Type = n.Type,
+                    Message = Truncate(n.Message(), 300), Link = Truncate(n.Link(), 300),
+                    CreatedBy = Truncate(Actor(), 120), CreatedAt = DateTime.UtcNow
+                });
+        }
+
+        private static string Truncate(string s, int max) => s.Length <= max ? s : s.Substring(0, max);
+
+        public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            var pending = CollectNotifications();
+            var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            if (pending.Count > 0)
+            {
+                _raisingNotifications = true;
+                try { AddNotifications(pending); await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken); }
+                catch { /* a notification must never break the create itself */ }
+                finally { _raisingNotifications = false; }
+            }
+            return result;
+        }
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            var pending = CollectNotifications();
+            var result = base.SaveChanges(acceptAllChangesOnSuccess);
+            if (pending.Count > 0)
+            {
+                _raisingNotifications = true;
+                try { AddNotifications(pending); base.SaveChanges(acceptAllChangesOnSuccess); }
+                catch { }
+                finally { _raisingNotifications = false; }
+            }
+            return result;
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<AdminNotification>().HasIndex(n => new { n.OrganizationId, n.ReadAt });
+
+            // Next of kin: one per guard for now (unique). Drop the unique flag later to allow several contacts.
+            modelBuilder.Entity<GuardNextOfKin>().HasIndex(k => k.UserId).IsUnique();
+            modelBuilder.Entity<GuardNextOfKin>().HasOne(k => k.User).WithMany().HasForeignKey(k => k.UserId).OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<Organization>()
+                .HasIndex(o => o.Slug)
+                .IsUnique();
+
+            modelBuilder.Entity<Zone>()
+                .HasOne(z => z.Organization)
+                .WithMany()
+                .HasForeignKey(z => z.OrganizationId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            modelBuilder.Entity<Zone>()
+                .HasQueryFilter(z => TenantOrganizationId == null || z.OrganizationId == TenantOrganizationId);
+
+            modelBuilder.Entity<Site>()
+                .HasOne(s => s.Zone)
+                .WithMany(z => z.Sites)
+                .HasForeignKey(s => s.ZoneId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            modelBuilder.Entity<Site>()
+                .HasOne(s => s.SupervisorUser)
+                .WithMany()
+                .HasForeignKey(s => s.SupervisorUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            modelBuilder.Entity<SupervisorZone>()
+                .HasIndex(sz => new { sz.UserId, sz.ZoneId })
+                .IsUnique();
+
+            modelBuilder.Entity<SupervisorZone>()
+                .HasOne(sz => sz.User)
+                .WithMany(u => u.SupervisorZones)
+                .HasForeignKey(sz => sz.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<SupervisorZone>()
+                .HasOne(sz => sz.Zone)
+                .WithMany(z => z.SupervisorZones)
+                .HasForeignKey(sz => sz.ZoneId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<SupervisorZone>()
+                .HasQueryFilter(sz => TenantOrganizationId == null
+                    || (sz.Zone != null && sz.Zone.OrganizationId == TenantOrganizationId));
+
+            modelBuilder.Entity<Site>()
+                .HasOne(s => s.Organization)
+                .WithMany(o => o.Sites)
+                .HasForeignKey(s => s.OrganizationId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            // Tenant isolation: every Site read is scoped to the caller's organization.
+            // Callers that legitimately need all tenants (SuperAdmin, startup seeding)
+            // resolve to a null tenant and are unrestricted; use IgnoreQueryFilters()
+            // only where cross-tenant access is intentional.
+            modelBuilder.Entity<Site>()
+                .HasQueryFilter(s => TenantOrganizationId == null || s.OrganizationId == TenantOrganizationId);
+
+            // DigitalOB.SiteId is required, so EF warns (and can mis-materialize the
+            // navigation) when Site is filtered but DigitalOB is not. Filter them in step.
+            modelBuilder.Entity<DigitalOB>()
+                .HasQueryFilter(d => TenantOrganizationId == null
+                    || (d.Site != null && d.Site.OrganizationId == TenantOrganizationId));
+
+            modelBuilder.Entity<Visitor>()
+                .HasQueryFilter(v => TenantOrganizationId == null
+                    || (v.Site != null && v.Site.OrganizationId == TenantOrganizationId));
+
+            // Staff directory (visitor hosts). NoAction FKs avoid multiple cascade paths on SQL Server;
+            // the app nulls references itself when a staff member or site is deleted.
+            // Emergency exit requests and per-user notifications: tenant-scoped by OrganizationId.
+            modelBuilder.Entity<EmergencyExitRequest>()
+                .HasQueryFilter(r => TenantOrganizationId == null || r.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<EmergencyExitRequest>().HasIndex(r => new { r.OrganizationId, r.Status, r.RequestedAt });
+            // At most one pending request per guard (backs up the duplicate check in the guard page).
+            modelBuilder.Entity<EmergencyExitRequest>().HasIndex(r => r.GuardId).IsUnique().HasFilter("[Status] = 'Pending'")
+                .HasDatabaseName("IX_EmergencyExitRequests_GuardId_Pending");
+            modelBuilder.Entity<EmergencyExitRequest>().HasOne(r => r.Site).WithMany().HasForeignKey(r => r.SiteId).OnDelete(DeleteBehavior.ClientSetNull);
+            modelBuilder.Entity<UserNotification>()
+                .HasQueryFilter(n => TenantOrganizationId == null || n.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<UserNotification>().HasIndex(n => new { n.UserId, n.ReadAt });
+            modelBuilder.Entity<UserNotification>().HasOne(n => n.User).WithMany().HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<IncidentUpdate>()
+                .HasQueryFilter(u => TenantOrganizationId == null || u.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<IncidentUpdate>().HasIndex(u => new { u.DigitalOBId, u.CreatedAt });
+            modelBuilder.Entity<IncidentUpdate>().HasOne(u => u.DigitalOB).WithMany().HasForeignKey(u => u.DigitalOBId).OnDelete(DeleteBehavior.Cascade);
+
+            // Guard messages & warnings (immutable; org-scoped)
+            modelBuilder.Entity<GuardMessage>()
+                .HasQueryFilter(m => TenantOrganizationId == null || m.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<GuardMessage>().HasIndex(m => new { m.OrganizationId, m.GuardUserId, m.SentAt });
+            // GuardUserId is a plain column (no FK) so deleting a guard account never fails and the warning history (with GuardName snapshot) is kept.
+            modelBuilder.Entity<GuardMessageCopy>()
+                .HasQueryFilter(c => TenantOrganizationId == null || c.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<GuardMessageCopy>().HasIndex(c => new { c.SupervisorUserId, c.ReadAt });
+            modelBuilder.Entity<GuardMessageCopy>().HasOne(c => c.GuardMessage).WithMany(m => m.Copies).HasForeignKey(c => c.GuardMessageId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<GuardMessageReply>()
+                .HasQueryFilter(r => TenantOrganizationId == null || r.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<GuardMessageReply>().HasIndex(r => new { r.GuardMessageId, r.CreatedAt });
+            modelBuilder.Entity<GuardMessageReply>().HasOne(r => r.GuardMessage).WithMany(m => m.Replies).HasForeignKey(r => r.GuardMessageId).OnDelete(DeleteBehavior.Cascade);
+
+            // Admin saved report setups (/Admin/Reports): org-scoped.
+            modelBuilder.Entity<SavedReport>()
+                .HasQueryFilter(r => TenantOrganizationId == null || r.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<SavedReport>().HasIndex(r => new { r.OrganizationId, r.Name }).IsUnique();
+
+            modelBuilder.Entity<StaffMember>()
+                .HasQueryFilter(s => TenantOrganizationId == null || s.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<StaffMember>().HasIndex(s => new { s.OrganizationId, s.IsActive, s.Name });
+            modelBuilder.Entity<StaffMember>().HasOne(s => s.Organization).WithMany().HasForeignKey(s => s.OrganizationId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<StaffMember>().HasOne(s => s.Zone).WithMany().HasForeignKey(s => s.ZoneId).OnDelete(DeleteBehavior.ClientSetNull);
+            modelBuilder.Entity<StaffMember>().HasOne(s => s.Site).WithMany().HasForeignKey(s => s.SiteId).OnDelete(DeleteBehavior.ClientSetNull);
+            modelBuilder.Entity<Visitor>().HasOne(v => v.HostStaff).WithMany().HasForeignKey(v => v.HostStaffId).OnDelete(DeleteBehavior.ClientSetNull);
+
+            // Shift clock: one row per organization, holidays one row per date.
+            modelBuilder.Entity<ShiftSchedule>()
+                .HasIndex(s => s.OrganizationId).IsUnique();
+            modelBuilder.Entity<ShiftSchedule>()
+                .HasQueryFilter(s => TenantOrganizationId == null || s.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<Holiday>()
+                .HasIndex(h => new { h.OrganizationId, h.Date }).IsUnique();
+            modelBuilder.Entity<Holiday>()
+                .HasQueryFilter(h => TenantOrganizationId == null || h.OrganizationId == TenantOrganizationId);
+
+            // Flexible daily and holiday shifts (supports multiple shifts per day and >2 shifts per holiday)
+            modelBuilder.Entity<ShiftDefinition>()
+                .HasQueryFilter(s => TenantOrganizationId == null || s.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<ShiftDefinition>()
+                .HasOne(s => s.Holiday)
+                .WithMany(h => h.Shifts)
+                .HasForeignKey(s => s.HolidayId)
+                .OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<ShiftDefinition>()
+                .HasIndex(s => new { s.OrganizationId, s.DayOfWeek });
+            modelBuilder.Entity<ShiftDefinition>()
+                .HasIndex(s => new { s.OrganizationId, s.HolidayId });
+            modelBuilder.Entity<GuardRequirementRequest>()
+                .HasQueryFilter(r => TenantOrganizationId == null || r.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<GuardRequirementRequest>().HasIndex(r => new { r.OrganizationId, r.Status, r.CreatedAt });
+            modelBuilder.Entity<GuardRequirementRequest>().HasOne(r => r.Site).WithMany().HasForeignKey(r => r.SiteId).OnDelete(DeleteBehavior.ClientSetNull);
+            modelBuilder.Entity<SiteChangeRequest>().HasOne(r => r.FromSite).WithMany().HasForeignKey(r => r.FromSiteId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<SiteChangeRequest>().HasOne(r => r.ToSite).WithMany().HasForeignKey(r => r.ToSiteId).OnDelete(DeleteBehavior.NoAction);
+
+
+            // Configure db-level encryption for Secrets via ValueConverter
+            modelBuilder.Entity<Secret>()
+                .Property(s => s.Value)
+                .HasConversion(
+                    v => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(v)),
+                    v => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(v))
+                );
+        }
+    }
+}

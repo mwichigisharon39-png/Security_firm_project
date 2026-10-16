@@ -1,0 +1,736 @@
+@model Security_firm_project.Controllers.AdminController.ShiftsViewModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Admin - Shifts";
+    var s = Model.Schedule;
+    Func<TimeSpan, string> hhmm = t => t.ToString(@"hh\:mm");
+    var daysOfWeek = new[]
+    {
+        DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday,
+        DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday
+    };
+    var selectedDay = Model.SelectedDay;
+    var currentDayShifts = Model.GetShiftsForDay(selectedDay);
+
+    // Failed multi-row save: rows + per-row errors come back here (nothing was saved).
+    Security_firm_project.Controllers.AdminController.ShiftBatchState? batch = null;
+    if (TempData[Security_firm_project.Controllers.AdminController.ShiftBatchTempKey] is string batchJson)
+    {
+        try { batch = System.Text.Json.JsonSerializer.Deserialize<Security_firm_project.Controllers.AdminController.ShiftBatchState>(batchJson); } catch { batch = null; }
+    }
+    List<Security_firm_project.Controllers.AdminController.ShiftBatchRow> RowsFor(string scope)
+    {
+        var list = batch != null && batch.Scope == scope ? batch.Rows.ToList() : new List<Security_firm_project.Controllers.AdminController.ShiftBatchRow>();
+        while (list.Count < 3) list.Add(new Security_firm_project.Controllers.AdminController.ShiftBatchRow());
+        return list;
+    }
+    var dayBatchOpen = batch?.Scope == "day:" + selectedDay;
+
+    void ShiftRows(List<Security_firm_project.Controllers.AdminController.ShiftBatchRow> rows, string size)
+    {
+        <div class="shift-rows">
+            <div class="row g-2 small fw-semibold text-muted d-none d-md-flex mb-1">
+                <div class="col-md-5">Shift Name</div><div class="col-md-3">Start Time</div><div class="col-md-3">End Time <span class="fw-normal" style="font-size:0.7rem;">(End &le; Start runs into next day)</span></div><div class="col-md-1"></div>
+            </div>
+            @for (var i = 0; i < rows.Count; i++)
+            {
+                var r = rows[i];
+                <div class="row g-2 mb-2 shift-row align-items-start">
+                    <div class="col-12 col-md-5">
+                        <input type="text" name="rows[@i].Name" value="@r.Name" class="form-control form-control-@size @(r.Error != null ? "is-invalid" : "")" placeholder="e.g. Morning, Afternoon, Night" maxlength="60" list="shiftNamePresets" aria-label="Shift name" />
+                        @if (r.Error != null)
+                        {
+                            <div class="invalid-feedback d-block">@r.Error</div>
+                        }
+                    </div>
+                    <div class="col-5 col-md-3"><input type="time" name="rows[@i].Start" value="@r.Start" class="form-control form-control-@size" step="300" aria-label="Start time" /></div>
+                    <div class="col-5 col-md-3"><input type="time" name="rows[@i].End" value="@r.End" class="form-control form-control-@size" step="300" aria-label="End time" /></div>
+                    <div class="col-2 col-md-1"><button type="button" class="btn btn-@size btn-outline-danger w-100 shift-row-remove" title="Remove row">&times;</button></div>
+                </div>
+            }
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+            <button type="button" class="btn btn-@size btn-outline-secondary shift-row-add"><i class="bi bi-plus-lg me-1"></i>Add another row</button>
+            <button type="submit" class="btn btn-@size btn-primary"><i class="bi bi-save me-1"></i>Save all shifts</button>
+            <span class="small text-muted">Blank rows are ignored. If any row has a problem, nothing is saved.</span>
+        </div>
+    }
+}
+<datalist id="shiftNamePresets"><option value="Morning"></option><option value="Afternoon"></option><option value="Evening"></option><option value="Night"></option><option value="Day"></option></datalist>
+
+<!-- Tab navigation -->
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Dashboard">
+            <i class="bi bi-speedometer2 me-1"></i>Overview
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Index">
+            <i class="bi bi-people me-1"></i>Guards
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(ViewBag.ActiveTab == "Supervisors" ? "active" : "")" asp-controller="Admin" asp-action="Supervisors">
+            <i class="bi bi-person-badge me-1"></i>Supervisors
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(ViewBag.ActiveTab == "Clients" ? "active" : "")" asp-controller="Admin" asp-action="Clients">
+            <i class="bi bi-person-vcard me-1"></i>Clients<partial name="_SiteChangePendingBadge" />
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Zones"><i class="bi bi-geo-alt-fill me-1"></i>Zones
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Attendance">
+            <i class="bi bi-calendar-check me-1"></i>Attendance
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link active" asp-controller="Admin" asp-action="Shifts">
+            <i class="bi bi-clock-history me-1"></i>Shifts
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Visitors">
+            <i class="bi bi-person-lines-fill me-1"></i>Visitors
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Staff">
+            <i class="bi bi-person-rolodex me-1"></i>Staff Directory
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="AddClient">
+            <i class="bi bi-person-plus me-1"></i>Add Client
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="AuditLogs">
+            <i class="bi bi-journal-check me-1"></i>Audit Logs
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(ViewBag.ActiveTab == "DigitalOB" ? "active" : "")" asp-controller="Admin" asp-action="DigitalOB">
+            <i class="bi bi-journal-text me-1"></i>Digital OB
+        </a>
+    </li>
+</ul>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle-fill me-2"></i>@TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["Error"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<!-- Status Banner -->
+<div class="card mb-4 border-0 shadow-sm" style="background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 60%, #0f2744 100%); border-left: 4px solid #3b82f6 !important;">
+    <div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-3 py-3 px-4">
+        <div>
+            <h4 class="mb-1 text-white fw-bold d-flex align-items-center gap-2">
+                <i class="bi @(Model.Now.Name.Contains("Night", StringComparison.OrdinalIgnoreCase) ? "bi-moon-stars text-info" : "bi-sun text-warning")"></i>
+                Right now: @Model.Now.Display
+            </h4>
+            <p class="mb-0 small" style="color:#94a3b8;">
+                @Model.Now.At.ToString("dddd, dd MMM yyyy HH:mm") @KenyaTime.Label &mdash;
+                guards check-in pre-selects this shift automatically.
+                @if (Model.Now.IsHoliday)
+                {
+                    <span class="badge bg-warning text-dark ms-1"><i class="bi bi-star-fill me-1"></i>Public holiday: @Model.Now.HolidayName</span>
+                }
+            </p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            @if (Model.Now.AvailableShifts != null && Model.Now.AvailableShifts.Count > 0)
+            {
+                <div class="text-end">
+                    <span class="badge bg-primary bg-opacity-25 text-info border border-primary px-3 py-2">
+                        <i class="bi bi-layers me-1"></i>@Model.Now.AvailableShifts.Count shifts active today
+                    </span>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SECTION 1: DIFFERENT SHIFTS ON DIFFERENT DAYS                             -->
+<!-- ========================================================================= -->
+<div class="card mb-4 shadow-sm border-0">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2 py-3">
+        <div>
+            <h5 class="mb-0 fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-calendar-week text-primary"></i>
+                Daily Shift Schedules
+            </h5>
+            <div class="small text-muted">Configure different shifts, start times, and durations for each day of the week.</div>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="collapse" data-bs-target="#collapseCopyShifts">
+                <i class="bi bi-files me-1"></i>Copy @selectedDay to Other Days
+            </button>
+        </div>
+    </div>
+
+    <!-- Quick Copy Toolbar (collapsible) -->
+    <div class="collapse bg-light p-3 border-bottom" id="collapseCopyShifts">
+        <form method="post" asp-controller="Admin" asp-action="CopyDayShifts" class="row g-2 align-items-center">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="sourceDay" value="@selectedDay" />
+            <div class="col-auto">
+                <label class="form-label mb-0 small fw-bold">Replicate @selectedDay's shifts to:</label>
+            </div>
+            <div class="col-auto">
+                <select name="target" class="form-select form-select-sm" required>
+                    <option value="all">All other days of the week</option>
+                    @foreach (var d in daysOfWeek.Where(d => d != selectedDay))
+                    {
+                        <option value="@d">@d</option>
+                    }
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-primary" onclick="return confirm('Copy all @selectedDay shifts to the selected day(s)? Existing shifts on those days will be overwritten.');">
+                    <i class="bi bi-arrow-right-circle me-1"></i>Apply Copy
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card-body p-0">
+        <!-- Day Tabs (Monday - Sunday) -->
+        <ul class="nav nav-tabs px-3 pt-3 bg-body-tertiary border-bottom-0">
+            @foreach (var d in daysOfWeek)
+            {
+                var shiftsForD = Model.GetShiftsForDay(d);
+                var isActive = d == selectedDay;
+                var isToday = d == KenyaTime.Today().DayOfWeek;
+                <li class="nav-item">
+                    <a class="nav-link @(isActive ? "active fw-bold" : "") d-flex align-items-center gap-1"
+                       asp-controller="Admin" asp-action="Shifts" asp-route-day="@d">
+                        @d.ToString().Substring(0, 3)
+                        @if (isToday)
+                        {
+                            <span class="badge bg-info text-dark" style="font-size: 0.65rem;">Today</span>
+                        }
+                        @if (shiftsForD.Count > 0)
+                        {
+                            <span class="badge @(isActive ? "bg-primary" : "bg-secondary") rounded-pill ms-1" style="font-size: 0.7rem;">@shiftsForD.Count</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary bg-opacity-25 text-secondary rounded-pill ms-1" style="font-size: 0.7rem;">Def</span>
+                        }
+                    </a>
+                </li>
+            }
+        </ul>
+
+        <!-- Selected Day Content Panel -->
+        <div class="p-4 border-top">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                    <h5 class="fw-bold mb-0 text-primary">
+                        <i class="bi bi-calendar-day me-1"></i>@selectedDay Schedule
+                        @if (currentDayShifts.Count > 0)
+                        {
+                            <span class="badge bg-success-subtle text-success border border-success-subtle ms-2" style="font-size: 0.8rem;">
+                                @currentDayShifts.Count Custom @(currentDayShifts.Count == 1 ? "Shift" : "Shifts")
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle ms-2" style="font-size: 0.8rem;">
+                                Using Company Default Hours
+                            </span>
+                        }
+                    </h5>
+                    <div class="small text-muted">
+                        @if (currentDayShifts.Count > 0)
+                        {
+                            <span>Guards checking in on @selectedDay will be assigned to these shifts.</span>
+                        }
+                        else
+                        {
+                            <span>No custom shifts configured for @selectedDay. Guards use the default Day (@hhmm(s.DayStart)–@hhmm(s.DayEnd)) and Night (@hhmm(s.NightStart)–@hhmm(s.NightEnd)) shifts.</span>
+                        }
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2">
+                    @if (currentDayShifts.Count > 0)
+                    {
+                        <form method="post" asp-controller="Admin" asp-action="ClearDayShifts" class="d-inline"
+                              onsubmit="return confirm('Clear custom shifts for @selectedDay and revert to company default hours?');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="dayOfWeek" value="@selectedDay" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-arrow-counterclockwise me-1"></i>Reset to Default Hours
+                            </button>
+                        </form>
+                    }
+                    <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="collapse" data-bs-target="#addDayShiftForm">
+                        <i class="bi bi-plus-lg me-1"></i>Add Shift to @selectedDay
+                    </button>
+                </div>
+            </div>
+
+            <!-- Add/Edit Shift Form (Collapsible) -->
+            <div class="collapse mb-4 @(dayBatchOpen ? "show" : "")" id="addDayShiftForm">
+                <div class="card border border-primary-subtle shadow-sm bg-light-subtle">
+                    <div class="card-body">
+                        <h6 class="fw-bold text-primary mb-3">
+                            <i class="bi bi-clock-history me-1"></i>Add Shifts to @selectedDay
+                        </h6>
+                        <form method="post" asp-controller="Admin" asp-action="SaveDayShiftsBatch" class="shift-batch-form">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="dayOfWeek" value="@selectedDay" />
+                            @{ ShiftRows(RowsFor("day:" + selectedDay), "sm"); }
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Shifts List Table for Selected Day -->
+            @if (currentDayShifts.Count > 0)
+            {
+                <div class="table-responsive rounded border">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 50px;">#</th>
+                                <th>Shift Name</th>
+                                <th>Hours (Kenya EAT)</th>
+                                <th>Duration</th>
+                                <th>Schedule Type</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (int i = 0; i < currentDayShifts.Count; i++)
+                            {
+                                var sh = currentDayShifts[i];
+                                var duration = sh.EndTime > sh.StartTime ? sh.EndTime - sh.StartTime : (TimeSpan.FromHours(24) - sh.StartTime + sh.EndTime);
+                                var isOvernight = sh.EndTime <= sh.StartTime;
+                                <tr>
+                                    <td class="text-muted fw-bold">@(i + 1)</td>
+                                    <td>
+                                        <span class="fw-bold">@sh.ShiftName</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-light text-dark border px-2 py-1">
+                                            <i class="bi bi-clock me-1 text-primary"></i>
+                                            @hhmm(sh.StartTime) &ndash; @hhmm(sh.EndTime)
+                                        </span>
+                                        @if (isOvernight)
+                                        {
+                                            <span class="badge bg-warning text-dark ms-1" style="font-size:0.7rem;">Overnight</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="text-muted small">@duration.TotalHours.ToString("0.#") hrs</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-info-subtle text-info border border-info-subtle">
+                                            @selectedDay Custom
+                                        </span>
+                                    </td>
+                                    <td class="text-end">
+                                        <!-- Edit button triggers inline collapse -->
+                                        <button type="button" class="btn btn-sm btn-outline-secondary me-1"
+                                                data-bs-toggle="collapse" data-bs-target="#editShift_@sh.Id">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <form method="post" asp-controller="Admin" asp-action="DeleteShiftDefinition" class="d-inline"
+                                              onsubmit="return confirm('Remove shift @sh.ShiftName from @selectedDay?');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@sh.Id" />
+                                            <input type="hidden" name="returnDay" value="@selectedDay" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                <!-- Inline Edit Row -->
+                                <tr class="collapse" id="editShift_@sh.Id">
+                                    <td colspan="6" class="p-3 bg-light">
+                                        <form method="post" asp-controller="Admin" asp-action="SaveDayShift" class="row g-2 align-items-end">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@sh.Id" />
+                                            <input type="hidden" name="dayOfWeek" value="@selectedDay" />
+                                            <div class="col-md-4">
+                                                <label class="form-label small fw-bold">Shift Name</label>
+                                                <input type="text" name="shiftName" class="form-control form-control-sm" value="@sh.ShiftName" required maxlength="60" />
+                                            </div>
+                                            <div class="col-md-3">
+                                                <label class="form-label small fw-bold">Start Time</label>
+                                                <input type="time" name="startTime" class="form-control form-control-sm" value="@hhmm(sh.StartTime)" required />
+                                            </div>
+                                            <div class="col-md-3">
+                                                <label class="form-label small fw-bold">End Time</label>
+                                                <input type="time" name="endTime" class="form-control form-control-sm" value="@hhmm(sh.EndTime)" required />
+                                            </div>
+                                            <div class="col-md-2 d-flex gap-1">
+                                                <button type="submit" class="btn btn-sm btn-success flex-grow-1"><i class="bi bi-check-lg me-1"></i>Update</button>
+                                                <button type="button" class="btn btn-sm btn-secondary" data-bs-toggle="collapse" data-bs-target="#editShift_@sh.Id"><i class="bi bi-x-lg"></i></button>
+                                            </div>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-light border text-center py-4 my-2">
+                    <i class="bi bi-info-circle text-primary fs-3 d-block mb-2"></i>
+                    <h6 class="fw-bold mb-1">No custom shifts set for @selectedDay</h6>
+                    <p class="text-muted small mb-3">This day runs on the default 2-shift clock: Day (@hhmm(s.DayStart)–@hhmm(s.DayEnd)) and Night (@hhmm(s.NightStart)–@hhmm(s.NightEnd)).</p>
+                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#addDayShiftForm">
+                        <i class="bi bi-plus-lg me-1"></i>Set Custom Shifts for @selectedDay
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SECTION 2: PUBLIC HOLIDAYS WITH MORE THAN TWO SHIFTS                      -->
+<!-- ========================================================================= -->
+<div class="card mb-4 shadow-sm border-0">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2 py-3">
+        <div>
+            <h5 class="mb-0 fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-calendar-event text-warning"></i>
+                Public Holidays &amp; Special Holiday Shifts
+            </h5>
+            <div class="small text-muted">Different holidays can have distinct shift schedules and can have more than two shifts (e.g. Morning, Afternoon, Night).</div>
+        </div>
+        <span class="badge bg-warning text-dark px-3 py-2">
+            <i class="bi bi-star-fill me-1"></i>@Model.Holidays.Count Saved @(Model.Holidays.Count == 1 ? "Holiday" : "Holidays")
+        </span>
+    </div>
+    <div class="card-body p-4">
+        <!-- Add Holiday Form -->
+        <div class="card bg-light-subtle border mb-4">
+            <div class="card-body p-3">
+                <h6 class="fw-bold text-dark mb-2"><i class="bi bi-plus-circle me-1 text-primary"></i>Register a Public Holiday</h6>
+                <form method="post" asp-controller="Admin" asp-action="AddHoliday" class="row g-2 align-items-end">
+                    @Html.AntiForgeryToken()
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold">Date</label>
+                        <input type="date" name="date" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-6 col-md-5">
+                        <label class="form-label small fw-semibold">Holiday Name</label>
+                        <input type="text" name="name" class="form-control form-control-sm" maxlength="100" placeholder="e.g. Mashujaa Day, Christmas Day" required />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <button type="submit" class="btn btn-sm btn-primary w-100">
+                            <i class="bi bi-plus-lg me-1"></i>Add Holiday
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        @if (!Model.Holidays.Any())
+        {
+            <div class="text-muted small py-3 text-center border rounded bg-light">
+                <i class="bi bi-calendar-x text-secondary fs-4 d-block mb-1"></i>
+                No holidays saved yet. Add dates when your organization operates under special or multiple holiday shifts.
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 border">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Date</th>
+                            <th>Holiday</th>
+                            <th>Shifts Configured</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var h in Model.Holidays)
+                        {
+                            var holidayShifts = h.Shifts?.OrderBy(x => x.DisplayOrder).ThenBy(x => x.StartTime).ToList() ?? new List<ShiftDefinition>();
+                            var collapseId = $"holiday_shifts_{h.Id}";
+                            <tr>
+                                <td>
+                                    <strong>@h.Date.ToString("dd MMM yyyy")</strong>
+                                    <span class="d-block small text-muted">@h.Date.ToString("dddd")</span>
+                                </td>
+                                <td>
+                                    <span class="fw-bold text-dark">@h.Name</span>
+                                    @if (h.Date == KenyaTime.Today())
+                                    {
+                                        <span class="badge bg-warning text-dark ms-1">Today</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (holidayShifts.Count > 0)
+                                    {
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @foreach (var hs in holidayShifts)
+                                            {
+                                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle py-1 px-2">
+                                                    @hs.ShiftName: @hhmm(hs.StartTime)&ndash;@hhmm(hs.EndTime)
+                                                </span>
+                                            }
+                                        </div>
+                                        <span class="small text-success d-block mt-1">
+                                            <i class="bi bi-check-circle-fill me-1"></i>@holidayShifts.Count custom shifts configured for @h.Name
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">
+                                            <i class="bi bi-clock me-1"></i>Uses general holiday hours
+                                            @(s.UseHolidayTimes ? $"({hhmm(s.HolidayDayStart)}–{hhmm(s.HolidayDayEnd)} / {hhmm(s.HolidayNightStart)}–{hhmm(s.HolidayNightEnd)})" : "(ordinary hours)")
+                                        </span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <button type="button" class="btn btn-sm btn-outline-primary me-1"
+                                            data-bs-toggle="collapse" data-bs-target="#@collapseId" aria-expanded="false">
+                                        <i class="bi bi-sliders me-1"></i>Manage Shifts (@holidayShifts.Count)
+                                    </button>
+                                    <form method="post" asp-controller="Admin" asp-action="DeleteHoliday" class="d-inline"
+                                          onsubmit="return confirm('Remove @h.Name (@h.Date.ToString("dd MMM yyyy")) from the holiday list?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@h.Id" />
+                                        <button class="btn btn-sm btn-outline-danger" title="Delete holiday"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                            <!-- Collapsible Custom Shifts Management for this Holiday -->
+                            <tr class="collapse bg-light @(batch?.Scope == "holiday:" + h.Id ? "show" : "")" id="@collapseId">
+                                <td colspan="4" class="p-3">
+                                    <div class="card border border-warning shadow-sm">
+                                        <div class="card-header bg-warning bg-opacity-10 d-flex justify-content-between align-items-center py-2">
+                                            <span class="fw-bold text-dark">
+                                                <i class="bi bi-clock-history me-1 text-warning"></i>
+                                                Custom Shifts for @h.Name (@h.Date.ToString("dd MMM yyyy"))
+                                            </span>
+                                            @if (holidayShifts.Count > 0)
+                                            {
+                                                <form method="post" asp-controller="Admin" asp-action="ClearHolidayShifts" class="d-inline"
+                                                      onsubmit="return confirm('Reset @h.Name to default holiday hours?');">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="holidayId" value="@h.Id" />
+                                                    <button type="submit" class="btn btn-xs btn-outline-danger py-0 px-2" style="font-size:0.75rem;">
+                                                        <i class="bi bi-arrow-counterclockwise me-1"></i>Reset to Default
+                                                    </button>
+                                                </form>
+                                            }
+                                        </div>
+                                        <div class="card-body p-3">
+                                            <!-- Existing Shifts for this Holiday -->
+                                            @if (holidayShifts.Count > 0)
+                                            {
+                                                <div class="mb-3">
+                                                    <label class="form-label small fw-bold text-muted mb-1">Active Shifts for this Holiday (@holidayShifts.Count shifts):</label>
+                                                    <div class="row g-2">
+                                                        @foreach (var hs in holidayShifts)
+                                                        {
+                                                            var dur = hs.EndTime > hs.StartTime ? hs.EndTime - hs.StartTime : (TimeSpan.FromHours(24) - hs.StartTime + hs.EndTime);
+                                                            <div class="col-md-4 col-sm-6">
+                                                                <div class="d-flex align-items-center justify-content-between p-2 rounded bg-white border">
+                                                                    <div>
+                                                                        <strong class="d-block text-dark">@hs.ShiftName</strong>
+                                                                        <span class="small text-muted">@hhmm(hs.StartTime) &ndash; @hhmm(hs.EndTime) (@dur.TotalHours.ToString("0.#") hrs)</span>
+                                                                    </div>
+                                                                    <form method="post" asp-controller="Admin" asp-action="DeleteShiftDefinition" class="ms-2"
+                                                                          onsubmit="return confirm('Remove @hs.ShiftName shift from @h.Name?');">
+                                                                        @Html.AntiForgeryToken()
+                                                                        <input type="hidden" name="id" value="@hs.Id" />
+                                                                        <input type="hidden" name="returnHolidayId" value="@h.Id" />
+                                                                        <button type="submit" class="btn btn-sm btn-outline-danger p-1" title="Delete shift">
+                                                                            <i class="bi bi-x-lg"></i>
+                                                                        </button>
+                                                                    </form>
+                                                                </div>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="small text-muted mb-3">
+                                                    No specific shifts added yet for @h.Name. Add 2, 3 or more shifts below to create a custom schedule for this holiday.
+                                                </div>
+                                            }
+
+                                            <!-- Form to Add a Shift to this Holiday -->
+                                            <div class="bg-white p-3 rounded border">
+                                                <h6 class="fw-bold small text-primary mb-2">
+                                                    <i class="bi bi-plus-circle me-1"></i>Add Shifts to @h.Name (add as many rows as you need)
+                                                </h6>
+                                                <form method="post" asp-controller="Admin" asp-action="SaveHolidayShiftsBatch" class="shift-batch-form">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="holidayId" value="@h.Id" />
+                                                    @{ ShiftRows(RowsFor("holiday:" + h.Id), "sm"); }
+                                                </form>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SECTION 3: COMPANY DEFAULT SHIFT HOURS (FALLBACK)                         -->
+<!-- ========================================================================= -->
+<div class="card mb-4 shadow-sm border-0">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-3">
+        <div>
+            <h5 class="mb-0 fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-clock text-secondary"></i>
+                Company Default Shift Hours (Baseline Fallback)
+            </h5>
+            <div class="small text-muted">Used whenever a day or holiday does not have custom shifts defined.</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-light" data-bs-toggle="collapse" data-bs-target="#defaultHoursCollapse">
+            <i class="bi bi-chevron-down"></i>
+        </button>
+    </div>
+    <div class="collapse show" id="defaultHoursCollapse">
+        <div class="card-body p-4">
+            <form method="post" asp-controller="Admin" asp-action="SaveShifts">
+                @Html.AntiForgeryToken()
+                <div class="row g-3">
+                    <div class="col-12">
+                        <span class="section-label fw-semibold text-primary">Ordinary Days Baseline</span>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold">Day shift starts</label>
+                        <input type="time" name="dayStart" class="form-control" step="300" value="@hhmm(s.DayStart)" required />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold">Day shift ends</label>
+                        <input type="time" name="dayEnd" class="form-control" step="300" value="@hhmm(s.DayEnd)" required />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold">Night shift starts</label>
+                        <input type="time" name="nightStart" class="form-control" step="300" value="@hhmm(s.NightStart)" required />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold">Night shift ends</label>
+                        <input type="time" name="nightEnd" class="form-control" step="300" value="@hhmm(s.NightEnd)" required />
+                    </div>
+                </div>
+
+                <div class="form-check form-switch mt-4">
+                    <input class="form-check-input" type="checkbox" role="switch" id="useHolidayTimes" name="useHolidayTimes" value="true"
+                           data-toggle="holiday-hours" checked="@s.UseHolidayTimes" />
+                    <label class="form-check-label" for="useHolidayTimes">
+                        <strong>Use different baseline hours on public holidays</strong>
+                        <span class="d-block small text-muted">When enabled, any holiday without custom shifts runs on these alternate baseline hours.</span>
+                    </label>
+                </div>
+
+                <div class="row g-3 mt-1" id="holidayHours" style="@(s.UseHolidayTimes ? "" : "display:none;")">
+                    <div class="col-12"><span class="section-label fw-semibold text-warning">Holiday Baseline Hours</span></div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold">Day shift starts</label>
+                        <input type="time" name="holidayDayStart" class="form-control" step="300" value="@hhmm(s.HolidayDayStart)" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold">Day shift ends</label>
+                        <input type="time" name="holidayDayEnd" class="form-control" step="300" value="@hhmm(s.HolidayDayEnd)" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold">Night shift starts</label>
+                        <input type="time" name="holidayNightStart" class="form-control" step="300" value="@hhmm(s.HolidayNightStart)" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold">Night shift ends</label>
+                        <input type="time" name="holidayNightEnd" class="form-control" step="300" value="@hhmm(s.HolidayNightEnd)" />
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-2 border-top d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-save me-1"></i>Save Default Hours</button>
+                    @if (s.UpdatedAt != default)
+                    {
+                        <span class="small text-muted">
+                            Last saved @s.UpdatedAt.ToLocalTime():dd MMM yyyy HH:mm by @(string.IsNullOrWhiteSpace(s.UpdatedBy) ? "admin" : s.UpdatedBy)
+                        </span>
+                    }
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        // Multi-row shift forms: add / remove rows, renumber names before submit so the server binds rows[0..n].
+        function renumber(form) {
+            form.querySelectorAll('.shift-row').forEach(function (row, i) {
+                row.querySelectorAll('input[name^="rows["]').forEach(function (inp) {
+                    inp.name = inp.name.replace(/^rows\[\d+\]/, 'rows[' + i + ']');
+                });
+            });
+        }
+        document.querySelectorAll('.shift-batch-form').forEach(function (form) {
+            const box = form.querySelector('.shift-rows');
+            form.querySelector('.shift-row-add').addEventListener('click', function () {
+                const rows = box.querySelectorAll('.shift-row');
+                const clone = rows[rows.length - 1].cloneNode(true);
+                clone.querySelectorAll('input').forEach(function (i) { i.value = ''; i.classList.remove('is-invalid'); });
+                clone.querySelectorAll('.invalid-feedback').forEach(function (e) { e.remove(); });
+                box.appendChild(clone);
+                renumber(form);
+                const first = clone.querySelector('input'); if (first) first.focus();
+            });
+            box.addEventListener('click', function (e) {
+                const btn = e.target.closest('.shift-row-remove');
+                if (!btn) return;
+                const rows = box.querySelectorAll('.shift-row');
+                const row = btn.closest('.shift-row');
+                if (rows.length > 1) row.remove();
+                else row.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+                renumber(form);
+            });
+            form.addEventListener('submit', function () { renumber(form); });
+        });
+    })();
+    (function () {
+        const toggle = document.querySelector('input[data-toggle="holiday-hours"]');
+        const panel = document.getElementById('holidayHours');
+        if (!toggle || !panel) return;
+        toggle.addEventListener('change', function () {
+            panel.style.display = toggle.checked ? '' : 'none';
+            panel.querySelectorAll('input').forEach(i => i.disabled = !toggle.checked);
+        });
+        panel.querySelectorAll('input').forEach(i => i.disabled = !toggle.checked);
+    })();
+</script>

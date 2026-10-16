@@ -1,0 +1,79 @@
+@page
+@model Security_firm_project.Pages.Supervisor.DigitalOBModel
+@{
+    ViewData["Title"] = "Digital OB";
+}
+<h3 class="mb-1"><i class="bi bi-journal-text me-2"></i>Digital OB</h3>
+<p class="text-muted small mb-3">Your site(s): @(Model.MySites.Count == 0 ? "none" : string.Join(", ", Model.MySites.Select(s => s.Name)))</p>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2">@Model.StatusMessage</div>
+}
+
+<div class="card mb-3" id="newEntry">
+    <div class="card-header"><i class="bi bi-plus-circle me-1"></i><b>New OB entry</b></div>
+    <div class="card-body">
+        <form method="post" class="row g-2">
+            <div class="col-md-3"><select asp-for="NewEntry.SiteId" asp-items="Model.SiteList" class="form-select form-select-sm" required></select></div>
+            <div class="col-md-2"><select asp-for="NewEntry.EntryType" class="form-select form-select-sm"><option>Incident</option><option>Complaint</option></select></div>
+            <div class="col-md-2"><input asp-for="NewEntry.IncidentType" class="form-control form-control-sm" placeholder="Category" /></div>
+            <div class="col-md-2"><select asp-for="NewEntry.Priority" class="form-select form-select-sm"><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select></div>
+            <div class="col-md-1"><select asp-for="NewEntry.Shift" class="form-select form-select-sm"><option>Day</option><option>Night</option></select></div>
+            <div class="col-md-10"><textarea asp-for="NewEntry.Description" class="form-control form-control-sm" rows="2" maxlength="1000" placeholder="What happened?" required></textarea></div>
+            <div class="col-md-2"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-save me-1"></i>Log entry</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="card mb-3" id="guardsOnSite">
+    <div class="card-header"><i class="bi bi-shield-check me-1"></i><b>Guards at site</b> <span class="badge bg-success">@Model.GuardsOnSite.Count</span></div>
+    <div class="card-body p-0">
+        @if (!Model.GuardsOnSite.Any())
+        {
+            <div class="text-center text-muted py-3">No guards are checked in at your site(s).</div>
+        }
+        else
+        {
+            <table class="table table-sm mb-0">
+                <thead><tr><th>Guard</th><th>Site</th><th>Checked in</th></tr></thead>
+                <tbody>
+                @foreach (var a in Model.GuardsOnSite)
+                {
+                    <tr><td><a asp-page="/Supervisor/GuardDetails" asp-route-guard="@a.GuardId" title="Guard details and next of kin">@Model.NameOf(a.GuardId)</a></td><td>@a.Site?.Name</td><td>@a.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</td></tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>
+
+<div class="card mb-3 border-warning" id="assignedToMe">
+    <div class="card-header"><i class="bi bi-person-check me-1"></i><b>Incidents assigned to me</b> <span class="badge bg-warning text-dark">@Model.AssignedToMe.Count</span></div>
+    <div class="card-body p-0">
+        @if (!Model.AssignedToMe.Any())
+        {
+            <div class="text-center text-muted py-3">Nothing assigned to you.</div>
+        }
+        else
+        {
+            <partial name="_SupervisorOBIncidentTable" model="Model.AssignedToMe" />
+        }
+    </div>
+</div>
+
+<div class="card mb-3" id="siteIncidents">
+    <div class="card-header"><i class="bi bi-exclamation-triangle me-1"></i><b>Incidents at my site(s)</b> <span class="badge bg-dark">@Model.SiteIncidents.Count</span></div>
+    <div class="card-body p-0">
+        @if (!Model.SiteIncidents.Any())
+        {
+            <div class="text-center text-muted py-3">No open incidents at your site(s).</div>
+        }
+        else
+        {
+            <partial name="_SupervisorOBIncidentTable" model="Model.SiteIncidents" />
+        }
+    </div>
+</div>
+
+<a class="btn btn-sm btn-outline-primary" asp-page="/Supervisor/Incidents"><i class="bi bi-person-gear me-1"></i>Assign incidents to guards</a>

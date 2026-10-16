@@ -1,0 +1,31 @@
+@model Security_firm_project.Services.NextOfKinInput
+@{
+    ViewData["Title"] = "Next of Kin";
+    var guardName = ViewBag.GuardName as string ?? "";
+    var hasRecord = ViewBag.HasRecord as bool? ?? false;
+    ViewData["NokOpen"] = true;
+}
+
+<h2><i class="bi bi-people-fill me-2"></i>Next of kin: @guardName</h2>
+<p class="text-muted small">Emergency contact for this guard. Leave every field empty and save to remove it.</p>
+
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="alert alert-danger py-2" role="alert" id="nokErrors">
+        @foreach (var err in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <div><i class="bi bi-x-circle me-1"></i>@err.ErrorMessage</div> }
+    </div>
+}
+
+<form asp-action="GuardNextOfKin" method="post" class="row g-3" autocomplete="off">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="username" value="@guardName" />
+    <partial name="_NextOfKinFields" model="Model" view-data="ViewData" />
+    <div class="col-12 mt-3">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle me-1"></i>Save next of kin</button>
+        <a asp-action="Index" class="btn btn-secondary ms-2">Back to guards</a>
+        @if (hasRecord)
+        {
+            <span class="text-muted small ms-3">Last updated @(ViewBag.UpdatedInfo as string)</span>
+        }
+    </div>
+</form>

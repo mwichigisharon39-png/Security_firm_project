@@ -1,0 +1,97 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>SuperAdmin evidence</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"/>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet"/>
+<style>body{background:#111;color:#eee;padding:24px;} .card{background:#1a1a1a!important;}</style>
+</head>
+<body>
+<div class="alert alert-success">Evidence: Platform Users KPI now from DB (count=1 = SuperAdmin only). Static AccountController.Users no longer used.</div>
+<div class="container-fluid px-0">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="fw-bold mb-1"><i class="bi bi-shield-shaded me-2 text-warning"></i>SuperAdmin Dashboard</h3>
+            <p class="text-muted mb-0" style="font-size: 0.9rem;">Multi-tenant oversight, firm registrations, and tenant portal management</p>
+        </div>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#registerOrgModal">
+            <i class="bi bi-plus-lg me-1"></i>Register New Security Firm
+        </button>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card bg-dark border-secondary shadow-sm">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.75rem; letter-spacing: 0.5px;">Registered Firms</span>
+                        <h2 class="fw-bold text-white mt-1 mb-0">0</h2>
+                    </div>
+                    <div class="p-3 rounded-3" style="background: rgba(243, 139, 28, 0.15); color: #f38b1c;">
+                        <i class="bi bi-building fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card bg-dark border-secondary shadow-sm">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.75rem; letter-spacing: 0.5px;">Active Sites</span>
+                        <h2 class="fw-bold text-white mt-1 mb-0">0</h2>
+                    </div>
+                    <div class="p-3 rounded-3" style="background: rgba(13, 202, 240, 0.15); color: #0dcaf0;">
+                        <i class="bi bi-geo-alt-fill fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card bg-dark border-secondary shadow-sm">
+                <div class="card-body d-flex align-items-center justify-content-between">
+                    <div>
+                        <span class="text-muted text-uppercase fw-semibold" style="font-size: 0.75rem; letter-spacing: 0.5px;">Platform Users</span>
+                        <h2 class="fw-bold text-white mt-1 mb-0">1</h2>
+                    </div>
+                    <div class="p-3 rounded-3" style="background: rgba(25, 135, 84, 0.15); color: #198754;">
+                        <i class="bi bi-people-fill fs-3"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Organizations Table Card -->
+    <div class="card bg-dark border-secondary shadow-sm">
+        <div class="card-header bg-dark border-secondary py-3 d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 fw-semibold text-white"><i class="bi bi-diagram-3-fill me-2 text-warning"></i>Security Organizations & Tenant URLs</h5>
+            <span class="badge bg-secondary">0 Organizations</span>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle mb-0" style="background-color: transparent;">
+                    <thead class="table-dark text-muted" style="border-bottom: 1px solid #374151; font-size: 0.8rem; text-transform: uppercase;">
+                        <tr>
+                            <th class="ps-4">Firm Name</th>
+                            <th>Reg. Number</th>
+                            <th>Tenant URL / Slug</th>
+                            <th>Contact</th>
+                            <th class="text-center">Sites</th>
+                            <th class="text-center">Users</th>
+                            <th class="text-center">Status</th>
+                            <th class="pe-4 text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Register Org Modal -->
+</body>
+</html>

@@ -1,0 +1,29 @@
+namespace Security_firm_project.Services
+{
+    /// <summary>
+    /// Kenya wall-clock (EAT). The visitor log stores EAT wall-clock times, so every "now"
+    /// it reads must come from here rather than DateTime.Now, which follows the server's
+    /// zone and would silently turn the log into UTC on a hosted (UTC) server.
+    /// Kenya has observed no DST since 1948, so a fixed +03:00 offset is exact and portable.
+    /// </summary>
+    public static class KenyaTime
+    {
+        public const string Label = "EAT";
+
+        private static readonly TimeZoneInfo Eat =
+            TimeZoneInfo.CreateCustomTimeZone("EAT", TimeSpan.FromHours(3), "Kenya time (EAT)", "EAT");
+
+        /// <summary>Current Kenya time, Kind=Unspecified so it round-trips to SQL Server unchanged.</summary>
+        public static DateTime Now() => DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Eat), DateTimeKind.Unspecified);
+
+        /// <summary>Current Kenya time truncated to whole minutes, for datetime-local inputs whose step is 60.</summary>
+        public static DateTime NowMinute()
+        {
+            var n = Now();
+            return new DateTime(n.Year, n.Month, n.Day, n.Hour, n.Minute, 0);
+        }
+
+        /// <summary>Midnight of the current Kenya day; the visitor columns are stored in that same basis.</summary>
+        public static DateTime Today() => Now().Date;
+    }
+}

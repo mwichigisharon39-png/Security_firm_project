@@ -1,0 +1,101 @@
+@page
+@model Security_firm_project.Pages.Admin.IncidentsModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Incidents";
+    var ob = TempData["OBStatus"] as string;
+    string Eat(DateTime utc) => utc.AddHours(3).ToString("dd MMM yyyy HH:mm");
+}
+<partial name="_CriticalIncidentBanner" />
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <h3 class="mb-0"><i class="bi bi-exclamation-triangle me-2"></i>Incidents</h3>
+    <a class="btn btn-sm btn-primary" href="/DigitalOBPages/Index?log=true" id="logIncidentBtn"><i class="bi bi-plus-lg me-1"></i>Log incident</a>
+</div>
+@if (!string.IsNullOrEmpty(ob ?? Model.StatusMessage))
+{
+    <div class="alert alert-info py-2">@(ob ?? Model.StatusMessage)</div>
+}
+
+<p class="mb-3 small" id="incidentSummary">
+    <a href="@Model.TabLink("open")">@Model.OpenCount open</a>@if (Model.UrgentOpenCount > 0) { <text> (<span class="text-danger fw-semibold">@Model.UrgentOpenCount critical/high</span>)</text> }
+    &middot; <a href="@Model.TabLink("awaiting")">@Model.AwaitingCount awaiting verification</a>@if (Model.OverdueCount > 0) { <text> (<span class="text-danger fw-semibold">@Model.OverdueCount overdue</span>)</text> }
+    &middot; <a href="@Model.TabLink("resolved")">@Model.ResolvedCount resolved</a>
+    &middot; <a href="/Admin/Complaints" class="text-muted">Complaints are on the Complaints page</a>
+</p>
+
+<ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><a class="nav-link @(Model.Tab == "open" ? "active" : "")" href="@Model.TabLink("open")">Open <span class="badge bg-warning text-dark">@Model.OpenCount</span></a></li>
+    <li class="nav-item"><a class="nav-link @(Model.Tab == "awaiting" ? "active" : "")" href="@Model.TabLink("awaiting")">Awaiting verification <span class="badge @(Model.OverdueCount > 0 ? "bg-danger" : "bg-info text-dark")">@Model.AwaitingCount</span></a></li>
+    <li class="nav-item"><a class="nav-link @(Model.Tab == "resolved" ? "active" : "")" href="@Model.TabLink("resolved")">Resolved <span class="badge bg-success">@Model.ResolvedCount</span></a></li>
+</ul>
+
+<form method="get" class="mb-3" id="incidentFilters">
+    <input type="hidden" name="tab" value="@Model.Tab" />
+    <div class="row g-2 align-items-end">
+        <div class="col-md-5"><input name="q" value="@Model.Q" class="form-control form-control-sm" placeholder="Search guard, site, category or description" /></div>
+        <div class="col-auto">
+            <select name="priority" class="form-select form-select-sm">
+                <option value="">Any priority</option>
+                @foreach (var p in CriticalIncidents.Priorities) { <option value="@p" selected="@(Model.Priority == p)">@p</option> }
+            </select>
+        </div>
+        <div class="col-auto"><button class="btn btn-sm btn-primary"><i class="bi bi-search me-1"></i>Search</button></div>
+        <div class="col-auto"><a class="btn btn-sm btn-link" href="/Admin/Incidents?tab=@Model.Tab">Clear</a></div>
+    </div>
+    <details class="mt-2" @(Model.MoreFiltersUsed ? "open" : "")>
+        <summary class="small">More filters</summary>
+        <div class="row g-2 mt-1">
+            <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">Guard</label><input name="guard" value="@Model.Guard" class="form-control form-control-sm" /></div>
+            <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">Site</label>
+                <select name="siteId" class="form-select form-select-sm"><option value="">All sites</option>
+                    @foreach (var s in Model.Sites) { <option value="@s.Id" selected="@(Model.SiteId == s.Id)">@s.Name</option> }
+                </select></div>
+            <div class="col-sm-6 col-md-2"><label class="form-label small mb-0">Category</label>
+                <select name="category" class="form-select form-select-sm"><option value="">All</option>
+                    @foreach (var c in Model.Categories) { <option value="@c" selected="@(Model.Category == c)">@c</option> }
+                </select></div>
+            <div class="col-sm-3 col-md-2"><label class="form-label small mb-0">From</label><input type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+            <div class="col-sm-3 col-md-2"><label class="form-label small mb-0">To</label><input type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+        </div>
+    </details>
+</form>
+
+@if (!Model.Items.Any())
+{
+    <p class="text-muted">No incidents in this tab@(string.IsNullOrEmpty(Model.Q) && string.IsNullOrEmpty(Model.Priority) && !Model.MoreFiltersUsed ? "" : " match these filters").</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle" id="incidentsTable">
+            <thead><tr><th>Priority</th><th>Category</th><th>Site</th><th>Guard</th><th>Time (EAT)</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var o in Model.Items)
+            {
+                var pcls = o.Priority switch { "Critical" => "bg-danger", "High" => "bg-danger-subtle text-danger", "Medium" => "bg-warning text-dark", _ => "bg-secondary" };
+                var overdue = IncidentVerification.IsOverdue(o);
+                var status = Model.Tab == "awaiting" ? (overdue ? "Verification overdue" : "Awaiting verification")
+                           : Model.Tab == "resolved" ? (o.VerificationStatus == IncidentVerification.Verified ? "Verified" : "Resolved")
+                           : o.Status;
+                var scls = Model.Tab == "awaiting" ? (overdue ? "bg-danger" : "bg-info text-dark") : Model.Tab == "resolved" ? "bg-success" : o.Status == "Assigned" ? "bg-info text-dark" : "bg-warning text-dark";
+                <tr data-ob-id="@o.Id">
+                    <td><span class="badge @pcls">@o.Priority</span></td>
+                    <td>@o.IncidentType
+                        @if (!string.IsNullOrEmpty(o.PhotoPath) || !string.IsNullOrEmpty(o.ResolutionPhotoPath)) { <i class="bi bi-camera-fill text-info ms-1" title="Has photo"></i> }
+                        @if (!string.IsNullOrEmpty(o.VoiceNotePath)) { <i class="bi bi-mic-fill text-danger ms-1" title="Has voice note"></i> }
+                    </td>
+                    <td>@o.Site?.Name</td>
+                    <td>@o.GuardId</td>
+                    <td class="text-nowrap">@Eat(o.Timestamp)</td>
+                    <td><span class="badge @scls">@status</span>
+                        @if (CriticalIncidents.IsCritical(o) && o.Status != "Resolved" && o.CriticalEscalatedAt != null) { <span class="badge bg-dark ms-1">Escalated</span> }
+                    </td>
+                    <td class="text-end"><a class="btn btn-sm btn-outline-primary py-0" href="@CriticalIncidents.DetailLink(o.Id)">Open</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.Items.Count >= Security_firm_project.Pages.Admin.IncidentsModel.MaxRows) { <p class="small text-muted">Showing the first @Security_firm_project.Pages.Admin.IncidentsModel.MaxRows; narrow the search to see more.</p> }
+}

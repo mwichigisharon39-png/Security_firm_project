@@ -1,0 +1,364 @@
+@page
+@model Security_firm_project.Pages.Supervisor.DashboardModel
+@{
+    ViewData["Title"] = "Supervisor Dashboard";
+}
+
+<style>
+    .role-header { background:linear-gradient(135deg,#0a1628 0%,#1a2d4a 100%); border-radius:14px; padding:1.25rem 1.75rem; margin-bottom:1.5rem; }
+    .role-header h2 { font-size:1.3rem; font-weight:700; margin:0; color:#60a5fa; }
+    .role-header p  { font-size:.8rem; color:#6b7280; margin:.2rem 0 0; }
+    .kpi-card { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; padding:.85rem 1rem; }
+    .kpi-val  { font-size:1.8rem; font-weight:700; color:#f38b1c; line-height:1; }
+    .kpi-lbl  { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#6b7280; }
+    .kpi-icon { width:42px; height:42px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:1.15rem; }
+    .panel { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; overflow:hidden; }
+    .panel-header { background:#252525; border-bottom:1px solid #2a2a2a; font-weight:600; font-size:.875rem; padding:.6rem 1rem; }
+    .badge-in  { background:#052e16; color:#86efac; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+    .badge-out { background:#2d0a0a; color:#fca5a5; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+    .badge-buf { background:#2d2000; color:#fbbf24; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+    .badge-p-high     { background:#fee2e2; color:#dc2626; font-size:.7rem; padding:2px 7px; border-radius:12px; font-weight:600; }
+    .badge-p-critical { background:#fce7f3; color:#9d174d; font-size:.7rem; padding:2px 7px; border-radius:12px; font-weight:600; }
+    .badge-p-medium   { background:#fef3c7; color:#92400e; font-size:.7rem; padding:2px 7px; border-radius:12px; font-weight:600; }
+    .badge-p-low      { background:#d1fae5; color:#065f46; font-size:.7rem; padding:2px 7px; border-radius:12px; font-weight:600; }
+    .section-label { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#6b7280; }
+    .nav-tabs .nav-link        { color:#9ca3af; background:transparent; border-color:#2a2a2a; font-size:.82rem; }
+    .nav-tabs .nav-link.active { color:#f38b1c; background:#1e1e1e; border-color:#2a2a2a #2a2a2a #1e1e1e; }
+    .nav-tabs .nav-link:hover  { color:#f38b1c; }
+    /* Tables styling */
+    .table { background-color:#1e1e1e !important; color:#e5e7eb !important; --bs-table-bg:#1e1e1e !important; }
+    .table th { background-color:#252525 !important; color:#9ca3af !important; border-bottom:1px solid #333 !important; }
+    .table td { color:#e5e7eb !important; background-color:transparent !important; border-bottom:1px solid #2e2e2e !important; }
+    .table-hover tbody tr:hover td { background-color:rgba(96,165,250,.08) !important; color:#fff !important; }
+    /* Geofence ring legend icons */
+    .geo-ring { display:inline-block; width:12px; height:12px; border-radius:50%; border:2px solid; vertical-align:middle; margin-right:3px; }
+    .geo-ring-base   { border-color:#60a5fa; }
+    .geo-ring-buffer { border-color:#fbbf24; border-style:dashed; }
+</style>
+
+<!-- Header -->
+<div class="role-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <h2><i class="bi bi-person-video3 me-2"></i>Supervisor Dashboard</h2>
+        <p>Logged in as <strong style="color:#60a5fa;">@Model.SupervisorId</strong> &mdash; @DateTime.Now.ToString("dddd, dd MMMM yyyy, HH:mm")</p>
+    </div>
+</div>
+
+<!-- Status message -->
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") d-flex align-items-center gap-2 mb-3" role="alert">
+        <i class="bi @(Model.IsSuccess ? "bi-check-circle-fill" : "bi-x-circle-fill")"></i>
+        @Model.StatusMessage
+    </div>
+}
+
+<!-- KPI cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(34,197,94,.12);"><i class="bi bi-person-check-fill" style="color:#22c55e;"></i></div>
+            <div><div class="kpi-val">@Model.TodayCheckIns</div><div class="kpi-lbl">Today Check-Ins</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(239,68,68,.12);"><i class="bi bi-geo-alt-fill" style="color:#ef4444;"></i></div>
+            <div><div class="kpi-val">@Model.OutsideGeofenceCount</div><div class="kpi-lbl">Outside Geofence</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(243,139,28,.12);"><i class="bi bi-clipboard2-check" style="color:#f38b1c;"></i></div>
+            <div><div class="kpi-val">@Model.TotalVisitsThisMonth</div><div class="kpi-lbl">Visits / Month</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(239,68,68,.12);"><i class="bi bi-exclamation-triangle-fill" style="color:#ef4444;"></i></div>
+            <div><div class="kpi-val">@Model.OpenHighIncidents</div><div class="kpi-lbl">High/Critical</div></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+
+    <!-- ── Log a Site Visit ─────────────────────────────────── -->
+    <div class="col-12 col-md-5">
+        <div class="panel">
+            <div class="panel-header d-flex align-items-center gap-2">
+                <i class="bi bi-clipboard2-plus-fill" style="color:#f38b1c;"></i> Log Site Visit
+            </div>
+            <div class="p-3">
+                <form method="post" asp-page-handler="Visit">
+                    <div class="mb-2">
+                        <label class="form-label section-label">Site</label>
+                        @if (Model.AssignedSiteId.HasValue)
+                        {
+                            @* Supervisor has a fixed assigned site — locked with high contrast *@
+                            <div class="d-flex align-items-center gap-2 py-2 px-3 rounded border" style="background:#0f172a; border-color:#334155 !important; font-size:.88rem;">
+                                <i class="bi bi-geo-alt-fill text-warning"></i>
+                                <span class="fw-bold" style="color:#38bdf8;">@Model.AssignedSiteName</span>
+                                <span class="badge ms-auto" style="background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3); font-size:.7rem;">Assigned</span>
+                            </div>
+                            <input type="hidden" name="VisitForm.SiteId" value="@Model.AssignedSiteId" />
+                        }
+                        else
+                        {
+                            <select asp-for="VisitForm.SiteId" asp-items="Model.SiteList" class="form-select form-select-sm" required>
+                                <option value="">-- Select site --</option>
+                            </select>
+                        }
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label section-label">Guards On Duty</label>
+                        <input asp-for="VisitForm.GuardsOnDuty" class="form-control form-control-sm" type="number" min="0" placeholder="0" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label section-label">Audit Remarks</label>
+                        <textarea asp-for="VisitForm.Remarks" class="form-control form-control-sm" rows="3"
+                                  placeholder="Enter observations, instructions, or findings..." required></textarea>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input asp-for="VisitForm.IsSiteSatisfactory" class="form-check-input" type="checkbox" checked />
+                        <label asp-for="VisitForm.IsSiteSatisfactory" class="form-check-label" style="font-size:.82rem;color:#9ca3af;">
+                            Site is satisfactory
+                        </label>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm w-100">
+                        <i class="bi bi-send me-1"></i>Submit Visit
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- ── Site Geofence Reference ──────────────────────── -->
+        @if (Model.Sites.Any())
+        {
+            <div class="panel mt-3">
+                <div class="panel-header d-flex align-items-center gap-2">
+                    <i class="bi bi-geo-alt-fill" style="color:#f38b1c;"></i> Site Geofence Reference
+                </div>
+                <div class="p-0">
+                    <table class="table table-sm mb-0" style="font-size:.78rem;">
+                        <thead>
+                            <tr>
+                                <th>Site</th>
+                                <th>
+                                    <span class="geo-ring geo-ring-base"></span>Base
+                                </th>
+                                <th>
+                                    <span class="geo-ring geo-ring-buffer"></span>Buffer
+                                </th>
+                                <th>Effective</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in Model.Sites)
+                            {
+                                <tr>
+                                    <td><i class="bi bi-building me-1" style="color:#f38b1c;font-size:.75rem;"></i>@s.Name</td>
+                                    <td>
+                                        <span style="color:#60a5fa;font-weight:600;">@s.GeofenceRadiusMeters m</span>
+                                    </td>
+                                    <td>
+                                        <span style="color:#fbbf24;font-weight:600;">+@s.GeofenceBufferMeters m</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-secondary" style="font-size:.65rem;">@s.EffectiveRadiusMeters m</span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="px-3 py-2" style="border-top:1px solid #2a2a2a;">
+                    <small class="text-muted d-flex flex-wrap gap-2">
+                        <span><span class="geo-ring geo-ring-base"></span><strong>Base</strong> — hard boundary</span>
+                        <span><span class="geo-ring geo-ring-buffer"></span><strong>Buffer</strong> — tolerance zone (accepted, flagged)</span>
+                        <span><i class="bi bi-x-circle text-danger me-1"></i>Outside effective = non-compliant</span>
+                    </small>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- ── Guard Spot-Checks (outside geofence today) ─────── -->
+    <div class="col-12 col-md-7">
+        <div class="panel">
+            <div class="panel-header d-flex align-items-center gap-2">
+                <i class="bi bi-exclamation-circle-fill" style="color:#ef4444;"></i>
+                Guard Spot-Checks — Outside Geofence Today
+                <span class="ms-auto badge bg-danger">@Model.PendingCheckIns.Count</span>
+            </div>
+            @if (!Model.PendingCheckIns.Any())
+            {
+                <p class="text-muted small p-3 mb-0">
+                    <i class="bi bi-check2-all me-1" style="color:#22c55e;"></i>All guards are within geofence today.
+                </p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
+                        <thead>
+                            <tr>
+                                <th>Guard</th>
+                                <th>Site</th>
+                                <th>Geofence Zones</th>
+                                <th>Time</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in Model.PendingCheckIns)
+                            {
+                                var site = a.Site;
+                                <tr>
+                                    <td>@a.GuardId</td>
+                                    <td>@(site?.Name ?? "—")</td>
+                                    <td>
+                                        @if (site != null)
+                                        {
+                                            <div class="d-flex flex-column gap-1" style="min-width:140px;">
+                                                <div class="d-flex align-items-center gap-1">
+                                                    <span class="geo-ring geo-ring-base"></span>
+                                                    <span style="color:#60a5fa;font-size:.72rem;">Base @site.GeofenceRadiusMeters m</span>
+                                                </div>
+                                                <div class="d-flex align-items-center gap-1">
+                                                    <span class="geo-ring geo-ring-buffer"></span>
+                                                    <span style="color:#fbbf24;font-size:.72rem;">+@site.GeofenceBufferMeters m buffer</span>
+                                                </div>
+                                                <div>
+                                                    <span class="badge bg-secondary" style="font-size:.65rem;">
+                                                        Effective @site.EffectiveRadiusMeters m
+                                                    </span>
+                                                </div>
+                                                <span class="badge-out">Outside</span>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge-out">Outside</span>
+                                        }
+                                    </td>
+                                    <td>@a.Timestamp.ToLocalTime().ToString("HH:mm")</td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-1">
+                                            @if (a.Latitude != 0 || a.Longitude != 0)
+                                            {
+                                                <a href="https://www.google.com/maps?q=@a.Latitude,@a.Longitude" target="_blank"
+                                                   class="btn btn-sm btn-outline-info py-0 px-2 d-inline-flex align-items-center gap-1"
+                                                   style="font-size:.72rem;" title="View Guard Location on Google Maps">
+                                                    <i class="bi bi-geo-alt-fill text-danger"></i>
+                                                    <span>Map</span>
+                                                </a>
+                                            }
+                                            <form method="post" asp-page-handler="Approve" class="d-inline">
+                                                <input type="hidden" name="attendanceId" value="@a.Id" />
+                                                <button type="submit" class="btn btn-sm py-0 px-2"
+                                                        style="background:#052e16;color:#86efac;border:none;font-size:.72rem;">
+                                                    <i class="bi bi-check2-circle me-1"></i>Approve
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- ── Tabbed: My Visits / Digital OB Review ────────── -->
+    <div class="col-12">
+        <ul class="nav nav-tabs mb-0" id="supTabs" role="tablist">
+            <li class="nav-item">
+                <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabVisits">
+                    <i class="bi bi-clipboard2-check me-1"></i>My Site Visits
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabOB">
+                    <i class="bi bi-journal-text me-1"></i>Digital OB Log
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content panel" style="border-top:none;border-radius:0 0 12px 12px;">
+
+            <!-- My Visits -->
+            <div class="tab-pane fade show active p-0" id="tabVisits">
+                @if (!Model.RecentVisits.Any())
+                {
+                    <p class="text-muted small p-3 mb-0">No visits recorded yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
+                            <thead><tr><th>Site</th><th>Guards On Duty</th><th>Satisfactory</th><th>Remarks</th><th>Time</th></tr></thead>
+                            <tbody>
+                                @foreach (var v in Model.RecentVisits)
+                                {
+                                    <tr>
+                                        <td>@(v.Site?.Name ?? "—")</td>
+                                        <td>@v.GuardsOnDuty</td>
+                                        <td>
+                                            @if (v.IsSiteSatisfactory)
+                                            { <span class="badge-in">✓ Yes</span> }
+                                            else
+                                            { <span class="badge-out">✗ No</span> }
+                                        </td>
+                                        <td class="text-truncate" style="max-width:200px;">@v.Remarks</td>
+                                        <td>@v.VisitTime.ToString("dd MMM HH:mm")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            <!-- Digital OB -->
+            <div class="tab-pane fade p-0" id="tabOB">
+                @if (!Model.RecentOBEntries.Any())
+                {
+                    <p class="text-muted small p-3 mb-0">No OB entries found.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
+                            <thead><tr><th>Guard</th><th>Site</th><th>Type</th><th>Description</th><th>Priority</th><th>Time</th></tr></thead>
+                            <tbody>
+                                @foreach (var ob in Model.RecentOBEntries)
+                                {
+                                    var pc = ob.Priority?.ToLower() switch
+                                    {
+                                        "critical" => "badge-p-critical",
+                                        "high"     => "badge-p-high",
+                                        "medium"   => "badge-p-medium",
+                                        _          => "badge-p-low"
+                                    };
+                                    <tr>
+                                        <td>@ob.GuardId</td>
+                                        <td>@(ob.Site?.Name ?? "—")</td>
+                                        <td>@ob.IncidentType</td>
+                                        <td class="text-truncate" style="max-width:200px;">@ob.Description</td>
+                                        <td><span class="@pc">@ob.Priority</span></td>
+                                        <td>@ob.Timestamp.ToString("dd MMM HH:mm")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+        </div>
+    </div>
+
+</div>

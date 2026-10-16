@@ -1,0 +1,186 @@
+@page
+@model Security_firm_project.Pages.VisitorPages.IndexModel
+@{
+    ViewData["Title"] = "Visitors";
+}
+
+<style>
+    .page-hdr { background:linear-gradient(135deg,#0f2635,#143148); border-radius:14px; padding:1.2rem 1.6rem; margin-bottom:1.25rem; }
+    .page-hdr h2 { font-size:1.25rem; font-weight:700; margin:0; color:#60a5fa; }
+    .page-hdr p  { font-size:.78rem; color:#94a3b8; margin:.15rem 0 0; }
+    .panel { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; overflow:hidden; margin-bottom:1.25rem; }
+    .panel-hdr { background:#252525; border-bottom:1px solid #2a2a2a; padding:.6rem 1rem; font-weight:600; font-size:.875rem; color:#e5e7eb; }
+    .panel-body { padding:1rem; }
+    .lbl { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#6b7280; margin-bottom:.25rem; display:block; }
+    .badge-in  { background:#065f46; color:#a7f3d0; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+    .badge-out { background:#7f1d1d; color:#fecaca; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+    .table-dark { color:#e5e7eb; }
+    .table-dark thead th { color:#94a3b8; font-size:.72rem; text-transform:uppercase; letter-spacing:.5px; border-bottom:1px solid #2a2a2a; }
+    .table-dark td { border-top:1px solid #262626; font-size:.82rem; vertical-align:middle; }
+    .alert-nano { font-size:.82rem; padding:.6rem .9rem; border-radius:8px; margin-bottom:1rem; }
+    .alert-nano.success { background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.35); color:#34d399; }
+    .alert-nano.error   { background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.35); color:#f87171; }
+</style>
+
+<div class="page-hdr">
+    <h2><i class="bi bi-person-vcard me-2"></i>Visitor Log</h2>
+    <p>Record every visitor on site — name, ID, purpose, and check-in / check-out times.</p>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert-nano @(Model.IsSuccess ? "success" : "error")">@Model.StatusMessage</div>
+}
+
+<div class="panel">
+    <div class="panel-hdr"><i class="bi bi-plus-circle me-1"></i>Log a Visitor</div>
+    <div class="panel-body">
+        <form method="post" asp-page-handler="Add">
+            <div class="row g-2 mb-2">
+                <div class="col-12 col-md-6">
+                    <label class="lbl" asp-for="NewEntry.VisitorName">Visitor Name</label>
+                    <input asp-for="NewEntry.VisitorName" class="form-control form-control-sm" placeholder="Full name" required />
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="lbl" asp-for="NewEntry.IdNumber">ID / Passport No.</label>
+                    <input asp-for="NewEntry.IdNumber" class="form-control form-control-sm" placeholder="e.g. 12345678" required />
+                </div>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-12 col-md-4">
+                    <label class="lbl" asp-for="NewEntry.SiteId">Site</label>
+                    <select asp-for="NewEntry.SiteId" class="form-select form-select-sm" asp-items="Model.SiteList" required>
+                        <option value="">-- Select site --</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="lbl" asp-for="NewEntry.TimeIn">Time In</label>
+                    <div class="d-flex gap-1">
+                        <input asp-for="NewEntry.TimeIn" id="TimeInInput" class="form-control form-control-sm" type="datetime-local" step="60" required />
+                        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap now-btn" title="Set to now">Now</button>
+                    </div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="lbl" asp-for="NewEntry.TimeOut">Time Out <span class="text-muted">(optional)</span></label>
+                    <div class="d-flex gap-1">
+                        <input asp-for="NewEntry.TimeOut" id="TimeOutInput" class="form-control form-control-sm" type="datetime-local" step="60" />
+                        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap now-btn" title="Set to now">Now</button>
+                    </div>
+                </div>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-12 col-md-7">
+                    <label class="lbl" asp-for="NewEntry.Purpose">Purpose of Visit</label>
+                    <input asp-for="NewEntry.Purpose" class="form-control form-control-sm" placeholder="e.g. Meeting, Delivery, Site Inspection" required />
+                </div>
+                <div class="col-12 col-md-5">
+                    <label class="lbl" asp-for="NewEntry.Notes">Notes <span class="text-muted">(optional)</span></label>
+                    <input asp-for="NewEntry.Notes" class="form-control form-control-sm" placeholder="Escorted by, vehicle plate, etc." />
+                </div>
+            </div>
+            <input type="hidden" asp-for="NewEntry.GuardId" />
+            <div class="d-flex justify-content-end gap-2 mt-2">
+                <button type="submit" class="btn btn-sm btn-primary">
+                    <i class="bi bi-check2-circle me-1"></i>Log Visitor
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-hdr d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-clock-history me-1"></i>Visitor Records <span class="text-muted">(@Model.Entries.Count)</span></span>
+        <form method="get" class="d-flex gap-1 flex-wrap">
+            <input type="date" name="FilterFrom" value="@(Model.FilterFrom?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" style="width:auto;" />
+            <input type="date" name="FilterTo" value="@(Model.FilterTo?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" style="width:auto;" />
+            <input type="text" name="Search" value="@Model.Search" class="form-control form-control-sm" placeholder="Search name/ID/purpose" style="width:180px;" />
+            <button class="btn btn-sm btn-outline-light" type="submit"><i class="bi bi-funnel"></i></button>
+            <a class="btn btn-sm btn-outline-secondary" asp-page="/VisitorPages/Index"><i class="bi bi-x-lg"></i></a>
+        </form>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-dark table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>Visitor</th>
+                    <th>ID / Passport</th>
+                    <th>Site</th>
+                    <th>Purpose</th>
+                    <th>Time In</th>
+                    <th>Time Out</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Entries.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">No visitor records yet.</td></tr>
+                }
+                @foreach (var v in Model.Entries)
+                {
+                    <tr>
+                        <td class="fw-semibold">@v.VisitorName</td>
+                        <td class="text-muted">@v.IdNumber</td>
+                        <td>@(v.Site?.Name ?? "—")</td>
+                        <td>@v.Purpose</td>
+                        <td>@v.TimeIn.ToString("dd MMM yyyy HH:mm")</td>
+                        <td>
+                            @if (v.TimeOut.HasValue)
+                            {
+                                @v.TimeOut.Value.ToString("dd MMM yyyy HH:mm")
+                            }
+                            else
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                        </td>
+                        <td>
+                            @if (v.TimeOut.HasValue)
+                            {
+                                <span class="badge-out"><i class="bi bi-box-arrow-right me-1"></i>Checked Out</span>
+                            }
+                            else
+                            {
+                                <span class="badge-in"><i class="bi bi-person-check me-1"></i>On Site</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            <div class="d-inline-flex gap-1">
+                                @if (!v.TimeOut.HasValue)
+                                {
+                                    <form method="post" asp-page-handler="CheckOut" asp-route-id="@v.Id" onsubmit="return confirm('Check out @(v.VisitorName)?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-warning py-0 px-2" title="Check out"><i class="bi bi-box-arrow-right"></i></button>
+                                    </form>
+                                }
+                                <form method="post" asp-page-handler="Delete" asp-route-id="@v.Id" onsubmit="return confirm('Delete this visitor record permanently?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Delete"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const pad = n => String(n).padStart(2, '0');
+            const toLocal = d =>
+                `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+            // Time In always starts at the guard's current device time.
+            const tin = document.getElementById('TimeInInput');
+            if (tin) tin.value = toLocal(new Date());
+
+            const targets = [tin, document.getElementById('TimeOutInput')];
+            document.querySelectorAll('.now-btn').forEach((btn, i) => {
+                btn.addEventListener('click', () => { if (targets[i]) targets[i].value = toLocal(new Date()); });
+            });
+        })();
+    </script>
+}

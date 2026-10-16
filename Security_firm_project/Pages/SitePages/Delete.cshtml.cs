@@ -1,0 +1,62 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+using Security_firm_project.Models;
+using Security_firm_project.Data;
+
+namespace Security_firm_project.Pages.SitePages;
+
+[Authorize(Roles = "Admin,Supervisor")]
+public class DeleteModel : PageModel
+{
+    private readonly Security_firm_projectContext _context;
+
+    public DeleteModel(Security_firm_projectContext context)
+    {
+        _context = context;
+    }
+
+    [BindProperty]
+    public Site Site { get; set; } = default!;
+
+    public async Task<IActionResult> OnGetAsync(int? id)
+    {
+        if (id is null)
+        {
+            return NotFound();
+        }
+
+        var site = await _context.Site.FirstOrDefaultAsync(m => m.Id == id);
+        if (site is null || !_context.IsInCurrentTenant(site))
+        {
+            return NotFound();
+        }
+        else
+        {
+            Site = site;
+        }
+
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostAsync(int? id)
+    {
+        if (id is null)
+        {
+            return NotFound();
+        }
+
+        var site = await _context.Site.FirstOrDefaultAsync(m => m.Id == id);
+        if (!_context.IsInCurrentTenant(site))
+        {
+            return NotFound();
+        }
+
+        Site = site!;
+        _context.Site.Remove(Site);
+        await _context.SaveChangesAsync();
+
+        return RedirectToPage("./Index");
+    }
+}

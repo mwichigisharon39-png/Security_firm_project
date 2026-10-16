@@ -1,0 +1,273 @@
+@model List<Security_firm_project.Models.Site>
+@{
+    ViewData["Title"] = "Admin - Sites";
+}
+
+<!-- Tab navigation -->
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Dashboard">
+            <i class="bi bi-speedometer2 me-1"></i>Overview
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Index">
+            <i class="bi bi-people me-1"></i>Guards
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(ViewBag.ActiveTab == "Supervisors" ? "active" : "")" asp-controller="Admin" asp-action="Supervisors">
+            <i class="bi bi-person-badge me-1"></i>Supervisors
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(ViewBag.ActiveTab == "Clients" ? "active" : "")" asp-controller="Admin" asp-action="Clients">
+            <i class="bi bi-person-vcard me-1"></i>Clients
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link active" asp-controller="Admin" asp-action="Sites">
+            <i class="bi bi-building me-1"></i>Sites
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="Attendance">
+            <i class="bi bi-calendar-check me-1"></i>Attendance
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="AddClient">
+            <i class="bi bi-person-plus me-1"></i>Add Client
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link" asp-controller="Admin" asp-action="AuditLogs">
+            <i class="bi bi-journal-check me-1"></i>Audit Logs
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(ViewBag.ActiveTab == "DigitalOB" ? "active" : "")" asp-controller="Admin" asp-action="DigitalOB">
+            <i class="bi bi-journal-text me-1"></i>Digital OB
+        </a>
+    </li>
+</ul>
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        @TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        @TempData["Error"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+
+<!-- Add New Site Form -->
+<div class="card mb-4">
+    <div class="card-header">
+        <i class="bi bi-plus-circle me-2"></i>Add New Site
+    </div>
+    <div class="card-body">
+        <form method="post" asp-action="AddSite" asp-controller="Admin">
+            @Html.AntiForgeryToken()
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label">Site Name <span class="text-danger">*</span></label>
+                    <input type="text" name="name" class="form-control" required placeholder="e.g. Westlands Office" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Address</label>
+                    <input type="text" name="address" class="form-control" placeholder="e.g. 5 Waiyaki Way, Westlands" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Latitude</label>
+                    <input type="number" name="latitude" class="form-control" step="0.00001" placeholder="-1.28610" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Longitude</label>
+                    <input type="number" name="longitude" class="form-control" step="0.00001" placeholder="36.81720" />
+                </div>
+
+                <!-- Geofence radius fields side-by-side -->
+                <div class="col-md-4">
+                    <label class="form-label d-flex align-items-center gap-1">
+                        <i class="bi bi-circle text-primary"></i>
+                        Base Radius (m)
+                        <span class="badge bg-secondary ms-1" style="font-size:.65rem;" title="Hard geofence boundary. Guards must be within this distance to be fully compliant.">Hard limit</span>
+                    </label>
+                    <input type="number" name="geofenceRadius" class="form-control" value="100" min="10" max="5000" />
+                    <div class="form-text">Core boundary guards must be within.</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label d-flex align-items-center gap-1">
+                        <i class="bi bi-circle-dotted text-warning"></i>
+                        Buffer Margin (m)
+                        <span class="badge bg-warning text-dark ms-1" style="font-size:.65rem;" title="Tolerance added on top of the base radius. Check-ins in this zone are accepted but flagged.">Tolerance</span>
+                    </label>
+                    <input type="number" name="bufferMargin" class="form-control" value="50" min="0" max="2000" />
+                    <div class="form-text">Added tolerance beyond the base radius.</div>
+                </div>
+
+                <div class="col-md-12 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-plus-lg me-1"></i>Add Site
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Sites List -->
+<div class="card">
+    <div class="card-header">
+        <i class="bi bi-geo-alt me-2"></i>All Sites
+        <span class="badge bg-primary ms-2">@Model.Count</span>
+    </div>
+    <div class="card-body p-0">
+        @if (!Model.Any())
+        {
+            <p class="p-3 text-muted">No sites found. Add one above.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Address</th>
+                            <th>
+                                <i class="bi bi-circle text-primary me-1"></i>Base Radius
+                            </th>
+                            <th>
+                                <i class="bi bi-circle-dotted text-warning me-1"></i>Buffer Margin
+                            </th>
+                            <th>Effective Total</th>
+                            <th>Organisation</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var site in Model)
+                        {
+                            <tr>
+                                <td><i class="bi bi-geo-alt-fill text-warning me-1"></i>@site.Name</td>
+                                <td>@(string.IsNullOrEmpty(site.Address) ? "—" : site.Address)</td>
+                                <td>
+                                    <span class="badge" style="background:#1c3a5e;color:#60a5fa;">
+                                        @site.GeofenceRadiusMeters m
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="badge" style="background:#2d2000;color:#fbbf24;">
+                                        +@site.GeofenceBufferMeters m
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="badge bg-secondary">
+                                        @site.EffectiveRadiusMeters m
+                                    </span>
+                                </td>
+                                <td>@(site.Organization?.Name ?? "—")</td>
+                                <td class="text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-info"
+                                            data-bs-toggle="modal" data-bs-target="#editSiteModal-@site.Id"
+                                            title="Edit site / buffer">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <a class="btn btn-sm btn-outline-secondary" href="/SitePages/Details/@site.Id" title="Details / credentials">
+                                        <i class="bi bi-key"></i>
+                                    </a>
+                                    <form method="post" asp-action="DeleteSite" asp-controller="Admin"
+                                          onsubmit="return confirm('Delete site @site.Name?');" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="siteId" value="@site.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+
+                                    <div class="modal fade" id="editSiteModal-@site.Id" tabindex="-1" aria-hidden="true">
+                                        <div class="modal-dialog">
+                                            <div class="modal-content" style="background:#1e293b;color:#e2e8f0;">
+                                                <form method="post" asp-action="EditSite" asp-controller="Admin">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="siteId" value="@site.Id" />
+                                                    <div class="modal-header">
+                                                        <h5 class="modal-title">Edit @site.Name</h5>
+                                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                                    </div>
+                                                    <div class="modal-body text-start">
+                                                        <div class="mb-2">
+                                                            <label class="form-label">Name</label>
+                                                            <input name="name" class="form-control" value="@site.Name" required />
+                                                        </div>
+                                                        <div class="mb-2">
+                                                            <label class="form-label">Address</label>
+                                                            <input name="address" class="form-control" value="@site.Address" />
+                                                        </div>
+                                                        <div class="row g-2 mb-2">
+                                                            <div class="col-6">
+                                                                <label class="form-label">Latitude</label>
+                                                                <input type="number" step="any" name="latitude" class="form-control" value="@site.Latitude" />
+                                                            </div>
+                                                            <div class="col-6">
+                                                                <label class="form-label">Longitude</label>
+                                                                <input type="number" step="any" name="longitude" class="form-control" value="@site.Longitude" />
+                                                            </div>
+                                                        </div>
+                                                        <div class="row g-2 mb-2">
+                                                            <div class="col-6">
+                                                                <label class="form-label">Base Radius (m)</label>
+                                                                <input type="number" name="geofenceRadius" class="form-control" value="@site.GeofenceRadiusMeters" min="10" />
+                                                            </div>
+                                                            <div class="col-6">
+                                                                <label class="form-label">Buffer Margin (m)</label>
+                                                                <input type="number" name="bufferMargin" class="form-control" value="@site.GeofenceBufferMeters" min="0" />
+                                                            </div>
+                                                        </div>
+                                                        <div class="mb-2">
+                                                            <label class="form-label">Client User Id</label>
+                                                            <input type="number" name="clientUserId" class="form-control" value="@site.ClientUserId" />
+                                                        </div>
+                                                    </div>
+                                                    <div class="modal-footer">
+                                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                                        <button type="submit" class="btn btn-primary">Save</button>
+                                                    </div>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Geofence Legend -->
+<div class="card mt-3">
+    <div class="card-body py-2 px-3">
+        <small class="text-muted d-flex flex-wrap gap-3 align-items-center">
+            <span><i class="bi bi-circle text-primary me-1"></i><strong>Base Radius</strong> — Hard boundary. Guards fully within the site.</span>
+            <span><i class="bi bi-circle-dotted text-warning me-1"></i><strong>Buffer Margin</strong> — Tolerance zone. Guards accepted but flagged as marginal.</span>
+            <span><i class="bi bi-x-circle text-danger me-1"></i><strong>Outside Both</strong> — Check-in recorded but marked as non-compliant.</span>
+        </small>
+    </div>
+</div>
+
+
+
+
+

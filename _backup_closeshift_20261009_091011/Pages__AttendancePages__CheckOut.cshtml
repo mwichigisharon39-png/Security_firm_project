@@ -1,0 +1,256 @@
+@page
+@model Security_firm_project.Pages.AttendancePages.CheckOutModel
+@using Security_firm_project.Pages.AttendancePages
+@{
+    ViewData["Title"] = "Guard Check-Out";
+    var open = Model.OpenCheckIn;
+}
+
+<style>
+    .role-header { background: linear-gradient(135deg,#2e1a1a 0%,#3d1f1f 100%); border-radius:14px; padding:1.25rem 1.75rem; margin-bottom:1.5rem; }
+    .role-header h2 { font-size:1.3rem; font-weight:700; margin:0; color:#fca5a5; }
+    .role-header p  { font-size:.8rem; color:#9ca3af; margin:.2rem 0 0; }
+    .action-card { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; }
+    .action-card .card-header { background:#252525; border-bottom:1px solid #2a2a2a; font-weight:600; font-size:.9rem; letter-spacing:.3px; }
+    .section-label { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#9ca3af; margin-bottom:.5rem; }
+    .badge-in  { background:#052e16; color:#86efac; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .badge-out { background:#2d0a0a; color:#fca5a5; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .badge-open { background:#3a2f00; color:#fbbf24; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .shift-box { background:#121212; border:1px solid #2a2a2a; border-radius:10px; padding:.75rem 1rem; font-size:.85rem; }
+    .shift-box .row-kv { display:flex; justify-content:space-between; padding:.2rem 0; }
+    .shift-box .k { color:#9ca3af; }
+    .shift-box .v { color:#e5e7eb; font-weight:600; }
+    .camera-box { background:#121212; border:1.5px dashed #3f3f46; border-radius:10px; min-height:150px; display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:hidden; }
+    .camera-box.has-photo { border-color:#22c55e; border-style:solid; }
+    .camera-video { width:100%; max-height:200px; border-radius:8px; object-fit:cover; transform:scaleX(-1); }
+    .photo-preview { width:100%; max-height:200px; border-radius:8px; object-fit:cover; }
+</style>
+
+<div class="role-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <h2><i class="bi bi-box-arrow-right me-2"></i>Guard Check-Out</h2>
+        <p>End your shift for <strong style="color:#f38b1c;">@Model.GuardId</strong> &mdash; time, GPS and geofence are recorded automatically</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-page="/AttendancePages/CheckIn" class="btn btn-secondary btn-sm"><i class="bi bi-geo-alt me-1"></i>Check-In</a>
+        <a asp-page="/Guard/Dashboard" class="btn btn-secondary btn-sm"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") d-flex align-items-center gap-2 mb-3" role="alert" id="checkoutStatus">
+        <i class="bi @(Model.IsSuccess ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill")"></i>
+        @Model.StatusMessage
+    </div>
+}
+
+<div class="row g-3">
+    <div class="col-12 col-lg-6">
+        <div class="action-card h-100">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-box-arrow-right" style="color:#f38b1c;"></i> Check-Out</span>
+                @if (open != null)
+                {
+                    <span class="badge-open" id="shiftStateBadge"><i class="bi bi-hourglass-split me-1"></i>On shift</span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary" id="shiftStateBadge" style="font-size:.7rem;">Not checked in</span>
+                }
+            </div>
+            <div class="p-3">
+                @if (open == null)
+                {
+                    <div class="shift-box mb-3" id="noOpenCheckIn">
+                        <div class="mb-2"><i class="bi bi-info-circle text-info me-1"></i>You have no open check-in to close.</div>
+                        @if (Model.LastClosed != null)
+                        {
+                            <div class="row-kv"><span class="k">Last shift</span><span class="v">@(Model.LastClosed.Site?.Name ?? "—")</span></div>
+                            <div class="row-kv"><span class="k">Checked in</span><span class="v">@Model.LastClosed.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</span></div>
+                            <div class="row-kv"><span class="k">Checked out</span><span class="v">@Model.LastClosed.CheckOutTimestamp!.Value.ToLocalTime().ToString("dd MMM HH:mm")</span></div>
+                            <div class="row-kv"><span class="k">Time on shift</span><span class="v">@CheckOutModel.FormatDuration(Model.LastClosed.WorkedDuration)</span></div>
+                        }
+                    </div>
+                    <a asp-page="/AttendancePages/CheckIn" class="btn btn-primary btn-sm w-100 mb-2"><i class="bi bi-geo-alt me-1"></i>Go to Check-In</a>
+                    @* Still allow a post so the server returns the clear "blocked" message if someone forces it. *@
+                    <form method="post" id="checkOutForm">
+                        <button type="submit" class="btn btn-outline-secondary btn-sm w-100" id="btnSubmitCheckOut">
+                            <i class="bi bi-box-arrow-right me-1"></i>Check Out
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <div class="shift-box mb-3" id="openShiftBox">
+                        <div class="row-kv"><span class="k">Site</span><span class="v">@(open.Site?.Name ?? "—")</span></div>
+                        <div class="row-kv"><span class="k">Shift</span><span class="v">@(string.IsNullOrWhiteSpace(open.Shift) ? "Day" : open.Shift)</span></div>
+                        <div class="row-kv"><span class="k">Checked in</span><span class="v">@open.Timestamp.ToLocalTime().ToString("dd MMM yyyy HH:mm")</span></div>
+                        <div class="row-kv"><span class="k">On shift for</span><span class="v">@CheckOutModel.FormatDuration(DateTime.UtcNow - open.Timestamp)</span></div>
+                        <div class="row-kv"><span class="k">Check-in zone</span><span class="v"><span class="@(open.IsWithinGeofence ? "badge-in" : "badge-out")">@(open.IsWithinGeofence ? "Within Geofence" : "Outside")</span></span></div>
+                    </div>
+
+                    <form method="post" id="checkOutForm">
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label section-label" for="coLat">Latitude</label>
+                                <input id="coLat" name="Latitude" class="form-control form-control-sm" type="text" inputmode="decimal" autocomplete="off" pattern="[-+]?[0-9]*[.,]?[0-9]+" placeholder="-1.286" required />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label section-label" for="coLng">Longitude</label>
+                                <input id="coLng" name="Longitude" class="form-control form-control-sm" type="text" inputmode="decimal" autocomplete="off" pattern="[-+]?[0-9]*[.,]?[0-9]+" placeholder="36.817" required />
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label section-label d-flex justify-content-between">
+                                <span><i class="bi bi-camera-fill me-1" style="color:#f38b1c;"></i> Check-out photo</span>
+                                <span id="photoStatusLabel" class="text-muted small" style="font-size:.72rem;">Optional</span>
+                            </label>
+                            <div class="camera-box p-2 text-center mb-2" id="cameraBox">
+                                <video id="cameraVideo" class="camera-video" autoplay playsinline style="display:none;"></video>
+                                <canvas id="cameraCanvas" style="display:none;"></canvas>
+                                <img id="photoPreviewImg" class="photo-preview" style="display:none;" alt="Check-out photo" />
+                                <div id="cameraPlaceholder" class="p-3 text-muted" style="font-size:.8rem;">
+                                    <i class="bi bi-camera" style="font-size:1.8rem; display:block; color:#6b7280;"></i>
+                                    Optional: snap a photo as you leave the site.
+                                </div>
+                            </div>
+                            <div class="d-flex gap-2 flex-wrap">
+                                <button type="button" id="btnStartCamera" class="btn btn-outline-info btn-sm"><i class="bi bi-camera-video me-1"></i>Open Camera</button>
+                                <button type="button" id="btnSnapPhoto" class="btn btn-success btn-sm" style="display:none;"><i class="bi bi-camera me-1"></i>Snap Photo</button>
+                                <button type="button" id="btnRetakePhoto" class="btn btn-outline-warning btn-sm" style="display:none;"><i class="bi bi-arrow-clockwise me-1"></i>Retake</button>
+                            </div>
+                            <input type="hidden" name="PhotoBase64" id="PhotoBase64" />
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-danger btn-sm flex-grow-1" id="btnSubmitCheckOut">
+                                <i class="bi bi-box-arrow-right me-1"></i>Check Out Now
+                            </button>
+                            <button type="button" id="getLocBtn" class="btn btn-secondary btn-sm" title="Detect GPS coordinates">
+                                <i class="bi bi-crosshair"></i> GPS
+                            </button>
+                        </div>
+                    </form>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="action-card">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-clock-history" style="color:#f38b1c;"></i> My Recent Shifts</span>
+                <span class="badge bg-primary" style="font-size:.7rem;">@Model.RecentAttendance.Count</span>
+            </div>
+            @if (!Model.RecentAttendance.Any())
+            {
+                <p class="text-muted small p-3 mb-0">No check-ins recorded yet.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0" style="font-size:.82rem;" id="recentShiftsTable">
+                        <thead>
+                            <tr><th>Site</th><th>Time In</th><th>Time Out</th><th>Hours</th><th>Out Zone</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in Model.RecentAttendance)
+                            {
+                                <tr>
+                                    <td>@(a.Site?.Name ?? "—")</td>
+                                    <td>@a.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</td>
+                                    <td>
+                                        @if (a.CheckOutTimestamp.HasValue)
+                                        {
+                                            <span class="badge-in"><i class="bi bi-box-arrow-right me-1"></i>@a.CheckOutTimestamp.Value.ToLocalTime().ToString("HH:mm")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge-open">Open</span>
+                                        }
+                                    </td>
+                                    <td>@(a.CheckOutTimestamp.HasValue ? CheckOutModel.FormatDuration(a.WorkedDuration) : "—")</td>
+                                    <td>
+                                        @if (a.CheckOutWithinGeofence == true) { <span class="badge-in">Within</span> }
+                                        else if (a.CheckOutWithinGeofence == false) { <span class="badge-out">Outside</span> }
+                                        else { <span class="text-muted">—</span> }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const form = document.getElementById('checkOutForm');
+            const lat = document.getElementById('coLat');
+            const lng = document.getElementById('coLng');
+            if (!lat || !lng) return; // no open shift — nothing to capture
+
+            [lat, lng].forEach(el => {
+                const clean = () => { const f = (el.value || '').replace(/[°\s]/g, '').replace(',', '.'); if (f !== el.value) el.value = f; };
+                el.addEventListener('input', clean); el.addEventListener('blur', clean);
+            });
+
+            function fillGps(btn) {
+                if (!navigator.geolocation) { if (btn) alert('Geolocation not supported by your browser.'); return; }
+                if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+                navigator.geolocation.getCurrentPosition(pos => {
+                    lat.value = pos.coords.latitude.toFixed(7);
+                    lng.value = pos.coords.longitude.toFixed(7);
+                    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check-circle-fill text-success"></i> GPS'; }
+                }, () => {
+                    if (btn) { alert('Unable to detect location. Allow location permission or enter coordinates manually.'); btn.disabled = false; btn.innerHTML = '<i class="bi bi-crosshair"></i> GPS'; }
+                }, { enableHighAccuracy: true, timeout: 10000 });
+            }
+            document.getElementById('getLocBtn').addEventListener('click', function () { fillGps(this); });
+            window.addEventListener('DOMContentLoaded', () => { if (!lat.value) fillGps(null); });
+
+            let stream = null;
+            const video = document.getElementById('cameraVideo'), canvas = document.getElementById('cameraCanvas');
+            const preview = document.getElementById('photoPreviewImg'), placeholder = document.getElementById('cameraPlaceholder');
+            const hidden = document.getElementById('PhotoBase64'), box = document.getElementById('cameraBox');
+            const bStart = document.getElementById('btnStartCamera'), bSnap = document.getElementById('btnSnapPhoto'), bRetake = document.getElementById('btnRetakePhoto');
+            const status = document.getElementById('photoStatusLabel');
+            const stop = () => { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } };
+
+            bStart.addEventListener('click', async () => {
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+                    video.srcObject = stream; video.style.display = 'block'; placeholder.style.display = 'none'; preview.style.display = 'none';
+                    bStart.style.display = 'none'; bSnap.style.display = 'inline-block'; bRetake.style.display = 'none';
+                    status.textContent = 'Camera active'; status.className = 'text-info small';
+                } catch (e) { alert('Could not access camera (' + (e.message || 'permission denied') + ').'); }
+            });
+            bSnap.addEventListener('click', () => {
+                if (!video.videoWidth || video.readyState < 2) { alert('Camera is still starting, try again.'); return; }
+                canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+                const ctx = canvas.getContext('2d'); ctx.translate(canvas.width, 0); ctx.scale(-1, 1); ctx.drawImage(video, 0, 0);
+                const url = canvas.toDataURL('image/jpeg', 0.9);
+                stop(); preview.src = url; preview.style.display = 'block'; video.style.display = 'none'; box.classList.add('has-photo');
+                hidden.value = url; bSnap.style.display = 'none'; bRetake.style.display = 'inline-block';
+                status.textContent = '✓ Photo captured'; status.className = 'text-success small fw-semibold';
+            });
+            bRetake.addEventListener('click', () => {
+                preview.style.display = 'none'; hidden.value = ''; box.classList.remove('has-photo');
+                bRetake.style.display = 'none'; bStart.style.display = 'inline-block'; placeholder.style.display = 'block';
+                status.textContent = 'Optional'; status.className = 'text-muted small';
+            });
+
+            form.addEventListener('submit', e => {
+                if (!lat.value || !lng.value) { e.preventDefault(); alert('Location is required to check out. Tap GPS first.'); return; }
+                if (!confirm('Check out now and end your shift?')) { e.preventDefault(); return; }
+                stop();
+                const btn = document.getElementById('btnSubmitCheckOut'); setTimeout(() => { btn.disabled = true; }, 0);
+            });
+        })();
+    </script>
+}

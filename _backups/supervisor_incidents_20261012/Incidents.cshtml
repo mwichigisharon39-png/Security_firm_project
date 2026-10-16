@@ -1,0 +1,86 @@
+@page
+@model Security_firm_project.Pages.Supervisor.IncidentsModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Assign Incidents";
+}
+<h3 class="mb-1"><i class="bi bi-person-gear me-2"></i>Assign incidents to guards</h3>
+<p class="text-muted small mb-3">
+    Simple incidents (Low / Medium) at your site can be handed to one guard of that site. High / Critical incidents stay with the admin, and you can escalate any incident to the admin.
+    Sites: @(Model.MySites.Count == 0 ? "none" : string.Join(", ", Model.MySites.Select(s => s.Name)))
+</p>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2" id="incidentStatus">@Model.StatusMessage</div>
+}
+
+<div class="mb-2">
+    <a class="btn btn-sm @(Model.Show == "all" ? "btn-outline-secondary" : "btn-primary")" asp-page="/Supervisor/Incidents">Open</a>
+    <a class="btn btn-sm @(Model.Show == "all" ? "btn-primary" : "btn-outline-secondary")" asp-page="/Supervisor/Incidents" asp-route-Show="all">All (incl. resolved)</a>
+</div>
+
+<div class="table-responsive">
+<table class="table table-sm table-hover align-middle" id="supIncidents">
+    <thead><tr><th>#</th><th>Priority</th><th>Site</th><th>Type</th><th>Description</th><th>Logged</th><th>Guard assignment</th><th style="min-width:280px">Action</th></tr></thead>
+    <tbody>
+    @if (!Model.Entries.Any())
+    {
+        <tr><td colspan="8" class="text-center text-muted py-4">No incidents at your site(s).</td></tr>
+    }
+    @foreach (var e in Model.Entries)
+    {
+        var simple = IncidentAssignment.IsSimple(e);
+        var guards = Model.GuardsBySite.TryGetValue(e.SiteId, out var gl) ? gl : new();
+        <tr data-ob-id="@e.Id">
+            <td>@e.Id</td>
+            <td><span class="badge @(e.Priority is "High" or "Critical" ? "bg-danger" : e.Priority == "Medium" ? "bg-warning text-dark" : "bg-secondary")">@e.Priority</span></td>
+            <td>@e.Site?.Name</td>
+            <td class="small">@e.EntryType / @e.IncidentType</td>
+            <td class="small" style="max-width:280px">@e.Description</td>
+            <td class="small text-nowrap">@e.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")<div class="text-muted">@e.GuardId</div></td>
+            <td class="small">
+                @if (e.EscalatedToAdminAt != null)
+                {
+                    <span class="badge bg-danger">Escalated to admin</span><div class="text-muted">by @e.EscalatedBy @(string.IsNullOrEmpty(e.EscalationNote) ? "" : ": " + e.EscalationNote)</div>
+                }
+                else if (!simple)
+                {
+                    <span class="badge bg-danger">With admin (@e.Priority)</span>
+                }
+                @if (!string.IsNullOrEmpty(e.AssignedGuardId))
+                {
+                    <div><b>@e.AssignedGuardId</b> <span class="badge @(e.GuardStatus == "Resolved" ? "bg-success" : e.GuardStatus == "InProgress" ? "bg-info text-dark" : "bg-primary")">@e.GuardStatus</span></div>
+                    <div class="text-muted">by @e.GuardAssignedBy @e.GuardAssignedAt?.ToLocalTime().ToString("dd MMM HH:mm")</div>
+                    @if (!string.IsNullOrEmpty(e.GuardResolutionNote)) { <div class="fst-italic">"@e.GuardResolutionNote"</div> }
+                }
+                else if (simple && e.EscalatedToAdminAt == null) { <span class="text-muted">Not assigned</span> }
+            </td>
+            <td>
+                @if (IncidentAssignment.IsAssignable(e))
+                {
+                    <form method="post" asp-page-handler="Assign" asp-route-id="@e.Id" asp-route-Show="@Model.Show" class="d-flex gap-1 mb-1">
+                        <select name="guardId" class="form-select form-select-sm" required>
+                            <option value="">-- guard at @e.Site?.Name --</option>
+                            @foreach (var g in guards)
+                            {
+                                <option value="@g.GuardId" selected="@(string.Equals(g.GuardId, e.AssignedGuardId, StringComparison.OrdinalIgnoreCase))">@g.GuardId @(g.OnShift ? "(on shift)" : "")</option>
+                            }
+                        </select>
+                        <button class="btn btn-sm btn-primary text-nowrap">@(string.IsNullOrEmpty(e.AssignedGuardId) ? "Assign" : "Reassign")</button>
+                    </form>
+                    @if (!guards.Any()) { <div class="small text-warning">No guards are assigned to this site.</div> }
+                }
+                @if (e.Status != "Resolved" && e.EscalatedToAdminAt == null)
+                {
+                    <form method="post" asp-page-handler="Escalate" asp-route-id="@e.Id" asp-route-Show="@Model.Show" class="d-flex gap-1" onsubmit="return confirm('Escalate OB #@e.Id to the admin?');">
+                        <input name="note" maxlength="500" class="form-control form-control-sm" placeholder="Reason (optional)" />
+                        <button class="btn btn-sm btn-outline-danger text-nowrap">Escalate</button>
+                    </form>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+</div>
