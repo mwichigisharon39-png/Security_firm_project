@@ -1,0 +1,256 @@
+@page
+@model Security_firm_project.Pages.Client.DashboardModel
+@{
+    ViewData["Title"] = "Client Portal";
+}
+
+<style>
+    .role-header { background:linear-gradient(135deg,#0c1a2e 0%,#1a2d4a 100%); border-radius:14px; padding:1.25rem 1.75rem; margin-bottom:1.5rem; }
+    .role-header h2 { font-size:1.3rem; font-weight:700; margin:0; color:#93c5fd; }
+    .role-header p  { font-size:.8rem; color:#6b7280; margin:.2rem 0 0; }
+    .portal-card { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; }
+    .portal-card .card-header { background:#252525; border-bottom:1px solid #2a2a2a; font-weight:600; font-size:.9rem; }
+    .section-label { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#6b7280; }
+    .status-open     { background:#2d1f00; color:#fcd34d; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .status-resolved { background:#052e16; color:#86efac; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .status-closed   { background:#1f1f1f; color:#9ca3af; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .guard-dot { width:8px; height:8px; background:#22c55e; border-radius:50%; display:inline-block; margin-right:5px; }
+    /* Tables styling */
+    .table { background-color:#1e1e1e !important; color:#e5e7eb !important; --bs-table-bg:#1e1e1e !important; }
+    .table th { background-color:#252525 !important; color:#9ca3af !important; border-bottom:1px solid #333 !important; }
+    .table td { color:#e5e7eb !important; background-color:transparent !important; border-bottom:1px solid #2e2e2e !important; }
+    .table-hover tbody tr:hover td { background-color:rgba(96,165,250,.08) !important; color:#fff !important; }
+</style>
+
+<!-- Header -->
+<div class="role-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <h2><i class="bi bi-person-workspace me-2"></i>Client Portal</h2>
+        <p>Logged in as <strong style="color:#93c5fd;">@Model.ClientUserId</strong> &mdash; @DateTime.Now.ToString("dddd, dd MMMM yyyy")</p>
+    </div>
+</div>
+
+@if (Model.SiteChangeAwaitingSelection)
+    {
+        <div class="alert alert-success py-2" id="siteChangeApprovedBanner">
+            <i class="bi bi-check-circle me-1"></i>Your site change request was approved. <a asp-page="/Client/SiteChange" class="alert-link">Select your new site</a>.
+        </div>
+    }
+    <!-- Status message -->
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") d-flex align-items-center gap-2 mb-3" role="alert">
+        <i class="bi @(Model.IsSuccess ? "bi-check-circle-fill" : "bi-x-circle-fill")"></i>
+        @Model.StatusMessage
+    </div>
+}
+
+<div class="row g-3">
+
+    <!-- ── Site Overview ────────────────────────────────────── -->
+    <div class="col-12 col-md-6">
+        <div class="portal-card h-100">
+            <div class="card-header d-flex align-items-center gap-2">
+                <i class="bi bi-building" style="color:#93c5fd;"></i> Your Sites
+            </div>
+            <div class="p-3">
+                @if (!Model.Sites.Any())
+                {
+                    <p class="text-muted small mb-0">No sites found.</p>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var site in Model.Sites)
+                        {
+                            <div class="list-group-item bg-transparent" style="border-color:#2a2a2a!important;">
+                                <div class="fw-600 small">@site.Name</div>
+                                <div class="text-muted" style="font-size:.74rem;">@site.Address</div>
+                                <div class="text-muted mt-1" style="font-size:.72rem;">
+                                    <i class="bi bi-geo-alt me-1"></i>@site.Latitude.ToString("F4"), @site.Longitude.ToString("F4")
+                                    &nbsp;&nbsp;
+                                    <i class="bi bi-circle me-1"></i>Geofence: @site.GeofenceRadiusMeters m
+                                </div>
+                                <div class="mt-1" style="font-size:.76rem;">
+                                    <i class="bi bi-people me-1"></i>Guards requested: Day <b>@site.DayGuardsRequired</b> / Night <b>@site.NightGuardsRequired</b>
+                                    <a asp-page="/Client/GuardRequirements" asp-route-site="@site.Id" class="btn btn-sm btn-outline-warning py-0 px-2 ms-1" style="font-size:.72rem;">Request change</a>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Active Guards ─────────────────────────────────────── -->
+    <div class="col-12 col-md-6">
+        <div class="portal-card h-100">
+            <div class="card-header d-flex align-items-center gap-2">
+                <i class="bi bi-person-check-fill" style="color:#22c55e;"></i> Active Guards Today
+            </div>
+            <div class="p-0">
+                @if (!Model.ActiveGuards.Any())
+                {
+                    <p class="text-muted small p-3 mb-0">No guards checked in today.</p>
+                }
+                else
+                {
+                    <table class="table table-sm mb-0" style="font-size:.82rem;">
+                        <thead>
+                            <tr><th>Guard</th><th>Site</th><th>Time</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in Model.ActiveGuards)
+                            {
+                                <tr>
+                                    <td><span class="guard-dot"></span>@a.GuardId</td>
+                                    <td>@(a.Site?.Name ?? "—")</td>
+                                    <td>
+                                        <div class="d-flex align-items-center justify-content-between">
+                                            <span>@a.Timestamp.ToLocalTime().ToString("HH:mm")</span>
+                                            @if (a.Latitude != 0 || a.Longitude != 0)
+                                            {
+                                                <a href="https://www.google.com/maps?q=@a.Latitude,@a.Longitude" target="_blank"
+                                                   class="btn btn-sm btn-outline-info py-0 px-1 ms-1 d-inline-flex align-items-center gap-1"
+                                                   style="font-size:.68rem;" title="View Location on Google Maps">
+                                                    <i class="bi bi-geo-alt-fill text-danger"></i>
+                                                    <span>Map</span>
+                                                </a>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Submit Complaint (assigned site only — no site-change fields) ── -->
+    <div class="col-12 col-md-6">
+        <div class="portal-card">
+            <div class="card-header d-flex align-items-center gap-2">
+                <i class="bi bi-chat-left-text" style="color:#f38b1c;"></i> Submit Complaint / Feedback
+            </div>
+            <div class="p-3">
+                <form method="post" asp-page-handler="Complaint" id="complaintForm">
+                    <div class="mb-2">
+                        <label class="form-label section-label">Site</label>
+                        @if (Model.AssignedSiteId.HasValue)
+                        {
+                            <div class="d-flex align-items-center gap-2 py-2 px-3 rounded border" style="background:#0f172a; border-color:#334155 !important; font-size:.88rem;">
+                                <i class="bi bi-building text-info"></i>
+                                <span class="fw-bold" style="color:#38bdf8;">@Model.AssignedSiteName</span>
+                                <span class="badge ms-1" style="background:rgba(56,189,248,0.15); color:#38bdf8; border:1px solid rgba(56,189,248,0.3); font-size:.68rem;">Your assigned site</span>
+                            </div>
+                            <input type="hidden" name="ComplaintForm.SiteId" value="@Model.AssignedSiteId" />
+                        }
+                        else
+                        {
+                            <select asp-for="ComplaintForm.SiteId" asp-items="Model.SiteList" class="form-select form-select-sm" required>
+                                <option value="">-- Select site --</option>
+                            </select>
+                        }
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label section-label">Subject / Type</label>
+                        <select asp-for="ComplaintForm.Subject" class="form-select form-select-sm" required>
+                            <option value="">-- Select type --</option>
+                            <option value="Guard Misconduct">Guard Misconduct</option>
+                            <option value="Site Security Issue">Site Security Issue</option>
+                            <option value="Response Time">Response Time</option>
+                            <option value="Equipment Issue">Equipment Issue</option>
+                            <option value="General Feedback">General Feedback</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label section-label">Description</label>
+                        <textarea asp-for="ComplaintForm.Description" class="form-control form-control-sm" rows="4"
+                                  placeholder="Describe the issue in detail..." required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm w-100">
+                        <i class="bi bi-send me-1"></i>Submit Complaint
+                    </button>
+                </form>
+                <p class="text-muted small mt-2 mb-0" style="font-size:.72rem;">
+                    Need to move to a different site? <a asp-page="/Client/SiteChange">Request a site change</a> (reviewed by an admin).
+                </p>
+            </div>
+        </div>
+    </div>
+
+    
+    <!-- ── My Complaints ─────────────────────────────────────── -->
+    <div class="col-12 col-md-6">
+        <div class="portal-card">
+            <div class="card-header d-flex align-items-center gap-2">
+                <i class="bi bi-list-check" style="color:#f38b1c;"></i> My Complaints
+                <span class="ms-auto badge bg-secondary">@Model.MyComplaints.Count</span>
+            </div>
+            <div class="p-0">
+                @if (!Model.MyComplaints.Any())
+                {
+                    <p class="text-muted small p-3 mb-0">No complaints submitted yet.</p>
+                }
+                else
+                {
+                    <table class="table table-sm mb-0" style="font-size:.82rem;">
+                        <thead>
+                            <tr><th>Subject</th><th>Site</th><th>Status</th><th>Date</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var c in Model.MyComplaints)
+                            {
+                                var statusClass = c.Status?.ToLower() switch
+                                {
+                                    "resolved" => "status-resolved",
+                                    "closed"   => "status-closed",
+                                    _          => "status-open"
+                                };
+                                <tr>
+                                    <td>@c.Subject</td>
+                                    <td>@(c.Site?.Name ?? "—")</td>
+                                    <td><span class="@statusClass">@c.Status</span></td>
+                                    <td>@c.CreatedAt.ToString("dd MMM")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Site change requests (status only; the form is on /Client/SiteChange) -->
+    <div class="col-12">
+        <div class="portal-card">
+            <div class="card-header d-flex align-items-center gap-2">
+                <i class="bi bi-arrow-left-right" style="color:#f38b1c;"></i> My Site Change Requests
+                <a class="ms-auto btn btn-sm btn-outline-warning" asp-page="/Client/SiteChange">New request</a>
+            </div>
+            <div class="p-0">
+                @if (!Model.MySiteChangeRequests.Any())
+                {
+                    <p class="text-muted small p-3 mb-0">No site change requests.</p>
+                }
+                else
+                {
+                    <partial name="_SiteChangeRequestTable" model="Model.MySiteChangeRequests" />
+                }
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<style>
+    .badge-priority-high     { background:#fee2e2; color:#dc2626; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .badge-priority-critical { background:#fce7f3; color:#9d174d; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .badge-priority-medium   { background:#fef3c7; color:#92400e; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .badge-priority-low      { background:#d1fae5; color:#065f46; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+</style>
+

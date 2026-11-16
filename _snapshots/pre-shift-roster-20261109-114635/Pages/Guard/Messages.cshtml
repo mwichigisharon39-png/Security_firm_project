@@ -1,0 +1,28 @@
+@page
+@model Security_firm_project.Pages.Guard.MessagesModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Messages";
+}
+<div class="container py-3" style="max-width:900px;">
+    <h4><i class="bi bi-envelope me-2"></i>Messages</h4>
+    @if (Model.Items.Count == 0) { <p class="text-muted">No messages yet.</p> }
+    <div class="list-group">
+        @foreach (var m in Model.Items)
+        {
+            var warn = GuardMessaging.IsWarning(m.Type);
+            <a href="@GuardMessaging.ThreadLink(m.Id)" class="list-group-item list-group-item-action @(m.ReadAt == null ? "fw-semibold" : "")">
+                <div class="d-flex justify-content-between flex-wrap gap-2">
+                    <span><span class="badge @GuardMessaging.Badge(m.Type) me-2">@m.Type</span>@m.Subject</span>
+                    <span class="small text-muted">@EmergencyExitService.Eat(m.SentAt)</span>
+                </div>
+                <div class="small">
+                    @if (m.ReadAt == null) { <span class="badge bg-primary">New</span> }
+                    @if (warn && m.AcknowledgedAt == null) { <span class="text-danger ms-1">Please acknowledge</span> }
+                    else if (warn) { <span class="text-success">Acknowledged</span> }
+                    <span class="text-muted ms-1">from @m.SenderName</span>
+                </div>
+            </a>
+        }
+    </div>
+</div>

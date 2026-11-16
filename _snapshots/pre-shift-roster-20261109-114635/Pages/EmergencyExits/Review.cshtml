@@ -1,0 +1,201 @@
+@page
+@model Security_firm_project.Pages.EmergencyExits.ReviewModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Emergency Exits";
+}
+
+<style>
+    .ee-hdr { background:linear-gradient(135deg,#3b0a0a,#5c1111); border-radius:14px; padding:1.1rem 1.5rem; margin-bottom:1.25rem; }
+    .ee-hdr h2 { font-size:1.25rem; font-weight:700; margin:0; color:#fca5a5; }
+    .ee-hdr p { font-size:.8rem; color:#fecaca; margin:.15rem 0 0; }
+    .ee-card { border:1px solid #2a2a2a; border-radius:12px; padding:1rem; margin-bottom:1rem; background:#1e1e1e; color:#e5e7eb; }
+    .ee-card.urgent { border:2px solid #ef4444; background:rgba(239,68,68,.08); }
+    .st { font-size:.72rem; padding:2px 9px; border-radius:12px; font-weight:600; }
+    .st-Pending { background:#78350f; color:#fde68a; } .st-Approved { background:#065f46; color:#a7f3d0; }
+    .st-Rejected { background:#7f1d1d; color:#fecaca; } .st-Cancelled { background:#374151; color:#d1d5db; }
+    .cover { background:#9a3412; color:#fed7aa; font-size:.72rem; padding:2px 9px; border-radius:12px; font-weight:600; }
+</style>
+
+<div class="ee-hdr">
+    <h2><i class="bi bi-exclamation-octagon me-2"></i>Emergency Exit Requests</h2>
+    <p>@(Model.IsAdmin ? "All sites in your company." : "Sites in your zones and sites assigned to you.") Urgent (injury / medical) requests are shown first in red.</p>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger")" id="eeStatus">@Model.StatusMessage</div>
+}
+@if (Model.NoScope)
+{
+    <div class="alert alert-secondary">You have no zones or sites assigned, so no requests are shown.</div>
+}
+
+@functions {
+    string Who(Security_firm_project.Models.EmergencyExitRequest r) => $"{r.GuardId} at {r.Site?.Name ?? "unknown site"}";
+}
+
+@{
+    void CoverInfo(Security_firm_project.Models.EmergencyExitRequest r)
+    {
+        if (r.ReliefGuardId == null)
+        {
+            <span>-</span>
+        }
+        else
+        {
+        <span class="fw-semibold">@r.ReliefGuardId</span>
+        <div class="text-muted">Assigned at @EmergencyExitService.Eat(r.ReliefAssignedAt, "HH:mm") by @r.ReliefAssignedBy</div>
+        if (r.ReliefCheckedInAt.HasValue)
+        {
+            <div class="text-success">Checked in at @EmergencyExitService.Eat(r.ReliefCheckedInAt, "HH:mm")@if (r.TimeToCover.HasValue) { <span> &middot; time to cover @EmergencyExitService.Duration(r.TimeToCover)</span> }</div>
+        }
+        else
+        {
+            <div class="text-warning">Assigned, awaiting check-in</div>
+        }
+        }
+    }
+}
+
+@{
+    // Replacement picker: off-duty guards at the request's site first; "Choose from nearby sites" reveals off-duty
+    // guards at other in-scope sites (same zone first, then by distance) and unassigned guards. On-duty guards are not offered.
+    async Task CandidateSelect(string id, Security_firm_project.Models.EmergencyExitRequest r)
+    {
+        var cands = Model.CandidatesFor(r);
+        var same = cands.Where(c => c.Group == "same").ToList();
+        var nearby = cands.Where(c => c.Group == "nearby").ToList();
+        var unassigned = cands.Where(c => c.Group == "unassigned").ToList();
+        var expand = same.Count == 0;
+        var siteName = r.Site?.Name ?? "this site";
+        <div class="relief-picker">
+            @if (same.Count == 0 && (nearby.Count + unassigned.Count) > 0)
+            {
+                <div class="small text-warning mb-1">No off-duty guards at @siteName. Showing nearby sites.</div>
+            }
+            else if (cands.Count == 0)
+            {
+                <div class="small text-warning mb-1">No off-duty guards available in your scope.</div>
+            }
+            <select name="reliefGuardId" class="form-select form-select-sm relief-select" id="@id">
+                <option value="">-- Replacement guard (optional) --</option>
+                @if (same.Any())
+                {
+                    <optgroup label="Off duty at @siteName">
+                        @foreach (var c in same) { <option value="@c.Id" title="@c.Detail">@c.Name · @c.Detail</option> }
+                    </optgroup>
+                }
+                @if (nearby.Any())
+                {
+                    <optgroup label="Nearby sites (off duty, same zone first, by distance)" class="relief-nearby" disabled="@(!expand)" hidden="@(!expand)">
+                        @foreach (var c in nearby) { <option value="@c.Id" title="@c.Detail">@c.Name · @c.Detail</option> }
+                    </optgroup>
+                }
+                @if (unassigned.Any())
+                {
+                    <optgroup label="Unassigned guards (off duty)" class="relief-nearby" disabled="@(!expand)" hidden="@(!expand)">
+                        @foreach (var c in unassigned) { <option value="@c.Id" title="@c.Detail">@c.Name · @c.Detail</option> }
+                    </optgroup>
+                }
+            </select>
+            @if (nearby.Count + unassigned.Count > 0)
+            {
+                <label class="small mt-1 d-block"><input type="checkbox" class="relief-toggle" checked="@expand" /> Choose from nearby sites (@(nearby.Count + unassigned.Count))</label>
+            }
+        </div>
+    }
+}
+
+<h5 class="mb-2">Pending (@Model.Pending.Count)</h5>
+@if (!Model.Pending.Any()) { <p class="text-muted">No pending requests.</p> }
+@foreach (var r in Model.Pending)
+{
+    <div class="ee-card @(r.IsUrgent ? "urgent" : "")" id="req-@r.Id">
+        <div class="d-flex justify-content-between flex-wrap gap-2">
+            <div>
+                @if (r.IsUrgent) { <span class="badge bg-danger me-1">URGENT</span> }
+                <b>@Who(r)</b> - @r.Type @if (r.NeedsMedicalHelp) { <span class="badge bg-danger ms-1">Needs medical help</span> }
+                <div class="small text-muted">Requested @EmergencyExitService.Eat(r.RequestedAt) (#@r.Id)@if (r.Latitude.HasValue) { <span> | <a href="https://maps.google.com/?q=@r.Latitude,@r.Longitude" target="_blank" rel="noopener">location</a></span> }</div>
+                <div class="mt-1">@r.Description</div>
+            </div>
+        </div>
+        <div class="row g-2 mt-2">
+            <div class="col-12 col-lg-7">
+                <form method="post" asp-page-handler="Approve" asp-route-id="@r.Id" class="row g-2">
+                    <div class="col-12 col-md-5"><input name="note" class="form-control form-control-sm" maxlength="1000" placeholder="Note (optional)" /></div>
+                    <div class="col-12 col-md-5">@{ await CandidateSelect($"relief-{r.Id}", r); }</div>
+                    <div class="col-12 col-md-2"><button class="btn btn-sm btn-success w-100" onclick="return confirm('Approve? The guard will be checked out.');"><i class="bi bi-check2"></i> Approve</button></div>
+                </form>
+            </div>
+            <div class="col-12 col-lg-5">
+                <form method="post" asp-page-handler="Reject" asp-route-id="@r.Id" class="row g-2">
+                    <div class="col-8"><input name="note" class="form-control form-control-sm" maxlength="1000" placeholder="Reason (required)" required /></div>
+                    <div class="col-4"><button class="btn btn-sm btn-outline-danger w-100"><i class="bi bi-x"></i> Reject</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+<h5 class="mb-2 mt-4">Needs cover (@Model.NeedsCover.Count)</h5>
+@if (!Model.NeedsCover.Any()) { <p class="text-muted">All approved exits have a replacement.</p> }
+@foreach (var r in Model.NeedsCover)
+{
+    <div class="ee-card" id="cover-@r.Id">
+        <span class="cover">Needs cover</span> <b>@Who(r)</b> left @EmergencyExitService.Eat(r.CheckedOutAt ?? r.ReviewedAt) (approved by @r.ReviewedBy)
+        <form method="post" asp-page-handler="AssignRelief" asp-route-id="@r.Id" class="row g-2 mt-1">
+            <div class="col-12 col-md-8">@{ await CandidateSelect($"assign-{r.Id}", r); }</div>
+            <div class="col-12 col-md-4"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-person-check"></i> Assign replacement</button></div>
+        </form>
+    </div>
+}
+
+<h5 class="mb-2 mt-4">Assigned, awaiting check-in (@Model.AwaitingCheckIn.Count)</h5>
+@if (!Model.AwaitingCheckIn.Any()) { <p class="text-muted">No replacements waiting to check in.</p> }
+@foreach (var r in Model.AwaitingCheckIn)
+{
+    <div class="ee-card" id="await-@r.Id"><span class="badge bg-warning text-dark">Awaiting check-in</span> Cover for <b>@Who(r)</b>: @{ CoverInfo(r); }</div>
+}
+
+<h5 class="mb-2 mt-4">History</h5>
+<div class="table-responsive">
+    <table class="table table-hover align-middle" id="eeHistory">
+        <thead><tr><th>#</th><th>Requested</th><th>Guard / site</th><th>Type</th><th>Status</th><th>Reviewed</th><th>Checked out</th><th>Replacement</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.History)
+        {
+            <tr id="hist-@r.Id">
+                <td>@r.Id</td>
+                <td class="text-nowrap">@EmergencyExitService.Eat(r.RequestedAt)</td>
+                <td>@Who(r)</td>
+                <td>@if (r.IsUrgent) { <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i> }@r.Type<div class="small text-muted">@r.Description</div></td>
+                <td><span class="st st-@r.Status">@r.Status</span> @if (r.NeedsCover) { <span class="cover ms-1">Needs cover</span> } else if (r.CoverStatus == "Assigned, awaiting check-in") { <span class="badge bg-warning text-dark ms-1">Awaiting check-in</span> } else if (r.CoverStatus == "Covered") { <span class="badge bg-success ms-1">Covered</span> }</td>
+                <td class="small">@(r.ReviewedBy ?? "-")<div class="text-muted">@EmergencyExitService.Eat(r.ReviewedAt)</div>@if (!string.IsNullOrEmpty(r.ReviewerNote)) { <div>"@r.ReviewerNote"</div> }</td>
+                <td class="small">@EmergencyExitService.Eat(r.CheckedOutAt)@if (r.DigitalOBId.HasValue) { <div class="text-muted">OB #@r.DigitalOBId</div> }</td>
+                <td class="small">@{ CoverInfo(r); }</td>
+                <td>@if (r.Status == "Approved" && r.ReliefGuardId != null)
+                    {
+                        <form method="post" asp-page-handler="AssignRelief" asp-route-id="@r.Id" class="d-flex gap-1">
+                            @{ await CandidateSelect($"re-{r.Id}", r); }
+                            <button class="btn btn-sm btn-outline-primary text-nowrap">Reassign</button>
+                        </form>
+                    }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll('.relief-picker').forEach(p => {
+            const t = p.querySelector('.relief-toggle'), sel = p.querySelector('.relief-select');
+            if (!t || !sel) return;
+            t.addEventListener('change', () => {
+                p.querySelectorAll('optgroup.relief-nearby').forEach(g => { g.hidden = !t.checked; g.disabled = !t.checked; });
+                if (sel.selectedOptions[0] && sel.selectedOptions[0].parentElement.disabled) sel.value = '';
+            });
+        });
+    </script>
+}

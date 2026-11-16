@@ -1,0 +1,25 @@
+@* Admin guards list: 90-day warning counts for one guard (model = guard username/email). *@
+@model string
+@using Security_firm_project.Services
+@inject Security_firm_project.Data.Security_firm_projectContext GsDb
+@{
+    Security_firm_project.Models.User? gsGuard = null;
+    GuardMessaging.History? gsH = null;
+    try
+    {
+        gsGuard = await GuardIdentity.FindGuardAsync(GsDb, Model);
+        var gsOrg = EmergencyExitService.OrgId(User);
+        if (gsGuard != null && gsGuard.OrganizationId == gsOrg) gsH = await GuardMessaging.HistoryAsync(GsDb, gsOrg, gsGuard.Id);
+    }
+    catch { }
+}
+@if (gsGuard != null && gsH != null)
+{
+    var warnings = gsH.Last90[GuardMessaging.Verbal] + gsH.Last90[GuardMessaging.Written] + gsH.Last90[GuardMessaging.Final];
+    <div class="small mt-1">
+        <a href="/Messages/History?guard=@gsGuard.Id" class="text-decoration-none @(gsH.SuggestFinal ? "text-danger fw-semibold" : "text-muted")" title="@(gsH.Suggestion ?? "Messages & warnings (last 90 days)")">
+            <i class="bi bi-envelope-paper me-1"></i>@(warnings == 0 ? "No warnings (90d)" : $"{warnings} warning{(warnings == 1 ? "" : "s")} (90d): V{gsH.Last90[GuardMessaging.Verbal]} W{gsH.Last90[GuardMessaging.Written]} F{gsH.Last90[GuardMessaging.Final]}")
+            @if (gsH.SuggestFinal) { <span class="badge bg-danger ms-1">Consider final warning</span> }
+        </a>
+    </div>
+}

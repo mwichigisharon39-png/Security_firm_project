@@ -3,7 +3,10 @@
 @{
     ViewData["Title"] = "Digital OB";
 }
-<h3 class="mb-1"><i class="bi bi-journal-text me-2"></i>Digital OB</h3>
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+    <h3 class="mb-0"><i class="bi bi-journal-text me-2"></i>Digital OB</h3>
+    <a class="btn btn-sm btn-danger" href="/DigitalOBPages/Index?record=true#newEntryForm" id="recordIncidentBtn"><i class="bi bi-plus-circle me-1"></i>Record incident</a>
+</div>
 <p class="text-muted small mb-3">Your site(s): @(Model.MySites.Count == 0 ? "none" : string.Join(", ", Model.MySites.Select(s => s.Name)))</p>
 
 @if (!string.IsNullOrEmpty(Model.StatusMessage))

@@ -104,7 +104,7 @@ namespace Security_firm_project.Services
             var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (name.Length > 0) keys.Add(name);
             var org = EmergencyExitService.OrgId(u);
-            var isAdmin = u.IsInRole("Admin");
+            var isAdmin = u.IsInRole("Admin") || u.IsInRole("OpsAdmin");
             var isSup = !isAdmin && u.IsInRole("Supervisor");
             var siteIds = new HashSet<int>();
             var supKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

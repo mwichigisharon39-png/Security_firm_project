@@ -1,0 +1,112 @@
+@model Security_firm_project.Services.NextOfKinInput
+@{
+    // Optional "Next of kin" section shared by Add Guard and Edit Next of Kin. Fields post as nok.*
+    var m = Model ?? new Security_firm_project.Services.NextOfKinInput();
+    var startOpen = (ViewData["NokOpen"] as bool?) ?? !m.IsEmpty;
+    var rels = Security_firm_project.Services.NextOfKinInput.Relationships;
+    var isOther = m.Relationship == "Other";
+    var savedIdMasked = ViewData["NokIdMasked"] as string;
+    // NokBare: just the grouped fields (no collapsible card / help text), used by the Edit Next of Kin page.
+    var bare = (ViewData["NokBare"] as bool?) ?? false;
+    if (bare) startOpen = true;
+}
+<div class="col-12">
+    <div class="@(bare ? "nok-bare" : "card nok-card")">
+        <div class="card-header p-0 @(bare ? "d-none" : "")">
+            <button class="btn w-100 text-start d-flex align-items-center justify-content-between px-3 py-2 nok-toggle @(startOpen ? "" : "collapsed")"
+                    type="button" data-bs-toggle="collapse" data-bs-target="#nokSection" aria-expanded="@(startOpen ? "true" : "false")" aria-controls="nokSection">
+                <span><i class="bi bi-people-fill me-2"></i>Next of kin <span class="text-muted small fw-normal">(optional emergency contact)</span></span>
+                <i class="bi bi-chevron-down nok-chevron"></i>
+            </button>
+        </div>
+        <div id="nokSection" class="collapse @(startOpen ? "show" : "")">
+            <div class="@(bare ? "row g-3" : "card-body row g-3")">
+                @if (bare) { <div class="col-12 nok-group">Contact</div> }
+                <p class="text-muted small mb-0 @(bare ? "d-none" : "")">Leave everything empty to skip. If you fill in any field, the full name and phone number are required.</p>
+                <div class="col-md-6">
+                    <label class="form-label" for="nokFullName">Full name</label>
+                    <input type="text" class="form-control" id="nokFullName" name="nok.FullName" value="@m.FullName" maxlength="150" autocomplete="off" data-nok />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="nokRelationship">Relationship</label>
+                    <select class="form-select" id="nokRelationship" name="nok.Relationship" data-nok>
+                        <option value="">-- Select --</option>
+                        @foreach (var r in rels)
+                        {
+                            <option value="@r" selected="@(m.Relationship == r)">@r</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6" id="nokOtherWrap" style="@(isOther ? "" : "display:none;")">
+                    <label class="form-label" for="nokRelationshipDetail">Relationship (describe) <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="nokRelationshipDetail" name="nok.RelationshipDetail" value="@m.RelationshipDetail" maxlength="60" placeholder="e.g. Uncle, Friend, Guardian" autocomplete="off" data-nok />
+                </div>
+                @if (bare) { <div class="col-12 nok-group">Phone &amp; ID</div> }
+                <div class="col-md-6">
+                    <label class="form-label" for="nokPhone">Phone number <span class="text-danger nok-req" style="display:none;">*</span></label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-telephone"></i></span>
+                        <input type="tel" class="form-control" id="nokPhone" name="nok.PhoneNumber" value="@m.PhoneNumber" maxlength="20" placeholder="e.g. 0712 345 678 or +254 712 345 678" autocomplete="off" data-nok />
+                    </div>
+                    <div class="invalid-feedback d-block" id="nokPhoneMsg" style="display:none !important;">Enter a Kenyan number, e.g. 0712 345 678.</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="nokNationalId">National ID / passport no. (optional)</label>
+                    @* The full ID is never written into the page: an existing one is shown masked, blank = keep it. *@
+                    <input type="text" class="form-control" id="nokNationalId" name="nok.NationalIdNumber" value="" maxlength="20" autocomplete="off" data-nok
+                           placeholder="@(string.IsNullOrEmpty(savedIdMasked) ? "" : "Saved: " + savedIdMasked + " (leave blank to keep)")" />
+                    @if (!string.IsNullOrEmpty(savedIdMasked))
+                    {
+                        <div class="form-text">Saved ID: <span class="font-monospace">@savedIdMasked</span>. Type a new number only to replace it.</div>
+                        <div class="form-check mt-1">
+                            <input class="form-check-input" type="checkbox" id="nokClearId" name="nok.ClearNationalId" value="true" />
+                            <label class="form-check-label small" for="nokClearId">Remove saved ID</label>
+                        </div>
+                    }
+                </div>
+                @if (bare) { <div class="col-12 nok-group">Optional</div> }
+                <div class="col-md-6">
+                    <label class="form-label" for="nokEmail">Email (optional)</label>
+                    <input type="email" class="form-control" id="nokEmail" name="nok.Email" value="@m.Email" maxlength="150" autocomplete="off" data-nok />
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="nokAddress">Physical address (optional)</label>
+                    <textarea class="form-control" id="nokAddress" name="nok.PhysicalAddress" rows="2" maxlength="300" data-nok>@m.PhysicalAddress</textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<style>
+    .nok-toggle { color: inherit; font-weight: 600; }
+    .nok-toggle .nok-chevron { transition: transform .2s; }
+    .nok-toggle.collapsed .nok-chevron { transform: rotate(-90deg); }
+    .nok-group { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; opacity: .7; margin-bottom: -.5rem; }
+    .nok-group:not(:first-child) { border-top: 1px solid rgba(148,163,184,.3); padding-top: .75rem; }
+</style>
+<script>
+    (function () {
+        var rel = document.getElementById('nokRelationship');
+        var other = document.getElementById('nokOtherWrap');
+        var phone = document.getElementById('nokPhone');
+        var msg = document.getElementById('nokPhoneMsg');
+        var fields = Array.prototype.slice.call(document.querySelectorAll('[data-nok]'));
+        var kePhone = /^(?:\+?254|0)?[17]\d{8}$/;
+        function anyFilled() { return fields.some(function (f) { return (f.value || '').trim() !== ''; }); }
+        function refresh() {
+            other.style.display = rel.value === 'Other' ? '' : 'none';
+            document.getElementById('nokRelationshipDetail').required = rel.value === 'Other';
+            var need = anyFilled();
+            phone.required = need;
+            document.getElementById('nokFullName').required = need;
+            document.querySelectorAll('.nok-req').forEach(function (s) { s.style.display = need ? '' : 'none'; });
+            var v = (phone.value || '').trim().replace(/^[Oo]/, '0').replace(/[\s\-\.\(\)]/g, '');
+            var bad = v !== '' && !kePhone.test(v);
+            phone.classList.toggle('is-invalid', bad);
+            phone.setCustomValidity(bad ? 'Enter a Kenyan phone number, e.g. 0712 345 678' : '');
+            msg.style.setProperty('display', bad ? 'block' : 'none', 'important');
+        }
+        fields.forEach(function (f) { f.addEventListener('input', refresh); f.addEventListener('change', refresh); });
+        refresh();
+    })();
+</script>

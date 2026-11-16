@@ -31,7 +31,10 @@ namespace Security_firm_project.Controllers
             { "Admin", "/Admin/Dashboard" },
             { "Supervisor", "/Supervisor/Dashboard" },
             { "Guard", "/Guard/Dashboard" },
-            { "Client", "/Client/Dashboard" }
+            { "Client", "/Client/Dashboard" },
+            { "Office", "/Admin/Dashboard" },
+            { "OpsAdmin", "/Ops/Home" },
+            { "PropertyAdmin", "/Ops/ComingSoon" }
         };
 
         public static Dictionary<string, (string Password, string Role, string AssignedSite, string Region)> Users = new(System.StringComparer.OrdinalIgnoreCase)
@@ -128,6 +131,11 @@ namespace Security_firm_project.Controllers
                 ViewBag.CurrentRoleHome = GetRoleHome();
             }
 
+            // Signed-out visitors get the portal chooser (/portal); the old combined form is still shown after a failed
+            // POST to /Account/Login or /Account/GuardLogin (TempData error) so those older forms keep working.
+            if (User.Identity?.IsAuthenticated != true && TempData.Peek("Error") == null)
+                return Redirect(PortalUrl(LoginPortals.ChooserPath, returnUrl));
+
             ViewBag.ReturnUrl = returnUrl;
             ViewBag.ActiveTab = TempData["ActiveTab"] as string ?? "guard";
             // Read TempData error (if any) â€“ it will be cleared after this request
@@ -173,6 +181,88 @@ namespace Security_firm_project.Controllers
             TempData["Error"] = "Invalid guard username or phone number.";
             TempData["ActiveTab"] = "guard";
             return RedirectToAction(nameof(Login), new { returnUrl });
+        }
+
+        // ---- Role portals: /portal chooser + /guard|supervisor|client|staff|ops/login ----
+
+        private string PortalUrl(string path, string? returnUrl) =>
+            !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) && returnUrl != "/" ? path + "?returnUrl=" + Uri.EscapeDataString(returnUrl) : path;
+
+        [HttpGet("/portal")]
+        public IActionResult Portal(string? returnUrl = null)
+        {
+            ViewBag.ReturnUrl = !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) && returnUrl != "/" ? returnUrl : null;
+            return View("Portal");
+        }
+
+        [HttpGet("/{portal:regex(^(guard|supervisor|client|staff|ops)$)}/login")]
+        public async Task<IActionResult> RoleLogin(string portal, string? returnUrl = null)
+        {
+            var p = LoginPortals.ByKey(portal);
+            if (p == null) return Redirect(LoginPortals.ChooserPath);
+            // Already signed in: own portal -> home; another role's portal -> sign out first so the old
+            // session (e.g. an Admin cookie) never carries into the supervisor/client/guard portal.
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                var mine = LoginPortals.ForRole(User.FindFirst(ClaimTypes.Role)?.Value);
+                if (mine.Key == p.Key) return Redirect(GetRoleHome());
+                await LogSecurityEventAsync(User.Identity?.Name ?? "User", "User Logout", $"Signed out on opening {p.Title} | Was: {mine.Title} | IP: {GetClientIp()}", "Success");
+                await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity()); // antiforgery token must match the signed-out state
+                ViewBag.SignedOutNote = $"You were signed out of the {mine.Title}.";
+            }
+            ViewBag.Portal = p;
+            ViewBag.ReturnUrl = !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+            ViewBag.Error = TempData["RoleLoginError"] as string;
+            ViewBag.CorrectPortal = TempData["RoleLoginCorrect"] as string;
+            return View(p.Key == "ops" ? "OpsLogin" : "RoleLogin");
+        }
+
+        /// <summary>
+        /// Role portal sign-in. Uses the same credential check as the staff form (IUserAuthService.ValidateAsync: password
+        /// hash, or a guard's username + phone) and the same SignInAndRedirectUser. A valid account whose role belongs
+        /// to another portal is NOT signed in; it is told which portal to use.
+        /// </summary>
+        [HttpPost("/{portal:regex(^(guard|supervisor|client|staff|ops)$)}/login")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RoleLogin(string portal, bool rememberMe, [FromServices] IUserAuthService authService, string? returnUrl = null, string? username = null, string? password = null)
+        {
+            var p = LoginPortals.ByKey(portal);
+            if (p == null) return Redirect(LoginPortals.ChooserPath);
+            // Each portal posts its own field names (GuardUsername/GuardPassword, StaffUsername/StaffPassword, ...)
+            // so browsers keep separate saved logins per portal; map them back here (plain names still accepted).
+            var fieldPrefix = char.ToUpperInvariant(p.Key[0]) + p.Key.Substring(1);
+            if (Request.HasFormContentType)
+            {
+                var fu = Request.Form[fieldPrefix + "Username"].ToString();
+                var fp = Request.Form[fieldPrefix + "Password"].ToString();
+                if (!string.IsNullOrEmpty(fu)) username = fu;
+                if (!string.IsNullOrEmpty(fp)) password = fp;
+            }
+            // Any sign-in attempt ends an existing session first; a failed or wrong-portal attempt leaves nobody signed in.
+            if (User.Identity?.IsAuthenticated == true)
+                await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            var cred = username?.Trim() ?? string.Empty;
+            var safeReturn = !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+            var user = await authService.ValidateAsync(cred, password ?? string.Empty);
+            if (user == null)
+            {
+                await LogSecurityEventAsync(string.IsNullOrEmpty(cred) ? "Unknown" : cred, "Failed Login Attempt", $"Attempted Credential: '{cred}' | Method: {p.Title} | IP: {GetClientIp()} | Reason: Invalid credentials", "Failed");
+                TempData["RoleLoginError"] = p.Key == "guard" ? "Invalid username, password or phone number." : "Invalid username or password.";
+                return Redirect(PortalUrl(p.Path, safeReturn));
+            }
+
+            var right = LoginPortals.ForRole(user.Role);
+            if (!string.Equals(right.Key, p.Key, StringComparison.Ordinal))
+            {
+                await LogSecurityEventAsync(cred, "Wrong Portal Login", $"Credential: {cred} | Role: {user.Role} | Tried: {p.Title} | Correct: {right.Title} | IP: {GetClientIp()}", "Failed");
+                TempData["RoleLoginError"] = $"This account is not a {p.Short} account. Use the {right.Title} login.";
+                TempData["RoleLoginCorrect"] = right.Key;
+                return Redirect(PortalUrl(p.Path, safeReturn));
+            }
+
+            await LogSecurityEventAsync(user.Username ?? cred, user.Role == "Guard" ? "Guard Login" : "User Login", $"Credential: {cred} | Role: {user.Role} | Login Type: {p.Title} | IP: {GetClientIp()}", "Success");
+            return await SignInAndRedirectUser(user, rememberMe, safeReturn);
         }
 
         private async Task<IActionResult> SignInAndRedirectUser(User user, bool rememberMe, string? returnUrl)
@@ -236,6 +326,9 @@ namespace Security_firm_project.Controllers
             if (!string.IsNullOrEmpty(user.Region))
                 claims.Add(new Claim("Region", user.Region));
 
+            if (user.MustChangePassword)
+                claims.Add(new Claim("MustChangePassword", "true"));
+
             var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
             var principal = new ClaimsPrincipal(identity);
             var authProps = new AuthenticationProperties
@@ -245,10 +338,20 @@ namespace Security_firm_project.Controllers
             };
 
             await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, authProps);
+            if (user.MustChangePassword)
+            {
+                return RedirectToAction(nameof(ChangePassword));
+            }
 
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) && returnUrl != "/" && returnUrl != Url.Content("~/"))
             {
                 return Redirect(returnUrl);
+            }
+
+            // Guards: first landing after login goes through the dashboard's check-in-first rule (may forward to Check-in).
+            if (string.Equals(user.Role, "Guard", StringComparison.OrdinalIgnoreCase))
+            {
+                return Redirect("/Guard/Dashboard");
             }
 
             if (RoleRedirects.TryGetValue(user.Role, out var targetRedirect))
@@ -268,7 +371,8 @@ namespace Security_firm_project.Controllers
             await LogSecurityEventAsync(userName, "User Logout", $"Credential: {userName} | Role: {userRole} | IP: {GetClientIp()}", "Success");
 
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            return RedirectToAction(nameof(Login));
+            var homePortal = LoginPortals.ForRole(userRole);
+            return Redirect(homePortal.Key == LoginPortals.Ops.Key ? homePortal.Path : LoginPortals.ChooserPath);
         }
 
         private string GetClientIp()
@@ -304,6 +408,9 @@ namespace Security_firm_project.Controllers
             if (User.IsInRole("Supervisor")) return "/Supervisor/Dashboard";
             if (User.IsInRole("Guard")) return "/Guard/Dashboard";
             if (User.IsInRole("Client")) return "/Client/Dashboard";
+            if (User.IsInRole("Office")) return "/Admin/Dashboard";
+            if (User.IsInRole("OpsAdmin")) return "/Ops/Home";
+            if (User.IsInRole("PropertyAdmin")) return "/Ops/ComingSoon";
             return "/";
         }
 
@@ -317,7 +424,7 @@ namespace Security_firm_project.Controllers
         public IActionResult AccessDenied()
         {
             if (User?.Identity?.IsAuthenticated != true)
-                return RedirectToAction(nameof(Login));
+                return Redirect(LoginPortals.ChooserPath);
 
             ViewData["Title"] = "Access Denied";
             ViewBag.HomeUrl = GetHomeUrlForCurrentUser();
@@ -331,6 +438,72 @@ namespace Security_firm_project.Controllers
                 if (User.IsInRole(kv.Key)) return kv.Value;
             }
             return "/Account/Login";
+        }
+
+        
+        // ---- Forced / voluntary password change (authenticated) ----
+        [Authorize]
+        [HttpGet("ChangePassword")]
+        public IActionResult ChangePassword()
+        {
+            if (User?.Identity?.IsAuthenticated != true)
+                return Redirect(LoginPortals.ChooserPath);
+            ViewBag.MustChange = User.HasClaim("MustChangePassword", "true");
+            return View();
+        }
+
+        [Authorize]
+        [HttpPost("ChangePassword")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ChangePassword(string currentPassword, string newPassword, string confirmPassword)
+        {
+            if (User?.Identity?.IsAuthenticated != true)
+                return Redirect(LoginPortals.ChooserPath);
+            ViewBag.MustChange = User.HasClaim("MustChangePassword", "true");
+            var idClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!int.TryParse(idClaim, out var userId))
+            {
+                ViewBag.Error = "Your session is invalid. Please sign in again.";
+                return View();
+            }
+
+            var user = await _context.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId);
+            if (user == null)
+            {
+                ViewBag.Error = "Account not found.";
+                return View();
+            }
+
+            var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
+            if (string.IsNullOrEmpty(user.PasswordHash) ||
+                hasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword ?? "") == Microsoft.AspNetCore.Identity.PasswordVerificationResult.Failed)
+            {
+                ViewBag.Error = "Current password is incorrect.";
+                return View();
+            }
+
+            var pwError = PasswordPolicy.Validate(newPassword, confirmPassword, checkConfirm: true);
+            if (pwError != null)
+            {
+                ViewBag.Error = pwError;
+                return View();
+            }
+
+            if (string.Equals(currentPassword, newPassword, StringComparison.Ordinal))
+            {
+                ViewBag.Error = "New password must be different from the current password.";
+                return View();
+            }
+
+            user.PasswordHash = hasher.HashPassword(user, newPassword);
+            user.MustChangePassword = false;
+            await _context.SaveChangesAsync();
+
+            await LogSecurityEventAsync(user.Email ?? user.Username ?? user.Id.ToString(), "Password Changed",
+                $"{user.Role} changed their password | IP: {GetClientIp()}", "Success");
+
+            // Re-sign in without the MustChangePassword claim so the gate lifts immediately.
+            return await SignInAndRedirectUser(user, rememberMe: false, returnUrl: null);
         }
 
         [HttpGet("ForgotPassword")]
@@ -475,6 +648,7 @@ namespace Security_firm_project.Controllers
             {
                 var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
                 user.PasswordHash = hasher.HashPassword(user, newPassword);
+                user.MustChangePassword = false;
                 await _context.SaveChangesAsync();
             }
 
@@ -521,6 +695,7 @@ namespace Security_firm_project.Controllers
             }
             var (row, user) = t.Value;
             user.PasswordHash = new Microsoft.AspNetCore.Identity.PasswordHasher<User>().HashPassword(user, password);
+            user.MustChangePassword = false;
             row.IsUsed = true;
             await _context.SaveChangesAsync();
             await LogSecurityEventAsync(row.Email, "Password Set", $"{user.Role} {row.Email} set their own password via the emailed link | IP: {GetClientIp()}", "Success");

@@ -1,0 +1,112 @@
+@model List<Security_firm_project.Controllers.AdminController.NextOfKinGuardRow>
+@{
+    ViewData["Title"] = "Admin - Next of Kin";
+    var q = ViewBag.Query as string ?? "";
+    var selected = ViewBag.Selected as Security_firm_project.Models.User;
+    var selectedKey = ViewBag.SelectedKey as string;
+    var kin = ViewBag.Kin as Security_firm_project.Models.GuardNextOfKin;
+}
+
+<partial name="_AdminSectionNav" />
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">@TempData["Success"]<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">@TempData["Error"]<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>
+}
+
+@* Search guards (live filter + submit fallback), pick one, see the masked next-of-kin card.
+   Add/Edit/Remove reuse /Admin/GuardNextOfKin; Reveal uses the audited admin endpoints. *@
+<div class="row g-3">
+    <div class="col-12 col-lg-5">
+        <div class="card">
+            <div class="card-header"><i class="bi bi-search me-1"></i>Find a guard</div>
+            <div class="card-body">
+                <form method="get" asp-action="NextOfKin" class="mb-2" role="search">
+                    <div class="input-group">
+                        <input type="search" name="q" value="@q" id="nokSearch" class="form-control" placeholder="Guard name or username" autocomplete="off" aria-label="Guard name or username" />
+                        <button class="btn btn-primary" type="submit"><i class="bi bi-search"></i></button>
+                    </div>
+                </form>
+                @if (!Model.Any())
+                {
+                    <p class="text-muted small mb-0">@(q.Length > 0 ? "No guards match \"" + q + "\"." : "No guards in your organization yet.")</p>
+                }
+                else
+                {
+                    <div class="list-group nok-guard-list" id="nokGuardList">
+                        @foreach (var r in Model)
+                        {
+                            var isSel = selectedKey != null && string.Equals(selectedKey, r.Username, StringComparison.OrdinalIgnoreCase);
+                            <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2 @(isSel ? "active" : "")"
+                               asp-action="NextOfKin" asp-route-username="@r.Username" asp-route-q="@(q.Length > 0 ? q : null)"
+                               data-search="@((r.Display + " " + (r.Email ?? "")).ToLowerInvariant())" aria-current="@(isSel ? "true" : null)">
+                                <span class="text-truncate">
+                                    <span class="fw-semibold">@r.Display</span>
+                                    @if (!string.IsNullOrEmpty(r.AssignedSite)) { <span class="d-block small opacity-75 text-truncate">@r.AssignedSite</span> }
+                                </span>
+                                @if (r.HasNextOfKin)
+                                {
+                                    <span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle flex-shrink-0"><i class="bi bi-check-lg me-1"></i>On file</span>
+                                }
+                                else
+                                {
+                                    <span class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis border flex-shrink-0">None</span>
+                                }
+                            </a>
+                        }
+                    </div>
+                    <p class="text-muted small mt-2 mb-0 d-none" id="nokNoMatch">No guards match.</p>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-7">
+        @if (selected == null)
+        {
+            <div class="card"><div class="card-body text-muted"><i class="bi bi-arrow-left-circle me-1 d-none d-lg-inline"></i><i class="bi bi-arrow-up-circle me-1 d-lg-none"></i>Pick a guard to see their next of kin.</div></div>
+        }
+        else
+        {
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                <div>
+                    <h2 class="h5 mb-0"><i class="bi bi-person-badge me-1"></i>@selectedKey</h2>
+                    @if (!string.IsNullOrEmpty(ViewBag.UpdatedInfo as string)) { <div class="small text-muted">Updated @(ViewBag.UpdatedInfo as string)</div> }
+                </div>
+                @if (kin != null)
+                {
+                    <a class="btn btn-sm btn-primary" asp-action="GuardNextOfKin" asp-route-username="@selectedKey" asp-route-edit="true"><i class="bi bi-pencil me-1"></i>Edit</a>
+                }
+                else
+                {
+                    <a class="btn btn-sm btn-primary" asp-action="GuardNextOfKin" asp-route-username="@selectedKey"><i class="bi bi-plus-lg me-1"></i>Add next of kin</a>
+                }
+            </div>
+            <partial name="_NextOfKinCard" model='new Security_firm_project.Services.NextOfKinCardModel { Kin = kin, RevealUrl = Url.Action("RevealNextOfKin", "Admin"), RevealFields = kin == null ? new() : new() { ["id"] = kin.Id.ToString() }, CanRevealId = User.IsInRole("Admin"), Key = "search", StartOpen = true, EmptyText = "No next of kin recorded for this guard yet." }' />
+        }
+    </div>
+</div>
+
+<style>
+    .nok-guard-list { max-height: 60vh; overflow-y: auto; }
+</style>
+<script>
+    (function () {
+        var box = document.getElementById('nokSearch');
+        var list = document.getElementById('nokGuardList');
+        if (!box || !list) return;
+        var none = document.getElementById('nokNoMatch');
+        box.addEventListener('input', function () {
+            var t = box.value.trim().toLowerCase(), shown = 0;
+            list.querySelectorAll('[data-search]').forEach(function (a) {
+                var hit = t === '' || a.getAttribute('data-search').indexOf(t) !== -1;
+                a.classList.toggle('d-none', !hit);
+                if (hit) shown++;
+            });
+            none.classList.toggle('d-none', shown > 0);
+        });
+    })();
+</script>

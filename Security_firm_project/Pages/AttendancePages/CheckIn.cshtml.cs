@@ -290,12 +290,42 @@ namespace Security_firm_project.Pages.AttendancePages
                 catch (Exception ex) { log.LogWarning(ex, "Linking emergency cover check-in for attendance {Id} failed", CheckInForm.Id); }
             }
 
+            // Late check-in: minutes after the recorded shift's start (EAT clock), beyond the configured grace.
+            var lateNote = "";
+            try
+            {
+                var grace = LateCheckIn.GraceMinutes(HttpContext.RequestServices.GetService<IConfiguration>());
+                var slot = LateCheckIn.SlotFor(CurrentShift, CheckInForm.Shift);
+                var minsLate = LateCheckIn.MinutesLate(slot, CurrentShift.At, grace);
+                if (slot != null && minsLate is int late)
+                {
+                    lateNote = " Late: " + LateCheckIn.Message(targetGuardUser?.Username ?? CheckInForm.GuardId, site.Name, slot, late, CurrentShift.At, CurrentShift.OnHolidayHours);
+                    await LateCheckIn.NotifyAsync(_context, HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>(),
+                        CheckInForm, site, targetGuardUser, slot, late, CurrentShift.OnHolidayHours, User.Identity?.Name ?? targetGuardId, CurrentShift.At);
+                }
+            }
+            catch (Exception ex) { HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>().LogWarning(ex, "Late check-in evaluation for attendance {Id} failed", CheckInForm.Id); }
             var photoVerifiedNote = " with site photo verified";
             var staleNote = StaleOpenCheckIn != null
                 ? $" Note: earlier check-in from {StaleOpenCheckIn.Timestamp.ToLocalTime():dd MMM HH:mm} was never checked out."
                 : "";
 
             var actorPrefix = IsSupervisorOrAdmin ? $"Guard '{targetGuardId}' (supervised by {User.Identity?.Name}): " : "";
+
+            // Roster soft-warn: if this site has a roster for today+shift and this guard is not on it, note it (never block).
+            var rosterNote = "";
+            try
+            {
+                if (targetGuardUser != null)
+                {
+                    var eatDay = KenyaTime.Today();
+                    var shiftNm = CheckInForm.Shift ?? CurrentShift?.Name ?? "Day";
+                    var siteRoster = await ShiftRoster.ForSiteDateAsync(_context, site.Id, eatDay, shiftNm);
+                    if (siteRoster.Count > 0 && siteRoster.All(r => r.GuardUserId != targetGuardUser.Id))
+                        rosterNote = $" Note: you are not on today's {shiftNm} roster for {site.Name} (check-in still recorded).";
+                }
+            }
+            catch { /* soft-warn only */ }
 
             IsSuccess = zone != GeofenceZone.Outside;
             StatusMessage = actorPrefix + (zone switch
@@ -306,7 +336,7 @@ namespace Security_firm_project.Pages.AttendancePages
                     $"⚠ Check-in recorded{photoVerifiedNote} — within tolerance buffer ({Math.Round(distance, 1)} m, base {site.GeofenceRadiusMeters} m + buffer {site.GeofenceBufferMeters} m).",
                 _ =>
                     $"✗ Check-in recorded{photoVerifiedNote} — OUTSIDE geofence ({Math.Round(distance, 1)} m, effective limit {site.EffectiveRadiusMeters} m)."
-            }) + staleNote;
+            }) + lateNote + staleNote + rosterNote;
 
             return RedirectToPage();
         }

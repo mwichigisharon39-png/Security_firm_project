@@ -1,0 +1,452 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
+using Security_firm_project.Data;
+using Security_firm_project.Models;
+using Security_firm_project.Services;
+using System.Security.Claims;
+
+namespace Security_firm_project.Pages.AttendancePages
+{
+    /// <summary>
+    /// Dedicated Guard check-in + photo/geofence verification page.
+    /// Supports self-checkin by Guards, and supervisor check-in where the supervisor
+    /// enters the guard's credentials to verify and record attendance.
+    /// </summary>
+    [Authorize(Roles = "Admin, Supervisor, Guard")]
+    public class CheckInModel : PageModel
+    {
+        private readonly Security_firm_projectContext _context;
+        private readonly IGeofenceService _geofenceService;
+        private readonly IUploadStorage _uploads;
+        private readonly IUserAuthService _authService;
+
+        public CheckInModel(
+            Security_firm_projectContext context,
+            IGeofenceService geofenceService,
+            IUploadStorage uploads,
+            IUserAuthService authService)
+        {
+            _context = context;
+            _geofenceService = geofenceService;
+            _uploads = uploads;
+            _authService = authService;
+        }
+
+        public bool IsSupervisorOrAdmin => User.IsInRole("Supervisor") || User.IsInRole("Admin");
+
+        [BindProperty] public Attendance CheckInForm { get; set; } = default!;
+        [BindProperty] public string? PhotoBase64 { get; set; }
+
+        /// <summary>
+        /// The guard's own shift choice, or fallback to the shift clock if no choice made.
+        /// </summary>
+        [BindProperty] public string? ChosenShift { get; set; }
+
+        /// <summary>Guard credential (username, ID, or email) entered by the supervisor.</summary>
+        [BindProperty] public string? GuardCredential { get; set; }
+
+        /// <summary>Guard credential (phone number) entered by the supervisor.</summary>
+        [BindProperty] public string? GuardPhone { get; set; }
+
+        public List<User> AvailableGuards { get; set; } = new();
+
+        public SelectList SiteList { get; set; } = default!;
+        public int? AssignedSiteId { get; set; }
+        public string? AssignedSiteName { get; set; }
+        public List<Attendance> TodayAttendance { get; set; } = new();
+
+        /// <summary>Open check-in from the last 24 h (blocks a new check-in until checked out).</summary>
+        public Attendance? OpenCheckIn { get; set; }
+
+        /// <summary>Open check-in older than 24 h: treated as stale (does not block), left for admin to close.</summary>
+        public Attendance? StaleOpenCheckIn { get; set; }
+
+        /// <summary>Shift the org's shift clock says is running now; pre-selects the form and names the fallback.</summary>
+        public ShiftResolver.CurrentShift? CurrentShift { get; set; }
+
+        [TempData] public bool ShowCheckOutLink { get; set; }
+
+        // Serialises the "is there an open shift?" check + insert so a double-submit can't create two open check-ins.
+        private static readonly SemaphoreSlim CheckInGate = new(1, 1);
+
+        [TempData] public string StatusMessage { get; set; } = string.Empty;
+        [TempData] public bool IsSuccess { get; set; }
+
+        public string GuardId => User.FindFirstValue(ClaimTypes.Name) ?? "Unknown";
+
+        public async Task OnGetAsync(string? guard)
+        {
+            if (!string.IsNullOrWhiteSpace(guard))
+            {
+                GuardCredential = guard;
+            }
+            await LoadDataAsync(GuardCredential);
+        }
+
+        public async Task<IActionResult> OnGetLookupGuardAsync(string credential)
+        {
+            if (!IsSupervisorOrAdmin || string.IsNullOrWhiteSpace(credential))
+                return new JsonResult(new { success = false });
+
+            var guard = await GuardIdentity.FindGuardAsync(_context, credential);
+            if (guard == null)
+                return new JsonResult(new { success = false, message = "Guard not found" });
+
+            var sites = await _context.Site.ToListAsync();
+            int? siteId = null;
+            string? siteName = null;
+            if (!string.IsNullOrWhiteSpace(guard.AssignedSite))
+            {
+                var matched = sites.FirstOrDefault(s => string.Equals(s.Name, guard.AssignedSite, StringComparison.OrdinalIgnoreCase));
+                if (matched != null)
+                {
+                    siteId = matched.Id;
+                    siteName = matched.Name;
+                }
+            }
+
+            var canonical = GuardIdentity.CanonicalId(guard);
+            var gIdLower = canonical.ToLower();
+            var cutoff = DateTime.UtcNow - CheckOutModel.MaxShiftLength;
+            var open = await _context.Attendance
+                .Include(a => a.Site)
+                .Where(a => a.CheckOutTimestamp == null && a.GuardId.ToLower() == gIdLower && a.Timestamp >= cutoff)
+                .FirstOrDefaultAsync();
+
+            return new JsonResult(new
+            {
+                success = true,
+                guardId = canonical,
+                username = guard.Username,
+                phone = guard.PhoneNumber,
+                assignedSiteId = siteId,
+                assignedSiteName = siteName,
+                hasOpenShift = open != null,
+                openSiteName = open?.Site?.Name,
+                openSince = open?.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")
+            });
+        }
+
+        public async Task<IActionResult> OnPostAsync()
+        {
+            await CheckInGate.WaitAsync();
+            try
+            {
+                return await PostCheckInAsync();
+            }
+            finally
+            {
+                CheckInGate.Release();
+            }
+        }
+
+        private async Task<IActionResult> PostCheckInAsync()
+        {
+            string targetGuardId;
+            User? targetGuardUser = null;
+
+            if (IsSupervisorOrAdmin)
+            {
+                if (string.IsNullOrWhiteSpace(GuardCredential))
+                {
+                    StatusMessage = "Please enter the guard's credentials (username, ID, or pick a guard).";
+                    IsSuccess = false;
+                    await LoadDataAsync();
+                    return Page();
+                }
+
+                var trimmedCred = GuardCredential.Trim();
+                var trimmedPhone = GuardPhone?.Trim();
+
+                if (!string.IsNullOrWhiteSpace(trimmedPhone))
+                {
+                    targetGuardUser = await _authService.ValidateGuardAsync(trimmedCred, trimmedPhone);
+                    if (targetGuardUser == null)
+                    {
+                        StatusMessage = $"Invalid guard credentials. The username '{trimmedCred}' and phone number do not match a registered guard.";
+                        IsSuccess = false;
+                        await LoadDataAsync(trimmedCred);
+                        return Page();
+                    }
+                }
+                else
+                {
+                    targetGuardUser = await GuardIdentity.FindGuardAsync(_context, trimmedCred);
+                    if (targetGuardUser == null)
+                    {
+                        StatusMessage = $"Guard '{trimmedCred}' not found. Please verify the credentials.";
+                        IsSuccess = false;
+                        await LoadDataAsync();
+                        return Page();
+                    }
+                }
+
+                targetGuardId = GuardIdentity.CanonicalId(targetGuardUser);
+            }
+            else
+            {
+                targetGuardId = GuardId;
+                targetGuardUser = await GuardIdentity.FindGuardAsync(_context, GuardId);
+            }
+
+            // Rule: one open shift at a time for THIS guard.
+            await FindOpenCheckInsAsync(targetGuardId);
+            if (OpenCheckIn != null)
+            {
+                IsSuccess = false;
+                ShowCheckOutLink = true;
+                StatusMessage = $"Guard '{targetGuardId}' is already checked in at {OpenCheckIn.Site?.Name ?? "their site"} since " +
+                                $"{OpenCheckIn.Timestamp.ToLocalTime():dd MMM HH:mm}. Check out first before checking in again.";
+                return RedirectToPage();
+            }
+
+            var site = await _context.Site.FindAsync(CheckInForm.SiteId);
+            if (site == null)
+            {
+                StatusMessage = "Selected site not found.";
+                IsSuccess = false;
+                await LoadDataAsync(targetGuardId);
+                return Page();
+            }
+
+            double distance = _geofenceService.CalculateDistanceMeters(
+                site.Latitude, site.Longitude,
+                CheckInForm.Latitude, CheckInForm.Longitude);
+
+            var zone = _geofenceService.ClassifyZone(
+                site.Latitude, site.Longitude,
+                CheckInForm.Latitude, CheckInForm.Longitude,
+                site.GeofenceRadiusMeters, site.GeofenceBufferMeters);
+
+            // Always persist the canonical username so email/phone login never splits attendance.
+            CheckInForm.GuardId = await GuardIdentity.ResolveCanonicalGuardIdAsync(_context, targetGuardId);
+            CheckInForm.Timestamp = DateTime.UtcNow;
+            CheckInForm.IsWithinGeofence = zone != GeofenceZone.Outside;
+
+            // Recompute at save time; guards never choose their shift (any posted value is ignored).
+            CurrentShift = await ShiftResolver.ResolveForOrgAsync(_context, await ShiftResolver.ResolveOrgIdAsync(_context, User), ShiftResolver.EarlyCheckInTolerance);
+            if (!IsSupervisorOrAdmin) ChosenShift = null;
+            var allowedShift = CurrentShift.AvailableShifts?.FirstOrDefault(s => string.Equals(s.Name, ChosenShift?.Trim(), StringComparison.OrdinalIgnoreCase))?.Name
+                ?? (ChosenShift?.Trim() is "Day" or "Night" ? ChosenShift.Trim() : null);
+            CheckInForm.Shift = allowedShift ?? CurrentShift.Name;
+
+            // Photo is MANDATORY for every guard check-in (day and night). Validate before saving anything.
+            var imageBytes = TryDecodeCheckInPhoto(PhotoBase64);
+            if (imageBytes == null)
+            {
+                StatusMessage = "A verification photo is required to check in. Please open the camera, snap a clear photo on site, then submit again.";
+                IsSuccess = false;
+                await LoadDataAsync(targetGuardId);
+                return Page();
+            }
+
+            string? savedPhotoPath = null;
+            var uploadDir = _uploads.GetSubdirectory("attendance");
+            if (!Directory.Exists(uploadDir))
+            {
+                Directory.CreateDirectory(uploadDir);
+            }
+
+            var safeGuardId = string.Join("_", targetGuardId.Split(Path.GetInvalidFileNameChars()));
+            try
+            {
+                var fileName = $"guard_{safeGuardId}_{DateTime.UtcNow:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..6]}.jpg";
+                var fullPath = Path.Combine(uploadDir, fileName);
+                await System.IO.File.WriteAllBytesAsync(fullPath, imageBytes);
+                if (System.IO.File.Exists(fullPath) && new FileInfo(fullPath).Length >= 800)
+                {
+                    savedPhotoPath = $"/uploads/attendance/{fileName}";
+                }
+            }
+            catch
+            {
+                savedPhotoPath = null;
+            }
+
+            if (savedPhotoPath == null)
+            {
+                StatusMessage = "Your photo could not be saved, so the check-in was not recorded. Please retake the photo and try again.";
+                IsSuccess = false;
+                await LoadDataAsync(targetGuardId);
+                return Page();
+            }
+
+            CheckInForm.PhotoPath = savedPhotoPath;
+
+            _context.Attendance.Add(CheckInForm);
+            await _context.SaveChangesAsync();
+
+            // Emergency cover: if this guard is the assigned replacement for an approved emergency exit at this site
+            if (targetGuardUser != null)
+            {
+                var log = HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>();
+                try
+                {
+                    await EmergencyExitService.OnGuardCheckedInAsync(_context, HttpContext.RequestServices.GetRequiredService<IEmailSender>(), log, targetGuardUser, CheckInForm);
+                }
+                catch (Exception ex) { log.LogWarning(ex, "Linking emergency cover check-in for attendance {Id} failed", CheckInForm.Id); }
+            }
+
+            // Late check-in: minutes after the recorded shift's start (EAT clock), beyond the configured grace.
+            var lateNote = "";
+            try
+            {
+                var grace = LateCheckIn.GraceMinutes(HttpContext.RequestServices.GetService<IConfiguration>());
+                var slot = LateCheckIn.SlotFor(CurrentShift, CheckInForm.Shift);
+                var minsLate = LateCheckIn.MinutesLate(slot, CurrentShift.At, grace);
+                if (slot != null && minsLate is int late)
+                {
+                    lateNote = " Late: " + LateCheckIn.Message(targetGuardUser?.Username ?? CheckInForm.GuardId, site.Name, slot, late, CurrentShift.At, CurrentShift.OnHolidayHours);
+                    await LateCheckIn.NotifyAsync(_context, HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>(),
+                        CheckInForm, site, targetGuardUser, slot, late, CurrentShift.OnHolidayHours, User.Identity?.Name ?? targetGuardId, CurrentShift.At);
+                }
+            }
+            catch (Exception ex) { HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>().LogWarning(ex, "Late check-in evaluation for attendance {Id} failed", CheckInForm.Id); }
+            var photoVerifiedNote = " with site photo verified";
+            var staleNote = StaleOpenCheckIn != null
+                ? $" Note: earlier check-in from {StaleOpenCheckIn.Timestamp.ToLocalTime():dd MMM HH:mm} was never checked out."
+                : "";
+
+            var actorPrefix = IsSupervisorOrAdmin ? $"Guard '{targetGuardId}' (supervised by {User.Identity?.Name}): " : "";
+
+            IsSuccess = zone != GeofenceZone.Outside;
+            StatusMessage = actorPrefix + (zone switch
+            {
+                GeofenceZone.WithinBase =>
+                    $"✓ Check-in recorded{photoVerifiedNote} — within base zone ({Math.Round(distance, 1)} m, limit {site.GeofenceRadiusMeters} m).",
+                GeofenceZone.WithinBuffer =>
+                    $"⚠ Check-in recorded{photoVerifiedNote} — within tolerance buffer ({Math.Round(distance, 1)} m, base {site.GeofenceRadiusMeters} m + buffer {site.GeofenceBufferMeters} m).",
+                _ =>
+                    $"✗ Check-in recorded{photoVerifiedNote} — OUTSIDE geofence ({Math.Round(distance, 1)} m, effective limit {site.EffectiveRadiusMeters} m)."
+            }) + lateNote + staleNote;
+
+            return RedirectToPage();
+        }
+
+        /// <summary>
+        /// Decodes a data-URL check-in photo. Returns null for missing, malformed, tiny (blank placeholder) or non-JPEG payloads.
+        /// </summary>
+        private static byte[]? TryDecodeCheckInPhoto(string? photoBase64)
+        {
+            if (string.IsNullOrWhiteSpace(photoBase64)) return null;
+            var idx = photoBase64.IndexOf("base64,", StringComparison.Ordinal);
+            if (idx < 0) return null;
+            try
+            {
+                var bytes = Convert.FromBase64String(photoBase64.Substring(idx + 7));
+                var isJpeg = bytes.Length >= 800 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+                return isJpeg ? bytes : null;
+            }
+            catch (FormatException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Sets OpenCheckIn / StaleOpenCheckIn for the targeted guard.</summary>
+        private async Task FindOpenCheckInsAsync(string effectiveGuardId)
+        {
+            if (string.IsNullOrWhiteSpace(effectiveGuardId))
+            {
+                OpenCheckIn = null;
+                StaleOpenCheckIn = null;
+                return;
+            }
+
+            var gIdLower = effectiveGuardId.ToLower();
+            var gEmailLower = gIdLower.Contains("@") ? gIdLower : gIdLower + "@security.com";
+            var canonicalLower = (await GuardIdentity.ResolveCanonicalGuardIdAsync(_context, effectiveGuardId) ?? effectiveGuardId).ToLower();
+            var cutoff = DateTime.UtcNow - CheckOutModel.MaxShiftLength;
+
+            var open = await _context.Attendance
+                .Include(a => a.Site)
+                .Where(a => a.CheckOutTimestamp == null && (
+                    a.GuardId.ToLower() == gIdLower ||
+                    a.GuardId.ToLower() == gEmailLower ||
+                    a.GuardId.ToLower() == canonicalLower))
+                .OrderByDescending(a => a.Timestamp)
+                .ToListAsync();
+
+            OpenCheckIn = open.FirstOrDefault(a => a.Timestamp >= cutoff);
+            StaleOpenCheckIn = open.FirstOrDefault(a => a.Timestamp < cutoff);
+        }
+
+        private async Task LoadDataAsync(string? selectedGuardCredential = null)
+        {
+            var orgId = await ShiftResolver.ResolveOrgIdAsync(_context, User);
+
+            if (IsSupervisorOrAdmin)
+            {
+                var guardsQuery = _context.Users.Where(u => u.Role == "Guard");
+                if (orgId > 0)
+                {
+                    guardsQuery = guardsQuery.Where(u => u.OrganizationId == orgId);
+                }
+                AvailableGuards = await guardsQuery.OrderBy(u => u.Username).ToListAsync();
+            }
+
+            var effectiveGuardId = IsSupervisorOrAdmin
+                ? (!string.IsNullOrWhiteSpace(selectedGuardCredential) ? selectedGuardCredential : (!string.IsNullOrWhiteSpace(GuardCredential) ? GuardCredential : null))
+                : GuardId;
+
+            if (!string.IsNullOrWhiteSpace(effectiveGuardId))
+            {
+                await FindOpenCheckInsAsync(effectiveGuardId);
+            }
+            else
+            {
+                OpenCheckIn = null;
+                StaleOpenCheckIn = null;
+            }
+
+            var sites = await _context.Site.ToListAsync();
+
+            User? guardUser = null;
+            if (!string.IsNullOrWhiteSpace(effectiveGuardId))
+            {
+                guardUser = await GuardIdentity.FindGuardAsync(_context, effectiveGuardId);
+            }
+
+            if (guardUser != null && !string.IsNullOrWhiteSpace(guardUser.AssignedSite))
+            {
+                var matchedSite = sites.FirstOrDefault(s =>
+                    string.Equals(s.Name, guardUser.AssignedSite, StringComparison.OrdinalIgnoreCase));
+
+                if (matchedSite != null)
+                {
+                    AssignedSiteId = matchedSite.Id;
+                    AssignedSiteName = matchedSite.Name;
+                }
+            }
+
+            SiteList = new SelectList(sites, "Id", "Name", AssignedSiteId);
+
+            if (!string.IsNullOrWhiteSpace(effectiveGuardId))
+            {
+                var gIdLower = effectiveGuardId.ToLower();
+                var gEmailLower = gIdLower.Contains("@") ? gIdLower : gIdLower + "@security.com";
+
+                TodayAttendance = await _context.Attendance
+                    .Include(a => a.Site)
+                    .Where(a => a.GuardId.ToLower() == gIdLower || a.GuardId.ToLower() == gEmailLower)
+                    .OrderByDescending(a => a.Timestamp)
+                    .Take(10)
+                    .ToListAsync();
+            }
+            else
+            {
+                TodayAttendance = await _context.Attendance
+                    .Include(a => a.Site)
+                    .Where(a => a.Timestamp.Date == DateTime.UtcNow.Date)
+                    .OrderByDescending(a => a.Timestamp)
+                    .Take(10)
+                    .ToListAsync();
+            }
+
+            CurrentShift = await ShiftResolver.ResolveForOrgAsync(_context, orgId, ShiftResolver.EarlyCheckInTolerance);
+        }
+    }
+}

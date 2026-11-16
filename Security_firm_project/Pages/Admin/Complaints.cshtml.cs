@@ -1,8 +1,9 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Security_firm_project.Data;
+using Security_firm_project.Services;
 using Security_firm_project.Models;
 
 namespace Security_firm_project.Pages.Admin
@@ -12,7 +13,8 @@ namespace Security_firm_project.Pages.Admin
     /// Guard complaints = Digital OB entries with EntryType "Complaint" (logged by guards/supervisors);
     /// Client complaints = ClientComplaints rows submitted from the client portal.
     /// </summary>
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Office")]
+[HasPermission(PermissionKeys.ObView)]
     public class ComplaintsModel : PageModel
     {
         private readonly Security_firm_projectContext _db;
@@ -34,12 +36,16 @@ namespace Security_firm_project.Pages.Admin
         public int ClientTotal { get; set; }
         public int ClientOpen { get; set; }
         public List<Site> Sites { get; set; } = new();
+        public List<Zone> Zones { get; set; } = new();
+        public List<Region> Regions { get; set; } = new();
 
         public async Task OnGetAsync()
         {
             Tab = Tab == "client" ? "client" : "guard";
             var org = _db.TenantOrganizationId;
-            Sites = await _db.Site.OrderBy(s => s.Name).ToListAsync();
+            Sites = await _db.Site.Include(s => s.Zone).OrderBy(s => s.Name).ToListAsync();
+            Zones = await _db.Zones.OrderBy(z => z.Name).ToListAsync();
+            Regions = await _db.Regions.Where(r => r.IsActive).OrderBy(r => r.Name).ToListAsync();
 
             // DigitalOB is tenant-filtered via its Site; ClientComplaints has no filter, so scope by site org.
             var guard = _db.DigitalOB.Include(o => o.Site).Where(o => o.EntryType == "Complaint");

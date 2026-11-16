@@ -1,0 +1,145 @@
+@page
+@model Security_firm_project.Pages.AttendancePages.CheckOutModel
+@using Security_firm_project.Pages.AttendancePages
+@{
+    ViewData["Title"] = "Guard Check-Out";
+    var open = Model.OpenCheckIn;
+}
+
+<style>
+    .role-header { background: linear-gradient(135deg,#2e1a1a 0%,#3d1f1f 100%); border-radius:14px; padding:1.25rem 1.75rem; margin-bottom:1.5rem; }
+    .role-header h2 { font-size:1.3rem; font-weight:700; margin:0; color:#fca5a5; }
+    .role-header p  { font-size:.8rem; color:#9ca3af; margin:.2rem 0 0; }
+    .action-card { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; }
+    .action-card .card-header { background:#252525; border-bottom:1px solid #2a2a2a; font-weight:600; font-size:.9rem; letter-spacing:.3px; }
+    .section-label { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:#9ca3af; margin-bottom:.5rem; }
+    .badge-in  { background:#052e16; color:#86efac; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .badge-out { background:#2d0a0a; color:#fca5a5; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .badge-open { background:#3a2f00; color:#fbbf24; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
+    .shift-box { background:#121212; border:1px solid #2a2a2a; border-radius:10px; padding:.75rem 1rem; font-size:.85rem; }
+    .shift-box .row-kv { display:flex; justify-content:space-between; padding:.2rem 0; }
+    .shift-box .k { color:#9ca3af; }
+    .shift-box .v { color:#e5e7eb; font-weight:600; }
+</style>
+
+<div class="role-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <h2><i class="bi bi-box-arrow-right me-2"></i>Guard Check-Out</h2>
+        <p>End your shift for <strong style="color:#f38b1c;">@Model.GuardId</strong> &mdash; confirm to record your check-out time</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-page="/AttendancePages/CheckIn" class="btn btn-secondary btn-sm"><i class="bi bi-geo-alt me-1"></i>Check-In</a>
+        <a asp-page="/Guard/Dashboard" class="btn btn-secondary btn-sm"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") d-flex align-items-center gap-2 mb-3" role="alert" id="checkoutStatus">
+        <i class="bi @(Model.IsSuccess ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill")"></i>
+        @Model.StatusMessage
+    </div>
+}
+
+<div class="row g-3">
+    <div class="col-12 col-lg-6">
+        <div class="action-card h-100">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-box-arrow-right" style="color:#f38b1c;"></i> Check-Out</span>
+                @if (open != null)
+                {
+                    <span class="badge-open" id="shiftStateBadge"><i class="bi bi-hourglass-split me-1"></i>On shift</span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary" id="shiftStateBadge" style="font-size:.7rem;">Not checked in</span>
+                }
+            </div>
+            <div class="p-3">
+                @if (open == null)
+                {
+                    <div class="shift-box mb-3" id="noOpenCheckIn">
+                        <div class="mb-2"><i class="bi bi-info-circle text-info me-1"></i>You have no open check-in to close.</div>
+                        @if (Model.LastClosed != null)
+                        {
+                            <div class="row-kv"><span class="k">Last shift</span><span class="v">@(Model.LastClosed.Site?.Name ?? "—")</span></div>
+                            <div class="row-kv"><span class="k">Checked in</span><span class="v">@Model.LastClosed.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</span></div>
+                            <div class="row-kv"><span class="k">Checked out</span><span class="v">@Model.LastClosed.CheckOutTimestamp!.Value.ToLocalTime().ToString("dd MMM HH:mm")</span></div>
+                            <div class="row-kv"><span class="k">Time on shift</span><span class="v">@CheckOutModel.FormatDuration(Model.LastClosed.WorkedDuration)</span></div>
+                        }
+                    </div>
+                    <a asp-page="/AttendancePages/CheckIn" class="btn btn-primary btn-sm w-100 mb-2"><i class="bi bi-geo-alt me-1"></i>Go to Check-In</a>
+                    @* Still allow a post so the server returns the clear "blocked" message if someone forces it. *@
+                    <form method="post" id="checkOutForm">
+                        <button type="submit" class="btn btn-outline-secondary btn-sm w-100" id="btnSubmitCheckOut">
+                            <i class="bi bi-box-arrow-right me-1"></i>Check Out
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <div class="shift-box mb-3" id="openShiftBox">
+                        <div class="row-kv"><span class="k">Site</span><span class="v">@(open.Site?.Name ?? "—")</span></div>
+                        <div class="row-kv"><span class="k">Shift</span><span class="v">@(string.IsNullOrWhiteSpace(open.Shift) ? "Day" : open.Shift)</span></div>
+                        <div class="row-kv"><span class="k">Checked in</span><span class="v">@open.Timestamp.ToLocalTime().ToString("dd MMM yyyy HH:mm")</span></div>
+                        <div class="row-kv"><span class="k">On shift for</span><span class="v">@CheckOutModel.FormatDuration(DateTime.UtcNow - open.Timestamp)</span></div>
+                        <div class="row-kv"><span class="k">Check-in zone</span><span class="v"><span class="@(open.IsWithinGeofence ? "badge-in" : "badge-out")">@(open.IsWithinGeofence ? "Within Geofence" : "Outside")</span></span></div>
+                    </div>
+
+                    <form method="post" id="checkOutForm" onsubmit="if (!confirm('Check out now and end your shift?')) return false; var b = document.getElementById('btnSubmitCheckOut'); setTimeout(function () { b.disabled = true; }, 0); return true;">
+                        <button type="submit" class="btn btn-danger btn-sm w-100" id="btnSubmitCheckOut">
+                            <i class="bi bi-box-arrow-right me-1"></i>Check Out Now
+                        </button>
+                    </form>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-6">
+        <div class="action-card">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <span><i class="bi bi-clock-history" style="color:#f38b1c;"></i> My Recent Shifts</span>
+                <span class="badge bg-primary" style="font-size:.7rem;">@Model.RecentAttendance.Count</span>
+            </div>
+            @if (!Model.RecentAttendance.Any())
+            {
+                <p class="text-muted small p-3 mb-0">No check-ins recorded yet.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0" style="font-size:.82rem;" id="recentShiftsTable">
+                        <thead>
+                            <tr><th>Site</th><th>Time In</th><th>Time Out</th><th>Hours</th><th>Note</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in Model.RecentAttendance)
+                            {
+                                <tr>
+                                    <td>@(a.Site?.Name ?? "—")</td>
+                                    <td>@a.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</td>
+                                    <td>
+                                        @if (a.CheckOutTimestamp.HasValue)
+                                        {
+                                            <span class="badge-in"><i class="bi bi-box-arrow-right me-1"></i>@a.CheckOutTimestamp.Value.ToLocalTime().ToString("HH:mm")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge-open">Open</span>
+                                        }
+                                    </td>
+                                    <td>@(a.CheckOutTimestamp.HasValue ? CheckOutModel.FormatDuration(a.WorkedDuration) : "—")</td>
+                                    <td>
+                                        @if (a.CheckOutByAdmin) { <span class="badge bg-secondary" style="font-size:.68rem;">Closed by admin</span> }
+                                        else { <span class="text-muted">—</span> }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>

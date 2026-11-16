@@ -1,0 +1,6 @@
+@inject Security_firm_project.Data.Security_firm_projectContext IvbDb
+@{ var iv = Security_firm_project.Services.IncidentVerification.NavBadge(IvbDb, User, Context); }
+@if (iv.Count > 0)
+{
+    <span class="badge rounded-pill @(iv.Overdue ? "bg-danger" : "bg-info text-dark") ms-1" title="Resolved incidents awaiting verification@(iv.Overdue ? " (some overdue)" : "")" data-incident-verify-pending="@iv.Count">@iv.Count</span>
+}

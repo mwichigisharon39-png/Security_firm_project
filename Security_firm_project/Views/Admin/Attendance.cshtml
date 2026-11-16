@@ -60,68 +60,7 @@
     }
 </style>
 
-<!-- â”€â”€ Page navigation tabs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
-<ul class="nav nav-tabs mb-4" style="border-bottom: 1px solid #334155;">
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Dashboard">
-            <i class="bi bi-speedometer2 me-1"></i>Overview
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Index">
-            <i class="bi bi-people me-1"></i>Guards
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link @(ViewBag.ActiveTab == "Supervisors" ? "active" : "")" asp-controller="Admin" asp-action="Supervisors">
-            <i class="bi bi-person-badge me-1"></i>Supervisors
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link @(ViewBag.ActiveTab == "Clients" ? "active" : "")" asp-controller="Admin" asp-action="Clients">
-            <i class="bi bi-person-vcard me-1"></i>Clients<partial name="_SiteChangePendingBadge" />
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Zones"><i class="bi bi-geo-alt-fill me-1"></i>Zones
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link active" asp-controller="Admin" asp-action="Attendance">
-            <i class="bi bi-calendar-check me-1"></i>Attendance
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link @(ViewBag.ActiveTab == "Shifts" ? "active" : "")" asp-controller="Admin" asp-action="Shifts">
-            <i class="bi bi-clock-history me-1"></i>Shifts
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Visitors">
-            <i class="bi bi-person-lines-fill me-1"></i>Visitors
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Staff">
-            <i class="bi bi-person-rolodex me-1"></i>Staff Directory
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="AddClient">
-            <i class="bi bi-person-plus me-1"></i>Add Client
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="AuditLogs">
-            <i class="bi bi-journal-check me-1"></i>Audit Logs
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link @(ViewBag.ActiveTab == "DigitalOB" ? "active" : "")" asp-controller="Admin" asp-action="DigitalOB">
-            <i class="bi bi-journal-text me-1"></i>Digital OB
-        </a>
-    </li>
-</ul>
+<partial name="_AdminSectionNav" />
 
 <!-- â”€â”€ Inner sub-tabs: Guards vs Supervisors â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
 <div class="d-flex align-items-center gap-2 mb-4" id="attendanceInnerTabs">

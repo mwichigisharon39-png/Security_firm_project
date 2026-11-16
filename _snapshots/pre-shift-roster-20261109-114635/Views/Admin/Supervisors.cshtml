@@ -1,0 +1,379 @@
+﻿@model List<Security_firm_project.Controllers.AdminController.GuardViewModel>
+@{
+    ViewData["Title"] = "Admin - Supervisors";
+    var sites = ViewBag.AvailableSites as List<Security_firm_project.Models.Site> ?? new();
+    var availableZones = ViewBag.AvailableZones as List<Security_firm_project.Models.Zone> ?? new();
+    var availableRegions = ViewBag.AvailableRegions as List<Security_firm_project.Models.Region> ?? new();
+    var orgId = ViewBag.CurrentOrgId as int? ?? -1;
+}
+
+<partial name="_AdminSectionNav" />
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        @TempData["Success"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        @TempData["Error"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-person-badge text-primary me-2"></i>Supervisors</span>
+        <a asp-action="AddSupervisor" class="btn btn-sm btn-primary">Add Supervisor</a>
+    </div>
+    <div class="card-body">
+        @if (!Model.Any())
+        {
+            <p>No supervisors available.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>Supervisor</th>
+                            <th>Region</th>
+                            <th>Covered Zones</th>
+                            <th>Headed Regions</th>
+                            <th>Other Sites</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var sup in Model)
+                        {
+                            var safeId = sup.Id.Replace("@", "_").Replace(".", "_");
+                            <tr>
+                                <td>
+                                    <span class="fw-semibold text-white">@sup.Id</span>
+                                    @if (!string.IsNullOrEmpty(sup.PhoneNumber))
+                                    {
+                                        <div class="small text-muted"><i class="bi bi-telephone me-1"></i>@sup.PhoneNumber</div>
+                                    }
+                                </td>
+                                <td>@(string.IsNullOrEmpty(sup.Region) ? "â€”" : sup.Region)</td>
+                                <td>
+                                    @if (sup.AssignedZones.Any())
+                                    {
+                                        @foreach (var zn in sup.AssignedZones)
+                                        {
+                                            <span class="badge bg-primary text-wrap me-1 mb-1" style="font-size:0.75rem;">
+                                                <i class="bi bi-geo-alt me-1"></i>@zn
+                                            </span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small fst-italic">No zones assigned</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (sup.AssignedRegions != null && sup.AssignedRegions.Any())
+                                    {
+                                        @foreach (var rn in sup.AssignedRegions)
+                                        {
+                                            <span class="badge bg-info text-dark text-wrap me-1 mb-1" style="font-size:0.75rem;">
+                                                <i class="bi bi-globe2 me-1"></i>@rn
+                                            </span>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small fst-italic">No regions assigned</span>
+                                    }
+                                </td>
+                                <td class="covered-sites">
+                                    @if (!sup.CoveredSites.Any())
+                                    {
+                                        <span class="text-muted small fst-italic">â€”</span>
+                                    }
+                                    else
+                                    {
+                                        foreach (var c in sup.CoveredSites.Take(3))
+                                        {
+                                            <span class="badge site-chip" title="Assigned directly, outside the covered zones"><i class="bi bi-building me-1"></i>@c.Name</span>
+                                        }
+                                        if (sup.CoveredSites.Count > 3)
+                                        {
+                                            <span class="collapse" id="moreSites-@safeId">
+                                                @foreach (var c in sup.CoveredSites.Skip(3))
+                                                {
+                                                    <span class="badge site-chip" title="Assigned directly, outside the covered zones"><i class="bi bi-building me-1"></i>@c.Name</span>
+                                                }
+                                            </span>
+                                            <button type="button" class="btn btn-link btn-sm p-0 align-baseline site-more" data-bs-toggle="collapse" data-bs-target="#moreSites-@safeId" aria-expanded="false" aria-controls="moreSites-@safeId" data-more="+@(sup.CoveredSites.Count - 3) more">+@(sup.CoveredSites.Count - 3) more</button>
+                                        }
+                                    }
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#viewDetailsModal-@safeId">View</button>
+                                        <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#assignZonesModal-@safeId" title="Assign zones to supervisor">
+                                            <i class="bi bi-layers me-1"></i>Assign Zones
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#assignRegionsModal-@safeId" title="Assign regions to supervisor">
+                                            <i class="bi bi-globe2 me-1"></i>Assign Regions
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#assignSiteModal-@safeId">Assign Site</button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteUserModal-@safeId">Delete</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@* Modals must live outside .table-responsive / <td> so Bootstrap layers them on <body> correctly *@
+@if (Model.Any())
+{
+    foreach (var sup in Model)
+    {
+        var safeId = sup.Id.Replace("@", "_").Replace(".", "_");
+
+        <div class="modal fade" id="viewDetailsModal-@safeId" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content" style="background:#1e293b; color:#e2e8f0; border:1px solid #334155;">
+                    <div class="modal-header" style="background:#182234; border-bottom:1px solid #334155;">
+                        <h5 class="modal-title">Supervisor details</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">Email / ID</dt>
+                            <dd class="col-sm-8">@sup.Id</dd>
+                            <dt class="col-sm-4">Phone</dt>
+                            <dd class="col-sm-8">@(string.IsNullOrEmpty(sup.PhoneNumber) ? "â€”" : sup.PhoneNumber)</dd>
+                            <dt class="col-sm-4">Role</dt>
+                            <dd class="col-sm-8">@(string.IsNullOrEmpty(sup.Role) ? "Supervisor" : sup.Role)</dd>
+                            <dt class="col-sm-4">Region</dt>
+                            <dd class="col-sm-8">@(string.IsNullOrEmpty(sup.Region) ? "â€”" : sup.Region)</dd>
+                            <dt class="col-sm-4">Headed Regions</dt>
+                            <dd class="col-sm-8">
+                                @(sup.AssignedRegions != null && sup.AssignedRegions.Any() ? string.Join(", ", sup.AssignedRegions) : "None assigned")
+                            </dd>
+                            <dt class="col-sm-4">Covered Zones</dt>
+                            <dd class="col-sm-8">
+                                @if (sup.AssignedZones.Any())
+                                {
+                                    @string.Join(", ", sup.AssignedZones)
+                                }
+                                else
+                                {
+                                    <span class="text-muted">None assigned</span>
+                                }
+                            </dd>
+                            <dt class="col-sm-4">Other Sites</dt>
+                            <dd class="col-sm-8 covered-sites">
+                                @if (!sup.CoveredSites.Any())
+                                {
+                                    <span class="text-muted">â€”</span>
+                                }
+                                else
+                                {
+                                    foreach (var c in sup.CoveredSites)
+                                    {
+                                        <span class="badge site-chip"><i class="bi bi-building me-1"></i>@c.Name</span>
+                                    }
+                                    <div class="small text-muted mt-1">Assigned directly, outside the covered zones.</div>
+                                }
+                            </dd>
+                            <dt class="col-sm-4">Assigned Site</dt>
+                            <dd class="col-sm-8">@(string.IsNullOrEmpty(sup.AssignedSite) ? "â€”" : sup.AssignedSite)</dd>
+                            <dt class="col-sm-4">Org Id</dt>
+                            <dd class="col-sm-8">@(orgId >= 0 ? orgId.ToString() : "â€”")</dd>
+                        </dl>
+                    </div>
+                    <div class="modal-footer" style="background:#182234; border-top:1px solid #334155;">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL: Assign Zones to Supervisor -->
+        <div class="modal fade" id="assignZonesModal-@safeId" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content" style="background:#1e293b; color:#e2e8f0; border:1px solid #334155;">
+                    <div class="modal-header" style="background:#182234; border-bottom:1px solid #334155;">
+                        <h5 class="modal-title">
+                            <i class="bi bi-layers text-success me-2"></i>Assign Zones to @sup.Id
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <form method="post" asp-action="AssignSupervisorZones" asp-controller="Admin">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="supervisorIdentifier" value="@sup.Id" />
+                        <input type="hidden" name="returnUrl" value="/Admin/Supervisors" />
+                        <div class="modal-body">
+                            <p class="small text-muted mb-3">
+                                One supervisor can cover several zones. Select all zones that <strong>@sup.Id</strong> should cover:
+                            </p>
+                            @if (!availableZones.Any())
+                            {
+                                <div class="alert alert-info py-2 small">
+                                    No zones have been created yet. <a href="/Admin/Zones" class="text-info">Create a zone first &rarr;</a>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="d-flex flex-column gap-2">
+                                    @foreach (var z in availableZones)
+                                    {
+                                        var isChecked = sup.AssignedZoneIds.Contains(z.Id);
+                                        <div class="form-check p-2 rounded" style="background:#253248;">
+                                            <input class="form-check-input" type="checkbox" name="zoneIds" value="@z.Id" id="zone_check_@(safeId)_@(z.Id)" @(isChecked ? "checked" : "") />
+                                            <label class="form-check-label text-white fw-semibold" for="zone_check_@(safeId)_@(z.Id)">
+                                                <i class="bi bi-geo-alt-fill text-warning me-1"></i>@z.Name
+                                            </label>
+                                            @if (!string.IsNullOrEmpty(z.Description))
+                                            {
+                                                <div class="small text-muted ps-4">@z.Description</div>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                        <div class="modal-footer" style="background:#182234; border-top:1px solid #334155;">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-success">Save Zone Assignments</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        
+        <!-- MODAL: Assign Regions to Supervisor -->
+        <div class="modal fade" id="assignRegionsModal-@safeId" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content" style="background:#1e293b; color:#e2e8f0; border:1px solid #334155;">
+                    <div class="modal-header" style="background:#182234; border-bottom:1px solid #334155;">
+                        <h5 class="modal-title">
+                            <i class="bi bi-globe2 text-info me-2"></i>Assign Regions to @sup.Id
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <form method="post" asp-action="AssignSupervisorRegions" asp-controller="Admin">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="supervisorIdentifier" value="@sup.Id" />
+                        <input type="hidden" name="returnUrl" value="/Admin/Supervisors" />
+                        <div class="modal-body">
+                            <p class="small text-muted mb-3">
+                                Heading a region covers every zone and site under it. Free-text Region on the supervisor profile is unchanged.
+                            </p>
+                            @if (!availableRegions.Any())
+                            {
+                                <div class="alert alert-info py-2 small">
+                                    No regions yet. <a href="/Admin/Regions" class="text-info">Create a region first &rarr;</a>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="d-flex flex-column gap-2">
+                                    @foreach (var r in availableRegions)
+                                    {
+                                        var isChecked = sup.AssignedRegionIds != null && sup.AssignedRegionIds.Contains(r.Id);
+                                        <div class="form-check p-2 rounded" style="background:#253248;">
+                                            <input class="form-check-input" type="checkbox" name="regionIds" value="@r.Id" id="region_check_@(safeId)_@(r.Id)" @(isChecked ? "checked" : "") />
+                                            <label class="form-check-label text-white fw-semibold" for="region_check_@(safeId)_@(r.Id)">
+                                                <i class="bi bi-globe2 text-info me-1"></i>@r.Name
+                                                @if (!r.IsActive) { <span class="badge bg-secondary ms-1">Inactive</span> }
+                                            </label>
+                                            @if (!string.IsNullOrEmpty(r.Description))
+                                            {
+                                                <div class="small text-muted ps-4">@r.Description</div>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                        <div class="modal-footer" style="background:#182234; border-top:1px solid #334155;">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-info">Save Region Assignments</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+<div class="modal fade" id="assignSiteModal-@safeId" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content" style="background:#1e293b; color:#e2e8f0; border:1px solid #334155;">
+                    <div class="modal-header" style="background:#182234; border-bottom:1px solid #334155;">
+                        <h5 class="modal-title">Assign Site to @sup.Id</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <form method="post" asp-action="AssignSite" asp-controller="Admin">
+                        @Html.AntiForgeryToken()
+                        <div class="modal-body">
+                            <input type="hidden" name="guardId" value="@sup.Id" />
+                            <input type="hidden" name="returnUrl" value="/Admin/Supervisors" />
+                            <div class="mb-3">
+                                <label class="form-label">Site</label>
+                                <select name="siteId" class="form-select" required>
+                                    <option value="">-- Select site --</option>
+                                    @foreach (var s in sites)
+                                    {
+                                        <option value="@s.Id">@s.Name</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                        <div class="modal-footer" style="background:#182234; border-top:1px solid #334155;">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-primary">Assign</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal fade" id="deleteUserModal-@safeId" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content" style="background:#1e293b; color:#e2e8f0; border:1px solid #334155;">
+                    <div class="modal-header" style="background:#182234; border-bottom:1px solid #334155;">
+                        <h5 class="modal-title">Delete supervisor</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <form method="post" asp-action="DeleteUser" asp-controller="Admin">
+                        @Html.AntiForgeryToken()
+                        <div class="modal-body">
+                            <input type="hidden" name="email" value="@sup.Id" />
+                            <input type="hidden" name="returnUrl" value="/Admin/Supervisors" />
+                            <p class="mb-0">Delete supervisor <strong>@sup.Id</strong>? This cannot be undone.</p>
+                        </div>
+                        <div class="modal-footer" style="background:#182234; border-top:1px solid #334155;">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-danger">Delete</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+<style>
+    .covered-sites { min-width: 180px; }
+    .site-chip { font-weight: 500; font-size: .74rem; white-space: normal; text-align: left; margin: 0 .25rem .25rem 0;
+        background: #10375c; color: #bfdbfe; border: 1px solid #1e4f80; }
+    html[data-bs-theme="light"] .site-chip { background: #dbeafe !important; color: #1e3a8a !important; border-color: #93c5fd !important; }
+</style>
+<script>
+    document.addEventListener('shown.bs.collapse', function (e) { var b = document.querySelector('[data-bs-target="#' + e.target.id + '"].site-more'); if (b) b.textContent = 'Show less'; });
+    document.addEventListener('hidden.bs.collapse', function (e) { var b = document.querySelector('[data-bs-target="#' + e.target.id + '"].site-more'); if (b) b.textContent = b.getAttribute('data-more'); });
+</script>

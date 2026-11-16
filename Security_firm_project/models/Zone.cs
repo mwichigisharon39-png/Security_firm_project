@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 
@@ -17,6 +17,10 @@ namespace Security_firm_project.Models
 
         public int? OrganizationId { get; set; }
         public Organization? Organization { get; set; }
+
+        /// <summary>Optional parent region. Null = Unassigned region bucket.</summary>
+        public int? RegionId { get; set; }
+        public Region? Region { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

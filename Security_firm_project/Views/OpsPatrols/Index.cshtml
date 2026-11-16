@@ -1,0 +1,297 @@
+@model Security_firm_project.Controllers.OpsPatrolSetupVm
+@using Security_firm_project.Services
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Patrol setup";
+    ViewData["PatrolTab"] = "setup";
+    var L = Model.Lookups;
+    string Scope(Site s) => (s.Zone?.Region?.Name ?? "No region") + " / " + (s.Zone?.Name ?? "Standalone");
+    string Ord(int cpId, PatrolRoute? r) => r?.Checkpoints.FirstOrDefault(l => l.PatrolCheckpointId == cpId)?.Order.ToString() ?? "";
+}
+<h1>Patrols</h1>
+<p class="ops-sub">Routes and checkpoints per site. Guards scan each checkpoint's QR code on their patrol screen (GPS is a fallback). Times are Kenya time (EAT).</p>
+<partial name="_OpsPatrolTabs" />
+
+<div class="ops-kpis">
+    <div class="ops-kpi"><div class="lbl">Active routes</div><div class="val">@Model.ActiveRoutes</div></div>
+    <div class="ops-kpi"><div class="lbl">Active checkpoints</div><div class="val">@Model.ActiveCheckpoints</div></div>
+    <div class="ops-kpi @(Model.SitesWithoutRoute > 0 ? "warn" : "ok")"><a href="#sites"><div class="lbl">Sites with no active route</div><div class="val">@Model.SitesWithoutRoute <span class="ops-muted" style="font-size:.9rem;">/ @Model.Sites.Count</span></div></a></div>
+    <div class="ops-kpi @(Model.ProblemsToday > 0 ? "bad" : "ok")"><a href="/Ops/Patrols/History?status=problems&amp;from=@KenyaTime.Today().ToString("yyyy-MM-dd")&amp;to=@KenyaTime.Today().ToString("yyyy-MM-dd")"><div class="lbl">Missed / late / incomplete today</div><div class="val">@Model.ProblemsToday</div></a></div>
+</div>
+
+<form method="get" class="ops-filters" action="/Ops/Patrols">
+    <div>
+        <label class="form-label" for="regionId">Region</label>
+        <select class="form-select" name="regionId" id="regionId">
+            <option value="">All</option>
+            @foreach (var r in L.Regions) { <option value="@r.Id" selected="@(Model.RegionId == r.Id ? "selected" : null)">@r.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="zoneId">Zone</label>
+        <select class="form-select" name="zoneId" id="zoneId">
+            <option value="">All</option>
+            @foreach (var z in L.Zones) { <option value="@z.Id" selected="@(Model.ZoneId == z.Id ? "selected" : null)">@z.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="propertyId">Property</label>
+        <select class="form-select" name="propertyId" id="propertyId">
+            <option value="">All</option>
+            @foreach (var p in L.Properties) { <option value="@p.Id" selected="@(Model.PropertyId == p.Id ? "selected" : null)">@p.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="siteId">Site</label>
+        <select class="form-select" name="siteId" id="siteId">
+            <option value="">All sites</option>
+            @foreach (var s in L.Sites) { <option value="@s.Id" selected="@(Model.SiteId == s.Id ? "selected" : null)">@s.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="show">Routes</label>
+        <select class="form-select" name="show" id="show">
+            <option value="">All</option>
+            <option value="active" selected="@(Model.Show == "active" ? "selected" : null)">Active only</option>
+            <option value="off" selected="@(Model.Show == "off" ? "selected" : null)">Switched off</option>
+        </select>
+    </div>
+    <button type="submit" class="ops-btn">Filter</button>
+    <a class="ops-btn-ghost" href="/Ops/Patrols">Clear</a>
+</form>
+
+@if (Model.Site != null)
+{
+    var site = Model.Site;
+    <div class="ops-card mb-3">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+            <h2 class="mb-0">@site.Name</h2>
+            <span class="ops-muted">@(site.Property?.Name ?? "No property") &middot; @Scope(site)</span>
+            <span class="ms-auto d-flex gap-2">
+                <a class="ops-btn-ghost" href="/Ops/Patrols/QrSheet?siteId=@site.Id" target="_blank"><i class="bi bi-qr-code me-1"></i>Print QR sheet</a>
+                <a class="ops-btn-ghost" href="/Ops/Patrols/History?siteId=@site.Id"><i class="bi bi-clock-history me-1"></i>History</a>
+                <a class="ops-btn-ghost" href="/Ops/Patrols"><i class="bi bi-x-lg me-1"></i>Close</a>
+            </span>
+        </div>
+    </div>
+
+    <!-- Checkpoints -->
+    <div class="ops-card mb-3" id="checkpoints">
+        <h2>Checkpoints <span class="ops-muted" style="font-size:.8rem;font-weight:500;">(@Model.SiteCheckpoints.Count)</span></h2>
+        <table class="ops-table">
+            <thead><tr><th style="width:60px">Order</th><th>Name</th><th>QR code</th><th>GPS fallback</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            @if (Model.SiteCheckpoints.Count == 0)
+            {
+                <tr><td colspan="6" class="ops-muted">No checkpoints yet. Add the first one below.</td></tr>
+            }
+            @foreach (var cp in Model.SiteCheckpoints)
+            {
+                <tr style="@(cp.IsActive ? null : "opacity:.55")">
+                    <td>@cp.SortOrder</td>
+                    <td><div style="font-weight:600">@cp.Name</div>@if (!string.IsNullOrEmpty(cp.Description)) { <div class="ops-muted pt-small">@cp.Description</div> }</td>
+                    <td><code>@cp.Token</code> <a class="ms-1" href="/Ops/Patrols/QrSheet?siteId=@site.Id&amp;cp=@cp.Id" target="_blank" title="Print this QR"><i class="bi bi-printer"></i></a></td>
+                    <td>@(cp.HasGps ? $"Yes, {cp.RadiusMeters} m" : "No")</td>
+                    <td><span class="ops-badge @(cp.IsActive ? "on" : "off")">@(cp.IsActive ? "Active" : "Off")</span></td>
+                    <td>
+                        <div class="pt-actions">
+                            <button type="button" class="ops-btn-ghost ops-btn-sm" data-bs-toggle="collapse" data-bs-target="#cpEdit@(cp.Id)" title="Edit"><i class="bi bi-pencil"></i></button>
+                            <form method="post" action="/Ops/Patrols/Checkpoints/@cp.Id/NewCode" onsubmit="return confirm('Make a new QR code? The printed sticker for this point stops working.');">
+                                @Html.AntiForgeryToken()
+                                <button class="ops-btn-ghost ops-btn-sm" title="New QR code"><i class="bi bi-arrow-repeat"></i></button>
+                            </form>
+                            <form method="post" action="/Ops/Patrols/Checkpoints/@cp.Id/Delete" onsubmit="return confirm('Delete this checkpoint? It is switched off instead if it has patrol history.');">
+                                @Html.AntiForgeryToken()
+                                <button class="ops-btn-ghost ops-btn-sm pt-danger" title="Delete"><i class="bi bi-trash"></i></button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                <tr class="collapse pt-edit" id="cpEdit@(cp.Id)"><td colspan="6">
+                    <form method="post" action="/Ops/Patrols/Checkpoints/Save" class="pt-edit-grid cp-form">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@cp.Id" /><input type="hidden" name="siteId" value="@site.Id" />
+                        <div style="grid-column:span 2"><label class="form-label">Name</label><input name="name" value="@cp.Name" class="form-control" required maxlength="150" /></div>
+                        <div><label class="form-label">Order</label><input type="number" name="sortOrder" value="@cp.SortOrder" class="form-control" /></div>
+                        <div style="grid-column:span 2"><label class="form-label">Description</label><input name="description" value="@cp.Description" class="form-control" maxlength="500" /></div>
+                        <div><label class="form-label">Latitude</label><input name="latitude" value="@cp.Latitude?.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control cp-lat" inputmode="decimal" /></div>
+                        <div><label class="form-label">Longitude</label><input name="longitude" value="@cp.Longitude?.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control cp-lng" inputmode="decimal" /></div>
+                        <div><label class="form-label">GPS radius (m)</label><input type="number" min="5" max="1000" name="radiusMeters" value="@cp.RadiusMeters" class="form-control" /></div>
+                        <div><label class="form-check-label"><input type="checkbox" class="form-check-input me-1" name="isActive" value="true" checked="@cp.IsActive" />Active</label></div>
+                        <div class="pt-actions"><button type="submit" class="ops-btn"><i class="bi bi-check2 me-1"></i>Save</button></div>
+                    </form>
+                </td></tr>
+            }
+            </tbody>
+        </table>
+        <h2 class="mt-3" style="font-size:1rem;">Add a checkpoint</h2>
+        <form method="post" action="/Ops/Patrols/Checkpoints/Save" class="pt-edit-grid cp-form" id="addCheckpoint">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="siteId" value="@site.Id" />
+            <div style="grid-column:span 2"><label class="form-label" for="newCpName">Name</label><input id="newCpName" name="name" class="form-control" required maxlength="150" placeholder="e.g. Main gate" /></div>
+            <div><label class="form-label">Order</label><input type="number" name="sortOrder" value="@((Model.SiteCheckpoints.Count == 0 ? 0 : Model.SiteCheckpoints.Max(c => c.SortOrder)) + 1)" class="form-control" /></div>
+            <div style="grid-column:span 2"><label class="form-label">Description <span class="opt">optional</span></label><input name="description" class="form-control" maxlength="500" /></div>
+            <div><label class="form-label">Latitude <span class="opt">optional</span></label><input name="latitude" class="form-control cp-lat" inputmode="decimal" /></div>
+            <div><label class="form-label">Longitude <span class="opt">optional</span></label><input name="longitude" class="form-control cp-lng" inputmode="decimal" /></div>
+            <div><label class="form-label">GPS radius (m)</label><input type="number" min="5" max="1000" name="radiusMeters" value="30" class="form-control" /></div>
+            <div class="pt-actions"><button type="submit" class="ops-btn"><i class="bi bi-plus-lg me-1"></i>Add checkpoint</button></div>
+        </form>
+        <p class="ops-muted pt-small mt-2 mb-0">A QR code is made for each new checkpoint. Latitude and longitude are an optional GPS fallback for when the sticker cannot be scanned; guards never see them.</p>
+    </div>
+
+    <!-- Routes -->
+    <div class="ops-card mb-3" id="routes">
+        <h2>Routes <span class="ops-muted" style="font-size:.8rem;font-weight:500;">(@Model.SiteRoutes.Count)</span></h2>
+        @{
+            var forms = Model.SiteRoutes.Cast<PatrolRoute?>().Append(null).ToList();
+        }
+        @foreach (var r in forms)
+        {
+            var isNew = r == null;
+            var key = isNew ? "new" : r!.Id.ToString();
+            <div class="mb-3" style="border:1px solid color-mix(in srgb, var(--rl-accent) 22%, transparent);border-radius:10px;padding:10px 12px;@(r != null && !r.IsActive ? "opacity:.6;" : "")">
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    @if (isNew)
+                    {
+                        <strong><i class="bi bi-plus-circle me-1"></i>New route</strong>
+                        <button type="button" class="ops-btn-ghost ops-btn-sm ms-auto" data-bs-toggle="collapse" data-bs-target="#rt@(key)">Open form</button>
+                    }
+                    else
+                    {
+                        <strong>@r!.Name</strong>
+                        <span class="ops-badge @(r.IsActive ? "on" : "off")">@(r.IsActive ? "Active" : "Off")</span>
+                        <span class="ops-muted pt-small">@PatrolService.ScheduleLabel(r) &middot; @r.Checkpoints.Count checkpoint(s)</span>
+                        <span class="ms-auto pt-actions">
+                            <a class="ops-btn-ghost ops-btn-sm" href="/Ops/Patrols/History?siteId=@site.Id&amp;routeId=@r.Id">History</a>
+                            <button type="button" class="ops-btn-ghost ops-btn-sm" data-bs-toggle="collapse" data-bs-target="#rt@(key)"><i class="bi bi-pencil"></i> Edit</button>
+                            <form method="post" action="/Ops/Patrols/Routes/@r.Id/Delete" onsubmit="return confirm('Delete this route? Its patrol history is kept.');">
+                                @Html.AntiForgeryToken()
+                                <button class="ops-btn-ghost ops-btn-sm pt-danger" title="Delete"><i class="bi bi-trash"></i></button>
+                            </form>
+                        </span>
+                    }
+                </div>
+                <div class="collapse @(isNew && Model.SiteRoutes.Count == 0 ? "show" : "")" id="rt@(key)">
+                    <form method="post" action="/Ops/Patrols/Routes/Save" class="rt-form mt-2">
+                        @Html.AntiForgeryToken()
+                        @if (!isNew) { <input type="hidden" name="id" value="@r!.Id" /> }
+                        <input type="hidden" name="siteId" value="@site.Id" />
+                        <div class="pt-edit-grid">
+                            <div style="grid-column:span 2"><label class="form-label">Route name</label><input name="name" value="@r?.Name" class="form-control" required maxlength="150" placeholder="e.g. Night perimeter" /></div>
+                            <div><label class="form-label">Shift</label>
+                                <select name="shift" class="form-select">
+                                    @foreach (var sh in new[] { "Any", "Day", "Night" }) { <option value="@sh" selected="@((r?.Shift ?? "Any") == sh ? "selected" : null)">@(sh == "Any" ? "Any shift" : sh + " shift")</option> }
+                                </select></div>
+                            <div><label class="form-label">Frequency</label>
+                                <select name="frequencyMode" class="form-select rt-mode">
+                                    <option value="Interval" selected="@((r?.FrequencyMode ?? "Interval") == "Interval" ? "selected" : null)">Every N hours</option>
+                                    <option value="Fixed" selected="@(r?.FrequencyMode == "Fixed" ? "selected" : null)">Fixed times</option>
+                                </select></div>
+                            <div class="rt-interval"><label class="form-label">Every (hours)</label><input type="number" min="1" max="24" name="intervalHours" value="@(r?.IntervalHours ?? 2)" class="form-control" /></div>
+                            <div class="rt-interval"><label class="form-label">First round at</label><input type="time" name="anchorTime" value="@((r?.AnchorTime ?? TimeSpan.Zero).ToString(@"hh\:mm"))" class="form-control" /></div>
+                            <div class="rt-fixed" style="grid-column:span 2"><label class="form-label">Fixed times (EAT)</label><input name="fixedTimes" value="@r?.FixedTimes" class="form-control" placeholder="08:00, 12:00, 22:00" /></div>
+                            <div><label class="form-label">Minutes per round</label><input type="number" min="5" max="600" name="allowedMinutes" value="@(r?.AllowedMinutes ?? 30)" class="form-control" /></div>
+                            @if (!isNew)
+                            {
+                                <div><label class="form-check-label"><input type="checkbox" class="form-check-input me-1" name="isActive" value="true" checked="@r!.IsActive" />Active</label></div>
+                            }
+                        </div>
+                        <label class="form-label mt-2">Checkpoints on this route (tick, then set the visiting order)</label>
+                        @{
+                            var pick = Model.SiteCheckpoints.Where(c => c.IsActive || (r?.Checkpoints.Any(l => l.PatrolCheckpointId == c.Id) ?? false)).ToList();
+                        }
+                        @if (pick.Count == 0)
+                        {
+                            <p class="ops-muted pt-small">Add checkpoints above first.</p>
+                        }
+                        <div class="pt-cp-pick">
+                            @foreach (var cp in pick)
+                            {
+                                var on = r?.Checkpoints.Any(l => l.PatrolCheckpointId == cp.Id) ?? false;
+                                <label>
+                                    <input class="form-check-input mt-0" type="checkbox" name="cpIds" value="@cp.Id" checked="@on" />
+                                    <span>@(cp.Name + (cp.IsActive ? "" : " (off)"))</span>
+                                    <input type="number" name="order_@cp.Id" value="@(on ? Ord(cp.Id, r) : cp.SortOrder.ToString())" class="form-control form-control-sm" title="Order" />
+                                </label>
+                            }
+                        </div>
+                        <div class="pt-actions mt-2"><button type="submit" class="ops-btn"><i class="bi bi-check2 me-1"></i>@(isNew ? "Add route" : "Save route")</button></div>
+                    </form>
+                </div>
+            </div>
+        }
+        <p class="ops-muted pt-small mb-0">Rounds can start up to 30 min before a scheduled time. If nobody starts a scheduled round within its minutes per round, it is logged as missed and the guard on duty, the site's supervisors and admins are alerted.</p>
+    </div>
+}
+
+<div class="ops-card mb-3">
+    <h2>Routes <span class="ops-muted" style="font-size:.8rem;font-weight:500;">(@Model.Routes.Count)</span></h2>
+    <table class="ops-table">
+        <thead><tr><th>Route</th><th>Site</th><th>Property</th><th>Region / zone</th><th>Schedule</th><th>Checkpoints</th><th>Status</th><th>Last round</th><th></th></tr></thead>
+        <tbody>
+        @if (Model.Routes.Count == 0)
+        {
+            <tr><td colspan="9" class="ops-muted">No routes match this filter. Pick a site below to set one up.</td></tr>
+        }
+        @foreach (var x in Model.Routes)
+        {
+            <tr style="@(x.Route.IsActive ? null : "opacity:.6")">
+                <td style="font-weight:600">@x.Route.Name</td>
+                <td>@x.Site.Name</td>
+                <td>@(x.Site.Property?.Name ?? "-")</td>
+                <td>@Scope(x.Site)</td>
+                <td class="pt-small">@PatrolService.ScheduleLabel(x.Route)</td>
+                <td>@x.Points</td>
+                <td><span class="ops-badge @(x.Route.IsActive ? "on" : "off")">@(x.Route.IsActive ? "Active" : "Off")</span></td>
+                <td>
+                    @if (x.LastRound != null)
+                    {
+                        <a href="/Ops/Patrols/Rounds/@x.LastRound.Id">@PatrolService.Eat(x.LastRound.StartedAt ?? x.LastRound.ScheduledFor ?? x.LastRound.FinishedAt)</a>
+                        <span class="ops-badge @x.LastRound.Status.ToLowerInvariant()">@PatrolService.StatusLabel(x.LastRound.Status)</span>
+                    }
+                    else { <span class="ops-muted">None yet</span> }
+                </td>
+                <td><a class="ops-btn-ghost ops-btn-sm" href="/Ops/Patrols?siteId=@x.Site.Id#routes">Manage</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+<div class="ops-card" id="sites">
+    <h2>Sites</h2>
+    <table class="ops-table">
+        <thead><tr><th>Site</th><th>Property</th><th>Region / zone</th><th>Active checkpoints</th><th>Active routes</th><th></th></tr></thead>
+        <tbody>
+        @if (Model.Sites.Count == 0)
+        {
+            <tr><td colspan="6" class="ops-muted">No sites match this filter.</td></tr>
+        }
+        @foreach (var s in Model.Sites)
+        {
+            <tr>
+                <td>@s.Site.Name</td>
+                <td>@(s.Site.Property?.Name ?? "-")</td>
+                <td>@Scope(s.Site)</td>
+                <td>@s.Checkpoints</td>
+                <td>@if (s.ActiveRoutes == 0) { <span class="ops-badge short">None</span> } else { @s.ActiveRoutes }</td>
+                <td><a class="ops-btn-ghost ops-btn-sm" href="/Ops/Patrols?siteId=@s.Site.Id">Set up</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll('.rt-form').forEach(function (f) {
+            var mode = f.querySelector('.rt-mode');
+            function sync() {
+                var fixed = mode.value === 'Fixed';
+                f.querySelectorAll('.rt-interval').forEach(function (e) { e.style.display = fixed ? 'none' : ''; });
+                f.querySelectorAll('.rt-fixed').forEach(function (e) { e.style.display = fixed ? '' : 'none'; });
+            }
+            mode.addEventListener('change', sync); sync();
+        });
+    </script>
+}

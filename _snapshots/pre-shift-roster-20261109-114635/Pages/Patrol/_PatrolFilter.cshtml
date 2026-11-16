@@ -1,0 +1,45 @@
+@model Security_firm_project.Pages.Patrol.PatrolFilter
+@{
+    var showStatus = ViewData["ShowStatus"] as bool? ?? true;
+    var showDates = ViewData["ShowDates"] as bool? ?? true;
+    var statuses = ViewData["Statuses"] as string[] ?? Security_firm_project.Services.PatrolService.AllStatuses;
+}
+<form method="get" class="card mb-3"><div class="card-body py-2">
+    <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-2"><label class="form-label small mb-0">Region</label>
+            <select name="RegionId" data-cascade="region" data-cascade-group="pf" class="form-select form-select-sm">
+                <option value="">All regions</option>
+                <option value="0" selected="@(Model.RegionId == 0)">Unassigned</option>
+                @foreach (var r in Model.Regions) { <option value="@r.Id" selected="@(Model.RegionId == r.Id)">@r.Name</option> }
+            </select></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-0">Zone</label>
+            <select name="ZoneId" data-cascade="zone" data-cascade-group="pf" class="form-select form-select-sm">
+                <option value="">All zones</option>
+                <option value="0" data-region="0" selected="@(Model.ZoneId == 0)">Standalone sites</option>
+                @foreach (var z in Model.Zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")" selected="@(Model.ZoneId == z.Id)">@z.Name</option> }
+            </select></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-0">Site</label>
+            <select name="SiteId" data-cascade="site" data-cascade-group="pf" class="form-select form-select-sm">
+                <option value="">All sites</option>
+                @foreach (var s in Model.Sites) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@Model.ZoneRegionAttr(s)" selected="@(Model.SiteId == s.Id)">@s.Name</option> }
+            </select></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-0">Guard</label>
+            <input name="Guard" value="@Model.Guard" class="form-control form-control-sm" placeholder="Name" /></div>
+        @if (showDates)
+        {
+            <div class="col-6 col-md-1"><label class="form-label small mb-0">From</label>
+                <input type="date" name="From" value="@(Model.From?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" /></div>
+            <div class="col-6 col-md-1"><label class="form-label small mb-0">To</label>
+                <input type="date" name="To" value="@(Model.To?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" /></div>
+        }
+        @if (showStatus)
+        {
+            <div class="col-6 col-md-1"><label class="form-label small mb-0">Status</label>
+                <select name="Status" class="form-select form-select-sm"><option value="">All</option>
+                    @foreach (var st in statuses) { <option value="@st" selected="@(Model.Status == st)">@Security_firm_project.Services.PatrolService.StatusText(st)</option> }
+                </select></div>
+        }
+        <div class="col-6 col-md-1 d-flex gap-1"><button class="btn btn-primary btn-sm w-100"><i class="bi bi-funnel"></i> Filter</button></div>
+    </div>
+    @if (showDates) { <div class="small text-secondary mt-1">Dates are EAT. Default: last 7 days.</div> }
+</div></form>

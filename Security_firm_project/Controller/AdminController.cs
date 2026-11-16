@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Security_firm_project.Data;
@@ -12,7 +12,8 @@ using System.Threading.Tasks;
 
 namespace Security_firm_project.Controllers
 {
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Office")]
+    [ServiceFilter(typeof(OfficePermissionFilter))]
     [Route("[controller]")]
     public class AdminController : Controller
     {
@@ -32,10 +33,17 @@ namespace Security_firm_project.Controllers
 
         private int CurrentOrgId { get { var claim = User.Claims.FirstOrDefault(c => c.Type == "OrganizationId"); return claim != null && int.TryParse(claim.Value, out var orgId) ? orgId : -1; } }
 
-        // ── Live GPS beacon store (in-memory, per-guard) ──────────────────────
+        // â”€â”€ Live GPS beacon store (in-memory, per-guard) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         public record LiveGpsEntry(double Lat, double Lng, DateTime UpdatedAt);
         public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, LiveGpsEntry>
             LiveGpsStore = new(StringComparer.OrdinalIgnoreCase);
+
+        public class CoveredSiteInfo
+        {
+            public string Name { get; set; } = string.Empty;
+            public string Group { get; set; } = string.Empty;
+            public bool IsDirect => Group == "Direct";
+        }
 
         public class GuardViewModel
         {
@@ -46,9 +54,14 @@ namespace Security_firm_project.Controllers
             public string AssignedSite { get; set; } = string.Empty;
             public string Role { get; set; } = string.Empty;
             public string Region { get; set; } = string.Empty;
+            public string WorkId { get; set; } = string.Empty;
             public int DbUserId { get; set; }
             public List<string> AssignedZones { get; set; } = new();
             public List<int> AssignedZoneIds { get; set; } = new();
+            public List<string> AssignedRegions { get; set; } = new();
+            public List<int> AssignedRegionIds { get; set; } = new();
+            /// <summary>Supervisors: "extra" sites assigned directly that are NOT inside any covered zone (zones are shown on their own).</summary>
+            public List<CoveredSiteInfo> CoveredSites { get; set; } = new();
 
             /// <summary>Next-of-kin contact (null = none recorded).</summary>
             public GuardNextOfKin? NextOfKin { get; set; }
@@ -67,7 +80,7 @@ namespace Security_firm_project.Controllers
             public DateTime? LiveUpdatedAt { get; set; }
             public bool HasLiveGps => LiveLatitude.HasValue && LiveLongitude.HasValue;
 
-            // Effective coords — prefer live, fallback to check-in
+            // Effective coords â€” prefer live, fallback to check-in
             public double? EffectiveLat => HasLiveGps ? LiveLatitude : LastLatitude;
             public double? EffectiveLng => HasLiveGps ? LiveLongitude : LastLongitude;
             public bool HasGps => EffectiveLat.HasValue && EffectiveLng.HasValue &&
@@ -86,6 +99,16 @@ namespace Security_firm_project.Controllers
             public string Action { get; set; } = string.Empty;
             public string Detail { get; set; } = string.Empty;
             public string Status { get; set; } = "Success";
+            // Optional structured fields used by the Audit Logs detail modal (display only)
+            public string? SiteName { get; set; }
+            public string? Guard { get; set; }
+            public string? Notes { get; set; }
+            public double? Latitude { get; set; }
+            public double? Longitude { get; set; }
+            public string? PhotoPath { get; set; }
+            public string? ExtraInfo { get; set; }
+            public string? DetailUrl { get; set; }
+            public string? DetailUrlLabel { get; set; }
         }
 
         public class SecurityLogItem
@@ -133,6 +156,48 @@ namespace Security_firm_project.Controllers
             public List<GuardViewModel> ActiveGuardsToday { get; set; } = new();
             public List<GuardViewModel> OfflineGuardsToday { get; set; } = new();
             public List<AuditLogItem> RecentActivity { get; set; } = new();
+
+            // Shift board (dashboard)
+            public string DayShiftLabel { get; set; } = "06:00-18:00";
+            public string NightShiftLabel { get; set; } = "18:00-06:00";
+            public bool IsDayShiftNow { get; set; } = true;
+            public List<SiteShiftStatus> DayShiftSites { get; set; } = new();
+            public List<SiteShiftStatus> NightShiftSites { get; set; } = new();
+            public int CriticalOpenIncidents { get; set; }
+            public int PendingEmergencyExits { get; set; }
+            public int SitesShortOfGuards { get; set; }
+            public int GuardsInNow { get; set; }
+            public int GuardsRequiredNow { get; set; }
+            public int OpenCriticalCount { get; set; }
+            public int OpenHighCount { get; set; }
+            public int OpenOtherCount { get; set; }
+            public List<DigitalOB> CriticalItems { get; set; } = new();
+            public List<EmergencyExitRequest> PendingExitItems { get; set; } = new();
+        }
+
+        public class ShiftGuardEntry
+        {
+            public string Guard { get; set; } = "";
+            public DateTime CheckInUtc { get; set; }
+            public bool CheckedOut { get; set; }
+        }
+
+        public class SiteShiftStatus
+        {
+            public int SiteId { get; set; }
+            public string SiteName { get; set; } = "";
+            public int Required { get; set; }
+            public int CheckedIn { get; set; }
+            public List<string> Guards { get; set; } = new();
+            public int? ZoneId { get; set; }
+            public string? ZoneName { get; set; }
+            public List<ShiftGuardEntry> Entries { get; set; } = new();
+            /// <summary>"met", "short" or "none".</summary>
+            public string Status => CheckedIn <= 0 && Required > 0 ? "none" : CheckedIn >= Required ? "met" : "short";
+            /// <summary>Eligible temporary cover guards (not checked in). Cross-site labeled.</summary>
+            public List<GuardCoverAssignment.Candidate> CoverCandidates { get; set; } = new();
+            public List<GuardCoverAssignment.MissingGuard> MissingGuards { get; set; } = new();
+            public List<string> CoverDescriptions { get; set; } = new();
         }
 
         // ???????????????????????????????????????????????????????????????????????
@@ -151,7 +216,8 @@ namespace Security_firm_project.Controllers
             var highPriorityIncidents = await _context.DigitalOB.Include(o => o.Site).CountAsync(o => (o.Priority == "High" || o.Priority == "Critical") && o.Site != null && o.Site.OrganizationId == orgId);
             var totalOBEntries = await _context.DigitalOB.Include(o => o.Site).CountAsync(o => o.Site != null && o.Site.OrganizationId == orgId);
             var visitsThisMonth = await _context.Supervisorvisits.Include(v => v.Site).CountAsync(v => v.VisitTime >= monthStart && v.Site != null && v.Site.OrganizationId == orgId);
-            var openComplaints = await _context.ClientComplaints.Include(c => c.Site).CountAsync(c => c.Status == "Open" && c.Site != null && c.Site.OrganizationId == orgId);
+            var openComplaints = await _context.ClientComplaints.Include(c => c.Site).CountAsync(c => c.Status == "Open" && c.Site != null && c.Site.OrganizationId == orgId)
+                + await _context.DigitalOB.Include(o => o.Site).CountAsync(o => o.EntryType == "Complaint" && o.Status != "Resolved" && o.Site != null && o.Site.OrganizationId == orgId);
 
             int pendingInvites = 0;
             try
@@ -257,15 +323,116 @@ namespace Security_firm_project.Controllers
             var activeGuards = allGuards.Where(IsCheckedIn).ToList();
             var offlineGuards = allGuards.Where(g => !IsCheckedIn(g)).ToList();
 
-            var allAudit = await GetUnifiedAuditLogsAsync();
-            var recentAudit = allAudit.Take(8).ToList();
+            var recentAudit = new List<AuditLogItem>(); // dashboard no longer shows the audit feed
 
-            var recentComplaints = await _context.ClientComplaints
-                .Include(c => c.Site)
-                .Where(c => c.Site == null || c.Site.OrganizationId == orgId)
-                .OrderByDescending(c => c.CreatedAt)
-                .Take(10)
+            var recentComplaints = new List<ClientComplaints>(); // complaints table removed from dashboard
+
+            // ---- Shift board: guards checked in vs required, per site, for the day and night shift ----
+            var shiftSched = await _context.ShiftSchedules.AsNoTracking().FirstOrDefaultAsync(s => s.OrganizationId == orgId);
+            var dayStartT = shiftSched?.DayStart ?? new TimeSpan(6, 0, 0);
+            var nightStartT = shiftSched?.NightStart ?? shiftSched?.DayEnd ?? new TimeSpan(18, 0, 0);
+            if (nightStartT <= dayStartT) nightStartT = dayStartT.Add(TimeSpan.FromHours(12));
+            var eatNow = KenyaTime.Now();
+            var eatToday = eatNow.Date;
+            var eatOffset = TimeSpan.FromHours(3);
+            var early = TimeSpan.FromHours(1); // early check-in tolerance; windows stay disjoint
+            var dayWinStart = DateTime.SpecifyKind(eatToday + dayStartT - early - eatOffset, DateTimeKind.Utc);
+            var dayWinEnd = DateTime.SpecifyKind(eatToday + nightStartT - early - eatOffset, DateTimeKind.Utc);
+            // Night shift shown: the one that started this evening, or (before the day shift starts) last night's.
+            var nightBase = eatNow.TimeOfDay < dayStartT - early ? eatToday.AddDays(-1) : eatToday;
+            var nightWinStart = DateTime.SpecifyKind(nightBase + nightStartT - early - eatOffset, DateTimeKind.Utc);
+            var nightWinEnd = DateTime.SpecifyKind(nightBase.AddDays(1) + dayStartT - early - eatOffset, DateTimeKind.Utc);
+            var isDayNow = eatNow.TimeOfDay >= dayStartT - early && eatNow.TimeOfDay < nightStartT - early;
+
+            var winFrom = dayWinStart < nightWinStart ? dayWinStart : nightWinStart;
+            var winTo = dayWinEnd > nightWinEnd ? dayWinEnd : nightWinEnd;
+            var shiftAtt = await _context.Attendance.AsNoTracking()
+                .Where(a => a.SiteId != null && a.Timestamp >= winFrom && a.Timestamp < winTo && a.Site != null && a.Site.OrganizationId == orgId)
+                .Select(a => new { SiteId = a.SiteId!.Value, a.GuardId, a.Timestamp, a.CheckOutTimestamp })
                 .ToListAsync();
+            var boardSites = await _context.Site.AsNoTracking()
+                .Where(s => s.OrganizationId == orgId)
+                .OrderBy(s => s.Name)
+                .Select(s => new { s.Id, s.Name, s.DayGuardsRequired, s.NightGuardsRequired, s.ZoneId, ZoneName = s.Zone != null ? s.Zone.Name : null })
+                .ToListAsync();
+
+            List<SiteShiftStatus> BuildShift(DateTime from, DateTime to, bool day)
+            {
+                var bySite = shiftAtt.Where(a => a.Timestamp >= from && a.Timestamp < to)
+                    .GroupBy(a => a.SiteId)
+                    .ToDictionary(g => g.Key, g => g.Select(x => x.GuardId).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+                var recBySite = shiftAtt.Where(a => a.Timestamp >= from && a.Timestamp < to && !string.IsNullOrWhiteSpace(a.GuardId)).GroupBy(a => a.SiteId).ToDictionary(g => g.Key, g => g.ToList());
+                return boardSites
+                    .Select(s =>
+                    {
+                        var guards = bySite.TryGetValue(s.Id, out var gl) ? gl : new List<string>();
+                        var entries = recBySite.TryGetValue(s.Id, out var rl)
+                            ? rl.GroupBy(r => r.GuardId, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(r => r.Timestamp).First())
+                                .Select(r => new ShiftGuardEntry { Guard = r.GuardId, CheckInUtc = r.Timestamp, CheckedOut = r.CheckOutTimestamp != null }).OrderBy(e => e.CheckInUtc).ToList()
+                            : new List<ShiftGuardEntry>();
+                        return new SiteShiftStatus { SiteId = s.Id, SiteName = s.Name, Required = day ? s.DayGuardsRequired : s.NightGuardsRequired, CheckedIn = guards.Count, Guards = guards, ZoneId = s.ZoneId, ZoneName = s.ZoneName, Entries = entries };
+                    })
+                    .Where(x => x.Required > 0 || x.CheckedIn > 0)
+                    .ToList();
+            }
+            var dayBoard = BuildShift(dayWinStart, dayWinEnd, true);
+            var nightBoard = BuildShift(nightWinStart, nightWinEnd, false);
+            var criticalOpen = await _context.DigitalOB.CountAsync(o => o.Priority == "Critical" && o.Status != "Resolved" && o.Site != null && o.Site.OrganizationId == orgId);
+            int pendingExits = 0;
+            try { pendingExits = await _context.EmergencyExitRequests.CountAsync(r => r.OrganizationId == orgId && r.Status == "Pending"); } catch { }
+            var openByPrio = await _context.DigitalOB.Where(o => o.Status != "Resolved" && o.Site != null && o.Site.OrganizationId == orgId)
+                .GroupBy(o => o.Priority).Select(g => new { P = g.Key, C = g.Count() }).ToListAsync();
+            var criticalItems = await _context.DigitalOB.AsNoTracking().Include(o => o.Site)
+                .Where(o => o.Priority == "Critical" && o.Status != "Resolved" && o.Site != null && o.Site.OrganizationId == orgId)
+                .OrderBy(o => o.Timestamp).Take(3).ToListAsync();
+            var pendingExitItems = new List<EmergencyExitRequest>();
+            try { pendingExitItems = await _context.EmergencyExitRequests.AsNoTracking().Include(r => r.Site).Where(r => r.OrganizationId == orgId && r.Status == "Pending").OrderBy(r => r.RequestedAt).Take(3).ToListAsync(); } catch { }
+            var curBoard = isDayNow ? dayBoard : nightBoard;
+
+            // Temporary shift cover (Digital OB "Guard Cover") â€” never mutates AssignedSite.
+            // Attach candidates / covers to the current-shift board so Assign cover is inline.
+            try
+            {
+                var shortSites = curBoard.Where(x => x.CheckedIn < x.Required).Select(x => x.SiteId).ToHashSet();
+                var coverSites = await _context.Site.Where(s => s.OrganizationId == orgId && shortSites.Contains(s.Id)).ToListAsync();
+                if (coverSites.Count > 0)
+                {
+                    var states = await GuardCoverAssignment.LoadStatesAsync(_context, User, coverSites, allowCrossSite: true);
+                    var byId = states.ToDictionary(st => st.Site.Id);
+                    foreach (var row in curBoard)
+                    {
+                        if (!byId.TryGetValue(row.SiteId, out var st)) continue;
+                        row.CoverCandidates = st.Candidates;
+                        row.MissingGuards = st.NotOnSite;
+                        row.CoverDescriptions = st.Covers.Select(c => c.Description ?? "").Where(d => d.Length > 0).ToList();
+                        // Prefer live on-site (open check-ins) for missing math when cover UI is shown.
+                        if (st.OnSiteCount != row.CheckedIn && st.OnSiteCount >= 0)
+                        {
+                            // Keep board CheckedIn as historical window count; missing alert uses Max(Required-CheckedIn, Required-OnSite).
+                        }
+                    }
+                }
+                // Also show existing covers on sites that are already met (so admin sees "covers this shift").
+                var allCurIds = curBoard.Select(x => x.SiteId).ToHashSet();
+                var allCurSites = await _context.Site.Where(s => s.OrganizationId == orgId && allCurIds.Contains(s.Id)).ToListAsync();
+                if (allCurSites.Count > 0)
+                {
+                    var allStates = await GuardCoverAssignment.LoadStatesAsync(_context, User, allCurSites, allowCrossSite: true);
+                    foreach (var st in allStates)
+                    {
+                        var row = curBoard.FirstOrDefault(r => r.SiteId == st.Site.Id);
+                        if (row == null) continue;
+                        if (row.CoverCandidates.Count == 0) row.CoverCandidates = st.Candidates;
+                        if (row.MissingGuards.Count == 0) row.MissingGuards = st.NotOnSite;
+                        if (row.CoverDescriptions.Count == 0)
+                            row.CoverDescriptions = st.Covers.Select(c => c.Description ?? "").Where(d => d.Length > 0).ToList();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to load shift cover candidates for admin dashboard");
+            }
 
             var vm = new OverviewViewModel
             {
@@ -282,14 +449,28 @@ namespace Security_firm_project.Controllers
                 RecentComplaints = recentComplaints,
                 ActiveGuardsToday = activeGuards,
                 OfflineGuardsToday = offlineGuards,
-                RecentActivity = recentAudit
+                RecentActivity = recentAudit,
+                DayShiftLabel = $"{dayStartT:hh\\:mm}-{nightStartT:hh\\:mm}",
+                NightShiftLabel = $"{nightStartT:hh\\:mm}-{dayStartT:hh\\:mm}",
+                IsDayShiftNow = isDayNow,
+                DayShiftSites = dayBoard,
+                NightShiftSites = nightBoard,
+                CriticalOpenIncidents = criticalOpen,
+                PendingEmergencyExits = pendingExits,
+                GuardsInNow = curBoard.Sum(x => x.Entries.Count(e => !e.CheckedOut)),
+                GuardsRequiredNow = curBoard.Sum(x => x.Required),
+                OpenCriticalCount = openByPrio.Where(x => x.P == "Critical").Sum(x => x.C),
+                OpenHighCount = openByPrio.Where(x => x.P == "High").Sum(x => x.C),
+                OpenOtherCount = openByPrio.Where(x => x.P != "Critical" && x.P != "High").Sum(x => x.C),
+                CriticalItems = criticalItems,
+                PendingExitItems = pendingExitItems,
+                SitesShortOfGuards = (isDayNow ? dayBoard : nightBoard).Count(x => x.CheckedIn < x.Required)
             };
 
             { var vToday = KenyaTime.Today(); ViewBag.VisitorsToday = await (await GuardVisitorsAsync(orgId)).CountAsync(v => v.TimeIn >= vToday && v.TimeIn < vToday.AddDays(1)); }
             // Top panel lists only unread notifications; read ones stay in the DB and appear in the collapsed history.
-            ViewBag.Notifications = await _context.AdminNotifications.Where(n => n.OrganizationId == orgId && n.ReadAt == null).OrderByDescending(n => n.CreatedAt).Take(50).ToListAsync();
-            ViewBag.ReadNotifications = await _context.AdminNotifications.Where(n => n.OrganizationId == orgId && n.ReadAt != null).OrderByDescending(n => n.ReadAt).Take(15).ToListAsync();
-            ViewBag.UnreadNotifications = await _context.AdminNotifications.CountAsync(n => n.OrganizationId == orgId && n.ReadAt == null);
+            ViewBag.Notifications = await _context.AdminNotifications.Where(Security_firm_project.Data.Security_firm_projectContext.AdminBellAllowed).Where(n => n.OrganizationId == orgId && n.ReadAt == null).OrderByDescending(n => n.CreatedAt).Take(50).ToListAsync();
+            ViewBag.UnreadNotifications = await _context.AdminNotifications.Where(Security_firm_project.Data.Security_firm_projectContext.AdminBellAllowed).CountAsync(n => n.OrganizationId == orgId && n.ReadAt == null);
             ViewBag.ActiveTab = "Overview";
             return View(vm);
         }
@@ -330,6 +511,7 @@ namespace Security_firm_project.Controllers
                     AssignedSite = g.AssignedSite ?? "",
                     Role = g.Role,
                     Region = g.Region ?? "",
+                    WorkId = g.WorkId ?? "",
                     NextOfKin = nokByUser.TryGetValue(g.Id, out var nk) ? nk : null
                 };
             }
@@ -406,7 +588,9 @@ namespace Security_firm_project.Controllers
         public IActionResult AddGuard()
         {
             var orgId = CurrentOrgId;
-            ViewBag.AvailableSites = _context.Site.Where(s => s.OrganizationId == orgId).ToList();
+            ViewBag.AvailableSites = _context.Site.Include(s => s.Zone).Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).ToList();
+            ViewBag.AvailableZones = _context.Zones.Where(z => z.OrganizationId == orgId).OrderBy(z => z.Name).ToList();
+            ViewBag.AvailableRegions = _context.Regions.Where(r => r.OrganizationId == orgId && r.IsActive).OrderBy(r => r.Name).ToList();
             return View();
         }
 
@@ -435,10 +619,24 @@ namespace Security_firm_project.Controllers
             return normalized;
         }
 
+        /// <summary>Validate a Work ID (required, format, unique among the org's guards). Returns an error message or null.
+        /// Guards not yet backfilled are matched by their username suffix (Name.WorkId).</summary>
+        private async Task<string?> ValidateWorkIdAsync(string? wid, int? excludeUserId)
+        {
+            if (string.IsNullOrEmpty(wid)) return "Work ID (guard number) is required.";
+            if (wid.Length > 30 || !System.Text.RegularExpressions.Regex.IsMatch(wid, "^[A-Za-z0-9_-]+$"))
+                return "Work ID may only contain letters, numbers, '-' or '_' (max 30 characters).";
+            var orgId = CurrentOrgId; var wl = wid.ToLower(); var suffix = "." + wl;
+            var taken = await _context.Users.AnyAsync(u => u.OrganizationId == orgId && (excludeUserId == null || u.Id != excludeUserId)
+                && ((u.WorkId != null && u.WorkId.ToLower() == wl)
+                    || (u.WorkId == null && u.Role == "Guard" && u.Username != null && u.Username.ToLower().EndsWith(suffix))));
+            return taken ? $"Work ID {wid} is already used by another guard in your organisation." : null;
+        }
+
         // POST: Admin/AddGuard
         [HttpPost("AddGuard")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> AddGuard(string? username, string? phoneNumber, string? email, string? password, string? region, int? siteId, string? guardEmailOptional = null, [Bind(Prefix = "nok")] NextOfKinInput? nok = null)
+        public async Task<IActionResult> AddGuard(string? username, string? phoneNumber, string? email, string? password, string? region, int? siteId, string? guardEmailOptional = null, [Bind(Prefix = "nok")] NextOfKinInput? nok = null, string? guardName = null, string? workId = null)
         {
             nok ??= new NextOfKinInput();
             ViewBag.Nok = nok; // re-fill the Next of kin section if the form is shown again
@@ -446,11 +644,28 @@ namespace Security_firm_project.Controllers
             if (nokErrors.Count > 0)
             {
                 foreach (var e in nokErrors) ModelState.AddModelError("", e);
-                ViewBag.AvailableSites = _context.Site.Where(s => s.OrganizationId == CurrentOrgId).ToList();
+                ViewBag.AvailableSites = _context.Site.Include(s => s.Zone).Where(s => s.OrganizationId == CurrentOrgId).OrderBy(s => s.Name).ToList(); ViewBag.AvailableZones = _context.Zones.Where(z => z.OrganizationId == CurrentOrgId).OrderBy(z => z.Name).ToList(); ViewBag.AvailableRegions = _context.Regions.Where(r => r.OrganizationId == CurrentOrgId && r.IsActive).OrderBy(r => r.Name).ToList();
                 return View();
             }
             // The form posts the email as "guardEmailOptional" so browsers do not autofill a saved login email into it.
             if (string.IsNullOrWhiteSpace(email)) email = guardEmailOptional;
+            // Login username is built as GuardName.WorkId (e.g. Ronoo.202); Work ID is required and unique within the org.
+            var wid = workId?.Trim();
+            if (!string.IsNullOrWhiteSpace(guardName) || !string.IsNullOrEmpty(wid))
+            {
+                ViewBag.GuardName = guardName; ViewBag.WorkId = wid;
+                var gname = guardName?.Trim() ?? string.Empty;
+                var widErr = await ValidateWorkIdAsync(wid, null);
+                if (widErr == null && (gname.Length == 0 || !System.Text.RegularExpressions.Regex.IsMatch(gname, "^[A-Za-z0-9_-]+$")))
+                    widErr = "Guard name is required and may only contain letters, numbers, '-' or '_' (no spaces or dots).";
+                if (widErr != null)
+                {
+                    ModelState.AddModelError("", widErr);
+                    ViewBag.AvailableSites = _context.Site.Include(s => s.Zone).Where(s => s.OrganizationId == CurrentOrgId).OrderBy(s => s.Name).ToList(); ViewBag.AvailableZones = _context.Zones.Where(z => z.OrganizationId == CurrentOrgId).OrderBy(z => z.Name).ToList(); ViewBag.AvailableRegions = _context.Regions.Where(r => r.OrganizationId == CurrentOrgId && r.IsActive).OrderBy(r => r.Name).ToList();
+                    return View();
+                }
+                username = gname + "." + wid;
+            }
             var uName = (username ?? email?.Split('@')[0])?.Trim() ?? string.Empty;
             var phoneNorm = NormalizeGuardPhone(phoneNumber);
             var phone = phoneNorm ?? string.Empty;
@@ -459,15 +674,25 @@ namespace Security_firm_project.Controllers
             if (mail != null && !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(mail))
             {
                 ModelState.AddModelError("", "Enter a valid email address, or leave Email empty.");
-                ViewBag.AvailableSites = _context.Site.Where(s => s.OrganizationId == CurrentOrgId).ToList();
+                ViewBag.AvailableSites = _context.Site.Include(s => s.Zone).Where(s => s.OrganizationId == CurrentOrgId).OrderBy(s => s.Name).ToList(); ViewBag.AvailableZones = _context.Zones.Where(z => z.OrganizationId == CurrentOrgId).OrderBy(z => z.Name).ToList(); ViewBag.AvailableRegions = _context.Regions.Where(r => r.OrganizationId == CurrentOrgId && r.IsActive).OrderBy(r => r.Name).ToList();
                 return View();
+            }
+            if (!string.IsNullOrWhiteSpace(password))
+            {
+                var pwError = PasswordPolicy.Validate(password);
+                if (pwError != null)
+                {
+                    ModelState.AddModelError("", pwError);
+                    ViewBag.AvailableSites = _context.Site.Include(s => s.Zone).Where(s => s.OrganizationId == CurrentOrgId).OrderBy(s => s.Name).ToList(); ViewBag.AvailableZones = _context.Zones.Where(z => z.OrganizationId == CurrentOrgId).OrderBy(z => z.Name).ToList(); ViewBag.AvailableRegions = _context.Regions.Where(r => r.OrganizationId == CurrentOrgId && r.IsActive).OrderBy(r => r.Name).ToList();
+                    return View();
+                }
             }
             var pwd = !string.IsNullOrWhiteSpace(password) ? password : (!string.IsNullOrWhiteSpace(phone) ? phone : "Guard@123");
 
             if (string.IsNullOrWhiteSpace(uName) || phoneNorm == null)
             {
                 ModelState.AddModelError("", "Username and a valid phone number are required. Use digits (optional +); a leading letter O is corrected to 0.");
-                ViewBag.AvailableSites = _context.Site.Where(s => s.OrganizationId == CurrentOrgId).ToList();
+                ViewBag.AvailableSites = _context.Site.Include(s => s.Zone).Where(s => s.OrganizationId == CurrentOrgId).OrderBy(s => s.Name).ToList(); ViewBag.AvailableZones = _context.Zones.Where(z => z.OrganizationId == CurrentOrgId).OrderBy(z => z.Name).ToList(); ViewBag.AvailableRegions = _context.Regions.Where(r => r.OrganizationId == CurrentOrgId && r.IsActive).OrderBy(r => r.Name).ToList();
                 return View();
             }
 
@@ -478,7 +703,7 @@ namespace Security_firm_project.Controllers
             if (existing != null)
             {
                 ModelState.AddModelError("", "A user with this username or email already exists.");
-                ViewBag.AvailableSites = _context.Site.Where(s => s.OrganizationId == CurrentOrgId).ToList();
+                ViewBag.AvailableSites = _context.Site.Include(s => s.Zone).Where(s => s.OrganizationId == CurrentOrgId).OrderBy(s => s.Name).ToList(); ViewBag.AvailableZones = _context.Zones.Where(z => z.OrganizationId == CurrentOrgId).OrderBy(z => z.Name).ToList(); ViewBag.AvailableRegions = _context.Regions.Where(r => r.OrganizationId == CurrentOrgId && r.IsActive).OrderBy(r => r.Name).ToList();
                 return View();
             }
 
@@ -501,6 +726,7 @@ namespace Security_firm_project.Controllers
                 Role = "Guard",
                 AssignedSite = assignedSite,
                 Region = region ?? string.Empty,
+                WorkId = string.IsNullOrEmpty(wid) ? null : wid,
                 OrganizationId = CurrentOrgId
             };
             _context.Users.Add(newUser);
@@ -552,9 +778,61 @@ namespace Security_firm_project.Controllers
                 ((u.Username != null && u.Username.ToLower() == key) || (u.Email != null && u.Email.ToLower() == key)));
         }
 
-        // GET: Admin/GuardNextOfKin?username=guard1
+        /// <summary>Row for the Next of Kin search page.</summary>
+        public class NextOfKinGuardRow
+        {
+            public string Username { get; set; } = string.Empty;
+            public string Display { get; set; } = string.Empty;
+            public string? Email { get; set; }
+            public string? AssignedSite { get; set; }
+            public bool HasNextOfKin { get; set; }
+        }
+
+        // GET: Admin/NextOfKin?q=wanj&username=Wanjiru.115
+        // Search the organization's guards by name/username/email; selecting one shows the masked next-of-kin card.
+        // Editing reuses GuardNextOfKin; reveal uses RevealNextOfKin / RevealId (audited).
+        [HttpGet("NextOfKin")]
+        public async Task<IActionResult> NextOfKin(string? q, string? username)
+        {
+            var orgId = CurrentOrgId;
+            var rows = await _context.Users.AsNoTracking()
+                .Where(u => u.Role == "Guard" && u.OrganizationId == orgId)
+                .Select(u => new NextOfKinGuardRow
+                {
+                    Username = u.Username ?? u.Email ?? "",
+                    Display = u.Username ?? u.Email ?? ("#" + u.Id),
+                    Email = u.Email,
+                    AssignedSite = u.AssignedSite,
+                    HasNextOfKin = _context.GuardNextOfKin.Any(k => k.UserId == u.Id)
+                })
+                .OrderBy(r => r.Display)
+                .ToListAsync();
+            var term = (q ?? "").Trim();
+            ViewBag.Query = term;
+            if (term.Length > 0)
+                rows = rows.Where(r => r.Display.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || (r.Email ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            User? selected = null;
+            GuardNextOfKin? kin = null;
+            if (!string.IsNullOrWhiteSpace(username))
+            {
+                selected = await FindOrgGuardAsync(username);
+                if (selected == null) TempData["Error"] = "Guard not found in your organization.";
+                else kin = await _context.GuardNextOfKin.AsNoTracking().FirstOrDefaultAsync(k => k.UserId == selected.Id);
+            }
+            ViewBag.Selected = selected;
+            ViewBag.SelectedKey = selected == null ? null : (selected.Username ?? selected.Email);
+            ViewBag.Kin = kin;
+            ViewBag.UpdatedInfo = kin == null ? null : $"{(kin.UpdatedAt ?? kin.CreatedAt).ToLocalTime():dd MMM yyyy HH:mm}{(string.IsNullOrEmpty(kin.UpdatedBy) ? "" : " by " + kin.UpdatedBy)}";
+            ViewBag.ActiveTab = "NextOfKin";
+            return View(rows);
+        }
+
+        // GET: Admin/GuardNextOfKin?username=guard1[&edit=true]
+        // Without edit=true an existing record is shown only as the masked card (no form, so no full values in the page).
         [HttpGet("GuardNextOfKin")]
-        public async Task<IActionResult> GuardNextOfKin(string? username)
+        public async Task<IActionResult> GuardNextOfKin(string? username, bool edit = false)
         {
             var guard = await FindOrgGuardAsync(username);
             if (guard == null)
@@ -565,8 +843,10 @@ namespace Security_firm_project.Controllers
             var kin = await _context.GuardNextOfKin.FirstOrDefaultAsync(k => k.UserId == guard.Id);
             ViewBag.GuardName = guard.Username ?? guard.Email;
             ViewBag.HasRecord = kin != null;
+            ViewBag.Kin = kin;
+            ViewBag.Editing = kin == null || edit;
             ViewBag.UpdatedInfo = kin == null ? null : $"{(kin.UpdatedAt ?? kin.CreatedAt).ToLocalTime():dd MMM yyyy HH:mm}{(string.IsNullOrEmpty(kin.UpdatedBy) ? "" : " by " + kin.UpdatedBy)}";
-            var input = NextOfKinInput.From(kin);
+            var input = kin != null && !edit ? new NextOfKinInput() : NextOfKinInput.From(kin);
             input.NationalIdNumber = null; // never prefill the full ID in HTML; show it masked instead
             ViewData["NokIdMasked"] = IdMasking.Mask(kin?.NationalIdNumber);
             return View(input);
@@ -592,7 +872,9 @@ namespace Security_firm_project.Controllers
             {
                 foreach (var e in errors) ModelState.AddModelError("", e);
                 ViewBag.GuardName = guardName;
-                ViewBag.HasRecord = false;
+                ViewBag.HasRecord = kin != null;
+                ViewBag.Kin = kin;
+                ViewBag.Editing = true;
                 nok.NationalIdNumber = null; // don't echo an ID back into the form
                 ViewData["NokIdMasked"] = IdMasking.Mask(kin?.NationalIdNumber);
                 return View(nok);
@@ -609,7 +891,7 @@ namespace Security_firm_project.Controllers
                     await LogAuditAsync("Administration", "Guard Next of Kin Removed", $"Next of kin removed for guard {guardName}", "Warning");
                     TempData["Success"] = $"Next of kin removed for {guardName}.";
                 }
-                return RedirectToAction(nameof(Index));
+                return RedirectToAction(nameof(NextOfKin), new { username = guard.Username ?? guard.Email });
             }
 
             var isNew = kin == null;
@@ -627,7 +909,7 @@ namespace Security_firm_project.Controllers
                           : $"Next of kin updated for guard {guardName}: {string.Join(", ", changed)}");
             }
             TempData["Success"] = $"Next of kin saved for {guardName}.";
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction(nameof(NextOfKin), new { username = guard.Username ?? guard.Email });
         }
 
 
@@ -663,12 +945,33 @@ namespace Security_firm_project.Controllers
             await LogAuditAsync("Administration", "ID Number Revealed", $"Full ID number shown for {subject}");
             return Json(new { ok = true, value });
         }
+
+        // POST: Admin/RevealNextOfKin  (id = GuardNextOfKin.Id) - full phone / email / address for the
+        // masked next-of-kin card. Admin + own organization only, audited (values never logged).
+        [HttpPost("RevealNextOfKin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RevealNextOfKin(int id)
+        {
+            Response.Headers["Cache-Control"] = "no-store";
+            var orgId = CurrentOrgId;
+            var k = await _context.GuardNextOfKin.AsNoTracking().Include(x => x.User)
+                .FirstOrDefaultAsync(x => x.Id == id && x.User != null && x.User.Role == "Guard" && x.User.OrganizationId == orgId);
+            if (k == null)
+            {
+                await LogAuditAsync("Administration", "Next of Kin Reveal Denied", $"Reveal requested for next of kin #{id}: not found in this organization", "Warning");
+                return NotFound(new { ok = false });
+            }
+            await LogAuditAsync("Administration", "Next of Kin Viewed", $"Next-of-kin contact details shown for guard {k.User!.Username ?? k.User.Email}");
+            return Json(NextOfKinMasking.RevealPayload(k));
+        }
         // GET: Admin/AddSupervisor
         [HttpGet("AddSupervisor")]
         public IActionResult AddSupervisor()
         {
             var orgId = CurrentOrgId;
-            ViewBag.AvailableSites = _context.Site.Where(s => s.OrganizationId == orgId).ToList();
+            ViewBag.AvailableSites = _context.Site.Include(s => s.Zone).Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).ToList();
+            ViewBag.AvailableZones = _context.Zones.Where(z => z.OrganizationId == orgId).OrderBy(z => z.Name).ToList();
+            ViewBag.AvailableRegions = _context.Regions.Where(r => r.OrganizationId == orgId && r.IsActive).OrderBy(r => r.Name).ToList();
             return View();
         }
 
@@ -680,6 +983,12 @@ namespace Security_firm_project.Controllers
             if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
             {
                 ModelState.AddModelError("", "Email and password are required.");
+                return View();
+            }
+            var supPwError = PasswordPolicy.Validate(password);
+            if (supPwError != null)
+            {
+                ModelState.AddModelError("", supPwError);
                 return View();
             }
 
@@ -705,12 +1014,13 @@ namespace Security_firm_project.Controllers
                 Role = "Supervisor",
                 AssignedSite = assignedSite,
                 Region = region ?? string.Empty,
-                OrganizationId = CurrentOrgId
+                OrganizationId = CurrentOrgId,
+                MustChangePassword = true
             };
             _context.Users.Add(newUser);
             await _context.SaveChangesAsync();
 
-            // Do not keep supervisor passwords in the in-memory Users map — DB PasswordHash is authoritative.
+            // Do not keep supervisor passwords in the in-memory Users map â€” DB PasswordHash is authoritative.
             AccountController.Users[email.Trim().ToLower()] = (string.Empty, "Supervisor", assignedSite, region ?? string.Empty);
             AccountController.UserOrganizations[email.Trim().ToLower()] = CurrentOrgId;
 
@@ -724,8 +1034,10 @@ namespace Security_firm_project.Controllers
             var orgId = CurrentOrgId;
             var sites = await _context.Site.Where(s => s.OrganizationId == orgId).ToListAsync();
             var zones = await _context.Zones.Where(z => z.OrganizationId == orgId).OrderBy(z => z.Name).ToListAsync();
+            var regions = await _context.Regions.Where(r => r.OrganizationId == orgId).OrderByDescending(r => r.IsActive).ThenBy(r => r.Name).ToListAsync();
             ViewBag.AvailableSites = sites;
             ViewBag.AvailableZones = zones;
+            ViewBag.AvailableRegions = regions;
 
             // Load company supervisors from DB (same tenant scoping as Guards Index).
             var supervisorMap = new Dictionary<string, GuardViewModel>(StringComparer.OrdinalIgnoreCase);
@@ -733,11 +1045,28 @@ namespace Security_firm_project.Controllers
                 .Where(u => u.Role == "Supervisor" && u.OrganizationId == orgId)
                 .Include(u => u.SupervisorZones)
                     .ThenInclude(sz => sz.Zone)
+                .Include(u => u.SupervisorRegions)
+                    .ThenInclude(sr => sr.Region)
                 .ToListAsync();
+
+            // Extra sites are worked out in memory from the org's sites loaded above (no per-supervisor queries):
+            // sites assigned directly (Site.SupervisorUserId or the supervisor's AssignedSite) that are not in a covered zone
+            // (direct headed zones OR zones under headed regions).
+            List<CoveredSiteInfo> CoveredSitesFor(int? userId, ICollection<int> zoneIds, string? assignedSite)
+            {
+                var direct = (assignedSite ?? "").Trim();
+                return sites.Where(st => !(st.ZoneId != null && zoneIds.Contains(st.ZoneId.Value))
+                        && ((userId != null && st.SupervisorUserId == userId) || (direct.Length > 0 && string.Equals(st.Name, direct, StringComparison.OrdinalIgnoreCase))))
+                    .Select(st => new CoveredSiteInfo { Name = st.Name, Group = "Direct" })
+                    .OrderBy(c => c.Name).ToList();
+            }
 
             foreach (var s in dbSupervisors)
             {
                 var id = !string.IsNullOrEmpty(s.Email) ? s.Email : (s.Username ?? $"supervisor-{s.Id}");
+                var headedRegionIds = s.SupervisorRegions.Select(sr => sr.RegionId).ToHashSet();
+                var zoneIdsViaRegion = zones.Where(z => z.RegionId.HasValue && headedRegionIds.Contains(z.RegionId.Value)).Select(z => z.Id);
+                var effectiveZoneIds = s.SupervisorZones.Select(sz => sz.ZoneId).Concat(zoneIdsViaRegion).ToHashSet();
                 supervisorMap[id] = new GuardViewModel
                 {
                     Id = id,
@@ -749,7 +1078,10 @@ namespace Security_firm_project.Controllers
                     Region = s.Region ?? "",
                     DbUserId = s.Id,
                     AssignedZones = s.SupervisorZones.Select(sz => sz.Zone?.Name ?? $"Zone #{sz.ZoneId}").ToList(),
-                    AssignedZoneIds = s.SupervisorZones.Select(sz => sz.ZoneId).ToList()
+                    AssignedZoneIds = s.SupervisorZones.Select(sz => sz.ZoneId).ToList(),
+                    AssignedRegions = s.SupervisorRegions.Select(sr => sr.Region?.Name ?? $"Region #{sr.RegionId}").ToList(),
+                    AssignedRegionIds = s.SupervisorRegions.Select(sr => sr.RegionId).ToList(),
+                    CoveredSites = CoveredSitesFor(s.Id, effectiveZoneIds, s.AssignedSite)
                 };
             }
             foreach (var u in Security_firm_project.Controllers.AccountController.Users
@@ -764,7 +1096,8 @@ namespace Security_firm_project.Controllers
                     Email = u.Key,
                     AssignedSite = u.Value.AssignedSite,
                     Role = u.Value.Role,
-                    Region = u.Value.Region
+                    Region = u.Value.Region,
+                    CoveredSites = CoveredSitesFor(null, Array.Empty<int>(), u.Value.AssignedSite)
                 };
             }
             var supervisors = supervisorMap.Values.OrderBy(g => g.Id).ToList();
@@ -829,9 +1162,59 @@ namespace Security_firm_project.Controllers
             return RedirectToAction(nameof(Supervisors));
         }
 
-        [HttpPost("AssignSite")]
+        
+        [HttpPost("AssignSupervisorRegions")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> AssignSite(string guardId, int siteId, string? returnUrl = null)
+        public async Task<IActionResult> AssignSupervisorRegions(string supervisorIdentifier, List<int>? regionIds, string? returnUrl = null)
+        {
+            var orgId = CurrentOrgId;
+            var identifier = supervisorIdentifier?.Trim().ToLower() ?? "";
+            var user = await _context.Users
+                .Include(u => u.SupervisorRegions)
+                .FirstOrDefaultAsync(u => u.OrganizationId == orgId && u.Role == "Supervisor" &&
+                    ((u.Email != null && u.Email.ToLower() == identifier) ||
+                     (u.Username != null && u.Username.ToLower() == identifier)));
+
+            if (user == null)
+            {
+                TempData["Error"] = "Supervisor not found in your organization.";
+                return RedirectToAction(nameof(Supervisors));
+            }
+
+            var selectedIds = regionIds ?? new List<int>();
+            var toRemove = user.SupervisorRegions.Where(sr => !selectedIds.Contains(sr.RegionId)).ToList();
+            if (toRemove.Any())
+                _context.SupervisorRegions.RemoveRange(toRemove);
+
+            var currentIds = user.SupervisorRegions.Select(sr => sr.RegionId).ToHashSet();
+            foreach (var rid in selectedIds)
+            {
+                if (!currentIds.Contains(rid))
+                {
+                    var region = await _context.Regions.FirstOrDefaultAsync(r => r.Id == rid && r.OrganizationId == orgId);
+                    if (region != null)
+                    {
+                        _context.SupervisorRegions.Add(new SupervisorRegion
+                        {
+                            UserId = user.Id,
+                            RegionId = rid,
+                            AssignedAt = DateTime.UtcNow
+                        });
+                    }
+                }
+            }
+
+            await _context.SaveChangesAsync();
+            var supName = !string.IsNullOrEmpty(user.Username) ? user.Username : user.Email;
+            await LogAuditAsync("Region", "Supervisor Regions Updated", $"Assigned regions updated for supervisor '{supName}' ({selectedIds.Count} regions assigned)");
+            TempData["Success"] = $"Assigned regions updated for supervisor '{supName}'.";
+
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
+            return RedirectToAction(nameof(Supervisors));
+        }
+[HttpPost("AssignSite")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AssignSite(string guardId, int siteId, string? returnUrl = null, string? workId = null)
         {
             IActionResult RedirectBack()
             {
@@ -865,8 +1248,26 @@ namespace Security_firm_project.Controllers
                 return RedirectBack();
             }
 
+            // Work ID edit (Guards page only posts it). The login username is NOT changed.
+            if (workId != null)
+            {
+                var newWid = workId.Trim();
+                if (newWid.Length == 0) { if (user.Role == "Guard") { TempData["Error"] = "Work ID (guard number) is required."; return RedirectBack(); } }
+                else if (!string.Equals(newWid, user.WorkId, StringComparison.Ordinal))
+                {
+                    var widErr = await ValidateWorkIdAsync(newWid, user.Id);
+                    if (widErr != null) { TempData["Error"] = widErr; return RedirectBack(); }
+                    var oldWid = user.WorkId;
+                    user.WorkId = newWid;
+                    await LogAuditAsync("Administration", "Guard Work ID Updated", $"{user.Username}: Work ID {(oldWid ?? "(none)")} -> {newWid} (login username unchanged)");
+                }
+            }
+
             // Persist assignment
-            user.AssignedSite = site!.Name;
+            var siteChanged = !string.Equals(user.AssignedSite, site!.Name, StringComparison.OrdinalIgnoreCase);
+            user.AssignedSite = site.Name;
+            if (siteChanged)
+                GuardNotifications.Add(_context, user, "SiteAssignment", $"You have been assigned to site {site.Name} by {User.Identity?.Name ?? "admin"}.", "/Guard/Dashboard");
             await _context.SaveChangesAsync();
 
             // Keep static dictionary in sync (it is keyed by both username and email)
@@ -881,6 +1282,36 @@ namespace Security_firm_project.Controllers
 
             TempData["Success"] = $"Assigned {(string.IsNullOrEmpty(user.Username) ? user.Email : user.Username)} to {site.Name}.";
             return RedirectBack();
+        }
+
+
+        /// <summary>
+        /// Temporary shift cover from the Admin dashboard missing-guards card.
+        /// Records Digital OB "Guard Cover" + audit + notifications. Does NOT change AssignedSite.
+        /// </summary>
+        [HttpPost("AssignCover")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AssignCover(int siteId, int coverUserId, int? missingUserId, string? note, bool confirmCover, string? returnUrl = null)
+        {
+            IActionResult Back()
+            {
+                if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+                    return LocalRedirect(returnUrl);
+                return RedirectToAction(nameof(Dashboard));
+            }
+
+            var site = await _context.Site.FirstOrDefaultAsync(s => s.Id == siteId);
+            if (!_context.IsInCurrentTenant(site))
+            {
+                TempData["Error"] = "Site not found in your organisation.";
+                return Back();
+            }
+
+            var (ok, msg) = await GuardCoverAssignment.AssignAsync(_context, User, siteId, coverUserId, missingUserId, note,
+                allowCrossSite: true, confirmed: confirmCover);
+            if (ok) TempData["Success"] = msg;
+            else TempData["Error"] = msg;
+            return Back();
         }
 
         [HttpPost("DeleteUser")]
@@ -962,9 +1393,149 @@ namespace Security_firm_project.Controllers
             return RedirectBack();
         }
 
-        // ═══════════════════════════════════════════════════════════════════════
+        // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
         //  ZONES & SITES MANAGEMENT
-        // ═══════════════════════════════════════════════════════════════════════
+        // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+
+        // ===================== REGIONS MANAGEMENT =====================
+
+        public class RegionsAdminViewModel
+        {
+            public List<Region> Regions { get; set; } = new();
+            public Dictionary<int, int> ZoneCounts { get; set; } = new();
+        }
+
+        [HttpGet("Regions")]
+        public async Task<IActionResult> Regions()
+        {
+            var orgId = CurrentOrgId;
+            var regions = await _context.Regions
+                .Where(r => r.OrganizationId == orgId)
+                .OrderByDescending(r => r.IsActive).ThenBy(r => r.Name)
+                .ToListAsync();
+            var zoneCounts = await _context.Zones
+                .Where(z => z.OrganizationId == orgId && z.RegionId != null)
+                .GroupBy(z => z.RegionId!.Value)
+                .Select(g => new { Id = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.Id, x => x.Count);
+            ViewBag.ActiveTab = "Regions";
+            return View(new RegionsAdminViewModel { Regions = regions, ZoneCounts = zoneCounts });
+        }
+
+        [HttpPost("CreateRegion")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateRegion(string name, string? description, bool isActive = false)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                TempData["Error"] = "Region name is required.";
+                return RedirectToAction(nameof(Regions));
+            }
+            var orgId = CurrentOrgId;
+            var region = new Region
+            {
+                Name = name.Trim(),
+                Description = description?.Trim(),
+                OrganizationId = orgId,
+                IsActive = isActive,
+                CreatedAt = DateTime.UtcNow
+            };
+            _context.Regions.Add(region);
+            await _context.SaveChangesAsync();
+            await LogAuditAsync("Region", "Region Created", $"New region: {region.Name}");
+            TempData["Success"] = $"Region '{region.Name}' created.";
+            return RedirectToAction(nameof(Regions));
+        }
+
+        [HttpPost("EditRegion")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> EditRegion(int regionId, string name, string? description, bool isActive = false)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                TempData["Error"] = "Region name cannot be empty.";
+                return RedirectToAction(nameof(Regions));
+            }
+            var region = await _context.Regions.FirstOrDefaultAsync(r => r.Id == regionId);
+            if (!_context.IsInCurrentTenant(region))
+            {
+                TempData["Error"] = "Region not found or does not belong to your organization.";
+                return RedirectToAction(nameof(Regions));
+            }
+            region!.Name = name.Trim();
+            region.Description = description?.Trim();
+            region.IsActive = isActive;
+            await _context.SaveChangesAsync();
+            await LogAuditAsync("Region", "Region Updated", $"Region updated: {region.Name} (ID {regionId})");
+            TempData["Success"] = $"Region '{region.Name}' updated.";
+            return RedirectToAction(nameof(Regions));
+        }
+
+        [HttpPost("DeleteRegion")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteRegion(int regionId)
+        {
+            var region = await _context.Regions.Include(r => r.Zones).FirstOrDefaultAsync(r => r.Id == regionId);
+            if (!_context.IsInCurrentTenant(region))
+            {
+                TempData["Error"] = "Region not found or does not belong to your organization.";
+                return RedirectToAction(nameof(Regions));
+            }
+            var name = region!.Name;
+            foreach (var z in region.Zones)
+                z.RegionId = null;
+            var links = await _context.SupervisorRegions.Where(sr => sr.RegionId == regionId).ToListAsync();
+            _context.SupervisorRegions.RemoveRange(links);
+            _context.Regions.Remove(region);
+            await _context.SaveChangesAsync();
+            await LogAuditAsync("Region", "Region Deleted", $"Deleted region: {name} (ID {regionId})");
+            TempData["Success"] = $"Region '{name}' deleted. Its zones are now Unassigned.";
+            return RedirectToAction(nameof(Regions));
+        }
+
+        /// <summary>Cascade JSON: regions for the current org (active first).</summary>
+        [HttpGet("api/regions")]
+        public async Task<IActionResult> GetRegionsApi(bool includeInactive = false)
+        {
+            var orgId = CurrentOrgId;
+            var q = _context.Regions.Where(r => r.OrganizationId == orgId);
+            if (!includeInactive) q = q.Where(r => r.IsActive);
+            var list = await q.OrderBy(r => r.Name)
+                .Select(r => new { id = r.Id, name = r.Name, isActive = r.IsActive })
+                .ToListAsync();
+            return Json(list);
+        }
+
+        /// <summary>Cascade JSON: zones optionally filtered by regionId. regionId=0 means Unassigned (RegionId null).</summary>
+        [HttpGet("api/zones-by-region")]
+        public async Task<IActionResult> GetZonesByRegion(int? regionId = null)
+        {
+            var orgId = CurrentOrgId;
+            var q = _context.Zones.Where(z => z.OrganizationId == orgId);
+            if (regionId == 0) q = q.Where(z => z.RegionId == null);
+            else if (regionId.HasValue) q = q.Where(z => z.RegionId == regionId);
+            var list = await q.OrderBy(z => z.Name)
+                .Select(z => new { id = z.Id, name = z.Name, regionId = z.RegionId })
+                .ToListAsync();
+            return Json(list);
+        }
+
+        /// <summary>Cascade JSON: sites optionally filtered by zoneId. zoneId=0 means standalone (ZoneId null).</summary>
+        [HttpGet("api/sites-by-zone")]
+        public async Task<IActionResult> GetSitesByZone(int? zoneId = null, int? regionId = null)
+        {
+            var orgId = CurrentOrgId;
+            var q = _context.Site.AsQueryable().Where(s => s.OrganizationId == orgId);
+            if (zoneId == 0) q = q.Where(s => s.ZoneId == null);
+            else if (zoneId.HasValue) q = q.Where(s => s.ZoneId == zoneId);
+            else if (regionId == 0) q = q.Where(s => s.ZoneId == null || s.Zone == null || s.Zone.RegionId == null);
+            else if (regionId.HasValue) q = q.Where(s => s.Zone != null && s.Zone.RegionId == regionId);
+            var list = await q.OrderBy(s => s.Name)
+                .Select(s => new { id = s.Id, name = s.Name, zoneId = s.ZoneId, regionId = s.Zone != null ? s.Zone.RegionId : null })
+                .ToListAsync();
+            return Json(list);
+        }
 
         public class SupervisorInfo
         {
@@ -981,6 +1552,8 @@ namespace Security_firm_project.Controllers
             public string Name { get; set; } = string.Empty;
             public string? Description { get; set; }
             public DateTime CreatedAt { get; set; }
+            public int? RegionId { get; set; }
+            public string? RegionName { get; set; }
             public List<Site> Sites { get; set; } = new();
             public List<SupervisorInfo> Supervisors { get; set; } = new();
         }
@@ -991,7 +1564,8 @@ namespace Security_firm_project.Controllers
             public List<Site> UnassignedSites { get; set; } = new();
             public List<SupervisorInfo> AllSupervisors { get; set; } = new();
             public List<Zone> AllZonesList { get; set; } = new();
-            /// <summary>siteId → list of (Label, Value) credential pairs stored for that site.</summary>
+            public List<Region> AllRegions { get; set; } = new();
+            /// <summary>siteId â†’ list of (Label, Value) credential pairs stored for that site.</summary>
             public Dictionary<int, List<(string Label, string Value)>> SiteCredentials { get; set; } = new();
         }
 
@@ -1014,11 +1588,18 @@ namespace Security_firm_project.Controllers
 
             var zones = await _context.Zones
                 .Where(z => z.OrganizationId == orgId)
+                .Include(z => z.Region)
                 .Include(z => z.Sites)
                     .ThenInclude(s => s.SupervisorUser)
                 .Include(z => z.SupervisorZones)
                     .ThenInclude(sz => sz.User)
-                .OrderBy(z => z.Name)
+                .OrderBy(z => z.Region != null ? z.Region.Name : "zzz")
+                .ThenBy(z => z.Name)
+                .ToListAsync();
+
+            var allRegions = await _context.Regions
+                .Where(r => r.OrganizationId == orgId)
+                .OrderByDescending(r => r.IsActive).ThenBy(r => r.Name)
                 .ToListAsync();
 
             var unassignedSites = await _context.Site
@@ -1047,6 +1628,8 @@ namespace Security_firm_project.Controllers
                 Name = z.Name,
                 Description = z.Description,
                 CreatedAt = z.CreatedAt,
+                RegionId = z.RegionId,
+                RegionName = z.Region?.Name,
                 Sites = z.Sites.OrderBy(s => s.Name).ToList(),
                 Supervisors = z.SupervisorZones
                     .Where(sz => sz.User != null)
@@ -1065,7 +1648,8 @@ namespace Security_firm_project.Controllers
                 Zones = zoneDetailList,
                 UnassignedSites = unassignedSites,
                 AllSupervisors = supervisorList,
-                AllZonesList = zones
+                AllZonesList = zones,
+            AllRegions = allRegions
             };
 
             // Load credentials (secrets) for every site so the view can render them inline
@@ -1151,7 +1735,7 @@ namespace Security_firm_project.Controllers
 
         [HttpPost("CreateZone")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CreateZone(string name, string? description, List<int>? supervisorIds = null, List<int>? siteIds = null)
+        public async Task<IActionResult> CreateZone(string name, string? description, int? regionId = null, List<int>? supervisorIds = null, List<int>? siteIds = null)
         {
             if (string.IsNullOrWhiteSpace(name))
             {
@@ -1160,11 +1744,24 @@ namespace Security_firm_project.Controllers
             }
 
             var orgId = CurrentOrgId;
+            int? resolvedRegionId = null;
+            if (regionId.HasValue && regionId.Value > 0)
+            {
+                var reg = await _context.Regions.FirstOrDefaultAsync(r => r.Id == regionId.Value && r.OrganizationId == orgId);
+                if (reg == null)
+                {
+                    TempData["Error"] = "Selected region was not found.";
+                    return RedirectToAction(nameof(Zones));
+                }
+                resolvedRegionId = reg.Id;
+            }
+
             var zone = new Zone
             {
                 Name = name.Trim(),
                 Description = description?.Trim(),
                 OrganizationId = orgId,
+                RegionId = resolvedRegionId,
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -1217,7 +1814,7 @@ namespace Security_firm_project.Controllers
 
         [HttpPost("EditZone")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EditZone(int zoneId, string name, string? description)
+        public async Task<IActionResult> EditZone(int zoneId, string name, string? description, int? regionId = null)
         {
             if (string.IsNullOrWhiteSpace(name))
             {
@@ -1234,6 +1831,21 @@ namespace Security_firm_project.Controllers
 
             zone!.Name = name.Trim();
             zone.Description = description?.Trim();
+            if (regionId.HasValue)
+            {
+                if (regionId.Value <= 0)
+                    zone.RegionId = null;
+                else
+                {
+                    var reg = await _context.Regions.FirstOrDefaultAsync(r => r.Id == regionId.Value && r.OrganizationId == CurrentOrgId);
+                    if (reg == null)
+                    {
+                        TempData["Error"] = "Selected region was not found.";
+                        return RedirectToAction(nameof(Zones));
+                    }
+                    zone.RegionId = reg.Id;
+                }
+            }
 
             await _context.SaveChangesAsync();
             await LogAuditAsync("Zone", "Zone Updated", $"Zone updated: {zone.Name} (ID {zoneId})");
@@ -1377,7 +1989,7 @@ namespace Security_firm_project.Controllers
 
         [HttpPost("CreateSiteUnderZone")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CreateSiteUnderZone(int zoneId, string name, string address, double latitude, double longitude, double bufferMargin, double geofenceRadius = 100.0, int? supervisorUserId = null)
+        public async Task<IActionResult> CreateSiteUnderZone(int zoneId, string name, string address, double latitude, double longitude, double bufferMargin, double geofenceRadius = 100.0, int? supervisorUserId = null, int? dayGuardsRequired = null, int? nightGuardsRequired = null)
         {
             var zone = await _context.Zones.FirstOrDefaultAsync(z => z.Id == zoneId);
             if (!_context.IsInCurrentTenant(zone))
@@ -1386,12 +1998,12 @@ namespace Security_firm_project.Controllers
                 return RedirectToAction(nameof(Zones));
             }
 
-            return await AddSite(name, address, latitude, longitude, bufferMargin, geofenceRadius, zoneId, supervisorUserId, Url.Action(nameof(Zones), "Admin"));
+            return await AddSite(name, address, latitude, longitude, bufferMargin, geofenceRadius, zoneId, supervisorUserId, Url.Action(nameof(Zones), "Admin"), dayGuardsRequired, nightGuardsRequired);
         }
 
         [HttpPost("AddSite")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> AddSite(string name, string address, double latitude, double longitude, double bufferMargin, double geofenceRadius = 100.0, int? zoneId = null, int? supervisorUserId = null, string? returnUrl = null)
+        public async Task<IActionResult> AddSite(string name, string address, double latitude, double longitude, double bufferMargin, double geofenceRadius = 100.0, int? zoneId = null, int? supervisorUserId = null, string? returnUrl = null, int? dayGuardsRequired = null, int? nightGuardsRequired = null)
         {
             if (!string.IsNullOrWhiteSpace(name))
             {
@@ -1416,14 +2028,16 @@ namespace Security_firm_project.Controllers
                     ClientUserId = 0,
                     OrganizationId = CurrentOrgId,
                     ZoneId = (zoneId.HasValue && zoneId.Value > 0 ? zoneId.Value : null),
-                    SupervisorUserId = assignedSupervisorId
+                    SupervisorUserId = assignedSupervisorId,
+                    DayGuardsRequired = GuardCoverage.Clamp(dayGuardsRequired ?? 1),
+                    NightGuardsRequired = GuardCoverage.Clamp(nightGuardsRequired ?? 1)
                 };
                 _context.Site.Add(site);
                 await _context.SaveChangesAsync();
 
                 string zoneMsg = site.ZoneId.HasValue ? $"under Zone ID {site.ZoneId}" : "as a Standalone Site (no zone)";
                 string supMsg = assignedSupervisorId.HasValue ? $", with direct supervisor assigned" : "";
-                await LogAuditAsync("Site", "Site Created", $"New site created: {site.Name} ({site.Address}) {zoneMsg} — buffer {site.GeofenceBufferMeters}m{supMsg}");
+                await LogAuditAsync("Site", "Site Created", $"New site created: {site.Name} ({site.Address}) {zoneMsg} â€” buffer {site.GeofenceBufferMeters}m{supMsg}; guards required day {site.DayGuardsRequired} / night {site.NightGuardsRequired}");
                 TempData["Success"] = $"Site '{site.Name}' created successfully ({zoneMsg}).";
             }
 
@@ -1433,7 +2047,7 @@ namespace Security_firm_project.Controllers
 
         [HttpPost("EditSite")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EditSite(int siteId, string name, string address, double latitude, double longitude, double bufferMargin, double geofenceRadius = 100.0, int clientUserId = 0, int? zoneId = null, int? supervisorUserId = null, string? returnUrl = null)
+        public async Task<IActionResult> EditSite(int siteId, string name, string address, double latitude, double longitude, double bufferMargin, double geofenceRadius = 100.0, int clientUserId = 0, int? zoneId = null, int? supervisorUserId = null, string? returnUrl = null, int? dayGuardsRequired = null, int? nightGuardsRequired = null)
         {
             var site = await _context.Site.FirstOrDefaultAsync(s => s.Id == siteId);
             if (!_context.IsInCurrentTenant(site))
@@ -1449,9 +2063,15 @@ namespace Security_firm_project.Controllers
                 site.Latitude = latitude;
                 site.Longitude = longitude;
             }
+            var oldBuffer = site.GeofenceBufferMeters;
+            var oldRadius = site.GeofenceRadiusMeters;
             site.GeofenceRadiusMeters = geofenceRadius <= 0 ? (site.GeofenceRadiusMeters <= 0 ? 100.0 : site.GeofenceRadiusMeters) : geofenceRadius;
             site.GeofenceBufferMeters = bufferMargin < 0 ? 0 : bufferMargin;
             site.ClientUserId = clientUserId;
+            var oldDay = site.DayGuardsRequired;
+            var oldNight = site.NightGuardsRequired;
+            if (dayGuardsRequired.HasValue) site.DayGuardsRequired = GuardCoverage.Clamp(dayGuardsRequired.Value);
+            if (nightGuardsRequired.HasValue) site.NightGuardsRequired = GuardCoverage.Clamp(nightGuardsRequired.Value);
 
             if (zoneId.HasValue)
             {
@@ -1472,8 +2092,17 @@ namespace Security_firm_project.Controllers
             }
 
             await _context.SaveChangesAsync();
-            await LogAuditAsync("Site", "Site Updated", $"Site updated: {site.Name} — buffer +{site.GeofenceBufferMeters} m");
-            TempData["Success"] = $"Updated site '{site.Name}' (Buffer: {site.GeofenceBufferMeters} m).";
+            await LogAuditAsync("Site", "Site Updated", $"Site updated: {site.Name} â€” buffer +{site.GeofenceBufferMeters} m");
+            if (oldDay != site.DayGuardsRequired || oldNight != site.NightGuardsRequired)
+                await LogAuditAsync("Site", "Guard Requirements Updated", $"{site.Name}: day {oldDay} -> {site.DayGuardsRequired}, night {oldNight} -> {site.NightGuardsRequired} (set by admin)");
+            var changes = new List<string>();
+            if (oldDay != site.DayGuardsRequired || oldNight != site.NightGuardsRequired)
+                changes.Add($"guards required now day {site.DayGuardsRequired} / night {site.NightGuardsRequired}");
+            if (oldRadius != site.GeofenceRadiusMeters) changes.Add($"geofence radius {site.GeofenceRadiusMeters} m");
+            if (oldBuffer != site.GeofenceBufferMeters) changes.Add($"buffer margin {site.GeofenceBufferMeters} m");
+            TempData["Success"] = changes.Count > 0
+                ? $"Updated site '{site.Name}': {string.Join(", ", changes)}."
+                : $"Updated site '{site.Name}'.";
 
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
             return RedirectToAction(nameof(Zones));
@@ -1535,10 +2164,15 @@ namespace Security_firm_project.Controllers
                 return RedirectToAction(nameof(Zones));
             }
 
+            // Guard requirement requests keep their history but lose the site link.
+            await _context.GuardRequirementRequests.Where(r => r.SiteId == siteId)
+                .ExecuteUpdateAsync(u => u.SetProperty(r => r.SiteId, (int?)null));
+
             // Staff directory entries linked to this site become org-wide rather than blocking the delete.
             await _context.StaffMembers.Where(s => s.SiteId == siteId)
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.SiteId, (int?)null));
 
+            await PatrolService.RemoveForSiteAsync(_context, site.Id);
             _context.Site.Remove(site);
             try
             {
@@ -1765,7 +2399,7 @@ namespace Security_firm_project.Controllers
         /// valid start/end, start != end (end before start = overnight). Names must be unique within the
         /// batch and against shifts already saved for the same day/holiday. Returns null when any row fails.
         /// </summary>
-        private static List<(string Name, TimeSpan Start, TimeSpan End)>? ValidateShiftBatch(List<ShiftBatchRow> rows, IEnumerable<string> existingNames)
+        internal static List<(string Name, TimeSpan Start, TimeSpan End)>? ValidateShiftBatch(List<ShiftBatchRow> rows, IEnumerable<string> existingNames)
         {
             var existing = new HashSet<string>(existingNames.Select(n => n.Trim()), StringComparer.OrdinalIgnoreCase);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1798,7 +2432,7 @@ namespace Security_firm_project.Controllers
                 Rows = rows.Where(r => !(string.IsNullOrWhiteSpace(r.Name) && string.IsNullOrWhiteSpace(r.Start) && string.IsNullOrWhiteSpace(r.End))).Take(50).ToList()
             });
 
-        private static string DescribeShifts(IEnumerable<(string Name, TimeSpan Start, TimeSpan End)> list) =>
+        internal static string DescribeShifts(IEnumerable<(string Name, TimeSpan Start, TimeSpan End)> list) =>
             string.Join("; ", list.Select(x => $"{x.Name} ({x.Start:hh\\:mm} - {x.End:hh\\:mm})"));
 
         [HttpPost("SaveDayShiftsBatch")]
@@ -2130,7 +2764,7 @@ namespace Security_firm_project.Controllers
         {
             var orgId = CurrentOrgId;
 
-            // ── Guard check-ins ────────────────────────────────────────────────
+            // â”€â”€ Guard check-ins â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             var query = _context.Attendance
                 .Include(a => a.Site)
                 .Where(a => a.Site != null && a.Site.OrganizationId == orgId)
@@ -2147,7 +2781,7 @@ namespace Security_firm_project.Controllers
 
             var records = await query.OrderByDescending(a => a.Timestamp).Take(200).ToListAsync();
 
-            // ── Supervisor visits (attendance) ─────────────────────────────────
+            // â”€â”€ Supervisor visits (attendance) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             var svQuery = _context.Supervisorvisits
                 .Include(v => v.Site)
                 .Where(v => v.Site != null && v.Site.OrganizationId == orgId)
@@ -2278,44 +2912,228 @@ namespace Security_firm_project.Controllers
             List<ClientInvitation> pending = new();
             try
             {
-                var orgId = CurrentOrgId; var orgAdmins = Security_firm_project.Controllers.AccountController.UserOrganizations.Where(kvp => kvp.Value == orgId).Select(kvp => kvp.Key.ToLower()).ToList(); pending = await _context.ClientInvitations.Where(i => !i.IsUsed && i.ExpiresAt > DateTime.UtcNow && orgAdmins.Contains(i.SentByEmail.ToLower())).OrderByDescending(i => i.CreatedAt).ToListAsync();
+                var orgId = CurrentOrgId; var orgAdmins = Security_firm_project.Controllers.AccountController.UserOrganizations.Where(kvp => kvp.Value == orgId).Select(kvp => kvp.Key.ToLower()).ToList(); var cutoff = DateTime.UtcNow.AddDays(-30); pending = await _context.ClientInvitations.Where(i => !i.IsUsed && i.ExpiresAt > cutoff && orgAdmins.Contains(i.SentByEmail.ToLower())).OrderByDescending(i => i.CreatedAt).ToListAsync();
             }
             catch { }
 
             ViewBag.ActiveTab = "AddClient";
             ViewBag.PendingInvitations = pending;
             ViewBag.EmailConfigured = _emailSender.IsConfigured;
-            ViewBag.AvailableSites = await _context.Site.Where(s => s.OrganizationId == CurrentOrgId).ToListAsync();
+            ViewBag.AvailableSites = await _context.Site.Include(s => s.Zone).Where(s => s.OrganizationId == CurrentOrgId).OrderBy(s => s.Name).ToListAsync();
+            ViewBag.AvailableZones = await _context.Zones.Where(z => z.OrganizationId == CurrentOrgId).OrderBy(z => z.Name).ToListAsync();
+            ViewBag.AvailableRegions = await _context.Regions.Where(r => r.OrganizationId == CurrentOrgId && r.IsActive).OrderBy(r => r.Name).ToListAsync();
+
+            // Clients created manually who have not yet set their own password.
+            var awaiting = await _context.Users
+                .Where(u => u.Role == "Client" && u.OrganizationId == CurrentOrgId && u.PasswordHash == "" && u.Email != null)
+                .OrderBy(u => u.Email)
+                .Select(u => new { u.Id, Email = u.Email! })
+                .ToListAsync();
+            var awaitingEmails = awaiting.Select(a => a.Email.ToLower()).ToList();
+            var tokens = await _context.PasswordResetTokens
+                .Where(t => awaitingEmails.Contains(t.Email.ToLower()))
+                .GroupBy(t => t.Email.ToLower())
+                .Select(g => new { Email = g.Key, Last = g.Max(t => t.ExpiresAt), Open = g.Any(t => !t.IsUsed && t.ExpiresAt > DateTime.UtcNow) })
+                .ToListAsync();
+            ViewBag.AwaitingPassword = awaiting.Select(a =>
+            {
+                var tk = tokens.FirstOrDefault(x => x.Email == a.Email.ToLower());
+                return new AwaitingPasswordRow(a.Id, a.Email, tk?.Last, tk?.Open ?? false);
+            }).ToList();
             return View();
+        }
+
+        public sealed record AwaitingPasswordRow(int UserId, string Email, DateTime? LinkExpiresUtc, bool LinkActive);
+
+        private async Task<(bool Emailed, string? Error)> SendOnboardingEmailAsync(string to, string subject, string html)
+        {
+            if (!_emailSender.IsConfigured) return (false, null);
+            try
+            {
+                await _emailSender.SendAsync(to, subject, html);
+                return (true, null);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to send onboarding email to {Recipient}", to);
+                return (false, ex.Message);
+            }
+        }
+
+        private void ShowLinkResult(string email, string link, bool emailed, string? error, string kind)
+        {
+            TempData["InviteLink"] = emailed ? null : link;
+            TempData["InviteEmail"] = email;
+            TempData["InviteEmailed"] = emailed;
+            TempData["InviteEmailError"] = error;
+            TempData["InviteKind"] = kind;
+        }
+
+        /// <summary>Name of the organization an invite belongs to (falls back to the current admin's org).</summary>
+        private async Task<string?> InviteOrgNameAsync(int? orgId)
+        {
+            var id = orgId is int o && o > 0 ? o : CurrentOrgId;
+            if (id <= 0) return null;
+            var name = await _context.Organizations.IgnoreQueryFilters().Where(x => x.Id == id).Select(x => x.Name).FirstOrDefaultAsync();
+            return string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        }
+
+        private static string InviteEmailSubject(string? orgName) =>
+            string.IsNullOrWhiteSpace(orgName) ? "Your nanosec client invitation" : $"{orgName}: your nanosec client invitation";
+
+        private string InviteEmailHtml(string link, DateTime expiresUtc, string? orgName = null) =>
+            ClientOnboarding.BuildEmail(string.IsNullOrWhiteSpace(orgName) ? "You're invited to nanosec" : $"{orgName} invited you to nanosec",
+                (string.IsNullOrWhiteSpace(orgName) ? "You have" : $"{orgName} has") + " invited you to the nanosec client portal. Click the button below to enter your details, choose how many guards you want on site, and set your own password.",
+                "Complete your registration", link, expiresUtc, orgName);
+
+        private string SetPasswordEmailHtml(string link, DateTime expiresUtc) =>
+            ClientOnboarding.BuildEmail("Set your nanosec password",
+                "Your nanosec client account has been created. Click the button below to set your own password and sign in.",
+                "Set your password", link, expiresUtc);
+
+        [HttpPost("ResendInvite")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ResendInvite(int id)
+        {
+            var orgId = CurrentOrgId;
+            var orgAdmins = Security_firm_project.Controllers.AccountController.UserOrganizations.Where(kvp => kvp.Value == orgId).Select(kvp => kvp.Key.ToLower()).ToList();
+            var inv = await _context.ClientInvitations.FirstOrDefaultAsync(i => i.Id == id && !i.IsUsed && orgAdmins.Contains(i.SentByEmail.ToLower()));
+            if (inv == null)
+            {
+                TempData["Error"] = "Invitation not found or already used.";
+                return RedirectToAction(nameof(AddClient));
+            }
+            inv.Token = ClientOnboarding.NewToken();
+            inv.CreatedAt = DateTime.UtcNow;
+            inv.ExpiresAt = DateTime.UtcNow + ClientOnboarding.LinkLifetime;
+            await _context.SaveChangesAsync();
+            var link = Url.Action("Register", "Client", new { token = inv.Token }, Request.Scheme)!;
+            var invOrgName = await InviteOrgNameAsync(inv.OrganizationId);
+            var (emailed, error) = await SendOnboardingEmailAsync(inv.InvitedEmail, InviteEmailSubject(invOrgName), InviteEmailHtml(link, inv.ExpiresAt, invOrgName));
+            await LogAuditAsync("Client", "Client Invitation Resent",
+                $"Invitation for {inv.InvitedEmail} re-issued by {User.Identity?.Name} (previous link invalidated; {(emailed ? "emailed" : "link shown to admin")}){(error == null ? "" : ": " + error)}",
+                error == null ? "Success" : "Warning");
+            ShowLinkResult(inv.InvitedEmail, link, emailed, error, "invite");
+            return RedirectToAction(nameof(AddClient));
+        }
+
+        [HttpPost("ResendSetPassword")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ResendSetPassword(int userId)
+        {
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId && u.Role == "Client" && u.OrganizationId == CurrentOrgId && u.PasswordHash == "" && u.Email != null);
+            if (user == null)
+            {
+                TempData["Error"] = "Client not found, or they have already set a password.";
+                return RedirectToAction(nameof(AddClient));
+            }
+            var (link, expiresUtc) = await IssueSetPasswordTokenAsync(user.Email!);
+            var (emailed, error) = await SendOnboardingEmailAsync(user.Email!, "Set your nanosec password", SetPasswordEmailHtml(link, expiresUtc));
+            await LogAuditAsync("Client", "Set-Password Link Resent",
+                $"Set-password link for {user.Email} re-issued by {User.Identity?.Name} (previous links invalidated; {(emailed ? "emailed" : "link shown to admin")}){(error == null ? "" : ": " + error)}",
+                error == null ? "Success" : "Warning");
+            ShowLinkResult(user.Email!, link, emailed, error, "password");
+            return RedirectToAction(nameof(AddClient));
+        }
+
+        private async Task<(string Link, DateTime ExpiresUtc)> IssueSetPasswordTokenAsync(string email)
+        {
+            var lower = email.Trim().ToLower();
+            await _context.PasswordResetTokens.Where(t => t.Email.ToLower() == lower && !t.IsUsed)
+                .ExecuteUpdateAsync(u => u.SetProperty(t => t.IsUsed, true));
+            var tok = new PasswordResetToken
+            {
+                Token = ClientOnboarding.NewToken(),
+                Email = lower,
+                CreatedAt = DateTime.UtcNow,
+                ExpiresAt = DateTime.UtcNow + ClientOnboarding.LinkLifetime,
+                IsUsed = false
+            };
+            _context.PasswordResetTokens.Add(tok);
+            await _context.SaveChangesAsync();
+            return (Url.Action("SetPassword", "Client", new { token = tok.Token }, Request.Scheme)!, tok.ExpiresAt);
         }
 
         [HttpPost("AddClientManually")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> AddClientManually(string clientEmail, string password, string assignedSite)
+        public async Task<IActionResult> AddClientManually(string clientEmail, string assignedSite, string? temporaryPassword = null, int? dayGuardsRequired = null, int? nightGuardsRequired = null)
         {
-            if (!string.IsNullOrWhiteSpace(clientEmail) && !string.IsNullOrWhiteSpace(password))
+            if (!string.IsNullOrWhiteSpace(clientEmail))
             {
                 var email = clientEmail.Trim().ToLower();
-                if (!Security_firm_project.Controllers.AccountController.Users.ContainsKey(email))
+                if (!new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email))
                 {
-                    // Persist user to DB
-                    var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
-                    var user = new User
+                    TempData["Error"] = $"'{clientEmail}' is not a valid e-mail address.";
+                    return RedirectToAction(nameof(AddClient));
+                }
+                var exists = Security_firm_project.Controllers.AccountController.Users.ContainsKey(email)
+                    || await _context.Users.IgnoreQueryFilters().AnyAsync(u => u.Email != null && u.Email.ToLower() == email);
+                if (exists)
+                {
+                    TempData["Error"] = $"An account for {email} already exists.";
+                    return RedirectToAction(nameof(AddClient));
+                }
+
+                var tempPw = temporaryPassword?.Trim() ?? "";
+                var hasTempPw = tempPw.Length > 0;
+                if (hasTempPw)
+                {
+                    var pwErr = PasswordPolicy.Validate(tempPw);
+                    if (pwErr != null)
                     {
-                        Email = email,
-                        PasswordHash = hasher.HashPassword(null!, password),
-                        Role = "Client",
-                        AssignedSite = assignedSite ?? string.Empty,
-                        OrganizationId = CurrentOrgId
-                    };
-                    _context.Users.Add(user);
-                    await _context.SaveChangesAsync();
+                        TempData["Error"] = pwErr;
+                        return RedirectToAction(nameof(AddClient));
+                    }
+                }
 
-                    // Update in?memory static dictionaries
-                    Security_firm_project.Controllers.AccountController.Users[email] = (string.Empty, "Client", assignedSite ?? "", "");
-                    Security_firm_project.Controllers.AccountController.UserOrganizations[email] = CurrentOrgId;
+                // Temp password from admin => MustChangePassword on first login.
+                // No temp password => empty hash + emailed set-password link (client chooses; flag stays false).
+                var hasherClient = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
+                var user = new User
+                {
+                    Email = email,
+                    PasswordHash = hasTempPw ? hasherClient.HashPassword(null!, tempPw) : string.Empty,
+                    Role = "Client",
+                    AssignedSite = assignedSite ?? string.Empty,
+                    OrganizationId = CurrentOrgId,
+                    MustChangePassword = hasTempPw
+                };
+                _context.Users.Add(user);
+                await _context.SaveChangesAsync();
 
-                    await LogAuditAsync("Client", "Client Created Manually", $"Client account {email} created manually by admin");
+                Security_firm_project.Controllers.AccountController.Users[email] = (string.Empty, "Client", assignedSite ?? "", "");
+                Security_firm_project.Controllers.AccountController.UserOrganizations[email] = CurrentOrgId;
+
+                if (hasTempPw)
+                {
+                    await LogAuditAsync("Client", "Client Created Manually", $"Client account {email} created manually by admin with temporary password (must change on first login)");
+                    TempData["Success"] = $"Client {email} created. They must change the temporary password on first login at /client/login.";
+                }
+                else
+                {
+                    await LogAuditAsync("Client", "Client Created Manually", $"Client account {email} created manually by admin (no password; awaiting client)");
+
+                    var (link, expiresUtc) = await IssueSetPasswordTokenAsync(email);
+                    var (emailed, error) = await SendOnboardingEmailAsync(email, "Set your nanosec password", SetPasswordEmailHtml(link, expiresUtc));
+                    await LogAuditAsync("Client", emailed ? "Set-Password Link Emailed" : "Set-Password Link Generated",
+                        $"Set-password link for {email} {(emailed ? "emailed" : "shown to admin (email not sent)")} by {User.Identity?.Name}{(error == null ? "" : ": " + error)}",
+                        error == null ? "Success" : "Warning");
+                    ShowLinkResult(email, link, emailed, error, "password");
+                }
+
+                if (!string.IsNullOrWhiteSpace(assignedSite) && (dayGuardsRequired.HasValue || nightGuardsRequired.HasValue))
+                {
+                    var siteName = assignedSite.Trim().ToLower();
+                    var site = await _context.Site.FirstOrDefaultAsync(s => s.OrganizationId == CurrentOrgId && s.Name.ToLower() == siteName);
+                    if (site != null)
+                    {
+                        var od = site.DayGuardsRequired;
+                        var on = site.NightGuardsRequired;
+                        if (dayGuardsRequired.HasValue) site.DayGuardsRequired = GuardCoverage.Clamp(dayGuardsRequired.Value);
+                        if (nightGuardsRequired.HasValue) site.NightGuardsRequired = GuardCoverage.Clamp(nightGuardsRequired.Value);
+                        await _context.SaveChangesAsync();
+                        await LogAuditAsync("Site", "Guard Requirements Updated", $"{site.Name}: day {od} -> {site.DayGuardsRequired}, night {on} -> {site.NightGuardsRequired} (set by admin when adding client {email})");
+                    }
                 }
             }
             return RedirectToAction(nameof(AddClient));
@@ -2334,10 +3152,14 @@ namespace Security_firm_project.Controllers
                 return RedirectToAction(nameof(AddGuard));
             }
 
-            if (!string.IsNullOrWhiteSpace(newPassword) && newPassword.Length < 6)
+            if (!string.IsNullOrWhiteSpace(newPassword))
             {
-                TempData["ResetGuardError"] = "New password must be at least 6 characters long.";
-                return RedirectToAction(nameof(AddGuard));
+                var npError = PasswordPolicy.Validate(newPassword);
+                if (npError != null)
+                {
+                    TempData["ResetGuardError"] = "New " + char.ToLower(npError[0]) + npError.Substring(1);
+                    return RedirectToAction(nameof(AddGuard));
+                }
             }
 
             var guardKey = currentKey.Contains("@") ? currentKey.Split('@')[0] : currentKey;
@@ -2426,7 +3248,7 @@ namespace Security_firm_project.Controllers
 
             if (changes.Count == 0)
             {
-                TempData["ResetGuardError"] = "Nothing to update — enter a new username, phone number or password.";
+                TempData["ResetGuardError"] = "Nothing to update â€” enter a new username, phone number or password.";
                 return RedirectToAction(nameof(AddGuard));
             }
 
@@ -2451,7 +3273,7 @@ namespace Security_firm_project.Controllers
 
         [HttpPost("AddClient")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> AddClient(string clientEmail)
+        public async Task<IActionResult> AddClient(string clientEmail, int dayGuardsRequired = 1, int nightGuardsRequired = 1, int? siteId = null)
         {
             if (string.IsNullOrWhiteSpace(clientEmail))
             {
@@ -2462,8 +3284,7 @@ namespace Security_firm_project.Controllers
                 return View();
             }
 
-            var token = Convert.ToBase64String(Guid.NewGuid().ToByteArray())
-                              .Replace("+", "-").Replace("/", "_").Replace("=", "");
+            var token = ClientOnboarding.NewToken();
 
             var senderEmail = User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "admin@security.com";
 
@@ -2476,9 +3297,13 @@ namespace Security_firm_project.Controllers
                 InvitedEmail = clientEmail.Trim().ToLower(),
                 SentByEmail  = senderEmail,
                 CreatedAt    = DateTime.UtcNow,
-                ExpiresAt    = DateTime.UtcNow.AddDays(7),
-                IsUsed       = false
+                ExpiresAt    = DateTime.UtcNow + ClientOnboarding.LinkLifetime,
+                IsUsed       = false,
+                OrganizationId = CurrentOrgId > 0 ? CurrentOrgId : null
             };
+            invitation.SiteId = siteId is int psid && psid > 0 && await _context.Site.AnyAsync(s => s.Id == psid && s.OrganizationId == CurrentOrgId) ? psid : null;
+            invitation.DayGuardsRequired = GuardCoverage.Clamp(dayGuardsRequired);
+            invitation.NightGuardsRequired = GuardCoverage.Clamp(nightGuardsRequired);
 
             try
             {
@@ -2494,50 +3319,16 @@ namespace Security_firm_project.Controllers
                 return View();
             }
 
-            // Deliver the invite by e-mail when SMTP/pickup is configured; otherwise fall back to
-            // showing the link to the admin so they can share it manually. A send failure must not
-            // discard the already-saved invitation, so it is handled separately.
-            var emailed = false;
-            string? emailError = null;
-            if (_emailSender.IsConfigured)
-            {
-                try
-                {
-                    var body =
-                        "<div style=\"font-family:Arial,Helvetica,sans-serif;max-width:520px;color:#222\">" +
-                        "<h2 style=\"margin:0 0 16px\">You're invited</h2>" +
-                        "<p>Hello,</p>" +
-                        "<p>You have been invited to register as a client. Click the button below to set up your account:</p>" +
-                        "<p style=\"margin:28px 0\">" +
-                        $"<a href=\"{link}\" style=\"background:#0d6efd;color:#ffffff;padding:12px 28px;border-radius:6px;text-decoration:none;display:inline-block\">Complete your registration</a>" +
-                        "</p>" +
-                        $"<p style=\"color:#666;font-size:13px\">This link expires on <strong>{invitation.ExpiresAt:dd MMM yyyy}</strong> and can only be used once. " +
-                        "If you were not expecting this invitation, you can safely ignore this e-mail.</p>" +
-                        "<p style=\"color:#666;font-size:13px\">If the button does not work, copy and paste this link into your browser:<br/>" +
-                        $"<a href=\"{link}\">{link}</a></p>" +
-                        "</div>";
-                    await _emailSender.SendAsync(invitation.InvitedEmail, "Your registration invitation", body);
-                    emailed = true;
-                }
-                catch (Exception ex)
-                {
-                    emailError = ex.Message;
-                    _logger.LogWarning(ex, "Failed to email client invitation to {Recipient}", invitation.InvitedEmail);
-                }
-            }
-
-            await LogAuditAsync(
-                "Client",
+            // Deliver the invite by e-mail when configured; otherwise show the link to the admin.
+            var inviteOrgName = await InviteOrgNameAsync(invitation.OrganizationId);
+            var (emailed, emailError) = await SendOnboardingEmailAsync(invitation.InvitedEmail, InviteEmailSubject(inviteOrgName), InviteEmailHtml(link, invitation.ExpiresAt, inviteOrgName));
+            await LogAuditAsync("Client",
                 emailed ? "Client Invitation Emailed" : "Client Registration Link Generated",
                 emailed
-                    ? $"Invitation emailed to {invitation.InvitedEmail} by {senderEmail}"
-                    : $"Registration link generated for {invitation.InvitedEmail} by {senderEmail} (email not sent){(emailError is null ? string.Empty : ": " + emailError)}",
-                emailError is null ? "Success" : "Warning");
-
-            TempData["InviteLink"]       = link;
-            TempData["InviteEmail"]      = clientEmail.Trim();
-            TempData["InviteEmailed"]    = emailed;
-            TempData["InviteEmailError"] = emailError;
+                    ? $"Invitation emailed to {invitation.InvitedEmail} by {senderEmail} (suggested guards: day {invitation.DayGuardsRequired} / night {invitation.NightGuardsRequired})"
+                    : $"Registration link generated for {invitation.InvitedEmail} by {senderEmail} (suggested guards: day {invitation.DayGuardsRequired} / night {invitation.NightGuardsRequired}; email not sent){(emailError == null ? string.Empty : ": " + emailError)}",
+                emailError == null ? "Success" : "Warning");
+            ShowLinkResult(clientEmail.Trim(), link, emailed, emailError, "invite");
             return RedirectToAction(nameof(AddClient));
         }
 
@@ -2608,6 +3399,32 @@ namespace Security_firm_project.Controllers
                 .OrderBy(r => r.CreatedAt)
                 .ToListAsync();
 
+            var pendingGuardReqs = await _context.GuardRequirementRequests
+                .Include(r => r.Site)
+                .Where(r => r.OrganizationId == orgId && r.Status == "Pending")
+                .OrderBy(r => r.CreatedAt)
+                .ToListAsync();
+            var guardClientPks = pendingGuardReqs.Select(r => r.ClientUserPk).Where(id => id > 0).Distinct().ToList();
+            var guardClients = guardClientPks.Count == 0
+                ? new Dictionary<int, User>()
+                : await _context.Users.AsNoTracking().Where(u => guardClientPks.Contains(u.Id)).ToDictionaryAsync(u => u.Id);
+            var guardClientLabels = new Dictionary<int, string>();
+            foreach (var r in pendingGuardReqs)
+            {
+                guardClients.TryGetValue(r.ClientUserPk, out var u);
+                var name = (u?.Username ?? "").Trim();
+                var email = (u?.Email ?? "").Trim();
+                string label;
+                if (name.Length > 0 && email.Length > 0 && !name.Equals(email, StringComparison.OrdinalIgnoreCase))
+                    label = $"{name} Â· {email}";
+                else if (email.Length > 0) label = email;
+                else if (name.Length > 0) label = name;
+                else label = string.IsNullOrWhiteSpace(r.ClientUserId) ? "Unknown client" : r.ClientUserId;
+                guardClientLabels[r.Id] = label;
+            }
+            ViewBag.PendingGuardRequirements = pendingGuardReqs;
+            ViewBag.PendingGuardClientLabels = guardClientLabels;
+
             ViewBag.ActiveTab = "Clients";
             ViewBag.CurrentOrgId = orgId;
             ViewBag.AvailableSites = await _context.Site.Where(s => s.OrganizationId == orgId).ToListAsync();
@@ -2631,7 +3448,10 @@ namespace Security_firm_project.Controllers
             var filteredActivity = activityLogs;
             if (!string.IsNullOrWhiteSpace(categoryFilter))
             {
-                filteredActivity = filteredActivity.Where(l => l.Category.Equals(categoryFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (categoryFilter.Equals("FieldOps", StringComparison.OrdinalIgnoreCase))
+                    filteredActivity = filteredActivity.Where(l => l.Category == "Supervision" || l.Category == "Client" || l.Category == "Complaint").ToList();
+                else
+                    filteredActivity = filteredActivity.Where(l => l.Category.Equals(categoryFilter, StringComparison.OrdinalIgnoreCase)).ToList();
             }
             if (!string.IsNullOrWhiteSpace(searchFilter))
             {
@@ -2764,7 +3584,17 @@ namespace Security_firm_project.Controllers
                         Category = "Attendance",
                         Action = a.IsWithinGeofence ? "Guard Check-In" : "Guard Check-In (Out of Geofence)",
                         Detail = $"Site: {a.Site?.Name ?? a.SiteId.ToString()} | Loc: {a.Latitude:F4}, {a.Longitude:F4}",
-                        Status = a.IsWithinGeofence ? "Success" : "Warning"
+                        Status = a.IsWithinGeofence ? "Success" : "Warning",
+                        Id = a.Id,
+                        SiteName = a.Site?.Name ?? a.SiteId?.ToString(),
+                        Guard = a.GuardId,
+                        Latitude = a.Latitude,
+                        Longitude = a.Longitude,
+                        PhotoPath = a.PhotoPath,
+                        Notes = a.CheckOutNote,
+                        ExtraInfo = $"Shift: {a.Shift} | Within geofence: {(a.IsWithinGeofence ? "Yes" : "No")}" + (a.CheckOutTimestamp.HasValue ? $" | Checked out (UTC): {a.CheckOutTimestamp:yyyy-MM-dd HH:mm}" + (a.CheckOutByAdmin ? $" by admin {a.CheckOutClosedBy}" : "") : " | Not checked out"),
+                        DetailUrl = "/Admin/Attendance",
+                        DetailUrlLabel = "Open Attendance records"
                     });
                 }
             }
@@ -2783,7 +3613,15 @@ namespace Security_firm_project.Controllers
                         Category = "Incident",
                         Action = $"Incident Log: {inc.IncidentType}",
                         Detail = $"Site: {inc.Site?.Name ?? inc.SiteId.ToString()} | Priority: {inc.Priority} | {inc.Description}",
-                        Status = (inc.Priority == "Critical" || inc.Priority == "High") ? "Warning" : "Success"
+                        Status = (inc.Priority == "Critical" || inc.Priority == "High") ? "Warning" : "Success",
+                        Id = inc.Id,
+                        SiteName = inc.Site?.Name ?? inc.SiteId.ToString(),
+                        Guard = inc.GuardId,
+                        PhotoPath = inc.PhotoPath,
+                        Notes = inc.Description,
+                        ExtraInfo = $"Entry type: {inc.EntryType} | Priority: {inc.Priority} | Shift: {inc.Shift} | Status: {inc.Status}" + (string.IsNullOrWhiteSpace(inc.ResolutionNotes) ? "" : $" | Resolution: {inc.ResolutionNotes}"),
+                        DetailUrl = "/Admin/Incidents",
+                        DetailUrlLabel = "Open in Incidents"
                     });
                 }
             }
@@ -2802,7 +3640,10 @@ namespace Security_firm_project.Controllers
                         Category = "Supervision",
                         Action = "Supervisor Site Inspection",
                         Detail = $"Site: {v.Site?.Name ?? v.SiteId.ToString()} | Satisfactory: {(v.IsSiteSatisfactory ? "Yes" : "No")} | {v.Remarks}",
-                        Status = v.IsSiteSatisfactory ? "Success" : "Warning"
+                        Status = v.IsSiteSatisfactory ? "Success" : "Warning",
+                        SiteName = v.Site?.Name ?? v.SiteId.ToString(),
+                        Notes = v.Remarks,
+                        ExtraInfo = $"Site satisfactory: {(v.IsSiteSatisfactory ? "Yes" : "No")}"
                     });
                 }
             }
@@ -2821,7 +3662,12 @@ namespace Security_firm_project.Controllers
                         Category = "Complaint",
                         Action = $"Complaint: {c.Subject}",
                         Detail = $"Site: {c.Site?.Name ?? c.SiteId.ToString()} | Status: {c.Status} | {c.Description}",
-                        Status = c.Status == "Resolved" ? "Success" : "Warning"
+                        Status = c.Status == "Resolved" ? "Success" : "Warning",
+                        SiteName = c.Site?.Name ?? c.SiteId.ToString(),
+                        Notes = c.Description,
+                        ExtraInfo = $"Subject: {c.Subject} | Complaint status: {c.Status}",
+                        DetailUrl = "/Admin/Complaints",
+                        DetailUrlLabel = "Open Complaints"
                     });
                 }
             }
@@ -2840,7 +3686,10 @@ namespace Security_firm_project.Controllers
                         Category = "Client",
                         Action = inv.IsUsed ? "Client Registered" : "Registration Link Sent",
                         Detail = $"Recipient: {inv.InvitedEmail} | Expires: {inv.ExpiresAt:dd MMM yyyy} | Used: {inv.IsUsed}",
-                        Status = "Success"
+                        Status = "Success",
+                        ExtraInfo = $"Recipient: {inv.InvitedEmail} | Expires (UTC): {inv.ExpiresAt:yyyy-MM-dd HH:mm} | Used: {(inv.IsUsed ? "Yes" : "No")}",
+                        DetailUrl = "/Admin/Clients",
+                        DetailUrlLabel = "Open Clients"
                     });
                 }
             }
@@ -2849,7 +3698,7 @@ namespace Security_firm_project.Controllers
             return list.OrderByDescending(x => x.Timestamp).ToList();
         }
 
-        // ── Helper: Aggregate security authentication logs ─────────────────────
+        // â”€â”€ Helper: Aggregate security authentication logs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         private async Task<List<SecurityLogItem>> GetSecurityLogsAsync()
         {
             var list = new List<SecurityLogItem>();
@@ -2914,6 +3763,8 @@ namespace Security_firm_project.Controllers
         [HttpGet("DigitalOB")]
         public async Task<IActionResult> DigitalOB(string? guardFilter, int? siteFilter, string? priorityFilter, string? categoryFilter, string? typeFilter, string? statusFilter, string? dateFrom, string? dateTo)
         {
+            // Option 3: Admin Overview OB is the Razor page; keep /Admin/DigitalOB as an alias.
+            if (User.IsInRole("Admin")) return Redirect("/DigitalOBPages/Index");
             var orgId = CurrentOrgId;
             await IncidentVerification.CheckOverdueAsync(_context, _emailSender, _logger, orgId);
 
@@ -3013,7 +3864,7 @@ namespace Security_firm_project.Controllers
             if (string.Equals(entry.Status, "Resolved", StringComparison.OrdinalIgnoreCase))
             {
                 TempData["OBStatus"] = $"Incident #{id} is already resolved. Reopen it before changing assignment.";
-                return RedirectToAction("DigitalOB");
+                return Redirect("/Admin/Incidents");
             }
 
             entry.AssignedSupervisor = string.IsNullOrWhiteSpace(assignedSupervisor) ? null : assignedSupervisor.Trim();
@@ -3027,7 +3878,7 @@ namespace Security_firm_project.Controllers
             TempData["OBStatus"] = entry.Status == "Assigned"
                 ? $"Incident #{id} assigned."
                 : $"Assignment cleared for #{id} (status back to Open).";
-            return RedirectToAction("DigitalOB");
+            return Redirect("/Admin/Incidents");
         }
 
         [HttpPost("ResolveOB")]
@@ -3096,7 +3947,7 @@ namespace Security_firm_project.Controllers
         }
 
         private IActionResult ObBack(string? returnUrl) =>
-            !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl) : RedirectToAction("DigitalOB");
+            !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl) : Redirect("/Admin/Incidents");
 
         [HttpPost("ReopenOB")]
         [ValidateAntiForgeryToken]
@@ -3114,15 +3965,15 @@ namespace Security_firm_project.Controllers
             await _context.SaveChangesAsync();
 
             TempData["OBStatus"] = $"Incident #{id} reopened.";
-            return RedirectToAction("DigitalOB");
+            return Redirect("/Admin/Incidents");
         }
-        // ────────────────────────────────────────────────────────────────
-        //  LIVE GPS BEACON  — called by the guard's browser every 30 s
-        // ────────────────────────────────────────────────────────────────
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        //  LIVE GPS BEACON  â€” called by the guard's browser every 30 s
+        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
         /// <summary>
         /// Guard browser posts {lat, lng} every 30 s.
-        /// Stored in memory — no DB write, no migration.
+        /// Stored in memory â€” no DB write, no migration.
         /// </summary>
         [HttpPost("UpdateGuardLocation")]
         [Authorize(Roles = "Guard,Admin")]
@@ -3539,7 +4390,7 @@ namespace Security_firm_project.Controllers
         }
 
         private bool IsAjax() => Request.Headers["X-Requested-With"] == "XMLHttpRequest";
-        private Task<int> UnreadNotificationCountAsync(int orgId) => _context.AdminNotifications.CountAsync(x => x.OrganizationId == orgId && x.ReadAt == null);
+        private Task<int> UnreadNotificationCountAsync(int orgId) => _context.AdminNotifications.Where(Security_firm_project.Data.Security_firm_projectContext.AdminBellAllowed).CountAsync(x => x.OrganizationId == orgId && x.ReadAt == null);
 
         /// <summary>Open a notification: mark it read (own org only) and go to its link.</summary>
         [HttpGet("Notifications/Open/{id:int}")]

@@ -1,0 +1,73 @@
+@model Security_firm_project.Controllers.OpsDashboardVm
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Dashboard";
+}
+<h1>Operations dashboard</h1>
+<p class="ops-sub">Current shift: <strong>@Model.ShiftName</strong> <span class="ops-muted">(@Model.ShiftWindow)</span>. Times are Kenya time (EAT).</p>
+
+<div class="ops-kpis">
+    <div class="ops-kpi"><div class="lbl">Guards on duty now</div><div class="val">@Model.GuardsOnDuty</div></div>
+    <div class="ops-kpi ok"><div class="lbl">Sites covered</div><div class="val">@Model.SitesCovered <span class="ops-muted" style="font-size:.9rem;">/ @Model.SitesTotal</span></div></div>
+    <div class="ops-kpi @(Model.SitesUncovered > 0 ? "warn" : "")"><div class="lbl">Sites uncovered / short</div><div class="val">@Model.SitesUncovered</div></div>
+    <div class="ops-kpi @(Model.OpenIncidents > 0 ? "warn" : "")"><a href="/Ops/Incidents?status=Open"><div class="lbl">Open incidents</div><div class="val">@Model.OpenIncidents</div></a></div>
+    <div class="ops-kpi @(Model.MissedLateRounds > 0 ? "bad" : "")"><a href="/Ops/Patrols/History?status=problems&amp;from=@KenyaTime.Today().ToString("yyyy-MM-dd")&amp;to=@KenyaTime.Today().ToString("yyyy-MM-dd")"><div class="lbl">Missed / late rounds today</div><div class="val">@Model.MissedLateRounds</div></a></div>
+    <div class="ops-kpi"><a href="/Ops/Patrols/Today"><div class="lbl">Patrol rounds done today</div><div class="val">@Model.PatrolRoundsDoneToday <span class="ops-muted" style="font-size:.9rem;">/ @Model.PatrolRoundsToday</span></div></a></div>
+    <div class="ops-kpi"><a href="/Ops/Attendance"><div class="lbl">Today's attendance</div><div class="val">@Model.TodayAttendance</div></a></div>
+    <div class="ops-kpi @(Model.OpenComplaints > 0 ? "warn" : "")"><a href="/Ops/Complaints?status=Unresolved"><div class="lbl">Open complaints</div><div class="val">@Model.OpenComplaints</div></a></div>
+    <div class="ops-kpi @(Model.UnsatisfactoryInspectionsWeek > 0 ? "bad" : "")"><a href="/Ops/Inspections?satisfactory=no&amp;from=@Security_firm_project.Services.OpsScopeLookups.WeekStartEat().ToString("yyyy-MM-dd")"><div class="lbl">Unsatisfactory inspections this week</div><div class="val">@Model.UnsatisfactoryInspectionsWeek</div></a></div>
+    <div class="ops-kpi @(Model.SitesNotInspected7d > 0 ? "warn" : "")"><a href="/Ops/Inspections?days=7#not-inspected"><div class="lbl">Sites not inspected in 7 days</div><div class="val">@Model.SitesNotInspected7d</div></a></div>
+</div>
+
+<div class="ops-grid-2">
+    <div class="ops-card">
+        <h2>Site coverage <a class="ops-muted" href="/Ops/Sites" style="font-size:.8rem;font-weight:600;margin-left:8px;">Live board</a></h2>
+        @if (Model.Board.Count == 0)
+        {
+            <p class="ops-muted mb-0">No sites in this organisation.</p>
+        }
+        else
+        {
+            <table class="ops-table">
+                <thead><tr><th>Site</th><th>On duty</th><th>Required</th><th>Status</th></tr></thead>
+                <tbody>
+                @foreach (var s in Model.Board)
+                {
+                    <tr>
+                        <td>@s.SiteName <div class="ops-muted" style="font-size:.75rem;">@s.RegionName · @s.ZoneName</div></td>
+                        <td>@s.OnDuty</td>
+                        <td>@s.Required</td>
+                        <td><span class="ops-badge @s.Coverage">@s.Coverage</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+    <div class="ops-card">
+        <h2>Alerts</h2>
+        @if (Model.Alerts.Count == 0)
+        {
+            <p class="ops-muted mb-0">No recent alerts.</p>
+        }
+        else
+        {
+            <table class="ops-table">
+                <tbody>
+                @foreach (var a in Model.Alerts)
+                {
+                    <tr>
+                        <td style="width:7.5rem;" class="ops-muted">@PatrolService.Eat(a.AtUtc, "dd MMM HH:mm")</td>
+                        <td>
+                            <div class="ops-muted" style="font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;">@a.Kind</div>
+                            @if (!string.IsNullOrEmpty(a.Href))
+                            { <a href="@a.Href">@a.Message</a> }
+                            else { @a.Message }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>

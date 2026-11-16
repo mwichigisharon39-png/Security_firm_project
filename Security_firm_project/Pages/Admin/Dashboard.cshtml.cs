@@ -4,11 +4,12 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Security_firm_project.Controllers;
 using Security_firm_project.Data;
+using Security_firm_project.Services;
 using Security_firm_project.Models;
 
 namespace Security_firm_project.Pages.Admin
 {
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Office")]
     public class DashboardModel : PageModel
     {
         private readonly Security_firm_projectContext _context;

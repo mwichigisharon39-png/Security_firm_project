@@ -1,0 +1,39 @@
+@{
+    Layout = null;
+    var home = ViewBag.HomeUrl as string ?? "/Account/Login";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+        // Apply saved theme before first paint (no flash). Dark is the default.
+        (function () { try { var t = localStorage.getItem('nanosec-theme'); document.documentElement.setAttribute('data-bs-theme', t === 'light' ? 'light' : 'dark'); } catch (e) { } })();
+    </script>
+    <title>Access Denied – NanoSec</title>
+    <link rel="icon" type="image/png" href="/images/brand/favicon-shield.png" />
+    <link rel="apple-touch-icon" href="/images/brand/apple-touch-icon.png" />
+    <link href="/lib/bootstrap/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <style>
+        body { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0b1329; color: #e2e8f0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; max-width: 480px; width: 100%; padding: 2rem; }
+        h1 { font-size: 1.5rem; color: #f8fafc; }
+        a.btn-home { background: #4169E1; color: #fff; border: 0; }
+    </style>
+    <link rel="stylesheet" href="~/css/theme-light.css" asp-append-version="true" />
+</head>
+<body class="ns-auth">
+    <button type="button" class="theme-toggle theme-toggle-floating" data-theme-toggle title="Switch to light theme" aria-label="Switch to light theme"><i class="bi bi-sun"></i></button>
+    <div class="card shadow">
+        <h1 class="mb-3">Access denied</h1>
+        <p class="mb-2">You are signed in as <strong>@(User?.Identity?.Name ?? "this account")</strong>, but that role cannot open this page.</p>
+        <p class="text-secondary mb-4">If you need access, ask your organisation admin. This is not a login failure — your session is still active.</p>
+        <div class="d-flex gap-2 flex-wrap">
+            <a class="btn btn-home" href="@home">Back to my dashboard</a>
+            <a class="btn btn-outline-light" href="/Account/Logout">Sign out</a>
+        </div>
+    </div>
+    <script src="~/js/theme.js" asp-append-version="true"></script>
+</body>
+</html>

@@ -1,10 +1,12 @@
-@* Zones management page: allows viewing, creating, editing zones and sites with color coding and GPS features. *@
+﻿@* Zones management page: allows viewing, creating, editing zones and sites with color coding and GPS features. *@
 @model Security_firm_project.Controllers.AdminController.ZonesAdminViewModel
 @* Zones page: view and manage zones and sites. Includes color coding, GPS auto-pick/manual entry, credentials display. *@
 @{
     ViewData["Title"] = "Zones & Sites";
     @* Zones management page: view and manage zones and sites with color coding, GPS, and credentials *@
 var allZones = Model.AllZonesList;
+    var allRegions = Model.AllRegions ?? new List<Security_firm_project.Models.Region>();
+    string? lastRegionKey = "__init__";
 
     // 8-color zone palette
     var palette = new[] {
@@ -14,20 +16,7 @@ var allZones = Model.AllZonesList;
     string Bg(int i)     => palette[i % palette.Length] + "18";
 }
 
-<!-- Tab nav -->
-<ul class="nav nav-tabs mb-4">
-    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Dashboard"><i class="bi bi-speedometer2 me-1"></i>Overview</a></li>
-    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Index"><i class="bi bi-people me-1"></i>Guards</a></li>
-    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Supervisors"><i class="bi bi-person-badge me-1"></i>Supervisors</a></li>
-    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Clients"><i class="bi bi-person-vcard me-1"></i>Clients<partial name="_SiteChangePendingBadge" /></a></li>
-    <li class="nav-item"><a class="nav-link active" asp-controller="Admin" asp-action="Zones"><i class="bi bi-geo-alt-fill me-1"></i>Zones</a></li>
-    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Attendance"><i class="bi bi-calendar-check me-1"></i>Attendance</a></li>
-    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Shifts"><i class="bi bi-clock-history me-1"></i>Shifts</a></li>
-    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Visitors"><i class="bi bi-person-lines-fill me-1"></i>Visitors</a></li>
-    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="AddClient"><i class="bi bi-person-plus me-1"></i>Add Client</a></li>
-    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="AuditLogs"><i class="bi bi-journal-check me-1"></i>Audit Logs</a></li>
-    <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="DigitalOB"><i class="bi bi-journal-text me-1"></i>Digital OB</a></li>
-</ul>
+<partial name="_AdminSectionNav" />
 
 @if (TempData["Success"] != null)
 {
@@ -61,7 +50,7 @@ var allZones = Model.AllZonesList;
     html[data-bs-theme="light"] .standalone-badge { color:#334155; border-color:#64748b; }
     html[data-bs-theme="light"] .standalone-row td { border-bottom-color:#e5e7eb; }
 </style>
-<!-- ── KPI row ── -->
+<!-- â”€â”€ KPI row â”€â”€ -->
 <div class="row g-3 mb-4">
     <div class="col-4">
         <div class="card border-0 shadow-sm text-center py-3" style="background:#1e293b;border-left:4px solid #3b82f6!important;border-radius:10px;">
@@ -83,11 +72,11 @@ var allZones = Model.AllZonesList;
     </div>
 </div>
 
-<!-- ── Search + create buttons ── -->
+<!-- â”€â”€ Search + create buttons â”€â”€ -->
 <div class="d-flex flex-wrap gap-2 align-items-center mb-4">
     <div class="input-group" style="max-width:280px;">
         <span class="input-group-text" style="background:#1e293b;border-color:#334155;color:#94a3b8;"><i class="bi bi-search"></i></span>
-        <input type="text" id="siteSearch" class="form-control" placeholder="Search sites…"
+        <input type="text" id="siteSearch" class="form-control" placeholder="Search sitesâ€¦"
                oninput="doSearch(this.value)"
                style="background:#1e293b;border-color:#334155;color:#f8fafc;" />
     </div>
@@ -100,9 +89,9 @@ var allZones = Model.AllZonesList;
 </div>
 
 <h6 class="zones-heading text-uppercase small fw-bold mb-2"><i class="bi bi-diagram-3 me-1"></i>Zones</h6>
-<!-- ══════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      ZONE CARDS
-══════════════════════════════════════════════ -->
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 @if (!Model.Zones.Any())
 {
     <div class="card text-center p-5" style="background:#1e293b;border:1px dashed #334155;border-radius:10px;">
@@ -121,6 +110,16 @@ else
         var zone   = Model.Zones[zi];
         var accent = Accent(zi);
         var bg     = Bg(zi);
+        var regionKey = zone.RegionId?.ToString() ?? "0";
+        if (regionKey != lastRegionKey)
+        {
+            lastRegionKey = regionKey;
+            <div class="d-flex align-items-center gap-2 mt-3 mb-2">
+                <i class="bi bi-globe2 text-info"></i>
+                <h6 class="mb-0 text-info text-uppercase small fw-bold letter-spacing">@(string.IsNullOrEmpty(zone.RegionName) ? "Unassigned" : zone.RegionName)</h6>
+                <div class="flex-grow-1" style="height:1px;background:#334155;"></div>
+            </div>
+        }
 
         <div class="card mb-3 shadow-sm site-zone-card" id="zone-@zone.Id"
              style="background:#1e293b;border:1.5px solid @(accent+"44");border-radius:10px;overflow:hidden;">
@@ -133,6 +132,7 @@ else
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <span class="rounded-circle flex-shrink-0" style="width:12px;height:12px;background:@accent;box-shadow:0 0 6px @accent;display:inline-block;"></span>
                     <span class="fw-bold text-white">@zone.Name</span>
+                    <span class="badge bg-dark text-info border" style="border-color:#38bdf855!important;"><i class="bi bi-globe2 me-1"></i>@(string.IsNullOrEmpty(zone.RegionName) ? "Unassigned" : zone.RegionName)</span>
                     <span class="badge" style="background:@(accent+"33");color:@accent;border:1px solid @(accent+"66");">@zone.Sites.Count sites</span>
                     @if (zone.Supervisors.Any())
                     {
@@ -140,7 +140,7 @@ else
                     }
                     @if (!string.IsNullOrEmpty(zone.Description))
                     {
-                        <small class="text-muted">— @zone.Description</small>
+                        <small class="text-muted">â€” @zone.Description</small>
                     }
                 </div>
 
@@ -199,7 +199,8 @@ else
                                                 <div style="width:3px;height:34px;background:@accent;border-radius:2px;flex-shrink:0;"></div>
                                                 <div>
                                                     <div class="fw-semibold text-white">@site.Name</div>
-                                                    <div class="small text-muted">@(site.Address ?? "—")</div>
+                                                    <div class="small text-muted">@(site.Address ?? "â€”")</div>
+                                                    <div class="small text-muted"><i class="bi bi-people me-1"></i>Day @site.DayGuardsRequired / Night @site.NightGuardsRequired required</div>
                                                 </div>
                                             </div>
                                         </td>
@@ -223,7 +224,7 @@ else
                                             {
                                                 <span class="badge bg-dark text-muted" style="font-size:.7rem;">Via zone</span>
                                             }
-                                            else { <span class="text-muted small">—</span> }
+                                            else { <span class="text-muted small">â€”</span> }
                                         </td>
                                         <td>
                                             @if (hasSCreds && sc!.Count > 0)
@@ -277,7 +278,7 @@ else
             </div>
         </div>
 
-        <!-- ── Modal: Add Site to Zone ── -->
+        <!-- â”€â”€ Modal: Add Site to Zone â”€â”€ -->
         <div class="modal fade" id="addSiteZone-@zone.Id" tabindex="-1">
             <div class="modal-dialog modal-lg">
                 <div class="modal-content" style="background:#1e293b;color:#e2e8f0;border:1.5px solid @accent;">
@@ -304,7 +305,7 @@ else
             </div>
         </div>
 
-        <!-- ── Modal: Edit Zone ── -->
+        <!-- â”€â”€ Modal: Edit Zone â”€â”€ -->
         <div class="modal fade" id="editZone-@zone.Id" tabindex="-1">
             <div class="modal-dialog">
                 <div class="modal-content" style="background:#1e293b;color:#e2e8f0;border:1.5px solid @accent;">
@@ -326,6 +327,16 @@ else
                                 <textarea name="description" class="form-control" rows="2"
                                           style="background:#0f172a;border-color:#475569;color:#f8fafc;">@zone.Description</textarea>
                             </div>
+                            <div class="mb-3">
+                                <label class="form-label"><i class="bi bi-globe2 me-1"></i>Region</label>
+                                <select name="regionId" class="form-select" style="background:#0f172a;border-color:#475569;color:#f8fafc;">
+                                    <option value="0" selected="@(zone.RegionId == null)">— Unassigned —</option>
+                                    @foreach (var r in allRegions)
+                                    {
+                                        <option value="@r.Id" selected="@(zone.RegionId == r.Id)">@r.Name@(r.IsActive ? "" : " (inactive)")</option>
+                                    }
+                                </select>
+                            </div>
                         </div>
                         <div class="modal-footer" style="background:#182234;border-top:1px solid @(accent+"44");">
                             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -336,7 +347,7 @@ else
             </div>
         </div>
 
-        <!-- ── Modal: Assign Supervisor ── -->
+        <!-- â”€â”€ Modal: Assign Supervisor â”€â”€ -->
         <div class="modal fade" id="assignSup-@zone.Id" tabindex="-1">
             <div class="modal-dialog">
                 <div class="modal-content" style="background:#1e293b;color:#e2e8f0;border:1.5px solid @accent;">
@@ -344,7 +355,7 @@ else
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="zoneId" value="@zone.Id" />
                         <div class="modal-header" style="background:@bg;border-bottom:1px solid @(accent+"44");">
-                            <h5 class="modal-title">Assign Supervisor — @zone.Name</h5>
+                            <h5 class="modal-title">Assign Supervisor â€” @zone.Name</h5>
                             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                         </div>
                         <div class="modal-body">
@@ -374,12 +385,12 @@ else
                             }
                             <label class="form-label">Add Supervisor</label>
                             <select name="userId" class="form-select" required style="background:#0f172a;border-color:#475569;color:#f8fafc;">
-                                <option value="">— Choose —</option>
+                                <option value="">â€” Choose â€”</option>
                                 @foreach (var sup in Model.AllSupervisors)
                                 {
                                     var already = zone.Supervisors.Any(s => s.UserId == sup.UserId);
                                     <option value="@sup.UserId" disabled="@already">
-                                        @sup.DisplayName (@sup.Email)@(already ? " — Already assigned" : "")
+                                        @sup.DisplayName (@sup.Email)@(already ? " â€” Already assigned" : "")
                                     </option>
                                 }
                             </select>
@@ -395,9 +406,9 @@ else
     }
 }
 
-<!-- ══════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      STANDALONE SITES (ZoneId null): kept visually separate from zones
-══════════════════════════════════════════════ -->
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <div class="standalone-section card mb-4" id="standalone-sites">
     <div class="standalone-header d-flex align-items-center justify-content-between px-3 py-2"
          onclick="toggleBody('body-standalone','chev-standalone')" role="button" aria-controls="body-standalone">
@@ -435,7 +446,8 @@ else
                             <tr class="site-row standalone-row" data-search="@s.Name @s.Address" id="standalone-site-@s.Id">
                                 <td class="ps-3">
                                     <div class="fw-semibold text-white d-flex align-items-center gap-2 flex-wrap">@s.Name <span class="badge standalone-badge"><i class="bi bi-pin-map me-1"></i>Standalone</span></div>
-                                    <div class="small text-muted">@(s.Address ?? "—")</div>
+                                    <div class="small text-muted">@(s.Address ?? "â€”")</div>
+                                    <div class="small text-muted"><i class="bi bi-people me-1"></i>Day @s.DayGuardsRequired / Night @s.NightGuardsRequired required</div>
                                 </td>
                                 <td>
                                     @if (s.Latitude != 0)
@@ -453,7 +465,7 @@ else
                                     {
                                         <span class="badge" style="background:#4c1d95;color:#ddd6fe;">@(s.SupervisorUser.Username ?? s.SupervisorUser.Email)</span>
                                     }
-                                    else { <span class="text-muted small">—</span> }
+                                    else { <span class="text-muted small">â€”</span> }
                                 </td>
                                 <td>
                                     @if (hasCreds && sCreds!.Count > 0)
@@ -505,9 +517,9 @@ else
         }
     </div>
 </div>
-<!-- ══════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      EDIT SITE MODALS (all sites)
-══════════════════════════════════════════════ -->
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 @{
     var allSites = Model.Zones.SelectMany(z => z.Sites).Concat(Model.UnassignedSites).DistinctBy(s => s.Id).ToList();
 }
@@ -529,8 +541,9 @@ else
                         <partial name="_SiteFormFields" model="@(new Security_firm_project.Models.SiteFormFieldsModel($"es-{site.Id}", "#38bdf8", Model.AllSupervisors, site.GeofenceBufferMeters) {
                             IsEdit = true, SiteName = site.Name, Address = site.Address,
                             Latitude = site.Latitude, Longitude = site.Longitude,
-                            ZoneOptions = allZones, SelectedZoneId = site.ZoneId,
-                            SelectedSupervisorId = site.SupervisorUserId })" />
+                            ZoneOptions = allZones, SelectedZoneId = site.ZoneId, RegionOptions = allRegions, SelectedRegionId = allZones.FirstOrDefault(x => x.Id == site.ZoneId)?.RegionId,
+                            SelectedSupervisorId = site.SupervisorUserId,
+                            DayGuards = site.DayGuardsRequired, NightGuards = site.NightGuardsRequired })" />
                     </div>
                     <div class="modal-footer" style="background:#182234;border-top:1px solid #334155;">
                         <a href="/SitePages/Details/@site.Id" class="btn btn-outline-success me-auto">
@@ -545,9 +558,9 @@ else
     </div>
 }
 
-<!-- ══════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      CREATE SITE MODAL (standalone / zone choice)
-══════════════════════════════════════════════ -->
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <div class="modal fade" id="modalCreateSite" tabindex="-1">
     <div class="modal-dialog modal-lg">
         <div class="modal-content" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;">
@@ -571,17 +584,25 @@ else
                             <input type="text" name="address" class="form-control" placeholder="Physical address"
                                    style="background:#0f172a;border-color:#475569;color:#f8fafc;" />
                         </div>
+                        <div class="col-md-6" data-cascade-group="ns">
+                            <label class="form-label"><i class="bi bi-globe2 me-1"></i>Region</label>
+                            <select data-cascade="region" data-cascade-group="ns" class="form-select" style="background:#0f172a;border-color:#475569;color:#f8fafc;">
+                                <option value="">All regions</option>
+                                <option value="0">Unassigned</option>
+                                @foreach (var r in allRegions.Where(x => x.IsActive)) { <option value="@r.Id">@r.Name</option> }
+                            </select>
+                        </div>
                         <div class="col-md-6">
                             <label class="form-label">Zone</label>
-                            <select name="zoneId" class="form-select" style="background:#0f172a;border-color:#475569;color:#f8fafc;">
+                            <select name="zoneId" data-cascade="zone" data-cascade-group="ns" class="form-select" style="background:#0f172a;border-color:#475569;color:#f8fafc;">
                                 <option value="">— Standalone (no zone) —</option>
-                                @foreach (var z in allZones) { <option value="@z.Id">@z.Name</option> }
+                                @foreach (var z in allZones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
                             </select>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Supervisor</label>
                             <select name="supervisorUserId" class="form-select" style="background:#0f172a;border-color:#475569;color:#f8fafc;">
-                                <option value="">— Zone supervisors —</option>
+                                <option value="">â€” Zone supervisors â€”</option>
                                 @foreach (var sup in Model.AllSupervisors) { <option value="@sup.UserId">@sup.DisplayName</option> }
                             </select>
                         </div>
@@ -643,9 +664,9 @@ else
         </div>
     </div>
 </div>
-<!-- ══════════════════════════════════════════════
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
      CREATE ZONE MODAL
-══════════════════════════════════════════════ -->
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
 <div class="modal fade" id="modalCreateZone" tabindex="-1">    <div class="modal-dialog modal-lg">
         <div class="modal-content" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;">
             <form method="post" asp-action="CreateZone" asp-controller="Admin">
@@ -665,6 +686,16 @@ else
                             <label class="form-label">Description</label>
                             <input type="text" name="description" class="form-control" placeholder="e.g. Westlands, Runda area"
                                    style="background:#0f172a;border-color:#475569;color:#f8fafc;" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label"><i class="bi bi-globe2 me-1"></i>Region</label>
+                            <select name="regionId" class="form-select" style="background:#0f172a;border-color:#475569;color:#f8fafc;">
+                                <option value="">— Unassigned —</option>
+                                @foreach (var r in allRegions.Where(x => x.IsActive))
+                                {
+                                    <option value="@r.Id">@r.Name</option>
+                                }
+                            </select>
                         </div>
 
                         <!-- Supervisors checkbox list -->
@@ -732,7 +763,7 @@ else
 
 @section Scripts {
 <script>
-// ── Move a standalone site into a zone: reuse its Edit Site pop-up and focus the Zone dropdown ──
+// â”€â”€ Move a standalone site into a zone: reuse its Edit Site pop-up and focus the Zone dropdown â”€â”€
 function openMoveToZone(siteId) {
     var modalEl = document.getElementById('editSite-' + siteId);
     if (!modalEl) return;
@@ -744,7 +775,7 @@ function openMoveToZone(siteId) {
     modalEl.addEventListener('shown.bs.modal', focusZone);
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
 }
-// ── GPS mode toggle ───────────────────────────────────────────────
+// â”€â”€ GPS mode toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function switchGpsMode(prefix, mode) {
     var lat   = document.getElementById(prefix + '-lat');
     var lng   = document.getElementById(prefix + '-lng');
@@ -769,23 +800,23 @@ function switchGpsMode(prefix, mode) {
     }
 }
 
-// ── GPS autopick ──────────────────────────────────────────────────
+// â”€â”€ GPS autopick â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function autoPickGPS(latId, lngId, badgeId) {
     var badge = document.getElementById(badgeId);
     if (!navigator.geolocation) { alert('Geolocation not supported.'); return; }
-    if (badge) { badge.className = 'badge bg-warning text-dark'; badge.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Acquiring…'; }
+    if (badge) { badge.className = 'badge bg-warning text-dark'; badge.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Acquiringâ€¦'; }
     navigator.geolocation.getCurrentPosition(function(pos) {
         var el = function(id) { return document.getElementById(id); };
         if (el(latId)) el(latId).value = pos.coords.latitude.toFixed(6);
         if (el(lngId)) el(lngId).value = pos.coords.longitude.toFixed(6);
-        if (badge) { badge.className = 'badge bg-success'; badge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>±' + Math.round(pos.coords.accuracy) + 'm'; }
+        if (badge) { badge.className = 'badge bg-success'; badge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>Â±' + Math.round(pos.coords.accuracy) + 'm'; }
     }, function(err) {
         var msg = err.code === 1 ? 'Permission denied.' : 'GPS unavailable.';
         if (badge) { badge.className = 'badge bg-danger'; badge.textContent = msg; }
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
 }
 
-// ── Buffer preview ────────────────────────────────────────────────
+// â”€â”€ Buffer preview â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function updateEffPreview(bufId, msId, tsId) {
     var v = parseInt((document.getElementById(bufId)||{}).value, 10) || 0;
     if (v < 0) v = 0;
@@ -793,7 +824,7 @@ function updateEffPreview(bufId, msId, tsId) {
     var ts = document.getElementById(tsId); if (ts) ts.textContent = 100 + v;
 }
 
-// ── Collapse toggle ───────────────────────────────────────────────
+// â”€â”€ Collapse toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function toggleBody(bodyId, chevId) {
     var body = document.getElementById(bodyId);
     var chev = document.getElementById(chevId);
@@ -803,7 +834,7 @@ function toggleBody(bodyId, chevId) {
     if (chev) chev.style.transform = open ? '' : 'rotate(180deg)';
 }
 
-// ── Search ────────────────────────────────────────────────────────
+// â”€â”€ Search â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function doSearch(term) {
     var q = (term || '').toLowerCase().trim();
     document.querySelectorAll('.site-row').forEach(function(r) {
@@ -811,7 +842,7 @@ function doSearch(term) {
     });
 }
 
-// ── Credential inline toggle ──────────────────────────────────────
+// â”€â”€ Credential inline toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function toggleCreds(panelId, chevId) {
     var p = document.getElementById(panelId);
     var c = document.getElementById(chevId);
@@ -821,9 +852,12 @@ function toggleCreds(panelId, chevId) {
     if (c) c.style.transform = hidden ? 'rotate(180deg)' : '';
 }
 
-// ── Copy to clipboard ─────────────────────────────────────────────
+// â”€â”€ Copy to clipboard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function cpClip(text) {
     navigator.clipboard.writeText(text).catch(function() {});
 }
 </script>
 }
+
+<script src="~/js/region-cascade.js" asp-append-version="true"></script>
+

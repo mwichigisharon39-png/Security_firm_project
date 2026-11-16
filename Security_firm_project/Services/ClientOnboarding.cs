@@ -41,7 +41,7 @@ namespace Security_firm_project.Services
         public static string? ValidatePassword(string? password, string? confirm) => PasswordPolicy.Validate(password, confirm, checkConfirm: true);
 
         /// <summary>Branded email with a button, the plain URL and the expiry. No password is ever included.</summary>
-        public static string BuildEmail(string heading, string intro, string buttonText, string link, DateTime expiresUtc)
+        public static string BuildEmail(string heading, string intro, string buttonText, string link, DateTime expiresUtc, string? senderOrgName = null)
         {
             var url = WebUtility.HtmlEncode(link);
             var eat = expiresUtc.AddHours(3); // EAT = UTC+3, no DST
@@ -50,6 +50,7 @@ namespace Security_firm_project.Services
                 "<div style=\"background:#0f172a;color:#f38b1c;padding:16px 22px;border-radius:8px 8px 0 0;font-size:20px;font-weight:bold;letter-spacing:.5px\">nanosec</div>" +
                 "<div style=\"border:1px solid #e5e7eb;border-top:0;padding:22px;border-radius:0 0 8px 8px\">" +
                 $"<h2 style=\"margin:0 0 14px;font-size:20px\">{WebUtility.HtmlEncode(heading)}</h2>" +
+                (string.IsNullOrWhiteSpace(senderOrgName) ? "" : $"<p style=\"color:#555;font-size:13px;margin:0 0 10px\">From: <strong>{WebUtility.HtmlEncode(senderOrgName)}</strong></p>") +
                 "<p>Hello,</p>" +
                 $"<p>{WebUtility.HtmlEncode(intro)}</p>" +
                 "<p>You will choose your own password on the next page. nanosec will never send you a password by email.</p>" +

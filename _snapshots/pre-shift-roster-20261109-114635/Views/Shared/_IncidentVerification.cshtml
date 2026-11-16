@@ -1,0 +1,78 @@
+@model Security_firm_project.Models.DigitalOB
+@using Security_firm_project.Services
+@inject Security_firm_project.Data.Security_firm_projectContext IvDb
+@{
+    var o = Model;
+    var text = IncidentVerification.StatusText(o);
+    var v = IncidentVerification.GetViewer(IvDb, User, Context);
+    var awaiting = IncidentVerification.IsAwaiting(o);
+    var overdue = IncidentVerification.IsOverdue(o);
+    var showPhoto = !string.IsNullOrEmpty(o.ResolutionPhotoPath) && IncidentVerification.CanSeeIncident(v, o);
+    var canVerify = awaiting && IncidentVerification.CannotVerifyReason(v, o) == null;
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+}
+<div class="incident-meta small mt-1 d-flex flex-wrap gap-1 align-items-center" data-ob-meta="@o.Id">
+    @if (CriticalIncidents.IsCritical(o) && o.Status != "Resolved")
+    {
+        if (o.CriticalEscalatedAt != null)
+        {
+            <span class="badge bg-danger" title="No admin action within 2 hours"><i class="bi bi-exclamation-octagon me-1"></i>Escalated</span>
+        }
+        if (o.AcknowledgedAt != null)
+        {
+            <span class="badge bg-secondary">Ack'd by @o.AcknowledgedBy</span>
+        }
+        else
+        {
+            <span class="badge bg-danger-subtle text-danger border border-danger">Not acknowledged</span>
+        }
+        if (o.ReadyForReviewAt != null)
+        {
+            <span class="badge bg-primary" title="@EmergencyExitService.Eat(o.ReadyForReviewAt)">Ready for review (@o.ReadyForReviewBy)</span>
+        }
+    }
+    @if (o.RecommendedResolveAt != null && o.Status != "Resolved")
+    {
+        <span class="badge bg-success-subtle text-success border border-success" title="@o.RecommendedResolveNote">Recommended by @o.RecommendedResolveBy</span>
+    }
+    <a href="@CriticalIncidents.DetailLink(o.Id)" class="link-secondary"><i class="bi bi-clock-history me-1"></i>Timeline</a>
+</div>
+@if (text.Length > 0 || showPhoto)
+{
+    <div class="incident-verification small mt-1" data-ob-verify="@o.Id">
+        @if (text.Length > 0)
+        {
+            <span class="badge @(o.VerificationStatus == "Reopened" ? "bg-warning text-dark" : overdue ? "bg-danger" : awaiting ? "bg-info text-dark" : "bg-success")">
+                <i class="bi @(awaiting ? "bi-hourglass-split" : o.VerificationStatus == "Reopened" ? "bi-arrow-counterclockwise" : "bi-patch-check") me-1"></i>@text
+            </span>
+            @if (!string.IsNullOrEmpty(o.VerificationNote))
+            {
+                <div class="text-muted">“@o.VerificationNote”</div>
+            }
+        }
+        @if (showPhoto)
+        {
+            <div class="mt-1"><a href="@IncidentVerification.PhotoUrl(o)" target="_blank" rel="noopener" title="Open proof photo"><img src="@IncidentVerification.PhotoUrl(o)" alt="Resolution proof" class="rounded border" style="max-height:60px;max-width:90px;object-fit:cover;" loading="lazy" /></a></div>
+        }
+        @if (canVerify)
+        {
+            <details class="mt-1">
+                <summary class="text-primary" style="cursor:pointer;">Verify this resolution</summary>
+                <form method="post" asp-page="/Incidents/Verify" asp-page-handler="Confirm" class="d-flex flex-wrap gap-1 mt-1">
+                    <input type="hidden" name="id" value="@o.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                    <input type="text" name="note" maxlength="500" class="form-control form-control-sm" style="max-width:260px;" placeholder="Note (optional)" />
+                    <button type="submit" class="btn btn-sm btn-success py-0"><i class="bi bi-patch-check me-1"></i>Confirm resolved</button>
+                </form>
+                <form method="post" asp-page="/Incidents/Verify" asp-page-handler="Reopen" class="d-flex flex-wrap gap-1 mt-1">
+                    <input type="hidden" name="id" value="@o.Id" /><input type="hidden" name="returnUrl" value="@returnUrl" />
+                    <input type="text" name="note" required minlength="5" maxlength="500" class="form-control form-control-sm" style="max-width:260px;" placeholder="Why is it not resolved? (required)" />
+                    <button type="submit" class="btn btn-sm btn-outline-danger py-0"><i class="bi bi-arrow-counterclockwise me-1"></i>Not resolved - reopen</button>
+                </form>
+            </details>
+        }
+        else if (awaiting && IncidentVerification.IsResolver(v, o) && (v.IsAdmin || v.IsSupervisor))
+        {
+            <div class="text-muted fst-italic">You resolved this; another supervisor/admin must verify.</div>
+        }
+    </div>
+}

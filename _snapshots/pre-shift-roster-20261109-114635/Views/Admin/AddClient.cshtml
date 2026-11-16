@@ -1,0 +1,322 @@
+﻿@using Security_firm_project.Models
+@using Security_firm_project.Controllers
+@{
+    ViewData["Title"] = "Admin - Add Client";
+    var sites = ViewBag.AvailableSites as List<Security_firm_project.Models.Site> ?? new();
+    var zones = ViewBag.AvailableZones as List<Security_firm_project.Models.Zone> ?? new();
+    var regions = ViewBag.AvailableRegions as List<Security_firm_project.Models.Region> ?? new();
+    var pending = ViewBag.PendingInvitations as List<ClientInvitation> ?? new();
+    var inviteLink  = TempData["InviteLink"]  as string;
+    var inviteEmail = TempData["InviteEmail"] as string;
+    var inviteEmailed = TempData["InviteEmailed"] is bool b && b;
+    var inviteEmailError = TempData["InviteEmailError"] as string;
+    var inviteKind = TempData["InviteKind"] as string ?? "invite";
+    var isPwLink = inviteKind == "password";
+    var awaitingPw = ViewBag.AwaitingPassword as List<AdminController.AwaitingPasswordRow> ?? new();
+    var flashError = TempData["Error"] as string;
+    var alertClass = inviteEmailed ? "alert-success" : (!string.IsNullOrEmpty(inviteEmailError) ? "alert-danger" : "alert-info");
+    var alertIcon  = inviteEmailed ? "bi-envelope-check-fill" : (!string.IsNullOrEmpty(inviteEmailError) ? "bi-exclamation-triangle-fill" : "bi-link-45deg");
+}
+
+<partial name="_AdminSectionNav" />
+
+@if (!string.IsNullOrEmpty(flashError))
+{
+    <div class="alert alert-danger py-2">@flashError</div>
+}
+@if (inviteEmailed)
+{
+    <div class="alert alert-success d-flex align-items-start gap-3" role="alert">
+        <i class="bi bi-envelope-check-fill fs-4 mt-1"></i>
+        <div>
+            <strong>@(isPwLink ? "Set-password e-mail sent" : "Invitation emailed") to @inviteEmail</strong>
+            <p class="mb-0 mt-1 text-muted small">@(isPwLink ? "Invite sent / awaiting password: the client chooses their own password from the link." : "The client sets their own password when registering.") The link expires in <strong>72 hours</strong> and works once.</p>
+        </div>
+    </div>
+}
+@if (!string.IsNullOrEmpty(inviteLink))
+{
+    <div class="alert @alertClass d-flex align-items-start gap-3" role="alert">
+        <i class="bi @alertIcon fs-4 mt-1"></i>
+        <div class="w-100">
+            @if (inviteEmailed)
+            {
+                <strong>Invitation emailed to @inviteEmail</strong>
+                <p class="mb-1 mt-1 text-muted small">The link was sent by e-mail. It expires in <strong>72 hours</strong>.</p>
+            }
+            else if (!string.IsNullOrEmpty(inviteEmailError))
+            {
+                <strong>Could not email the invitation to @inviteEmail</strong>
+                <p class="mb-1 mt-1 text-muted small">The mail server reported: <strong>@inviteEmailError</strong> Share the link manually below, or fix the e-mail configuration and try again. The link expires in <strong>72 hours</strong>. Only you (admin) can see this link.</p>
+            }
+            else
+            {
+                <strong>Invitation link generated for @inviteEmail</strong>
+                <p class="mb-1 mt-1 text-muted small">E-mail delivery is not configured, so share this @(isPwLink ? "set-password" : "registration") link with your client yourself (only you can see it). The client chooses their own password. It expires in <strong>72 hours</strong> and works once.</p>
+            }
+            <div class="input-group mt-2">
+                <input id="inviteLink" type="text" class="form-control form-control-sm" value="@inviteLink" readonly />
+                <button class="btn btn-outline-secondary btn-sm" type="button" onclick="copyLink()">
+                    <i class="bi bi-clipboard"></i> Copy
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="row g-4 mb-4">
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-header">
+                <i class="bi bi-envelope-plus me-2"></i>Send Registration Invitation
+            </div>
+            <div class="card-body">
+                <p class="text-muted mb-3">Enter the client's e-mail address and a registration invitation will be sent directly to their inbox.</p>
+
+                @if (ViewBag.EmailConfigured is bool emailConfigured && !emailConfigured)
+                {
+                    <div class="alert alert-warning py-2 small">
+                        <i class="bi bi-exclamation-triangle me-1"></i>
+                        E-mail delivery is not configured, so the registration link will be shown here for you to copy and send manually.
+                    </div>
+                }
+
+                @if (!ViewData.ModelState.IsValid)
+                {
+                    <div class="alert alert-danger">
+                        @foreach (var err in ViewData.ModelState.Values.SelectMany(v => v.Errors))
+                        {
+                            <div>@err.ErrorMessage</div>
+                        }
+                    </div>
+                }
+
+                <form method="post" asp-action="AddClient" asp-controller="Admin">
+                    @Html.AntiForgeryToken()
+                    <div class="mb-3">
+                        <label class="form-label">Client E-mail Address</label>
+                        <input type="email" name="clientEmail" class="form-control" placeholder="client@example.com" required autocomplete="off" />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label"><i class="bi bi-sun me-1"></i>Day guards</label>
+                            <input type="number" name="dayGuardsRequired" class="form-control" min="0" max="50" step="1" value="1" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label"><i class="bi bi-moon-stars me-1"></i>Night guards</label>
+                            <input type="number" name="nightGuardsRequired" class="form-control" min="0" max="50" step="1" value="1" required />
+                        </div>
+                        <div class="col-12 form-text">Suggested guards on site per shift. The client confirms or changes these when registering.</div>
+                    </div>
+                    <div class="mb-3">
+                        <div data-cascade-group="ac-invite">
+                        <label class="form-label">Region (filter)</label>
+                        <select data-cascade="region" data-cascade-group="ac-invite" class="form-select mb-2">
+                            <option value="">All regions</option>
+                            <option value="0">Unassigned / standalone</option>
+                            @foreach (var r in regions) { <option value="@r.Id">@r.Name</option> }
+                        </select>
+                        <label class="form-label">Zone (filter)</label>
+                        <select data-cascade="zone" data-cascade-group="ac-invite" class="form-select mb-2">
+                            <option value="">All zones</option>
+                            <option value="0">Standalone (no zone)</option>
+                            @foreach (var z in zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
+                        </select>
+                        <label class="form-label">Pre-select site <span class="text-muted">(optional)</span></label>
+                        <select name="siteId" data-cascade="site" data-cascade-group="ac-invite" class="form-select">
+                            <option value="">— Let client choose —</option>
+                            @foreach (var s in sites)
+                            {
+                                <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))">@s.Name</option>
+                            }
+                        </select>
+                        </div>
+                        <div class="form-text">The client confirms it (or picks another free site of your company) when registering.</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-envelope-plus me-1"></i>Send Invitation
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-header">
+                <i class="bi bi-person-plus-fill me-2"></i>Add Client Manually
+            </div>
+            <div class="card-body">
+                <form method="post" asp-action="AddClientManually" asp-controller="Admin">
+                    @Html.AntiForgeryToken()
+                    <div class="mb-3">
+                        <label class="form-label">Client E-mail</label>
+                        <input type="email" name="clientEmail" class="form-control" placeholder="client@example.com" required autocomplete="off" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Temporary password <span class="text-muted fw-normal">(optional)</span></label>
+                        <input type="password" name="temporaryPassword" class="form-control" autocomplete="new-password" placeholder="Leave blank to email a set-password link" />
+                        <p class="text-muted small mb-0 mt-1"><i class="bi bi-shield-lock me-1"></i>If you set a temporary password, the client must change it on first login. If blank, they get a "Set your password" e-mail (link valid 72 hours) and choose their own.</p>
+                    </div>
+                    <div class="mb-3">
+                        <div data-cascade-group="ac-manual">
+                        <label class="form-label">Region (filter)</label>
+                        <select data-cascade="region" data-cascade-group="ac-manual" class="form-select mb-2">
+                            <option value="">All regions</option>
+                            <option value="0">Unassigned / standalone</option>
+                            @foreach (var r in regions) { <option value="@r.Id">@r.Name</option> }
+                        </select>
+                        <label class="form-label">Zone (filter)</label>
+                        <select data-cascade="zone" data-cascade-group="ac-manual" class="form-select mb-2">
+                            <option value="">All zones</option>
+                            <option value="0">Standalone (no zone)</option>
+                            @foreach (var z in zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
+                        </select>
+                        <label class="form-label">Assign Site (Optional)</label>
+                        <select name="assignedSite" data-cascade="site" data-cascade-group="ac-manual" class="form-select">
+                            <option value="">— No site —</option>
+                            @foreach (var s in sites)
+                            {
+                                <option value="@s.Name" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))">@s.Name</option>
+                            }
+                        </select>
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label"><i class="bi bi-sun me-1"></i>Day guards</label>
+                            <input type="number" name="dayGuardsRequired" class="form-control" min="0" max="50" step="1" value="1" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label"><i class="bi bi-moon-stars me-1"></i>Night guards</label>
+                            <input type="number" name="nightGuardsRequired" class="form-control" min="0" max="50" step="1" value="1" />
+                        </div>
+                        <div class="col-12 form-text">Applied to the assigned site (ignored when no site is chosen).</div>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100">
+                        <i class="bi bi-person-check me-1"></i>Create Client
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (pending.Any())
+{
+    <div class="card">
+        <div class="card-header">
+            <i class="bi bi-clock-history me-2"></i>Pending / expired invitations
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>Client E-mail</th>
+                            <th>Sent By</th>
+                            <th>Created</th>
+                            <th>Expires</th>
+                            <th>Status</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var inv in pending)
+                        {
+                            <tr>
+                                <td>@inv.InvitedEmail</td>
+                                <td>@inv.SentByEmail</td>
+                                <td>@inv.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
+                                <td>@inv.ExpiresAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
+                                <td>
+                                    @if (inv.ExpiresAt <= DateTime.UtcNow)
+                                    {
+                                        <span class="badge bg-secondary">Expired</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning text-dark">Pending</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <form method="post" asp-action="ResendInvite" asp-controller="Admin" class="d-inline" onsubmit="return confirm('Send a new invitation link to @inv.InvitedEmail? The previous link will stop working.');">
+                                        <input type="hidden" name="id" value="@inv.Id" />
+                                        <button class="btn btn-sm btn-outline-primary py-0"><i class="bi bi-arrow-repeat me-1"></i>Resend invite</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+@if (awaitingPw.Any())
+{
+    <div class="card mt-4">
+        <div class="card-header">
+            <i class="bi bi-hourglass-split me-2"></i>Invite sent / awaiting password
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0">
+                    <thead><tr><th>Client E-mail</th><th>Link expires</th><th>Status</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var a in awaitingPw)
+                        {
+                            <tr>
+                                <td>@a.Email</td>
+                                <td>@(a.LinkExpiresUtc?.ToLocalTime().ToString("dd MMM yyyy HH:mm") ?? "-")</td>
+                                <td>
+                                    @if (a.LinkActive)
+                                    {
+                                        <span class="badge bg-warning text-dark">Awaiting password</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">Link expired</span>
+                                    }
+                                </td>
+                                <td class="text-end">
+                                    <form method="post" asp-action="ResendSetPassword" asp-controller="Admin" class="d-inline" onsubmit="return confirm('Send a new set-password link to @a.Email? Any previous link will stop working.');">
+                                        <input type="hidden" name="userId" value="@a.UserId" />
+                                        <button class="btn btn-sm btn-outline-primary py-0"><i class="bi bi-arrow-repeat me-1"></i>Resend invite</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        function copyLink() {
+            var el = document.getElementById('inviteLink');
+            el.select();
+            el.setSelectionRange(0, 99999);
+            navigator.clipboard.writeText(el.value)
+                .then(() => {
+                    var btn = el.nextElementSibling;
+                    btn.innerHTML = '<i class="bi bi-check2"></i> Copied!';
+                    btn.classList.add('btn-success');
+                    btn.classList.remove('btn-outline-secondary');
+                    setTimeout(() => {
+                        btn.innerHTML = '<i class="bi bi-clipboard"></i> Copy';
+                        btn.classList.remove('btn-success');
+                        btn.classList.add('btn-outline-secondary');
+                    }, 2500);
+                });
+        }
+    </script>
+}
+
+
+
+<script src="~/js/region-cascade.js" asp-append-version="true"></script>

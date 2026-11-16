@@ -1,0 +1,30 @@
+@page
+@model Security_firm_project.Pages.Supervisor.GuardDetailsModel
+@{
+    ViewData["Title"] = "Guard details";
+    var g = Model.Guard!;
+    var k = Model.NextOfKin;
+}
+<div class="d-flex align-items-center justify-content-between mb-3">
+    <h2 class="mb-0"><i class="bi bi-person-badge me-2"></i>@(g.Username ?? g.Email)</h2>
+    <a asp-page="/Supervisor/DigitalOB" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Back</a>
+</div>
+<div class="row g-3">
+    <div class="col-12 col-lg-6">
+        <div class="card h-100">
+            <div class="card-header"><i class="bi bi-person me-1"></i>Guard</div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-4">Username</dt><dd class="col-sm-8">@(g.Username ?? "-")</dd>
+                    <dt class="col-sm-4">Phone</dt><dd class="col-sm-8">@if (string.IsNullOrEmpty(g.PhoneNumber)) { <span>-</span> } else { <a href="tel:@g.PhoneNumber">@g.PhoneNumber</a> }</dd>
+                    <dt class="col-sm-4">Email</dt><dd class="col-sm-8">@(string.IsNullOrEmpty(g.Email) ? "-" : g.Email)</dd>
+                    <dt class="col-sm-4">Assigned site</dt><dd class="col-sm-8">@(string.IsNullOrEmpty(g.AssignedSite) ? "-" : g.AssignedSite)</dd>
+                    <dt class="col-sm-4">Region</dt><dd class="col-sm-8">@(string.IsNullOrEmpty(g.Region) ? "-" : g.Region)</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <partial name="_NextOfKinCard" model='new Security_firm_project.Services.NextOfKinCardModel { Kin = k, RevealUrl = Url.Page("/Supervisor/GuardDetails", "RevealNok"), RevealFields = new() { ["guard"] = Model.GuardKey }, Key = "sup", EmptyText = "No next of kin recorded. Ask an admin to add one." }' />
+    </div>
+</div>

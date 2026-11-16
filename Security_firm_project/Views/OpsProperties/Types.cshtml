@@ -1,0 +1,117 @@
+@model List<PropertyType>
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Property types";
+    var counts = ViewBag.UseCounts as Dictionary<int, int> ?? new();
+    var subTypes = ViewBag.SubTypes as List<PropertySubType> ?? new();
+    var subCounts = ViewBag.SubUseCounts as Dictionary<int, int> ?? new();
+    var btnSm = "padding:4px 10px;font-size:.8rem;";
+}
+<p class="mb-1"><a href="/Ops/Settings" class="ops-muted">&larr; Settings</a></p>
+<h1>Property types</h1>
+<p class="ops-sub">Types and sub types used to classify properties. Every property needs a type and a sub type. A type or sub type that is in use cannot be deleted; switch a sub type off to stop it being offered for new properties.</p>
+
+<div class="ops-card">
+    <h2>Add type</h2>
+    <form method="post" action="/Ops/Settings/PropertyTypes/Create" class="ops-filters" style="margin-bottom:0;">
+        @Html.AntiForgeryToken()
+        <div>
+            <label class="form-label" for="name">Name</label>
+            <input class="form-control" name="name" id="name" maxlength="80" required />
+        </div>
+        <button type="submit" class="ops-btn">Add</button>
+    </form>
+    <p class="ops-muted mb-0 mt-2" style="font-size:.8rem;">A new type starts with a 'General' sub type. Add more under it below.</p>
+</div>
+
+@foreach (var t in Model)
+{
+    var used = counts.TryGetValue(t.Id, out var n) ? n : 0;
+    var subs = subTypes.Where(s => s.PropertyTypeId == t.Id).ToList();
+    var activeSubs = subs.Count(s => s.IsActive);
+    <div class="ops-card" id="type-@t.Id">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <form method="post" action="/Ops/Settings/PropertyTypes/Rename" class="d-flex gap-2 align-items-center" style="margin:0;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="typeId" value="@t.Id" />
+                <input class="form-control" name="name" value="@t.Name" maxlength="80" required aria-label="Type name" style="font-weight:600;max-width:280px;" />
+                <button type="submit" class="ops-btn-ghost" style="@btnSm">Rename</button>
+            </form>
+            <div class="d-flex align-items-center gap-2">
+                <span class="ops-muted" style="font-size:.8rem;">@used propert@(used == 1 ? "y" : "ies") &middot; @activeSubs of @subs.Count sub types active</span>
+                @if (used == 0)
+                {
+                    <form method="post" action="/Ops/Settings/PropertyTypes/Delete" onsubmit="return confirm('Delete this property type and its sub types?');" style="margin:0;">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="typeId" value="@t.Id" />
+                        <button type="submit" class="ops-btn-ghost" style="@btnSm">Delete type</button>
+                    </form>
+                }
+                else
+                {
+                    <span class="ops-badge" style="font-size:.7rem;">Type in use</span>
+                }
+            </div>
+        </div>
+
+        <table class="ops-table mt-3">
+            <thead><tr><th>Sub type</th><th>Properties</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var s in subs)
+            {
+                var su = subCounts.TryGetValue(s.Id, out var sn) ? sn : 0;
+                <tr>
+                    <td>
+                        <form method="post" action="/Ops/Settings/PropertySubTypes/Rename" class="d-flex gap-2 align-items-center" style="margin:0;">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="subTypeId" value="@s.Id" />
+                            <input class="form-control form-control-sm" name="name" value="@s.Name" maxlength="80" required aria-label="Sub type name" style="max-width:260px;" />
+                            <button type="submit" class="ops-btn-ghost" style="@btnSm">Rename</button>
+                        </form>
+                    </td>
+                    <td>@su</td>
+                    <td><span class="ops-badge @(s.IsActive ? "covered" : "")">@(s.IsActive ? "Active" : "Off")</span></td>
+                    <td>
+                        <div class="d-flex gap-2 align-items-center">
+                            <form method="post" action="/Ops/Settings/PropertySubTypes/Toggle" style="margin:0;">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="subTypeId" value="@s.Id" />
+                                <button type="submit" class="ops-btn-ghost" style="@btnSm">@(s.IsActive ? "Switch off" : "Switch on")</button>
+                            </form>
+                            @if (su == 0 && subs.Count > 1)
+                            {
+                                <form method="post" action="/Ops/Settings/PropertySubTypes/Delete" onsubmit="return confirm('Delete this sub type?');" style="margin:0;">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="subTypeId" value="@s.Id" />
+                                    <button type="submit" class="ops-btn-ghost" style="@btnSm">Delete</button>
+                                </form>
+                            }
+                            else if (su > 0)
+                            {
+                                <span class="ops-muted" style="font-size:.8rem;" title="Used by properties. Switch it off instead of deleting.">In use</span>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+            @if (subs.Count == 0)
+            {
+                <tr><td colspan="4" class="ops-muted">No sub types yet. Add one below.</td></tr>
+            }
+            </tbody>
+        </table>
+        <form method="post" action="/Ops/Settings/PropertySubTypes/Create" class="ops-filters" style="margin:10px 0 0;">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="typeId" value="@t.Id" />
+            <div>
+                <label class="form-label" for="sub-name-@t.Id">New sub type under @t.Name</label>
+                <input class="form-control" name="name" id="sub-name-@t.Id" maxlength="80" required placeholder="e.g. @(t.Name == "Residential" ? "Townhouse" : "Name")" />
+            </div>
+            <button type="submit" class="ops-btn">Add sub type</button>
+        </form>
+    </div>
+}
+@if (Model.Count == 0)
+{
+    <div class="ops-card"><p class="ops-muted mb-0">No property types yet.</p></div>
+}

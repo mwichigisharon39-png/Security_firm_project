@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -10,7 +10,8 @@ using System.Security.Claims;
 
 namespace Security_firm_project.Pages.DigitalOBPages
 {
-    [Authorize(Roles = "Admin,Supervisor,Guard")]
+    [Authorize(Roles = "Admin,Supervisor,Guard,Office")]
+[HasPermission(PermissionKeys.ObView)]
     public class IndexModel : PageModel
     {
         private readonly Security_firm_projectContext _context;
@@ -39,6 +40,9 @@ namespace Security_firm_project.Pages.DigitalOBPages
         [BindProperty] public string? IncidentPhotoBase64 { get; set; }
 
         public SelectList SiteList { get; set; } = default!;
+        public List<Site> FilterSites { get; set; } = new();
+        public List<Zone> Zones { get; set; } = new();
+        public List<Region> Regions { get; set; } = new();
 
         /// <summary>Assignable Supervisor accounts within the current organization.</summary>
         public SelectList SupervisorOptions { get; set; } = default!;
@@ -70,7 +74,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
             // Supervisors get the simplified view (guards on site / site incidents / assigned to me).
             if (User.IsInRole("Supervisor") && !User.IsInRole("Admin"))
                 return RedirectToPage("/Supervisor/DigitalOB");
-            if (User.IsInRole("Admin") && !Log) return Redirect("/Admin/Incidents");
+            // Admins stay on Overview OB (/DigitalOBPages/Index). Incidents/Complaints/Verify/Record are sub-tabs.
             await LoadAsync();
             return Page();
         }
@@ -82,6 +86,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 NewEntry.GuardId = await GuardIdentity.ResolveCanonicalGuardIdAsync(_context, CurrentGuardId);
             }
 
+            if (!await Security_firm_project.Services.SupervisorScope.CanSeeSiteAsync(_context, User, NewEntry.SiteId)) return Forbid();
             NewEntry.Timestamp = DateTime.UtcNow;
             if (User.IsInRole("Guard"))
             {
@@ -91,7 +96,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
             else if (NewEntry.Shift is not ("Day" or "Night")) NewEntry.Shift = "Day";
             SanitizeNewEntry(NewEntry, User);
 
-            // ── Incident Photo Processing (File upload or live camera capture) ──
+            // â”€â”€ Incident Photo Processing (File upload or live camera capture) â”€â”€
             if (IncidentPhoto != null && IncidentPhoto.Length > 0)
             {
                 var allowedExts = new[] { ".jpg", ".jpeg", ".png", ".webp" };
@@ -392,8 +397,13 @@ namespace Security_firm_project.Pages.DigitalOBPages
 
         private async Task LoadAsync()
         {
-            var sites = await _context.Site.ToListAsync();
+            var sitesQ = await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Site.Include(s => s.Zone));
+            var sites = await sitesQ.OrderBy(s => s.Name).ToListAsync();
             SiteList = new SelectList(sites, "Id", "Name");
+            FilterSites = sites;
+            var orgForGeo = _context.TenantOrganizationId;
+            Zones = await _context.Zones.Where(z => orgForGeo == null || z.OrganizationId == orgForGeo).OrderBy(z => z.Name).ToListAsync();
+            Regions = await _context.Regions.Where(r => (orgForGeo == null || r.OrganizationId == orgForGeo) && r.IsActive).OrderBy(r => r.Name).ToListAsync();
 
             if (NewEntry == null) NewEntry = new DigitalOB();
             if (User.IsInRole("Guard") && string.IsNullOrWhiteSpace(NewEntry.GuardId))

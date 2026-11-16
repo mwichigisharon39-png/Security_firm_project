@@ -1,0 +1,203 @@
+@page
+@model Security_firm_project.Pages.Messages.IndexModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Messages & Warnings";
+}
+<div class="container-fluid py-3">
+    <h4 class="mb-1"><i class="bi bi-envelope-paper me-2"></i>Messages &amp; Warnings</h4>
+    <p class="text-muted small">Sent directly to the guard; supervisors covering the guard's assigned site (zone or direct site assignment) automatically get a copy. Messages cannot be edited or deleted after sending - add a follow-up in the thread.</p>
+    @if (!string.IsNullOrEmpty(Model.StatusMessage))
+    {
+        <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2">@Model.StatusMessage</div>
+    }
+
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item"><a class="nav-link @(Model.SupTab ? "" : "active")" href="/Messages"><i class="bi bi-person-badge me-1"></i>Guards</a></li>
+        <li class="nav-item"><a class="nav-link @(Model.SupTab ? "active" : "")" href="/Messages?tab=supervisors"><i class="bi bi-person-gear me-1"></i>Supervisors</a></li>
+    </ul>
+    @if (Model.SupTab)
+    {
+    <details class="card mb-3" open>
+        <summary class="card-header fw-semibold" style="cursor:pointer;"><i class="bi bi-pencil-square me-1"></i>Compose to supervisors <span class="small text-muted fw-normal">(no CC)</span></summary>
+        <div class="card-body">
+            <form method="post" asp-page-handler="SendSupervisor" asp-route-tab="supervisors" class="row g-2" id="composeSupForm">
+                <div class="col-md-3">
+                    <label class="form-label small">Send to</label>
+                    <select name="mode" class="form-select form-select-sm" id="supMode" onchange="supModeChanged()">
+                        <option value="one">One supervisor</option>
+                        <option value="all">All supervisors (General notice only)</option>
+                        <option value="zone">Supervisors of a zone (General notice only)</option>
+                    </select>
+                </div>
+                <div class="col-md-3" data-smode="one">
+                    <label class="form-label small">Supervisor</label>
+                    <select name="supervisorUserId" class="form-select form-select-sm">
+                        <option value="">-- pick --</option>
+                        @foreach (var s in Model.Supervisors)
+                        {
+                            <option value="@s.Id" selected="@(Model.To == s.Id)">@GuardMessaging.DisplayName(s)@(string.IsNullOrEmpty(s.AssignedSite) ? "" : " - " + s.AssignedSite)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3 d-none" data-smode="zone">
+                    <label class="form-label small">Zone</label>
+                    <select name="zoneId" class="form-select form-select-sm">
+                        @foreach (var z in Model.Zones) { <option value="@z.Id">@z.Name</option> }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Type</label>
+                    <select name="type" class="form-select form-select-sm" id="supType">
+                        @foreach (var ty in GuardMessaging.Types) { <option value="@ty">@ty</option> }
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small">Subject</label>
+                    <input name="subject" required minlength="3" maxlength="200" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-3" data-smode="one">
+                    <label class="form-label small">Linked incident OB # (optional)</label>
+                    <input name="digitalOBId" type="number" min="1" class="form-control form-control-sm" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label small">Message</label>
+                    <textarea name="body" required minlength="5" maxlength="4000" rows="4" class="form-control form-control-sm"></textarea>
+                </div>
+                <div class="col-12">
+                    <button class="btn btn-primary btn-sm" onclick="return confirm('Send this message? It cannot be edited or deleted afterwards.');"><i class="bi bi-send me-1"></i>Send</button>
+                </div>
+            </form>
+        </div>
+    </details>
+    }
+    else
+    {
+    <details class="card mb-3" open>
+        <summary class="card-header fw-semibold" style="cursor:pointer;"><i class="bi bi-pencil-square me-1"></i>Compose</summary>
+        <div class="card-body">
+            <form method="post" asp-page-handler="Send" class="row g-2" id="composeForm">
+                <div class="col-md-3">
+                    <label class="form-label small">Send to</label>
+                    <select name="mode" class="form-select form-select-sm" id="msgMode" onchange="msgModeChanged()">
+                        <option value="guard">One guard</option>
+                        <option value="site">All guards at a site (General notice only)</option>
+                        <option value="zone">All guards in a zone (General notice only)</option>
+                    </select>
+                </div>
+                <div class="col-md-3" data-mode="guard">
+                    <label class="form-label small">Guard</label>
+                    <select name="guardUserId" class="form-select form-select-sm">
+                        <option value="">-- pick --</option>
+                        @foreach (var g in Model.Guards)
+                        {
+                            <option value="@g.Id" selected="@(Model.To == g.Id)">@GuardIdentity.CanonicalId(g)@(string.IsNullOrEmpty(g.AssignedSite) ? "" : " - " + g.AssignedSite)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3 d-none" data-mode="site">
+                    <label class="form-label small">Site</label>
+                    <select name="siteId" class="form-select form-select-sm">
+                        @foreach (var s in Model.Sites) { <option value="@s.Id">@s.Name</option> }
+                    </select>
+                </div>
+                <div class="col-md-3 d-none" data-mode="zone">
+                    <label class="form-label small">Zone</label>
+                    <select name="zoneId" class="form-select form-select-sm">
+                        @foreach (var z in Model.Zones) { <option value="@z.Id">@z.Name</option> }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Type</label>
+                    <select name="type" class="form-select form-select-sm" id="msgType">
+                        @foreach (var t in GuardMessaging.Types) { <option value="@t">@t</option> }
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small">Subject</label>
+                    <input name="subject" required minlength="3" maxlength="200" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-3" data-mode="guard">
+                    <label class="form-label small">Linked incident OB # (optional)</label>
+                    <input name="digitalOBId" type="number" min="1" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-3" data-mode="guard">
+                    <label class="form-label small">Attendance date (optional)</label>
+                    <input name="attendanceDate" type="date" class="form-control form-control-sm" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label small">Message</label>
+                    <textarea name="body" required minlength="5" maxlength="4000" rows="4" class="form-control form-control-sm"></textarea>
+                </div>
+                <div class="col-12">
+                    <button class="btn btn-primary btn-sm" onclick="return confirm('Send this message? It cannot be edited or deleted afterwards.');"><i class="bi bi-send me-1"></i>Send</button>
+                </div>
+            </form>
+        </div>
+    </details>
+    }
+
+    <div class="card">
+        <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+            <b class="me-2">Sent</b>
+            <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+                <input type="hidden" name="tab" value="@(Model.SupTab ? "supervisors" : "")" />
+                <select name="FType" class="form-select form-select-sm" style="width:auto;">
+                    <option value="">All types</option>
+                    @foreach (var t in GuardMessaging.Types) { <option value="@t" selected="@(Model.FType == t)">@t</option> }
+                </select>
+                <select name="FGuard" class="form-select form-select-sm" style="width:auto;">
+                    <option value="">@(Model.SupTab ? "All supervisors" : "All guards")</option>
+                    @foreach (var g in Model.SupTab ? Model.Supervisors : Model.Guards) { <option value="@g.Id" selected="@(Model.FGuard == g.Id)">@(Model.SupTab ? GuardMessaging.DisplayName(g) : GuardIdentity.CanonicalId(g))</option> }
+                </select>
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="Unack" value="true" id="fUnack" checked="@Model.Unack" /><label class="form-check-label small" for="fUnack">Unacknowledged warnings</label></div>
+                <button class="btn btn-sm btn-outline-secondary">Filter</button>
+            </form>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Sent</th><th>Type</th><th>@(Model.SupTab ? "Supervisor" : "Guard")</th><th>Subject</th><th>CC</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                    @if (Model.Sent.Count == 0)
+                    {
+                        <tr><td colspan="7" class="text-muted small text-center py-3">No messages.</td></tr>
+                    }
+                    @foreach (var m in Model.Sent)
+                    {
+                        <tr>
+                            <td class="small text-nowrap">@EmergencyExitService.Eat(m.SentAt)<div class="text-muted">by @m.SenderName</div></td>
+                            <td><span class="badge @GuardMessaging.Badge(m.Type)">@m.Type</span>@if (m.BulkKey != null) { <div class="small text-muted">bulk</div> }</td>
+                            <td><a href="/Messages/History?guard=@m.GuardUserId">@m.GuardName</a></td>
+                            <td>@m.Subject @if (m.DigitalOBId != null) { <a class="small ms-1" href="@CriticalIncidents.DetailLink(m.DigitalOBId.Value)">OB #@m.DigitalOBId</a> }</td>
+                            <td class="small">@(m.RecipientRole == GuardMessaging.ToSupervisor ? "-" : m.Copies.Count > 0 ? string.Join(", ", m.Copies.Select(c => c.SupervisorName)) : (m.CcNote ?? GuardMessaging.NoSupervisor))</td>
+                            <td class="small">
+                                @if (m.AcknowledgedAt != null) { <span class="text-success">Acknowledged @EmergencyExitService.Eat(m.AcknowledgedAt)</span> }
+                                else if (m.ReadAt != null) { <span>Read @EmergencyExitService.Eat(m.ReadAt)</span> }
+                                else { <span class="text-muted">Unread</span> }
+                                @if (GuardMessaging.IsWarning(m.Type) && m.AcknowledgedAt == null) { <div class="text-danger">Not acknowledged</div> }
+                                @if (m.ResponseAt != null) { <div class="text-primary">Guard responded</div> }
+                            </td>
+                            <td><a class="btn btn-sm btn-outline-primary py-0" href="@GuardMessaging.ThreadLink(m.Id)">Open@(Model.ReplyCounts.TryGetValue(m.Id, out var rc) ? $" ({rc})" : "")</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<script>
+    function supModeChanged() {
+        var mode = document.getElementById('supMode').value;
+        document.querySelectorAll('#composeSupForm [data-smode]').forEach(function (el) { el.classList.toggle('d-none', el.getAttribute('data-smode') !== mode); });
+        var type = document.getElementById('supType');
+        if (mode !== 'one') { type.value = 'General notice'; }
+        Array.from(type.options).forEach(function (o) { o.disabled = mode !== 'one' && o.value !== 'General notice'; });
+    }
+    function msgModeChanged() {
+        var mode = document.getElementById('msgMode').value;
+        document.querySelectorAll('#composeForm [data-mode]').forEach(function (el) { el.classList.toggle('d-none', el.getAttribute('data-mode') !== mode); });
+        var type = document.getElementById('msgType');
+        if (mode !== 'guard') { type.value = 'General notice'; }
+        Array.from(type.options).forEach(function (o) { o.disabled = mode !== 'guard' && o.value !== 'General notice'; });
+    }
+</script>

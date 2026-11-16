@@ -1,0 +1,71 @@
+@model List<Zone>
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Zones";
+    var regions = ViewBag.Regions as List<Region> ?? new();
+}
+<p class="mb-1"><a href="/Ops/Settings" class="ops-muted">&larr; Settings</a></p>
+<h1>Zones</h1>
+<p class="ops-sub">A zone belongs to one region and can contain many sites.</p>
+
+<div class="ops-card">
+    <h2>Add zone</h2>
+    <form method="post" action="/Ops/Settings/Zones/Create" class="ops-filters">
+        @Html.AntiForgeryToken()
+        <div>
+            <label class="form-label" for="name">Name</label>
+            <input class="form-control" name="name" id="name" required />
+        </div>
+        <div>
+            <label class="form-label" for="description">Description</label>
+            <input class="form-control" name="description" id="description" />
+        </div>
+        <div>
+            <label class="form-label" for="regionId">Region</label>
+            <select class="form-select" name="regionId" id="regionId">
+                <option value="">Unassigned</option>
+                @foreach (var r in regions) { <option value="@r.Id">@r.Name</option> }
+            </select>
+        </div>
+        <button type="submit" class="ops-btn">Create</button>
+    </form>
+</div>
+
+<div class="ops-card">
+    <table class="ops-table">
+        <thead><tr><th>Name</th><th>Sites</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var z in Model)
+        {
+            <tr>
+                <td>
+                    <form method="post" action="/Ops/Settings/Zones/Edit" class="ops-filters" style="margin:0;">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="zoneId" value="@z.Id" />
+                        <input class="form-control" name="name" value="@z.Name" required />
+                        <input class="form-control" name="description" value="@z.Description" placeholder="Description" />
+                        <select class="form-select" name="regionId">
+                            <option value="">Unassigned</option>
+                            @foreach (var r in regions)
+                            { <option value="@r.Id" selected="@(z.RegionId == r.Id ? "selected" : null)">@r.Name</option> }
+                        </select>
+                        <button type="submit" class="ops-btn-ghost" style="padding:4px 10px;font-size:.8rem;">Save</button>
+                    </form>
+                </td>
+                <td>@(z.Sites?.Count ?? 0)</td>
+                <td>
+                    <form method="post" action="/Ops/Settings/Zones/Delete" onsubmit="return confirm('Delete this zone? Sites will become unassigned.');">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="zoneId" value="@z.Id" />
+                        <button type="submit" class="ops-btn-ghost" style="padding:4px 10px;font-size:.8rem;">Delete</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        @if (Model.Count == 0)
+        {
+            <tr><td colspan="3" class="ops-muted">No zones yet.</td></tr>
+        }
+        </tbody>
+    </table>
+</div>

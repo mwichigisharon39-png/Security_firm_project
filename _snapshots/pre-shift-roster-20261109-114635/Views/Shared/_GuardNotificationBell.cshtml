@@ -1,0 +1,71 @@
+﻿@inject Security_firm_project.Data.Security_firm_projectContext GnDb
+@using Security_firm_project.Services
+@{
+    var gnMe = await GuardMessaging.CurrentUserAsync(GnDb, User);
+    var gnRows = gnMe == null ? new List<Security_firm_project.Models.UserNotification>()
+        : GnDb.UserNotifications.Where(n => n.UserId == gnMe.Id && n.ReadAt == null).OrderByDescending(n => n.CreatedAt).Take(10).ToList();
+    var gnCount = gnMe == null ? 0 : GnDb.UserNotifications.Count(n => n.UserId == gnMe.Id && n.ReadAt == null);
+    var gnReturn = Context.Request.Path + Context.Request.QueryString;
+}
+@* Guard notification bell: unread UserNotifications; click = mark read + open; read items live in /Guard/Notifications. Live via /Guard/Messages?handler=Unread (bell field). *@
+<li class="nav-item dropdown" id="guardNotifBell">
+    <a class="nav-link position-relative dropdown-toggle-no-caret" href="#" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Notifications">
+        <i class="bi bi-bell"></i>
+        <span class="badge rounded-pill bg-danger @(gnCount > 0 ? "" : "d-none")" id="guardNotifCount" style="font-size:.6rem;">@gnCount</span>
+    </a>
+    <div class="dropdown-menu dropdown-menu-end p-0 shadow" style="width:340px;max-width:92vw;">
+        <form method="post" action="/Guard/Notifications?handler=Open" id="guardNotifOpenForm" class="d-none">@Html.AntiForgeryToken()<input type="hidden" name="id" /></form>
+        <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
+            <strong class="small">Notifications</strong>
+            <form method="post" action="/Guard/Notifications?handler=ReadAll" class="m-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@gnReturn" />
+                <button class="btn btn-link btn-sm p-0" id="guardNotifReadAll">Mark all read</button>
+            </form>
+        </div>
+        <div id="guardNotifList" style="max-height:360px;overflow-y:auto;">
+            @if (gnRows.Count == 0) { <div class="text-muted small px-3 py-3" data-empty>No new notifications.</div> }
+            @foreach (var n in gnRows)
+            {
+                <button type="button" class="dropdown-item small text-wrap py-2 border-bottom" data-notif-id="@n.Id">
+                    <i class="bi @GuardNotifications.Icon(n.Type) me-1 @(n.IsUrgent ? "text-danger" : "")"></i>@n.Message
+                    <div class="text-muted" style="font-size:.7rem;">@EmergencyExitService.Eat(n.CreatedAt)</div>
+                </button>
+            }
+        </div>
+        <a class="dropdown-item small text-center py-2" href="/Guard/Notifications">Notification history</a>
+    </div>
+</li>
+<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:1090;"><div id="guardNotifToast" class="toast" role="status" data-bs-delay="6000"><div class="toast-body small d-flex gap-2"><i class="bi bi-bell"></i><span></span></div></div></div>
+<script>
+(function () {
+    var list = document.getElementById('guardNotifList'), badge = document.getElementById('guardNotifCount'), form = document.getElementById('guardNotifOpenForm');
+    var seen = {}; list.querySelectorAll('[data-notif-id]').forEach(function (b) { seen[b.dataset.notifId] = 1; });
+    list.addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-notif-id]'); if (!b) return;
+        form.querySelector('[name=id]').value = b.dataset.notifId; form.submit();
+    });
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
+    function render(bell) {
+        badge.textContent = bell.count; badge.classList.toggle('d-none', !bell.count);
+        list.innerHTML = bell.items.length ? bell.items.map(function (n) {
+            return '<button type="button" class="dropdown-item small text-wrap py-2 border-bottom" data-notif-id="' + n.id + '"><i class="bi ' + esc(n.icon) + ' me-1' + (n.urgent ? ' text-danger' : '') + '"></i>' + esc(n.text) +
+                '<div class="text-muted" style="font-size:.7rem;">' + esc(n.at) + '</div></button>';
+        }).join('') : '<div class="text-muted small px-3 py-3">No new notifications.</div>';
+        // Subtle toast for new non-message items (messages already have their own pop-up).
+        var fresh = bell.items.filter(function (n) { return !seen[n.id] && !n.message; });
+        bell.items.forEach(function (n) { seen[n.id] = 1; });
+        if (fresh.length && window.bootstrap) {
+            var t = document.getElementById('guardNotifToast');
+            t.querySelector('span').textContent = fresh.length === 1 ? fresh[0].text : fresh.length + ' new notifications';
+            bootstrap.Toast.getOrCreateInstance(t).show();
+        }
+    }
+    function poll() {
+        fetch('/Guard/Messages?handler=Unread', { credentials: 'same-origin', cache: 'no-store' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) { if (d && d.bell) render(d.bell); }).catch(function () { });
+    }
+    setInterval(poll, 60000);
+})();
+</script>

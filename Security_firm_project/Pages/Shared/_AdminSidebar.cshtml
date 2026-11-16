@@ -1,0 +1,177 @@
+@{
+    if (!StaffAccess.IsAdminShell(User)) { return; }
+
+    var path = (Context.Request.Path.Value ?? "").ToLowerInvariant();
+    var qs = Context.Request.Query;
+    var recording = string.Equals(qs["record"].ToString(), "true", StringComparison.OrdinalIgnoreCase)
+                 || string.Equals(qs["log"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var isAdmin = User.IsInRole("Admin");
+    bool Can(string key) => isAdmin || PermissionService.Has(User, key);
+
+    string A(string key)
+    {
+        var on = key switch
+        {
+            "overview-ob" => path.StartsWith("/digitalobpages") && !recording,
+            "incidents" => path.StartsWith("/admin/incidents") || path.StartsWith("/admin/digitalob"),
+            "verify" => path.StartsWith("/incidents/verify"),
+            "complaints" => path.StartsWith("/admin/complaints"),
+            "record" => path.StartsWith("/digitalobpages") && recording,
+            "sites" => path.StartsWith("/sitepages") || path.StartsWith("/admin/sites"),
+            "regions" => path.StartsWith("/admin/regions"),
+            "zones" => path.StartsWith("/admin/zones"),
+            "roster" => path.StartsWith("/roster"),
+            "visits" => path.StartsWith("/supervisorvisitpages"),
+            "emergency" => path.StartsWith("/emergencyexits"),
+            "messages" => path.StartsWith("/messages"),
+            "patrol" => path.StartsWith("/patrol"),
+            "guards" => path == "/admin" || path == "/admin/index" || path.StartsWith("/admin/addguard") || path.StartsWith("/admin/index/"),
+            "nok" => path.StartsWith("/admin/nextofkin") || path.StartsWith("/admin/guardnextofkin"),
+            "supervisors" => path.StartsWith("/admin/supervisors") || path.StartsWith("/admin/addsupervisor"),
+            "clients" => path.StartsWith("/admin/clients") || path.StartsWith("/admin/sitechangerequests"),
+            "addclient" => path.StartsWith("/admin/addclient"),
+            "createuser" => path.StartsWith("/admin/createuser"),
+            "roles" => path.StartsWith("/admin/rolepermissions"),
+            "overview" => path.StartsWith("/admin/dashboard"),
+            "attendance" => path.StartsWith("/admin/attendance"),
+            "shifts" => path.StartsWith("/admin/shifts"),
+            "audit" => path.StartsWith("/admin/auditlogs"),
+            _ => false
+        };
+        return on ? "active" : "";
+    }
+}
+<aside class="offcanvas-lg offcanvas-start admin-sidebar" tabindex="-1" id="adminSidebar" aria-labelledby="adminSidebarLabel">
+    <div class="offcanvas-header border-bottom border-secondary d-lg-none">
+        <h2 class="offcanvas-title h6 mb-0" id="adminSidebarLabel">Admin menu</h2>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#adminSidebar" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body admin-sidebar-body p-2">
+        <nav aria-label="Admin sidebar">
+            <div class="admin-side-label">Digital OB</div>
+            @if (Can(PermissionKeys.ObView))
+            {
+            <a class="admin-side-link @A("overview-ob")" href="/DigitalOBPages/Index">
+                <i class="bi bi-journal-text"></i><span>Overview OB</span><partial name="_IncidentVerifyBadge" />
+            </a>
+            <a class="admin-side-link @A("incidents")" href="/Admin/Incidents">
+                <i class="bi bi-exclamation-triangle"></i><span>Incidents</span>
+            </a>
+            <a class="admin-side-link @A("verify")" href="/Incidents/Verify">
+                <i class="bi bi-patch-check"></i><span>Verify</span><partial name="_IncidentVerifyBadge" />
+            </a>
+            <a class="admin-side-link @A("complaints")" href="/Admin/Complaints">
+                <i class="bi bi-chat-left-dots"></i><span>Complaints</span>
+            </a>
+            }
+            @if (Can(PermissionKeys.ObCreate))
+            {
+            <a class="admin-side-link @A("record")" href="/DigitalOBPages/Index?log=true&amp;record=true#newEntryForm">
+                <i class="bi bi-plus-circle"></i><span>Record incident</span>
+            </a>
+            }
+
+            <div class="admin-side-group">
+                <div class="admin-side-label">Operations</div>
+                @if (Can(PermissionKeys.SitesManage))
+                {
+                <a class="admin-side-link @A("sites")" href="/SitePages/Index">
+                    <i class="bi bi-building"></i><span>Sites</span>
+                </a>
+                <a class="admin-side-link @A("regions")" href="/Admin/Regions">
+                    <i class="bi bi-globe2"></i><span>Regions</span>
+                </a>
+                <a class="admin-side-link @A("zones")" href="/Admin/Zones">
+                    <i class="bi bi-geo-alt-fill"></i><span>Zones</span>
+                </a>
+                }
+                @if (Can(PermissionKeys.RosterAssign))
+                {
+                <a class="admin-side-link @A("roster")" href="/Roster">
+                    <i class="bi bi-calendar2-week"></i><span>Roster</span>
+                </a>
+                }
+                @if (isAdmin)
+                {
+                <a class="admin-side-link @A("visits")" href="/SupervisorVisitPages/Index">
+                    <i class="bi bi-person-badge"></i><span>Visits</span>
+                </a>
+                <a class="admin-side-link @A("emergency")" href="/EmergencyExits/Review">
+                    <i class="bi bi-exclamation-octagon"></i><span>Emergency Exits</span><partial name="_EmergencyExitBadge" />
+                </a>
+                <a class="admin-side-link @A("messages")" href="/Messages">
+                    <i class="bi bi-envelope-paper"></i><span>Messages</span>
+                </a>
+                }
+                @if (Can(PermissionKeys.PatrolConfigure))
+                {
+                <a class="admin-side-link @A("patrol")" href="/Patrol">
+                    <i class="bi bi-signpost-split"></i><span>Patrol</span>
+                </a>
+                }
+            </div>
+
+            <div class="admin-side-group">
+                <div class="admin-side-label">People</div>
+                @if (Can(PermissionKeys.UsersCreate))
+                {
+                <a class="admin-side-link @A("createuser")" href="/Admin/CreateUser">
+                    <i class="bi bi-person-plus"></i><span>Create user</span>
+                </a>
+                <a class="admin-side-link @A("guards")" href="/Admin/Index">
+                    <i class="bi bi-people"></i><span>Guards</span>
+                </a>
+                }
+                @if (isAdmin)
+                {
+                <a class="admin-side-link @A("nok")" href="/Admin/NextOfKin">
+                    <i class="bi bi-people-fill"></i><span>Next of Kin</span>
+                </a>
+                }
+                @if (Can(PermissionKeys.UsersCreate))
+                {
+                <a class="admin-side-link @A("supervisors")" href="/Admin/Supervisors">
+                    <i class="bi bi-person-badge"></i><span>Supervisors</span>
+                </a>
+                }
+                @if (Can(PermissionKeys.ClientsManage))
+                {
+                <a class="admin-side-link @A("clients")" href="/Admin/Clients">
+                    <i class="bi bi-person-vcard"></i><span>Clients</span><partial name="_SiteChangePendingBadge" />
+                </a>
+                <a class="admin-side-link @(A("addclient") == "active" || (A("createuser") == "active" && Context.Request.Query["role"].ToString() == "Client") ? "active" : "")" href="/Admin/CreateUser?role=Client">
+                    <i class="bi bi-person-plus"></i><span>Add Client</span>
+                </a>
+                }
+            </div>
+
+            <div class="admin-side-group">
+                <div class="admin-side-label">Admin</div>
+                <a class="admin-side-link @A("overview")" href="/Admin/Dashboard">
+                    <i class="bi bi-speedometer2"></i><span>Overview</span>
+                </a>
+                @if (Can(PermissionKeys.ReportsView))
+                {
+                <a class="admin-side-link @A("attendance")" href="/Admin/Attendance">
+                    <i class="bi bi-calendar-check"></i><span>Attendance</span>
+                </a>
+                }
+                @if (Can(PermissionKeys.SettingsManage))
+                {
+                <a class="admin-side-link @A("shifts")" href="/Admin/Shifts">
+                    <i class="bi bi-clock-history"></i><span>Shifts</span>
+                </a>
+                }
+                @if (isAdmin)
+                {
+                <a class="admin-side-link @A("roles")" href="/Admin/RolePermissions">
+                    <i class="bi bi-sliders"></i><span>Roles &amp; permissions</span>
+                </a>
+                <a class="admin-side-link @A("audit")" href="/Admin/AuditLogs">
+                    <i class="bi bi-journal-check"></i><span>Logs &amp; Audit</span>
+                </a>
+                }
+            </div>
+        </nav>
+    </div>
+</aside>

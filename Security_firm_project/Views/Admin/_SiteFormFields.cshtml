@@ -1,4 +1,4 @@
-@model Security_firm_project.Models.SiteFormFieldsModel
+﻿@model Security_firm_project.Models.SiteFormFieldsModel
 @* Shared site fields (name, address, optional zone, supervisor, GPS, buffer). The caller supplies the <form> and hidden
    fields (siteId / zoneId / geofenceRadius / clientUserId). Field names match AdminController.CreateSiteUnderZone / AddSite / EditSite.
    Ids come from Model.Prefix (see SiteFormFieldsModel), so each instance is unique on the page. *@
@@ -20,14 +20,31 @@
     </div>
     @if (Model.ZoneOptions != null)
     {
+        <div class="col-md-6" data-cascade-group="@Model.Prefix">
+            <label class="form-label" for="@(Model.Prefix)-region">Region</label>
+            <select id="@(Model.Prefix)-region" data-cascade="region" data-cascade-group="@Model.Prefix" class="form-select" style="@inputStyle">
+                <option value="">All regions</option>
+                <option value="0" selected="@(Model.SelectedRegionId == null && Model.SelectedZoneId != null)">Unassigned</option>
+                @if (Model.RegionOptions != null)
+                {
+                    foreach (var r in Model.RegionOptions)
+                    {
+                        <option value="@r.Id" selected="@(Model.SelectedRegionId == r.Id)">@r.Name</option>
+                    }
+                }
+            </select>
+        </div>
         <div class="col-md-6">
             <label class="form-label" for="@(Model.Prefix)-zone">Zone</label>
-            <select id="@(Model.Prefix)-zone" name="zoneId" class="form-select" style="@inputStyle">
+            <select id="@(Model.Prefix)-zone" name="zoneId" data-cascade="zone" data-cascade-group="@Model.Prefix" class="form-select" style="@inputStyle">
                 <option value="@Model.NoneValue" selected="@(Model.SelectedZoneId == null)">- Standalone (no zone) -</option>
                 @foreach (var z in Model.ZoneOptions)
                 {
-                    <option value="@z.Id" selected="@(Model.SelectedZoneId == z.Id)">@z.Name</option>
+                    <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")" selected="@(Model.SelectedZoneId == z.Id)">@z.Name</option>
                 }
+            </select>
+        </div>
+    }
             </select>
         </div>
     }
@@ -89,5 +106,13 @@
         <div class="form-text text-muted small">
             100m base + <span id="@Model.MsId">@Model.BufferMeters</span>m buffer = <strong class="text-success"><span id="@Model.TsId">@(100 + Model.BufferMeters)</span>m</strong>
         </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <label class="form-label" for="@(Model.Prefix)-dayg"><i class="bi bi-sun me-1"></i>Day guards</label>
+        <input type="number" id="@(Model.Prefix)-dayg" name="dayGuardsRequired" class="form-control" min="0" max="50" step="1" value="@Model.DayGuards" style="@inputStyle" />
+    </div>
+    <div class="col-6 col-md-3">
+        <label class="form-label" for="@(Model.Prefix)-nightg"><i class="bi bi-moon-stars me-1"></i>Night guards</label>
+        <input type="number" id="@(Model.Prefix)-nightg" name="nightGuardsRequired" class="form-control" min="0" max="50" step="1" value="@Model.NightGuards" style="@inputStyle" />
     </div>
 </div>

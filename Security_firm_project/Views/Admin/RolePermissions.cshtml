@@ -1,0 +1,80 @@
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Roles & permissions";
+    var grid = ViewBag.Grid as Dictionary<string, Dictionary<string, bool>> ?? new();
+    var catalog = ViewBag.Catalog as (string Key, string Label, string Group)[] ?? PermissionKeys.Catalog;
+    var roles = ViewBag.GridRoles as string[] ?? PermissionKeys.GridRoles;
+    var flash = TempData["Success"] as string;
+    var error = TempData["Error"] as string;
+    string Field(string role, string key) => "perm_" + role + "_" + key.Replace('.', '_');
+    bool On(string role, string key) =>
+        grid.TryGetValue(role, out var inner) && inner.TryGetValue(key, out var allowed) && allowed;
+}
+<style>
+    .rp-table { width:100%; border-collapse:collapse; font-size:.88rem; background:#1e1e1e; }
+    .rp-table th, .rp-table td { border-bottom:1px solid #2e2e2e; padding:10px 12px; vertical-align:middle; }
+    .rp-table th { color:#9ca3af; font-weight:600; text-align:center; }
+    .rp-table th:first-child, .rp-table td:first-child { text-align:left; color:#e5e7eb; }
+    .rp-table .grp { background:#252525; color:#f38b1c; font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; font-weight:700; }
+    .rp-locked { color:#86efac; font-weight:600; }
+    .rp-wrap { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:8px; overflow:auto; }
+</style>
+
+<h1 class="h3 mb-1"><i class="bi bi-sliders me-2"></i>Roles &amp; permissions</h1>
+<p class="text-muted mb-3">These settings apply only to your organisation. The Admin column is locked on. Changes to Supervisor, Guard and Client are stored here; Office is the role those checkboxes actually gate on the admin screens.</p>
+
+@if (!string.IsNullOrEmpty(flash))
+{
+    <div class="alert alert-success py-2">@flash</div>
+}
+@if (!string.IsNullOrEmpty(error))
+{
+    <div class="alert alert-danger py-2">@error</div>
+}
+
+<form method="post" action="/Admin/RolePermissions">
+    @Html.AntiForgeryToken()
+    <div class="rp-wrap">
+        <table class="rp-table">
+            <thead>
+                <tr>
+                    <th>Permission</th>
+                    <th>Admin</th>
+                    @foreach (var role in roles)
+                    {
+                        <th>@role</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @{ var lastGroup = ""; }
+                @foreach (var item in catalog)
+                {
+                    if (item.Group != lastGroup)
+                    {
+                        lastGroup = item.Group;
+                        <tr><td class="grp" colspan="@(2 + roles.Length)">@item.Group</td></tr>
+                    }
+                    <tr>
+                        <td>
+                            <div>@item.Label</div>
+                            <div class="text-muted" style="font-size:.75rem;">@item.Key</div>
+                        </td>
+                        <td class="text-center"><span class="rp-locked"><i class="bi bi-check-lg"></i> On</span></td>
+                        @foreach (var role in roles)
+                        {
+                            <td class="text-center">
+                                <input type="hidden" name="@Field(role, item.Key)" value="false" />
+                                <input type="checkbox" class="form-check-input" name="@Field(role, item.Key)" value="true" @(On(role, item.Key) ? "checked" : null) />
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <div class="d-flex gap-2 mt-3 mb-4">
+        <a class="btn btn-secondary" href="/Admin/Dashboard">Cancel</a>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle me-1"></i>Save permissions</button>
+    </div>
+</form>

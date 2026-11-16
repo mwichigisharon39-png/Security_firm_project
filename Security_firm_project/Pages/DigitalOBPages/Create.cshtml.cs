@@ -9,7 +9,8 @@ using Security_firm_project.Services;
 
 namespace Security_firm_project.Pages.DigitalOBPages
 {
-    [Authorize(Roles = "Admin,Supervisor,Guard")]
+    [Authorize(Roles = "Admin,Supervisor,Guard,Office")]
+[HasPermission(PermissionKeys.ObCreate)]
     public class CreateModel : PageModel
     {
         private readonly Security_firm_projectContext _context;
@@ -30,7 +31,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
 
         public async Task<IActionResult> OnGetAsync()
         {
-            SiteList = new SelectList(await _context.Site.ToListAsync(), "Id", "SiteName");
+            SiteList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Site)).ToListAsync(), "Id", "SiteName");
             return Page();
         }
 
@@ -38,10 +39,11 @@ namespace Security_firm_project.Pages.DigitalOBPages
         {
             if (!ModelState.IsValid)
             {
-                SiteList = new SelectList(await _context.Site.ToListAsync(), "Id", "SiteName");
+                SiteList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Site)).ToListAsync(), "Id", "SiteName");
                 return Page();
             }
 
+            if (!await Security_firm_project.Services.SupervisorScope.CanSeeSiteAsync(_context, User, DigitalOB.SiteId)) return Forbid();
             DigitalOB.Timestamp = DateTime.UtcNow;
             IndexModel.SanitizeNewEntry(DigitalOB, User);
             _context.DigitalOB.Add(DigitalOB);

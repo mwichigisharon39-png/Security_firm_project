@@ -1,0 +1,47 @@
+@page
+@model Security_firm_project.Pages.Messages.HistoryModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Warning history";
+}
+<div class="container py-3" style="max-width:1000px;">
+    <a href="/Messages@(Model.IsSupervisor ? "?tab=supervisors" : "")" class="small">&larr; Messages</a>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-1">
+        <h4 class="mb-0"><i class="bi bi-person-badge me-1"></i>@Model.GuardName - messages &amp; warnings</h4>
+        @if (Model.Guard != null) { <a class="btn btn-sm btn-primary" href="/Messages?To=@Model.Guard.Id@(Model.IsSupervisor ? "&tab=supervisors" : "")"><i class="bi bi-send me-1"></i>New message</a> }
+    </div>
+    @if (Model.Guard?.AssignedSite != null) { <div class="text-muted small">Assigned site: @Model.Guard.AssignedSite</div> }
+
+    <div class="row g-2 my-3">
+        @foreach (var t in GuardMessaging.Types)
+        {
+            var c = Model.Stats.Last90[t];
+            <div class="col-6 col-md">
+                <div class="card text-center h-100 @(t == GuardMessaging.Written && Model.Stats.SuggestFinal ? "border-danger border-2" : "")">
+                    <div class="card-body py-2"><div class="fs-4 fw-bold">@c</div><div class="small"><span class="badge @GuardMessaging.Badge(t)">@t</span></div></div>
+                </div>
+            </div>
+        }
+    </div>
+    <div class="small text-muted mb-2">Counts are for the last 90 days. All-time messages: @Model.Stats.Total.</div>
+    @if (Model.Stats.Suggestion != null)
+    {
+        <div class="alert alert-danger py-2"><i class="bi bi-exclamation-triangle me-1"></i>@Model.Stats.Suggestion</div>
+    }
+
+    <table class="table table-sm align-middle">
+        <thead><tr><th>Sent</th><th>Type</th><th>Subject</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+            @foreach (var m in Model.Items)
+            {
+                <tr>
+                    <td class="small text-nowrap">@EmergencyExitService.Eat(m.SentAt)</td>
+                    <td><span class="badge @GuardMessaging.Badge(m.Type)">@m.Type</span></td>
+                    <td>@m.Subject</td>
+                    <td class="small">@(m.AcknowledgedAt != null ? "Acknowledged" : m.ReadAt != null ? "Read" : "Unread")@(m.ResponseAt != null ? " · responded" : "")</td>
+                    <td><a class="btn btn-sm btn-outline-primary py-0" href="@GuardMessaging.ThreadLink(m.Id)">Open</a></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

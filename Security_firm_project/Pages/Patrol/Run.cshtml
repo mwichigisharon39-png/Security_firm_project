@@ -1,0 +1,280 @@
+@page
+@model Security_firm_project.Pages.Patrol.RunModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Patrol";
+    var round = Model.Round;
+    var done = Model.Scans.Count;
+    var total = Model.Points.Count;
+}
+<style>
+    .pr-wrap { max-width: 640px; margin: 0 auto; }
+    .pr-head { border:1px solid var(--bs-border-color); border-radius:10px; padding:.75rem; background:var(--bs-tertiary-bg); }
+    .pr-timer { font-size:2rem; font-weight:800; font-variant-numeric: tabular-nums; line-height:1; }
+    .pr-timer.late { color: var(--bs-danger); }
+    .pr-big { font-size:1.1rem; padding:.8rem 1rem; font-weight:700; border-radius:10px; }
+    .pr-pt { border:1px solid var(--bs-border-color); border-radius:10px; padding:.6rem .7rem; margin-bottom:.5rem; background:var(--bs-body-bg); transition: background .2s, border-color .2s; }
+    .pr-pt.done { border-color: rgba(25,135,84,.7); background: var(--bs-success-bg-subtle); }
+    .pr-pt .ic { font-size:1.5rem; line-height:1; }
+    .pr-pt.done .ic { color: var(--bs-success); }
+    .pr-pt .meta { font-size:.75rem; color: var(--bs-secondary-color); }
+    #qrPanel { border:1px solid var(--bs-border-color); border-radius:10px; overflow:hidden; background:#000; }
+    #qrReader { width:100%; }
+    #qrReader video { width:100% !important; }
+    .pr-loc { font-size:.75rem; color: var(--bs-secondary-color); }
+</style>
+
+<div class="pr-wrap">
+    <div class="d-flex align-items-center mb-2">
+        <h4 class="mb-0"><i class="bi bi-signpost-split text-warning me-2"></i>Patrol</h4>
+        <a href="/Guard/Dashboard" class="ms-auto small text-info text-decoration-none"><i class="bi bi-house"></i> Dashboard</a>
+    </div>
+    @if (!string.IsNullOrEmpty(Model.Msg))
+    {
+        <div class="alert @(Model.MsgOk ? "alert-success" : "alert-warning") py-2">@Model.Msg</div>
+    }
+
+    @if (Model.Guard == null)
+    {
+        <div class="alert alert-warning">Your guard account could not be found. Please sign in again.</div>
+    }
+    else if (round != null)
+    {
+        var allowed = PatrolService.AllowedFor(round);
+        <div class="pr-head mb-2" id="round-@round.Id">
+            <div class="d-flex align-items-start">
+                <div class="me-2 text-truncate">
+                    <div class="fw-semibold text-truncate">@round.RouteName</div>
+                    <div class="small text-secondary text-truncate">@Model.RoundSiteName · started @PatrolService.Eat(round.StartedAt, "HH:mm") EAT · @allowed min allowed</div>
+                </div>
+                <div class="ms-auto text-end">
+                    <div class="pr-timer" id="prTimer">00:00</div>
+                    <div class="small text-secondary">elapsed</div>
+                </div>
+            </div>
+            <div class="d-flex small mt-2"><span><b id="prDone">@done</b> of <b>@total</b> checkpoints</span><span class="ms-auto pr-loc" id="prLoc"><i class="bi bi-geo-alt"></i> Getting location…</span></div>
+            <div class="progress mt-1" style="height:12px"><div class="progress-bar bg-success" id="prBar" style="width:@(total == 0 ? 0 : 100 * done / total)%"></div></div>
+        </div>
+
+        <div class="d-grid gap-2 mb-2">
+            <button type="button" class="btn btn-primary pr-big" id="btnScan"><i class="bi bi-qr-code-scan me-2"></i>Scan QR code</button>
+        </div>
+        <div id="qrPanel" class="mb-2 d-none">
+            <div id="qrReader"></div>
+            <div class="d-flex gap-2 p-2" style="background:var(--bs-tertiary-bg)">
+                <input id="qrManual" class="form-control form-control-sm" placeholder="Or type the code under the QR" autocomplete="off" />
+                <button type="button" class="btn btn-outline-info btn-sm" id="btnManual">Check</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="btnStopScan">Close</button>
+            </div>
+        </div>
+        <div id="prFeedback" class="alert d-none py-2 mb-2"></div>
+
+        <div id="prPoints">
+        @foreach (var p in Model.Points)
+        {
+            var s = Model.Scans.GetValueOrDefault(p.Id);
+            <div class="pr-pt @(s != null ? "done" : "")" id="pt-@p.Id" data-id="@p.Id">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi ic @(s != null ? "bi-check-circle-fill" : "bi-circle")"></i>
+                    <div class="flex-grow-1 text-truncate">
+                        <div class="fw-semibold text-truncate">@p.Name</div>
+                        <div class="meta pt-meta">@if (s != null) { <span>Done @PatrolService.Eat(s.ScannedAt, "HH:mm") · @(s.Method == "GPS" ? "GPS" : "QR")</span> } else if (!string.IsNullOrEmpty(p.Description)) { @p.Description }</div>
+                    </div>
+                    @if (p.HasGps)
+                    {
+                        <button type="button" class="btn btn-outline-success btn-sm pt-gps @(s != null ? "d-none" : "")"><i class="bi bi-crosshair"></i> GPS</button>
+                    }
+                    <button type="button" class="btn btn-outline-secondary btn-sm pt-note-toggle" title="Note / photo"><i class="bi bi-chat-square-text"></i></button>
+                </div>
+                <div class="pt-note mt-2 d-none">
+                    <textarea class="form-control form-control-sm mb-1" rows="2" maxlength="500" placeholder="Note (optional)">@s?.Note</textarea>
+                    <div class="d-flex gap-2 align-items-center">
+                        <input type="file" accept="image/*" capture="environment" class="form-control form-control-sm" />
+                        <button type="button" class="btn btn-primary btn-sm pt-note-save">Save</button>
+                    </div>
+                    @if (!string.IsNullOrEmpty(s?.PhotoPath)) { <div class="meta mt-1"><i class="bi bi-image"></i> Photo attached</div> }
+                </div>
+            </div>
+        }
+        </div>
+
+        <div class="d-grid gap-2 my-3">
+            <a href="@PatrolService.RecordIncidentUrl" class="btn btn-outline-warning pr-big"><i class="bi bi-exclamation-triangle me-2"></i>Report issue</a>
+            <form method="post" asp-page-handler="Finish" id="finishForm" class="d-grid">
+                <input type="hidden" name="roundId" value="@round.Id" />
+                <button class="btn btn-success pr-big"><i class="bi bi-flag-fill me-2"></i>Finish patrol</button>
+            </form>
+        </div>
+        <form id="tokForm">@Html.AntiForgeryToken()</form>
+    }
+    else
+    {
+        <div class="pr-head mb-3">
+            <div class="fw-semibold">@(Model.Site?.Name ?? "No site assigned")</div>
+            <div class="small text-secondary">@Model.CurrentShift shift now</div>
+        </div>
+        @if (Model.Site == null)
+        {
+            <div class="alert alert-info">You need an assigned site (or an open check-in) to start a patrol.</div>
+        }
+        else if (!Model.Routes.Any())
+        {
+            <div class="alert alert-info">No patrol routes are set up for @Model.Site.Name yet. Your supervisor adds them.</div>
+        }
+        @foreach (var r in Model.Routes)
+        {
+            <form method="post" asp-page-handler="Start" class="mb-2">
+                <input type="hidden" name="routeId" value="@r.Route.Id" />
+                <button class="btn @(r.ShiftOk ? "btn-primary" : "btn-outline-secondary") w-100 pr-big text-start d-flex align-items-center">
+                    <i class="bi bi-play-circle-fill me-2 fs-4"></i>
+                    <span class="flex-grow-1">
+                        Start patrol · @r.Route.Name
+                        <span class="d-block small fw-normal">@r.Points point(s) · @r.Route.AllowedMinutes min@(r.Next.HasValue ? " · scheduled " + PatrolService.Eat(r.Next, "HH:mm") : "")@(r.ShiftOk ? "" : " · " + r.Route.Shift + " shift route")</span>
+                    </span>
+                </button>
+            </form>
+        }
+        <a href="@PatrolService.RecordIncidentUrl" class="btn btn-outline-warning w-100 mb-3"><i class="bi bi-exclamation-triangle me-2"></i>Report issue</a>
+    }
+
+    @if (Model.Recent.Any())
+    {
+        <div class="gd-list mt-2" style="border:1px solid var(--bs-border-color);border-radius:8px;background:var(--bs-tertiary-bg);font-size:.82rem">
+            <div class="p-2 fw-semibold"><i class="bi bi-clock-history me-1"></i>My recent patrols</div>
+            @foreach (var r in Model.Recent)
+            {
+                <div class="d-flex align-items-center gap-2 px-2 py-1 border-top">
+                    <span class="text-truncate">@PatrolService.Eat(r.FinishedAt ?? r.ScheduledFor, "ddd HH:mm") · @r.RouteName</span>
+                    <span class="ms-auto">@r.DonePoints/@r.TotalPoints</span>
+                    <span class="badge @PatrolService.StatusBadge(r.Status)">@PatrolService.StatusText(r.Status)</span>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@section Scripts {
+    @if (round != null)
+    {
+        <script src="~/lib/html5-qrcode/html5-qrcode.min.js"></script>
+        <script>
+        (function () {
+            var roundId = @round.Id;
+            var startedMs = @(round.StartedAt.HasValue ? new DateTimeOffset(DateTime.SpecifyKind(round.StartedAt.Value, DateTimeKind.Utc)).ToUnixTimeMilliseconds() : 0);
+            var allowedMs = @(PatrolService.AllowedFor(round)) * 60000;
+            var total = @total;
+            var token = document.querySelector('#tokForm input[name="__RequestVerificationToken"]').value;
+            var timer = document.getElementById('prTimer');
+            var fb = document.getElementById('prFeedback');
+            var locEl = document.getElementById('prLoc');
+
+            function pad(n) { return (n < 10 ? '0' : '') + n; }
+            function tick() {
+                var ms = Math.max(0, Date.now() - startedMs), s = Math.floor(ms / 1000);
+                var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+                timer.textContent = (h > 0 ? h + ':' + pad(m) : pad(m)) + ':' + pad(s % 60);
+                timer.classList.toggle('late', ms > allowedMs);
+            }
+            tick(); setInterval(tick, 1000);
+            var sm = sessionStorage.getItem('patrolScanMsg');
+            if (sm) { sessionStorage.removeItem('patrolScanMsg'); setTimeout(function () { show(/checked\./i.test(sm), sm); }, 0); }
+
+            // Location: captured silently and sent with each check. Coordinates are never displayed.
+            var pos = null;
+            if (navigator.geolocation) {
+                navigator.geolocation.watchPosition(function (p) {
+                    pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+                    locEl.innerHTML = '<i class="bi bi-geo-alt-fill text-success"></i> Location captured (±' + Math.round(p.coords.accuracy) + 'm)';
+                }, function () {
+                    locEl.innerHTML = '<i class="bi bi-geo-alt text-warning"></i> Location off – QR still works';
+                }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+            } else { locEl.textContent = 'No location on this device'; }
+
+            function show(ok, msg) {
+                fb.className = 'alert py-2 mb-2 ' + (ok ? 'alert-success' : 'alert-warning');
+                fb.textContent = msg;
+                clearTimeout(show._t); show._t = setTimeout(function () { fb.classList.add('d-none'); }, 6000);
+            }
+            function post(handler, data) {
+                var fd = data instanceof FormData ? data : new FormData();
+                if (!(data instanceof FormData)) Object.keys(data || {}).forEach(function (k) { fd.append(k, data[k]); });
+                fd.append('roundId', roundId);
+                fd.append('__RequestVerificationToken', token);
+                if (pos && !fd.has('lat')) { fd.append('lat', pos.lat); fd.append('lng', pos.lng); fd.append('acc', pos.acc); }
+                return fetch('?handler=' + handler, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+            }
+            function markDone(res) {
+                if (!res.checkpointId) return;
+                var el = document.getElementById('pt-' + res.checkpointId);
+                if (!el) return;
+                el.classList.add('done');
+                var ic = el.querySelector('.ic'); ic.classList.remove('bi-circle'); ic.classList.add('bi-check-circle-fill');
+                var g = el.querySelector('.pt-gps'); if (g) g.classList.add('d-none');
+                var now = new Date();
+                el.querySelector('.pt-meta').textContent = 'Done ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+                document.getElementById('prDone').textContent = res.done;
+                document.getElementById('prBar').style.width = (total ? Math.round(100 * res.done / total) : 0) + '%';
+                if (navigator.vibrate) navigator.vibrate(120);
+            }
+
+            // ---- QR scanning (html5-qrcode bundled under wwwroot/lib; uses the native BarcodeDetector when the browser has it)
+            var panel = document.getElementById('qrPanel'), scanner = null, busy = false;
+            function stopScan() {
+                panel.classList.add('d-none');
+                if (scanner) { var s = scanner; scanner = null; s.stop().then(function () { s.clear(); }).catch(function () { }); }
+            }
+            function handleCode(text, typed) {
+                if (busy) return; busy = true;
+                post('Scan', { code: text, typed: typed ? 'true' : 'false' }).then(function (res) {
+                    show(res.ok, res.message);
+                    if (res.ok) { markDone(res); stopScan(); if (res.done >= total) show(true, res.message + ' All checkpoints done – tap Finish patrol.'); }
+                }).catch(function () { show(false, 'Could not reach the server. Check your connection and scan again.'); })
+                  .finally(function () { setTimeout(function () { busy = false; }, 1500); });
+            }
+            document.getElementById('btnScan').addEventListener('click', function () {
+                panel.classList.remove('d-none');
+                if (scanner) return;
+                if (typeof Html5Qrcode === 'undefined') { show(false, 'Scanner not available. Type the code instead.'); return; }
+                scanner = new Html5Qrcode('qrReader', { verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
+                scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: function (w, h) { var m = Math.floor(Math.min(w, h) * 0.7); return { width: m, height: m }; } },
+                    function (text) { handleCode(text, false); }, function () { })
+                    .catch(function (e) { scanner = null; show(false, 'Camera not available (' + (e && e.message ? e.message : e) + '). Type the code under the QR instead.'); });
+            });
+            document.getElementById('btnStopScan').addEventListener('click', stopScan);
+            document.getElementById('btnManual').addEventListener('click', function () {
+                var v = document.getElementById('qrManual').value.trim();
+                if (v) handleCode(v, true);
+            });
+
+            // ---- per point: GPS check, note / photo
+            document.querySelectorAll('.pr-pt').forEach(function (el) {
+                var id = el.getAttribute('data-id');
+                var g = el.querySelector('.pt-gps');
+                if (g) g.addEventListener('click', function () {
+                    if (!pos) { show(false, 'Location not ready yet. Allow location access and wait a few seconds.'); return; }
+                    g.disabled = true;
+                    post('Gps', { checkpointId: id }).then(function (res) { show(res.ok, res.message); if (res.ok) markDone(res); })
+                        .catch(function () { show(false, 'Could not reach the server.'); })
+                        .finally(function () { g.disabled = false; });
+                });
+                el.querySelector('.pt-note-toggle').addEventListener('click', function () { el.querySelector('.pt-note').classList.toggle('d-none'); });
+                el.querySelector('.pt-note-save').addEventListener('click', function () {
+                    var box = el.querySelector('.pt-note'), fd = new FormData();
+                    fd.append('checkpointId', id);
+                    fd.append('note', box.querySelector('textarea').value);
+                    var f = box.querySelector('input[type=file]').files[0]; if (f) fd.append('photo', f);
+                    fd.append('lat', ''); // notes do not need a fresh position
+                    post('Note', fd).then(function (res) { show(res.ok, res.message); if (res.ok) box.classList.add('d-none'); })
+                        .catch(function () { show(false, 'Could not save. Check your connection.'); });
+                });
+            });
+
+            document.getElementById('finishForm').addEventListener('submit', function (e) {
+                var left = total - parseInt(document.getElementById('prDone').textContent || '0', 10);
+                if (left > 0 && !confirm(left + ' checkpoint(s) not checked yet. Finish anyway? They will be reported as missed.')) e.preventDefault();
+            });
+        })();
+        </script>
+    }
+}

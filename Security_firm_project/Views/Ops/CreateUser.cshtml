@@ -1,0 +1,680 @@
+@using Security_firm_project.Services
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Add user";
+    var sites = ViewBag.AvailableSites as List<Site> ?? new();
+    var zones = ViewBag.AvailableZones as List<Zone> ?? new();
+    var regions = ViewBag.AvailableRegions as List<Region> ?? new();
+    var properties = ViewBag.AvailableProperties as List<Property> ?? new();
+    var allowed = ViewBag.AllowedRoles as List<string> ?? new List<string> { "Guard" };
+    var selected = ViewBag.SelectedRole as string ?? allowed.FirstOrDefault() ?? "Guard";
+    var step = ViewBag.WizardStep is int st ? st : 1;
+    var input = ViewBag.Input as UserProvisionRequest;
+    var nok = ViewBag.Nok as NextOfKinInput ?? new NextOfKinInput();
+    var cc = ViewBag.ClientContact as Security_firm_project.Controllers.ClientContactInput ?? new Security_firm_project.Controllers.ClientContactInput();
+    var ticked = ViewBag.TickedPerms as List<string>;
+    var baselines = ViewBag.PermBaselines as Dictionary<string, Dictionary<string, bool>> ?? new();
+    var stepErrors = ViewBag.StepErrors as List<KeyValuePair<int, string>> ?? new();
+    var inviteLink = TempData["InviteLink"] as string;
+    var inviteEmail = TempData["InviteEmail"] as string;
+    var inviteEmailed = TempData["InviteEmailed"] is bool b && b;
+    var inviteEmailError = TempData["InviteEmailError"] as string;
+    var inviteKind = TempData["InviteKind"] as string ?? "invite";
+    var emailConfigured = ViewBag.EmailConfigured is bool ec && ec;
+    string[] stepNames = { "", "Role", "Details", "Credentials", "Access", "Review" };
+    bool PermOn(string role, string key) => ticked != null
+        ? ticked.Contains(key, StringComparer.OrdinalIgnoreCase)
+        : (baselines.TryGetValue(role, out var bl) && bl.TryGetValue(key, out var v) && v);
+    bool InList(List<int>? list, int id) => list != null && list.Contains(id);
+    bool mustChange = input?.MustChangePassword ?? true;
+    IEnumerable<string> ErrorsFor(int s) => stepErrors.Where(e => e.Key == s).Select(e => e.Value);
+    var roleInfo = new (string Role, string Icon, string Title, string Desc)[]
+    {
+        ("Guard", "bi-shield-check", "Guard", "Signs in on the guard app with a username and phone / password. Deployed to one site."),
+        ("Supervisor", "bi-person-badge", "Supervisor", "Heads regions, zones or sites. Can get extra or fewer permissions than the role default."),
+        ("Client", "bi-buildings", "Client", "Property owner. Signs in on the client portal and sees their own sites."),
+        ("Admin", "bi-person-gear", "Admin", "Full access to this organisation on the Staff & Admin login."),
+    };
+}
+<style>
+    .wz-steps { display:flex; align-items:center; margin:0 0 14px; padding:12px 14px; background:var(--rl-card); border:1px solid color-mix(in srgb, var(--rl-accent) 20%, transparent); border-radius:12px; overflow-x:auto; }
+    .wz-step { display:flex; align-items:center; gap:8px; color:var(--rl-muted); font-size:.78rem; font-weight:650; white-space:nowrap; background:none; border:0; padding:0; }
+    .wz-step[disabled] { cursor:default; }
+    .wz-num { width:26px; height:26px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; border:1.5px solid color-mix(in srgb, var(--rl-accent) 30%, transparent); font-size:.75rem; font-weight:700; flex:0 0 26px; }
+    .wz-step.is-done { color:#7dcea0; cursor:pointer; }
+    .wz-step.is-done .wz-num { background:color-mix(in srgb, #7dcea0 22%, transparent); border-color:#7dcea0; color:#7dcea0; }
+    .wz-step.is-current { color:var(--rl-fg); }
+    .wz-step.is-current .wz-num { background:var(--rl-accent); border-color:var(--rl-accent); color:#fff; }
+    .wz-step.has-error .wz-num { border-color:#f87171; color:#f87171; background:color-mix(in srgb, #f87171 15%, transparent); }
+    .wz-line { flex:1; height:1px; background:color-mix(in srgb, var(--rl-accent) 28%, transparent); margin:0 10px; min-width:12px; }
+    .wz-recap { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:.82rem; color:var(--rl-muted); margin:0 0 14px; padding:10px 12px; background:color-mix(in srgb, var(--rl-accent) 8%, transparent); border-radius:8px; }
+    .wz-recap strong { color:var(--rl-fg); font-weight:650; }
+    .wz-panel { display:none; }
+    .wz-panel.is-on { display:block; }
+    .wz-req { color:#f87171; }
+    .wz-role-select { max-width:28rem; }
+    .wz-role-desc { font-size:.85rem; margin:10px 0 0; min-height:2.4em; }
+    .wz-chips { display:flex; flex-wrap:wrap; gap:8px; }
+    .wz-chip { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:5px 11px 5px 8px; font-size:.8rem; font-weight:600; border:1px solid color-mix(in srgb, var(--rl-accent) 32%, transparent); cursor:pointer; margin:0; }
+    .wz-chip input { display:none; }
+    .wz-chip .k { font-size:.62rem; letter-spacing:.06em; text-transform:uppercase; color:var(--rl-muted); border:1px solid color-mix(in srgb, var(--rl-accent) 32%, transparent); border-radius:999px; padding:0 6px; }
+    .wz-chip:has(input:checked) { background:color-mix(in srgb, var(--rl-accent) 22%, transparent); border-color:var(--rl-accent); }
+    .wz-chip:has(input:checked)::after { content:"\2713"; font-size:.75rem; color:var(--rl-link); }
+    .wz-perms { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; }
+    .wz-perm { border:1px solid color-mix(in srgb, var(--rl-accent) 18%, transparent); border-radius:10px; padding:10px 12px; }
+    .wz-perm .g { font-size:.66rem; letter-spacing:.07em; text-transform:uppercase; color:var(--rl-muted); font-weight:700; margin-bottom:4px; }
+    .wz-perm code { font-size:.7rem; color:var(--rl-muted); }
+    .wz-note { font-size:.8rem; padding:8px 12px; border-radius:8px; border:1px solid color-mix(in srgb, var(--rl-accent) 30%, transparent); background:color-mix(in srgb, var(--rl-accent) 8%, transparent); margin-bottom:12px; }
+    .wz-toggle { display:flex; justify-content:space-between; align-items:center; gap:12px; border:1px solid color-mix(in srgb, var(--rl-accent) 18%, transparent); border-radius:10px; padding:10px 12px; }
+    .wz-toggle .form-check-input { width:2.4em; height:1.25em; }
+    .wz-review { width:100%; font-size:.86rem; }
+    .wz-review th { width:34%; color:var(--rl-muted); font-weight:600; padding:6px 8px; vertical-align:top; }
+    .wz-review td { padding:6px 8px; }
+    .wz-review tr.sec td { padding-top:14px; font-size:.68rem; letter-spacing:.07em; text-transform:uppercase; font-weight:700; color:var(--rl-link); }
+    .wz-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:14px; }
+    .wz-hint { font-size:.75rem; color:var(--rl-muted); margin-top:4px; }
+</style>
+
+<p class="mb-1" style="font-size:.8rem;"><a href="/Ops/Users" class="ops-muted">Users</a> <span class="ops-muted">›</span> Add user</p>
+<div class="d-flex align-items-center gap-2 flex-wrap">
+    <h1 class="mb-0">Add user</h1>
+    <span class="ops-badge" id="wzRoleBadge">@(string.IsNullOrEmpty(selected) ? "—" : selected)</span>
+</div>
+<p class="ops-sub">Five steps: pick the role, then the details, login credentials and access for that role, then review and create. New accounts belong to this organisation only.</p>
+
+@if (inviteEmailed)
+{
+    <div class="alert alert-success py-2"><i class="bi bi-envelope-check-fill me-1"></i>@(inviteKind == "password" ? "Set-password e-mail sent" : "Invitation emailed") to @inviteEmail.</div>
+}
+@if (!string.IsNullOrEmpty(inviteLink))
+{
+    <div class="alert @(string.IsNullOrEmpty(inviteEmailError) ? "alert-info" : "alert-danger")">
+        @if (!string.IsNullOrEmpty(inviteEmailError))
+        {
+            <div><strong>Could not email @inviteEmail.</strong> @inviteEmailError Share the link manually:</div>
+        }
+        else
+        {
+            <div>Share this link with @inviteEmail (valid 72 hours):</div>
+        }
+        <div class="input-group mt-2">
+            <input id="inviteLink" type="text" class="form-control form-control-sm" value="@inviteLink" readonly />
+            <button class="btn btn-outline-secondary btn-sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('inviteLink').value)">Copy</button>
+        </div>
+    </div>
+}
+@if (stepErrors.Count > 0)
+{
+    <div class="alert alert-danger py-2" id="wzErrors">
+        <div class="fw-semibold mb-1">Please fix the following before creating the user:</div>
+        @foreach (var e in stepErrors.OrderBy(e => e.Key))
+        {
+            <div><i class="bi bi-x-circle me-1"></i>Step @e.Key · @stepNames[Math.Clamp(e.Key, 1, 5)]: @e.Value</div>
+        }
+    </div>
+}
+
+<nav class="wz-steps" aria-label="Wizard steps">
+    @for (var i = 1; i <= 5; i++)
+    {
+        if (i > 1) { <span class="wz-line"></span> }
+        <button type="button" class="wz-step @(ErrorsFor(i).Any() ? "has-error" : null)" data-goto="@i"><span class="wz-num">@i</span><span>@stepNames[i]</span></button>
+    }
+</nav>
+<div class="wz-recap" id="wzRecap">
+    <span>Role <strong data-recap="role">@(string.IsNullOrEmpty(selected) ? "—" : selected)</strong></span>
+    <span>Name <strong data-recap="name">—</strong></span>
+    <span>Login <strong data-recap="login">—</strong></span>
+    <span>Phone <strong data-recap="phone">—</strong></span>
+</div>
+
+<form method="post" action="/Ops/Users/Create" autocomplete="off" id="wzForm" novalidate data-start-step="@step" data-email-configured="@(emailConfigured ? "1" : "0")">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="Role" id="Role" value="@selected" />
+
+    @* ---------- Step 1 · Role ---------- *@
+    <section class="ops-card mb-3 wz-panel" data-step="1">
+        <h2 class="h6 mb-1">Step 1 · Role</h2>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Choose the role first. The next steps change to match it.</p>
+        <label class="form-label" for="wzRoleSelect">Role <span class="wz-req">*</span></label>
+        <select class="form-select wz-role-select" id="wzRoleSelect" required>
+            <option value="">Select a role</option>
+            @foreach (var r in roleInfo.Where(r => allowed.Contains(r.Role)))
+            {
+                <option value="@r.Role" data-desc="@r.Desc" selected="@(r.Role == selected)">@r.Title</option>
+            }
+        </select>
+        <p class="ops-muted wz-role-desc" id="wzRoleDesc">The next steps change to match the role you pick.</p>
+        <p class="ops-muted mb-0" style="font-size:.8rem;margin-top:10px;">Property Admin is coming soon and is not in this list.</p>
+    </section>
+
+    @* ---------- Step 2 · Details ---------- *@
+    <section class="ops-card mb-3 wz-panel" data-step="2" data-role="Guard">
+        <h2 class="h6 mb-1">Step 2 · Guard details</h2>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Personal details. Login credentials are set on the next step.</p>
+        @foreach (var e in ErrorsFor(2)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label" for="GuardName">Guard name <span class="wz-req">*</span></label>
+                <input class="form-control" id="GuardName" name="GuardName" value="@input?.GuardName" required pattern="[A-Za-z0-9_\-]+" title="Letters, numbers, '-' or '_' (no spaces or dots)" placeholder="e.g. Ronoo" data-rv="Guard name" data-recap-src="name" />
+                <div class="wz-hint">Used to build the login username. Letters, numbers, '-' or '_'.</div>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="GuardPhone">Phone <span class="wz-req">*</span></label>
+                <input type="tel" class="form-control" id="GuardPhone" name="Phone" value="@input?.Phone" required placeholder="e.g. 0712345678" data-rv="Phone" data-recap-src="phone" />
+                <div class="wz-hint">Also the default sign-in secret if you leave the password blank.</div>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="GuardEmail">Email <span class="ops-muted">(optional)</span></label>
+                <input type="email" class="form-control" id="GuardEmail" name="GuardEmail" value="@input?.GuardEmail" data-rv="Email" />
+            </div>
+        </div>
+    </section>
+
+    <section class="ops-card mb-3 wz-panel" data-step="2" data-role="Supervisor Admin">
+        <h2 class="h6 mb-1">Step 2 · <span data-role-word></span> details</h2>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Who this person is. The login email and password are set on the next step.</p>
+        @foreach (var e in ErrorsFor(2)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="FullName">Name / username</label>
+                <input class="form-control" id="FullName" name="FullName" value="@input?.FullName" maxlength="100" data-rv="Name / username" data-recap-src="name" />
+                <div class="wz-hint">Optional. Saved as their username, so it must be unique.</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="StaffPhone">Phone</label>
+                <input type="tel" class="form-control" id="StaffPhone" name="Phone" value="@input?.Phone" data-rv="Phone" data-recap-src="phone" />
+            </div>
+        </div>
+    </section>
+
+    <section class="ops-card mb-3 wz-panel" data-step="2" data-role="Client">
+        <h2 class="h6 mb-1">Step 2 · Client contact details</h2>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">The property owner and how to reach them. The login email is set on the next step.</p>
+        @foreach (var e in ErrorsFor(2)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="Company">Client / company name</label>
+                <input class="form-control" id="Company" name="Company" value="@input?.Company" maxlength="100" data-rv="Client / company" data-recap-src="name" />
+                <div class="wz-hint">Optional. Saved as the client's username.</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="ccName">Contact person</label>
+                <input class="form-control" id="ccName" name="cc.ContactName" value="@cc.ContactName" maxlength="150" placeholder="e.g. Jane Mwangi" data-rv="Contact person" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="ClientPhone">Contact phone</label>
+                <input type="tel" class="form-control" id="ClientPhone" name="Phone" value="@input?.Phone" placeholder="e.g. 0712345678" data-rv="Contact phone" data-recap-src="phone" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="ccEmail">Contact email</label>
+                <input type="email" class="form-control" id="ccEmail" name="cc.ContactEmail" value="@cc.ContactEmail" maxlength="150" placeholder="If different from the login email" data-rv="Contact email" />
+            </div>
+            <div class="col-12">
+                <label class="form-label" for="ccAddr">Address / location</label>
+                <input class="form-control" id="ccAddr" name="cc.Address" value="@cc.Address" maxlength="300" placeholder="e.g. Plot 12, Kiambu Road, Nairobi" data-rv="Address / location" />
+            </div>
+            <div class="col-12">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="ccApply" name="cc.ApplyToProperties" value="true" @(cc.ApplyToProperties ? "checked" : null) />
+                    <input type="hidden" name="cc.ApplyToProperties" value="false" />
+                    <label class="form-check-label" for="ccApply">Use the contact person, email and address for the properties linked on step 4 (fills empty fields only)</label>
+                </div>
+                <div class="wz-hint">The phone is saved on the client's account. Contact person, contact email and address are stored on the client's linked properties, so link at least one property on step 4 to keep them.</div>
+            </div>
+        </div>
+    </section>
+
+    <section class="ops-card mb-3 wz-panel" data-step="2" data-role="Guard Supervisor">
+        <h2 class="h6 mb-1"><i class="bi bi-people-fill"></i> Next of kin
+            <span data-role="Guard" class="wz-req" style="font-size:.75rem;">required for guards</span>
+            <span data-role="Supervisor" class="ops-muted fw-normal" style="font-size:.75rem;">(optional for supervisors)</span>
+        </h2>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Emergency contact. <span data-role="Guard">Full name, relationship and phone are required.</span><span data-role="Supervisor">Leave blank to skip; if you enter anything, the full name and phone are required.</span></p>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label" for="nokFullName">Full name <span class="wz-req" data-role="Guard">*</span></label>
+                <input class="form-control" id="nokFullName" name="nok.FullName" value="@nok.FullName" maxlength="150" data-rv="Next of kin" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="nokRel">Relationship <span class="wz-req" data-role="Guard">*</span></label>
+                <select class="form-select" id="nokRel" name="nok.Relationship" data-rv="Next of kin relationship">
+                    <option value="">—</option>
+                    @foreach (var rel in NextOfKinInput.Relationships)
+                    {
+                        <option value="@rel" selected="@(nok.Relationship == rel ? "selected" : null)">@rel</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-4" id="nokRelDetailWrap">
+                <label class="form-label" for="nokRelDetail">If other, describe</label>
+                <input class="form-control" id="nokRelDetail" name="nok.RelationshipDetail" value="@nok.RelationshipDetail" maxlength="60" placeholder="e.g. Uncle" data-rv="Next of kin relationship detail" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="nokPhone">Phone <span class="wz-req" data-role="Guard">*</span></label>
+                <input type="tel" class="form-control" id="nokPhone" name="nok.PhoneNumber" value="@nok.PhoneNumber" placeholder="0712 345 678" data-rv="Next of kin phone" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="nokEmail">Email</label>
+                <input type="email" class="form-control" id="nokEmail" name="nok.Email" value="@nok.Email" data-rv="Next of kin email" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="nokAddr">Physical address</label>
+                <input class="form-control" id="nokAddr" name="nok.PhysicalAddress" value="@nok.PhysicalAddress" maxlength="300" data-rv="Next of kin address" />
+            </div>
+        </div>
+    </section>
+
+    @* ---------- Step 3 · Credentials ---------- *@
+    <section class="ops-card mb-3 wz-panel" data-step="3" data-role="Guard">
+        <h2 class="h6 mb-1"><i class="bi bi-key"></i> Step 3 · Login credentials</h2>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">The dedicated place for the guard's work ID, username and sign-in password.</p>
+        @foreach (var e in ErrorsFor(3)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="WorkId">Work ID / service number <span class="wz-req">*</span></label>
+                <input class="form-control" id="WorkId" name="WorkId" value="@input?.WorkId" required maxlength="30" pattern="[A-Za-z0-9_\-]+" title="Letters, numbers, '-' or '_'" placeholder="e.g. 202" data-rv="Work ID" />
+                <div class="wz-hint">Unique in this organisation.</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="guardLogin">Login username</label>
+                <input class="form-control" id="guardLogin" readonly tabindex="-1" style="font-family:monospace;" data-rv="Login username" />
+                <div class="wz-hint">Built automatically as <code>Name.WorkId</code>.</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="GuardPassword">Password</label>
+                <input type="password" class="form-control" id="GuardPassword" name="Password" autocomplete="new-password" placeholder="Leave blank to use their phone number" data-rv="Password" data-rv-empty="Their phone number (default)" />
+                <partial name="_PasswordChecklist" model='new PasswordChecklistModel("GuardPassword")' />
+            </div>
+            <div class="col-12">
+                <div class="wz-toggle">
+                    <div>
+                        <div class="fw-semibold">Must change on first login</div>
+                        <div class="wz-hint mt-0">The guard is asked to set a new password before they can use the app.</div>
+                    </div>
+                    <div class="form-check form-switch m-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="GuardMustChange" name="MustChangePassword" value="true" @(mustChange ? "checked" : null) data-rv="Must change on first login" data-rv-bool="1" />
+                        <input type="hidden" name="MustChangePassword" value="false" />
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="ops-card mb-3 wz-panel" data-step="3" data-role="Supervisor Client Admin">
+        <h2 class="h6 mb-1"><i class="bi bi-key"></i> Step 3 · Login credentials</h2>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">They sign in with this email. <span data-role="Admin" class="wz-inline">Admins use the Staff &amp; Admin login.</span></p>
+        @foreach (var e in ErrorsFor(3)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="Email">Email (login) <span class="wz-req">*</span></label>
+                <input type="email" class="form-control" id="Email" name="Email" value="@input?.Email" required data-rv="Email (login)" data-recap-src="login" />
+            </div>
+            <div class="col-md-6" id="tempPwWrap">
+                <label class="form-label" for="TemporaryPassword">Temporary password</label>
+                <input type="password" class="form-control" id="TemporaryPassword" name="TemporaryPassword" autocomplete="new-password" placeholder="Leave blank to send a set-password link" data-rv="Password" data-rv-empty="Set-password link (valid 72 hours)" />
+                <partial name="_PasswordChecklist" model='new PasswordChecklistModel("TemporaryPassword")' />
+                @if (!emailConfigured)
+                {
+                    <div class="wz-hint">E-mail is not set up, so a set-password link is shown for you to copy and share.</div>
+                }
+            </div>
+            <div class="col-12" data-role="Client">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="InviteClient" name="InviteClient" value="true" @(input?.InviteClient == true ? "checked" : null) data-rv="Registration invitation instead" data-rv-bool="1" />
+                    <input type="hidden" name="InviteClient" value="false" />
+                    <label class="form-check-label" for="InviteClient">Send a registration invitation instead (the client fills in their details and sets their own password)</label>
+                </div>
+            </div>
+            <div class="col-12" id="staffMustChangeWrap">
+                <div class="wz-toggle">
+                    <div>
+                        <div class="fw-semibold">Must change on first login</div>
+                        <div class="wz-hint mt-0">Applies when you set a temporary password. With a set-password link they choose their own.</div>
+                    </div>
+                    <div class="form-check form-switch m-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="StaffMustChange" name="MustChangePassword" value="true" @(mustChange ? "checked" : null) data-rv="Must change on first login" data-rv-bool="1" />
+                        <input type="hidden" name="MustChangePassword" value="false" />
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    @* ---------- Step 4 · Access ---------- *@
+    <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Guard">
+        <h2 class="h6 mb-1">Step 4 · Deployment</h2>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Property and site are optional. You can leave them empty and assign the guard later. If you pick a property, the site list is limited to that property. Assign shifts later on the Roster.</p>
+        @foreach (var e in ErrorsFor(4)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="guardProperty">Property <span class="ops-muted fw-normal">(optional)</span></label>
+                <select class="form-select" id="guardProperty">
+                    <option value="">All properties</option>
+                    @foreach (var p in properties)
+                    {
+                        <option value="@p.Id">@p.Name</option>
+                    }
+                    <option value="none">Sites without a property</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="SiteId">Site <span class="ops-muted fw-normal">(optional)</span></label>
+                <select class="form-select" id="SiteId" name="SiteId" data-rv="Site" data-rv-empty="Unassigned">
+                    <option value="">Unassigned (assign later)</option>
+                    @foreach (var s in sites)
+                    {
+                        <option value="@s.Id" data-property="@(s.PropertyId?.ToString() ?? "none")" selected="@(input?.SiteId == s.Id ? "selected" : null)">@(s.Name + (s.Property != null ? " — " + s.Property.Name : "") + (s.Zone != null ? " (" + s.Zone.Name + ")" : ""))</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <details class="mt-3">
+            <summary class="fw-semibold" style="cursor:pointer;">Permissions <span class="ops-muted fw-normal">(optional)</span></summary>
+            <div class="wz-note mt-2"><i class="bi bi-info-circle"></i> Ticked = what guards can do today. Unticking removes it for this guard only.</div>
+            <div class="wz-perms" data-rv-list="Permissions">
+                @foreach (var key in PermissionKeys.OverridableKeysFor("Guard"))
+                {
+                    <label class="wz-perm d-block">
+                        <div class="g">@PermissionKeys.GroupOf(key)</div>
+                        <input type="hidden" name="permsShown" value="@key" />
+                        <input class="form-check-input me-1" type="checkbox" name="perms" value="@key" @(PermOn("Guard", key) ? "checked" : null) data-label="@PermissionKeys.UserLabel("Guard", key)" />
+                        <span class="fw-semibold">@PermissionKeys.UserLabel("Guard", key)</span>
+                        <div><code>@key</code></div>
+                    </label>
+                }
+            </div>
+        </details>
+    </section>
+
+    <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Supervisor">
+        <h2 class="h6 mb-1"><i class="bi bi-diagram-3"></i> Step 4 · Responsibilities</h2>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Regions, zones and sites this supervisor heads. You can pick more than one. Heading a region covers every zone and site in it; heading a zone covers every site in that zone.</p>
+        @foreach (var e in ErrorsFor(4)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
+        <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Regions</div>
+        <div class="wz-chips mb-3" data-rv-list="Heads regions">
+            @if (regions.Count == 0) { <span class="ops-muted" style="font-size:.8rem;">No regions yet.</span> }
+            @foreach (var r in regions)
+            {
+                <label class="wz-chip"><input type="checkbox" name="ScopeRegionIds" value="@r.Id" @(InList(input?.ScopeRegionIds, r.Id) ? "checked" : null) data-label="@r.Name" /><span class="k">Region</span>@r.Name</label>
+            }
+        </div>
+        <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Zones</div>
+        <div class="wz-chips mb-3" data-rv-list="Heads zones">
+            @if (zones.Count == 0) { <span class="ops-muted" style="font-size:.8rem;">No zones yet.</span> }
+            @foreach (var z in zones)
+            {
+                <label class="wz-chip"><input type="checkbox" name="ScopeZoneIds" value="@z.Id" @(InList(input?.ScopeZoneIds, z.Id) ? "checked" : null) data-label="@z.Name" /><span class="k">Zone</span>@z.Name</label>
+            }
+        </div>
+        <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Individual sites</div>
+        <div class="wz-chips" data-rv-list="Heads sites">
+            @if (sites.Count == 0) { <span class="ops-muted" style="font-size:.8rem;">No sites yet.</span> }
+            @foreach (var s in sites)
+            {
+                <label class="wz-chip"><input type="checkbox" name="ScopeSiteIds" value="@s.Id" @(InList(input?.ScopeSiteIds, s.Id) ? "checked" : null) data-label="@s.Name" /><span class="k">Site</span>@s.Name</label>
+            }
+        </div>
+        <div class="wz-hint mt-2">Optional. You can leave this empty and set responsibilities later. A site keeps one direct supervisor, so picking a site here replaces its current one.</div>
+    </section>
+
+    <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Supervisor">
+        <h2 class="h6 mb-2"><i class="bi bi-sliders"></i> Extra roles &amp; permissions</h2>
+        <div class="wz-note"><i class="bi bi-info-circle"></i> These start ticked with what every supervisor can do today. Changes on this page apply to <strong>this supervisor only</strong>. Organisation-wide defaults are in <a href="/Ops/Settings/Permissions">Settings → Roles &amp; permissions</a>.</div>
+        <div class="wz-perms" data-rv-list="Permissions">
+            @foreach (var key in PermissionKeys.OverridableKeysFor("Supervisor"))
+            {
+                <label class="wz-perm d-block">
+                    <div class="g">@PermissionKeys.GroupOf(key)</div>
+                    <input type="hidden" name="permsShown" value="@key" />
+                    <input class="form-check-input me-1" type="checkbox" name="perms" value="@key" @(PermOn("Supervisor", key) ? "checked" : null) data-label="@PermissionKeys.UserLabel("Supervisor", key)" />
+                    <span class="fw-semibold">@PermissionKeys.UserLabel("Supervisor", key)</span>
+                    <div><code>@key</code></div>
+                </label>
+            }
+        </div>
+    </section>
+
+    <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Client">
+        <h2 class="h6 mb-1">Step 4 · Properties and sites</h2>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Optional. Link the properties and sites this client owns. Picking a property makes them its owner.</p>
+        @foreach (var e in ErrorsFor(4)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
+        <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Properties</div>
+        <div class="wz-chips mb-3" data-rv-list="Owns properties">
+            @if (properties.Count == 0) { <span class="ops-muted" style="font-size:.8rem;">No properties yet.</span> }
+            @foreach (var p in properties)
+            {
+                <label class="wz-chip"><input type="checkbox" name="PropertyIds" value="@p.Id" @(InList(input?.PropertyIds, p.Id) ? "checked" : null) data-label="@p.Name" /><span class="k">Property</span>@p.Name</label>
+            }
+        </div>
+        <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Sites</div>
+        <div class="wz-chips mb-3" data-rv-list="Owns sites">
+            @if (sites.Count == 0) { <span class="ops-muted" style="font-size:.8rem;">No sites yet.</span> }
+            @foreach (var s in sites)
+            {
+                <label class="wz-chip"><input type="checkbox" name="SiteIds" value="@s.Id" @(InList(input?.SiteIds, s.Id) ? "checked" : null) data-label="@s.Name" /><span class="k">Site</span>@s.Name</label>
+            }
+        </div>
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label" for="DayGuardsRequired">Day guards per site</label>
+                <input type="number" min="0" max="50" class="form-control" id="DayGuardsRequired" name="DayGuardsRequired" value="@(input?.DayGuardsRequired ?? 1)" data-rv="Day guards per site" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label" for="NightGuardsRequired">Night guards per site</label>
+                <input type="number" min="0" max="50" class="form-control" id="NightGuardsRequired" name="NightGuardsRequired" value="@(input?.NightGuardsRequired ?? 1)" data-rv="Night guards per site" />
+            </div>
+        </div>
+        <div class="wz-hint mt-2">Guard numbers are applied to the linked sites. With an invitation, only the first site is pre-filled and properties are linked later.</div>
+    </section>
+
+    <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Admin">
+        <h2 class="h6 mb-1">Step 4 · Access</h2>
+        <div class="wz-note mb-0"><i class="bi bi-shield-lock"></i> Admins have <strong>full access</strong> to this organisation. Per-user permission changes do not apply to admins.</div>
+    </section>
+
+    @* ---------- Step 5 · Review ---------- *@
+    <section class="ops-card mb-3 wz-panel" data-step="5">
+        <h2 class="h6 mb-1">Step 5 · Review</h2>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Check everything, then create the account. Use Back or the step bar to change anything.</p>
+        <table class="wz-review"><tbody id="wzReview"></tbody></table>
+    </section>
+
+    <div class="wz-actions">
+        <a class="ops-btn-ghost me-auto" href="/Ops/Users">Cancel</a>
+        <button type="button" class="ops-btn-ghost" id="wzBack"><i class="bi bi-arrow-left"></i> <span>Back</span></button>
+        <button type="button" class="ops-btn" id="wzNext"><span>Continue</span> <i class="bi bi-arrow-right"></i></button>
+        <button type="submit" class="ops-btn" id="wzSubmit"><i class="bi bi-check-circle me-1"></i><span>Create user</span></button>
+    </div>
+</form>
+
+@section Scripts {
+<script>
+(function () {
+    var form = document.getElementById('wzForm');
+    var roleInput = document.getElementById('Role');
+    var names = ['', 'Role', 'Details', 'Credentials', 'Access', 'Review'];
+    var cur = parseInt(form.getAttribute('data-start-step'), 10) || 1;
+    var maxReached = cur;
+    function role() { return roleInput.value || ''; }
+    function roleMatch(el) {
+        var r = el.getAttribute('data-role');
+        return !r || r.split(' ').indexOf(role()) >= 0;
+    }
+    function applyRole() {
+        var r = role();
+        document.getElementById('wzRoleBadge').textContent = r || '—';
+        document.querySelectorAll('[data-recap="role"]').forEach(function (e) { e.textContent = r || '—'; });
+        document.querySelectorAll('[data-role-word]').forEach(function (e) { e.textContent = r; });
+        // Inputs of other roles are disabled so they are not posted.
+        form.querySelectorAll('.wz-panel[data-role]').forEach(function (p) {
+            var on = roleMatch(p);
+            p.querySelectorAll('input, select, textarea').forEach(function (i) { i.disabled = !on; });
+        });
+        form.querySelectorAll('.wz-panel [data-role]').forEach(function (el) {
+            var on = roleMatch(el);
+            el.style.display = on ? '' : 'none';
+            el.querySelectorAll('input, select, textarea').forEach(function (i) { if (!on) i.disabled = true; });
+        });
+        var desc = document.getElementById('wzRoleDesc');
+        var roleSelect = document.getElementById('wzRoleSelect');
+        if (desc && roleSelect) {
+            var opt = roleSelect.options[roleSelect.selectedIndex];
+            desc.textContent = (opt && opt.getAttribute('data-desc')) || 'The next steps change to match the role you pick.';
+        }
+        document.getElementById('wzSubmit').querySelector('span').textContent = r ? ('Create ' + r.toLowerCase()) : 'Create user';
+        updInvite(); updRecap();
+    }
+    function panelsFor(step) {
+        return Array.prototype.filter.call(form.querySelectorAll('.wz-panel[data-step="' + step + '"]'), roleMatch);
+    }
+    function show(step) {
+        cur = step; if (step > maxReached) maxReached = step;
+        form.querySelectorAll('.wz-panel').forEach(function (p) { p.classList.remove('is-on'); });
+        panelsFor(step).forEach(function (p) { p.classList.add('is-on'); });
+        document.querySelectorAll('.wz-step').forEach(function (b) {
+            var n = parseInt(b.getAttribute('data-goto'), 10);
+            b.classList.toggle('is-current', n === step);
+            b.classList.toggle('is-done', n < step || (n <= maxReached && n !== step));
+            b.disabled = !(n <= maxReached && n !== step);
+        });
+        document.getElementById('wzBack').style.display = step > 1 ? '' : 'none';
+        document.getElementById('wzBack').querySelector('span').textContent = step > 1 ? 'Back to ' + names[step - 1].toLowerCase() : 'Back';
+        document.getElementById('wzNext').style.display = step < 5 ? '' : 'none';
+        document.getElementById('wzNext').querySelector('span').textContent = step < 5 ? 'Continue to ' + names[step + 1].toLowerCase() : '';
+        document.getElementById('wzSubmit').style.display = step === 5 ? '' : 'none';
+        if (step === 5) buildReview();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    function stepValid(step) {
+        var okAll = true;
+        panelsFor(step).forEach(function (p) {
+            p.querySelectorAll('input, select').forEach(function (i) {
+                if (!okAll || i.disabled || i.type === 'hidden') return;
+                if (!i.checkValidity()) { okAll = false; var d = i.closest('details'); if (d) d.open = true; i.reportValidity(); }
+            });
+        });
+        if (okAll && step === 2 && (role() === 'Guard' || role() === 'Supervisor')) {
+            var isGuard = role() === 'Guard';
+            var anyNok = ['nokFullName', 'nokPhone', 'nokEmail', 'nokAddr'].some(function (id) { var e = document.getElementById(id); return e && e.value.trim(); }) || document.getElementById('nokRel').value;
+            if (isGuard || anyNok) {
+                var why = isGuard ? ' (required for guards).' : ' when any next-of-kin detail is entered.';
+                var fn = document.getElementById('nokFullName'), rl = document.getElementById('nokRel'), ph = document.getElementById('nokPhone');
+                function bad(el, msg) { el.setCustomValidity(msg); el.reportValidity(); el.setCustomValidity(''); return false; }
+                if (!fn.value.trim()) return bad(fn, 'Next of kin full name is required' + why);
+                if (isGuard && !rl.value) return bad(rl, 'Next of kin relationship is required (required for guards).');
+                if (!ph.value.trim()) return bad(ph, 'Next of kin phone is required' + why);
+            }
+        }
+        return okAll;
+    }
+    var roleSelect = document.getElementById('wzRoleSelect');
+    if (roleSelect) {
+        roleSelect.addEventListener('change', function () {
+            roleInput.value = roleSelect.value;
+            maxReached = 1;
+            applyRole();
+            show(1);
+        });
+    }
+    document.querySelectorAll('.wz-step').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var n = parseInt(b.getAttribute('data-goto'), 10);
+            if (n < cur) { show(n); return; }
+            for (var s = cur; s < n; s++) { if (!stepValid(s)) { show(s); return; } }
+            show(n);
+        });
+    });
+    document.getElementById('wzBack').addEventListener('click', function () { if (cur > 1) show(cur - 1); });
+    document.getElementById('wzNext').addEventListener('click', function () { if (stepValid(cur)) show(cur + 1); });
+    form.addEventListener('submit', function (e) {
+        for (var s = 2; s <= 4; s++) { if (!stepValid(s)) { e.preventDefault(); show(s); return; } }
+    });
+    form.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && e.target.tagName === 'INPUT' && cur < 5) { e.preventDefault(); document.getElementById('wzNext').click(); }
+    });
+
+    // Guard username preview: Name.WorkId
+    var gn = document.getElementById('GuardName'), wi = document.getElementById('WorkId'), gl = document.getElementById('guardLogin');
+    function updLogin() { gl.value = ((gn.value || 'Name').trim()) + '.' + ((wi.value || 'WorkId').trim()); updRecap(); }
+    gn.addEventListener('input', updLogin); wi.addEventListener('input', updLogin); updLogin();
+
+    // Property -> site filter for guards
+    var gp = document.getElementById('guardProperty'), gs = document.getElementById('SiteId');
+    gp.addEventListener('change', function () {
+        var v = gp.value;
+        Array.prototype.forEach.call(gs.options, function (o) {
+            if (!o.value) return;
+            var show = !v || o.getAttribute('data-property') === v;
+            o.hidden = !show; o.disabled = !show;
+        });
+        if (gs.selectedOptions.length && gs.selectedOptions[0].disabled) gs.value = '';
+    });
+
+    // Next of kin "Other" detail
+    var nr = document.getElementById('nokRel'), nd = document.getElementById('nokRelDetailWrap');
+    function updRel() { nd.style.display = nr.value === 'Other' ? '' : 'none'; }
+    nr.addEventListener('change', updRel); updRel();
+
+    // Client invitation hides the password fields
+    var inv = document.getElementById('InviteClient');
+    function updInvite() {
+        var invOn = role() === 'Client' && inv && inv.checked;
+        ['tempPwWrap', 'staffMustChangeWrap'].forEach(function (id) {
+            var el = document.getElementById(id);
+            el.style.display = invOn ? 'none' : '';
+            el.querySelectorAll('input').forEach(function (i) { i.disabled = invOn || !roleMatch(el.closest('.wz-panel')); });
+        });
+    }
+    if (inv) inv.addEventListener('change', updInvite);
+
+    function updRecap() {
+        ['name', 'login', 'phone'].forEach(function (k) {
+            var val = '';
+            form.querySelectorAll('[data-recap-src="' + k + '"]').forEach(function (i) { if (!i.disabled && i.value.trim()) val = i.value.trim(); });
+            if (k === 'login' && role() === 'Guard') val = gl.value;
+            document.querySelector('[data-recap="' + k + '"]').textContent = val || '—';
+        });
+    }
+    form.addEventListener('input', updRecap);
+
+    function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+    function buildReview() {
+        var rows = ['<tr class="sec"><td colspan="2">Role</td></tr><tr><th>Role</th><td>' + esc(role()) + '</td></tr>'];
+        for (var s = 2; s <= 4; s++) {
+            var items = [];
+            panelsFor(s).forEach(function (p) {
+                p.querySelectorAll('[data-rv], [data-rv-list]').forEach(function (el) {
+                    var wrap = el.closest('[data-role]');
+                    if (wrap && wrap !== p && !roleMatch(wrap)) return;
+                    if (el.hasAttribute('data-rv-list')) {
+                        var picked = Array.prototype.filter.call(el.querySelectorAll('input[type=checkbox]'), function (c) { return c.checked && !c.disabled; })
+                            .map(function (c) { return c.getAttribute('data-label'); });
+                        items.push([el.getAttribute('data-rv-list'), picked.length ? picked.join(', ') : 'None']);
+                        return;
+                    }
+                    if (el.disabled) return;
+                    var label = el.getAttribute('data-rv'), v;
+                    if (el.getAttribute('data-rv-bool')) v = el.checked ? 'Yes' : 'No';
+                    else if (el.tagName === 'SELECT') v = el.value ? el.selectedOptions[0].text : (el.getAttribute('data-rv-empty') || '');
+                    else if (el.type === 'password') v = el.value ? 'Set (hidden)' : (el.getAttribute('data-rv-empty') || '');
+                    else v = el.value.trim();
+                    if (!v && label.indexOf('Next of kin') === 0) return;
+                    items.push([label, v || '—']);
+                });
+            });
+            if (role() === 'Admin' && s === 4) items.push(['Access', 'Full access (no per-user changes)']);
+            if (items.length) {
+                rows.push('<tr class="sec"><td colspan="2">' + names[s] + '</td></tr>');
+                items.forEach(function (it) { rows.push('<tr><th>' + esc(it[0]) + '</th><td>' + esc(it[1]) + '</td></tr>'); });
+            }
+        }
+        document.getElementById('wzReview').innerHTML = rows.join('');
+    }
+
+    applyRole();
+    maxReached = Math.max(cur, @(stepErrors.Count > 0 ? 5 : step));
+    show(cur);
+})();
+</script>
+}

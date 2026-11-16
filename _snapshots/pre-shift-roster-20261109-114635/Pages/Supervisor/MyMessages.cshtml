@@ -1,0 +1,31 @@
+@page
+@model Security_firm_project.Pages.Supervisor.MyMessagesModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "My messages";
+}
+<div class="container py-3" style="max-width:900px;">
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item"><a class="nav-link active" href="/Supervisor/MyMessages">My messages<partial name="_MyMessagesBadge" /></a></li>
+        <li class="nav-item"><a class="nav-link" href="/Supervisor/GuardMessages">Guard messages (copies)<partial name="_GuardMessagesBadge" /></a></li>
+    </ul>
+    @if (Model.Items.Count == 0) { <p class="text-muted">No messages from admin yet.</p> }
+    <div class="list-group">
+        @foreach (var m in Model.Items)
+        {
+            var warn = GuardMessaging.IsWarning(m.Type);
+            <a href="@GuardMessaging.ThreadLink(m.Id)" class="list-group-item list-group-item-action @(m.ReadAt == null ? "fw-semibold" : "")">
+                <div class="d-flex justify-content-between flex-wrap gap-2">
+                    <span><span class="badge @GuardMessaging.Badge(m.Type) me-2">@m.Type</span>@m.Subject</span>
+                    <span class="small text-muted">@EmergencyExitService.Eat(m.SentAt)</span>
+                </div>
+                <div class="small">
+                    @if (m.ReadAt == null) { <span class="badge bg-primary">New</span> }
+                    @if (warn && m.AcknowledgedAt == null) { <span class="text-danger ms-1">Please acknowledge</span> }
+                    else if (warn) { <span class="text-success">Acknowledged</span> }
+                    <span class="text-muted ms-1">from @m.SenderName</span>
+                </div>
+            </a>
+        }
+    </div>
+</div>

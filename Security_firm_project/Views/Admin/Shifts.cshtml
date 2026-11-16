@@ -58,68 +58,7 @@
 }
 <datalist id="shiftNamePresets"><option value="Morning"></option><option value="Afternoon"></option><option value="Evening"></option><option value="Night"></option><option value="Day"></option></datalist>
 
-<!-- Tab navigation -->
-<ul class="nav nav-tabs mb-4">
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Dashboard">
-            <i class="bi bi-speedometer2 me-1"></i>Overview
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Index">
-            <i class="bi bi-people me-1"></i>Guards
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link @(ViewBag.ActiveTab == "Supervisors" ? "active" : "")" asp-controller="Admin" asp-action="Supervisors">
-            <i class="bi bi-person-badge me-1"></i>Supervisors
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link @(ViewBag.ActiveTab == "Clients" ? "active" : "")" asp-controller="Admin" asp-action="Clients">
-            <i class="bi bi-person-vcard me-1"></i>Clients<partial name="_SiteChangePendingBadge" />
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Zones"><i class="bi bi-geo-alt-fill me-1"></i>Zones
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Attendance">
-            <i class="bi bi-calendar-check me-1"></i>Attendance
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link active" asp-controller="Admin" asp-action="Shifts">
-            <i class="bi bi-clock-history me-1"></i>Shifts
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Visitors">
-            <i class="bi bi-person-lines-fill me-1"></i>Visitors
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Staff">
-            <i class="bi bi-person-rolodex me-1"></i>Staff Directory
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="AddClient">
-            <i class="bi bi-person-plus me-1"></i>Add Client
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="AuditLogs">
-            <i class="bi bi-journal-check me-1"></i>Audit Logs
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link @(ViewBag.ActiveTab == "DigitalOB" ? "active" : "")" asp-controller="Admin" asp-action="DigitalOB">
-            <i class="bi bi-journal-text me-1"></i>Digital OB
-        </a>
-    </li>
-</ul>
+<partial name="_AdminSectionNav" />
 
 @if (TempData["Success"] != null)
 {
@@ -734,3 +673,11 @@
         panel.querySelectorAll('input').forEach(i => i.disabled = !toggle.checked);
     })();
 </script>
+<style>
+    /* Dark theme readability for the Shifts page (light theme is untouched) */
+    html[data-bs-theme="dark"] .text-dark:not(.badge) { color: #e5e7eb !important; }
+    html[data-bs-theme="dark"] .text-muted { color: #9ca3af !important; }
+    html[data-bs-theme="dark"] .bg-light:not(.badge), html[data-bs-theme="dark"] .bg-white:not(.badge) { background-color: #1f2937 !important; color: #e5e7eb; }
+    html[data-bs-theme="dark"] .bg-light-subtle { background-color: #111827 !important; color: #e5e7eb; }
+    html[data-bs-theme="dark"] .table-light { --bs-table-bg: #1f2937; --bs-table-color: #e5e7eb; --bs-table-border-color: #374151; }
+</style>

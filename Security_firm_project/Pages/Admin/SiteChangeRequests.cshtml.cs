@@ -4,12 +4,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Security_firm_project.Data;
+using Security_firm_project.Services;
 using Security_firm_project.Models;
 
 namespace Security_firm_project.Pages.Admin
 {
     /// <summary>Admin review of client site change requests. Approve lets the client pick a new site; reject keeps the current site.</summary>
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Office")]
+[HasPermission(PermissionKeys.ClientsManage)]
     public class SiteChangeRequestsModel : PageModel
     {
         private readonly Security_firm_projectContext _db;

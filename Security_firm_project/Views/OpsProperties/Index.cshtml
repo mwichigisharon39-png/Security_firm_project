@@ -1,0 +1,119 @@
+@model List<Security_firm_project.Controllers.OpsPropertyRow>
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Properties";
+    var types = ViewBag.Types as List<PropertyType> ?? new();
+    var subTypes = ViewBag.SubTypes as List<PropertySubType> ?? new();
+    int? typeId = ViewBag.TypeId as int?;
+    int? subTypeId = ViewBag.SubTypeId as int?;
+    var status = ViewBag.Status as string ?? "";
+}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+    <div>
+        <h1>Properties</h1>
+        <p class="ops-sub">Client properties, their owner and contact, and the sites under each one.</p>
+    </div>
+    <a class="ops-btn" href="/Ops/Properties/Create"><i class="bi bi-plus-lg"></i> New property</a>
+</div>
+
+<form method="get" class="ops-filters">
+    <div>
+        <label class="form-label" for="typeId">Type</label>
+        <select class="form-select" name="typeId" id="typeId">
+            <option value="">All types</option>
+            @foreach (var t in types)
+            {
+                <option value="@t.Id" selected="@(typeId == t.Id ? "selected" : null)">@t.Name</option>
+            }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="subTypeId">Sub type</label>
+        <select class="form-select" name="subTypeId" id="subTypeId">
+            <option value="">All sub types</option>
+            @foreach (var t in types)
+            {
+                var subs = subTypes.Where(s => s.PropertyTypeId == t.Id).ToList();
+                if (subs.Count == 0) { continue; }
+                <optgroup label="@t.Name" data-type="@t.Id">
+                    @foreach (var s in subs)
+                    {
+                        <option value="@s.Id" data-type="@t.Id" selected="@(subTypeId == s.Id ? "selected" : null)">@s.Name@(s.IsActive ? "" : " (off)")</option>
+                    }
+                </optgroup>
+            }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="status">Status</label>
+        <select class="form-select" name="status" id="status">
+            <option value="">All</option>
+            <option value="active" selected="@(status == "active" ? "selected" : null)">Active</option>
+            <option value="inactive" selected="@(status == "inactive" ? "selected" : null)">Inactive</option>
+        </select>
+    </div>
+    <button type="submit" class="ops-btn">Filter</button>
+    <a class="ops-btn-ghost" href="/Ops/Settings/PropertyTypes">Manage types</a>
+</form>
+
+<div class="ops-card">
+    @if (Model.Count == 0)
+    {
+        <p class="ops-muted mb-0">@(typeId is > 0 || subTypeId is > 0 || status != "" ? "No properties match these filters." : "No properties yet. Use New property to add the first one, then add its sites.")</p>
+    }
+    else
+    {
+        <table class="ops-table">
+            <thead>
+                <tr><th>Property</th><th>Type</th><th>Sub type</th><th>Owner</th><th>Contact</th><th>Sites</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+            @foreach (var r in Model)
+            {
+                var p = r.Property;
+                <tr>
+                    <td>
+                        <a href="/Ops/Properties/@p.Id"><strong>@p.Name</strong></a>
+                        @if (!string.IsNullOrEmpty(p.Address)) { <div class="ops-muted" style="font-size:.75rem;">@p.Address</div> }
+                    </td>
+                    <td>@r.TypeName</td>
+                    <td>@(string.IsNullOrEmpty(r.SubTypeName) ? "-" : r.SubTypeName)</td>
+                    <td>@(r.OwnerName ?? "-")</td>
+                    <td>
+                        @if (string.IsNullOrEmpty(p.ContactName) && string.IsNullOrEmpty(p.ContactPhone) && string.IsNullOrEmpty(p.ContactEmail))
+                        { <span class="ops-muted">-</span> }
+                        else
+                        {
+                            <div>@p.ContactName</div>
+                            <div class="ops-muted" style="font-size:.75rem;">@p.ContactPhone @(string.IsNullOrEmpty(p.ContactPhone) || string.IsNullOrEmpty(p.ContactEmail) ? "" : "|") @p.ContactEmail</div>
+                        }
+                    </td>
+                    <td>@r.SiteCount</td>
+                    <td><span class="ops-badge @(p.IsActive ? "covered" : "")">@(p.IsActive ? "Active" : "Inactive")</span></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    // Narrow the sub type filter to the chosen type.
+    var typeSel = document.getElementById('typeId');
+    var subSel = document.getElementById('subTypeId');
+    function sync() {
+        var t = typeSel.value;
+        Array.prototype.forEach.call(subSel.querySelectorAll('optgroup'), function (g) {
+            var show = !t || g.getAttribute('data-type') === t;
+            g.hidden = !show; g.disabled = !show;
+        });
+        var cur = subSel.options[subSel.selectedIndex];
+        if (cur && cur.value && t && cur.getAttribute('data-type') !== t) subSel.value = '';
+    }
+    typeSel.addEventListener('change', sync);
+    sync();
+})();
+</script>
+}

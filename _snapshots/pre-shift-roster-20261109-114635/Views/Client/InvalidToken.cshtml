@@ -1,0 +1,16 @@
+﻿@{
+    ViewData["Title"] = "Invalid Invitation";
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-6 text-center py-5">
+        <i class="bi bi-exclamation-triangle-fill text-warning" style="font-size: 3.5rem;"></i>
+        <h2 class="mt-3">This link is no longer valid</h2>
+        <p class="text-muted">It has already been used, has expired (links are valid for 72 hours), or a newer link has replaced it.</p>
+        <p class="text-muted"><strong>Need a new link?</strong> Ask your nanosec administrator to <em>resend your invitation</em>; the new e-mail will contain a fresh link.
+            If you already set your password, just log in (or use <a href="/Account/ForgotPassword">Forgot password</a>).</p>
+        <a class="btn btn-primary mt-2" href="/Account/Login">
+            <i class="bi bi-box-arrow-in-right me-1"></i>Go to Login
+        </a>
+    </div>
+</div>

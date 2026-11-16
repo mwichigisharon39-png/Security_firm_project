@@ -1,0 +1,129 @@
+@model Security_firm_project.Controllers.OpsPropertyInput
+@{
+    Layout = "_OpsLayout";
+    var isNew = Model.Id == 0;
+    ViewData["Title"] = isNew ? "New property" : "Edit property";
+    var types = ViewBag.Types as List<PropertyType> ?? new();
+    var subTypes = ViewBag.SubTypes as List<PropertySubType> ?? new();
+    var clients = ViewBag.Clients as List<User> ?? new();
+    string ClientLabel(User u) => !string.IsNullOrWhiteSpace(u.Username) ? u.Username! : (u.Email ?? ("User " + u.Id));
+    var subJson = System.Text.Json.JsonSerializer.Serialize(subTypes.Select(s => new { id = s.Id, typeId = s.PropertyTypeId, name = s.Name + (s.IsActive ? "" : " (switched off)") }));
+}
+<p class="mb-1"><a href="@(isNew ? "/Ops/Properties" : "/Ops/Properties/" + Model.Id)" class="ops-muted">&larr; @(isNew ? "Properties" : "Back to property")</a></p>
+<h1>@ViewData["Title"]</h1>
+<p class="ops-sub">Sites are added under the property after it is saved.</p>
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="alert alert-danger py-2">
+        @foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors))
+        { <div>@e.ErrorMessage</div> }
+    </div>
+}
+<form method="post" class="ops-card" style="max-width:720px;" autocomplete="off">
+    @Html.AntiForgeryToken()
+    <h2>Property</h2>
+    <div class="mb-3">
+        <label class="form-label" for="Name">Name</label>
+        <input class="form-control" id="Name" name="Name" value="@Model.Name" maxlength="150" required />
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <label class="form-label" for="PropertyTypeId">Type</label>
+            <select class="form-select" id="PropertyTypeId" name="PropertyTypeId" required>
+                <option value="">Select type</option>
+                @foreach (var t in types)
+                {
+                    <option value="@t.Id" selected="@(Model.PropertyTypeId == t.Id ? "selected" : null)">@t.Name</option>
+                }
+            </select>
+            <div class="form-text"><a href="/Ops/Settings/PropertyTypes">Manage types and sub types</a></div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="PropertySubTypeId">Sub type</label>
+            <select class="form-select" id="PropertySubTypeId" name="PropertySubTypeId" required data-selected="@Model.PropertySubTypeId">
+                <option value="">Select a type first</option>
+                @foreach (var s in subTypes.Where(s => s.PropertyTypeId == Model.PropertyTypeId))
+                {
+                    <option value="@s.Id" selected="@(Model.PropertySubTypeId == s.Id ? "selected" : null)">@s.Name@(s.IsActive ? "" : " (switched off)")</option>
+                }
+            </select>
+            <div class="form-text" id="subTypeHelp">Only active sub types of the chosen type are listed.</div>
+        </div>
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <label class="form-label" for="ClientUserId">Owner (client) <span class="ops-muted">(optional)</span></label>
+            <select class="form-select" id="ClientUserId" name="ClientUserId">
+                <option value="">No owner yet</option>
+                @foreach (var c in clients)
+                {
+                    <option value="@c.Id" selected="@(Model.ClientUserId == c.Id ? "selected" : null)">@ClientLabel(c)</option>
+                }
+            </select>
+            <div class="form-text">Sites added under this property are linked to this client.</div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="Address">Address</label>
+            <input class="form-control" id="Address" name="Address" value="@Model.Address" maxlength="300" />
+        </div>
+    </div>
+
+    <h2 class="mt-4">Contact</h2>
+    <p class="ops-muted" style="font-size:.85rem;">The on-site contact can be someone other than the owner.</p>
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <label class="form-label" for="ContactName">Contact name</label>
+            <input class="form-control" id="ContactName" name="ContactName" value="@Model.ContactName" maxlength="150" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" for="ContactPhone">Phone</label>
+            <input class="form-control" id="ContactPhone" name="ContactPhone" value="@Model.ContactPhone" maxlength="30" />
+        </div>
+        <div class="col-md-4">
+            <label class="form-label" for="ContactEmail">Email</label>
+            <input class="form-control" id="ContactEmail" name="ContactEmail" type="email" value="@Model.ContactEmail" maxlength="150" />
+        </div>
+    </div>
+    <div class="form-check mb-4">
+        <input class="form-check-input" type="checkbox" id="IsActive" name="IsActive" value="true" checked="@(Model.IsActive ? "checked" : null)" />
+        <label class="form-check-label" for="IsActive">Active</label>
+        <input type="hidden" name="IsActive" value="false" />
+    </div>
+    <div class="d-flex gap-2">
+        <button type="submit" class="ops-btn">@(isNew ? "Create property" : "Save changes")</button>
+        <a class="ops-btn-ghost" href="@(isNew ? "/Ops/Properties" : "/Ops/Properties/" + Model.Id)">Cancel</a>
+    </div>
+</form>
+
+@section Scripts {
+<script>
+(function () {
+    var subTypes = @Html.Raw(subJson);
+    var typeSel = document.getElementById('PropertyTypeId');
+    var subSel = document.getElementById('PropertySubTypeId');
+    var help = document.getElementById('subTypeHelp');
+    function fill(keep) {
+        var typeId = parseInt(typeSel.value || '0', 10);
+        var list = subTypes.filter(function (s) { return s.typeId === typeId; });
+        subSel.innerHTML = '';
+        var ph = document.createElement('option');
+        ph.value = '';
+        ph.textContent = !typeId ? 'Select a type first' : (list.length ? 'Select sub type' : 'No active sub types');
+        subSel.appendChild(ph);
+        list.forEach(function (s) {
+            var o = document.createElement('option');
+            o.value = s.id; o.textContent = s.name;
+            if (String(s.id) === String(keep)) o.selected = true;
+            subSel.appendChild(o);
+        });
+        if (list.length === 1 && !keep) subSel.value = String(list[0].id);
+        subSel.disabled = !typeId;
+        help.textContent = typeId && !list.length
+            ? 'This type has no active sub types. Add or switch one on under Manage types.'
+            : 'Only active sub types of the chosen type are listed.';
+    }
+    fill(subSel.getAttribute('data-selected'));
+    typeSel.addEventListener('change', function () { fill(null); });
+})();
+</script>
+}

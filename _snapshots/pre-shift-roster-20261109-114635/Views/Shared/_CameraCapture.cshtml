@@ -1,0 +1,30 @@
+@* Shared "take photo" control. ViewData: Name (file field, required), Base64Name (optional hidden fallback field),
+   Label, FileName, Hint, MaxBytes. Logic in /js/camera-capture.js; multiple instances per page are independent. *@
+@{
+    var ccName = ViewData["Name"] as string ?? "photo";
+    var ccB64 = ViewData["Base64Name"] as string;
+    var ccLabel = ViewData["Label"] as string;
+    var ccFile = ViewData["FileName"] as string ?? "photo.jpg";
+    var ccHint = ViewData["Hint"] as string ?? "Point the camera at the scene, then Capture.";
+    var ccUpload = ViewData["UploadName"] as string; // optional: shows 'Upload existing photo' (gallery/file picker)
+    var ccMax = ViewData["MaxBytes"] is int mb ? mb : 2 * 1024 * 1024;
+}
+<div class="camera-capture" data-camera-capture data-cc-filename="@ccFile" data-cc-hint="@ccHint" data-cc-max-bytes="@ccMax">
+    @if (!string.IsNullOrEmpty(ccLabel)) { <label class="form-label small mb-1 text-muted"><i class="bi bi-camera me-1"></i>@ccLabel</label> }
+    <div class="d-flex flex-wrap gap-1">
+        <button type="button" class="btn btn-sm btn-outline-primary" data-cc="start"><i class="bi bi-camera me-1"></i>Take photo</button>
+        @if (!string.IsNullOrEmpty(ccUpload)) { <button type="button" class="btn btn-sm btn-outline-primary" data-cc="pick"><i class="bi bi-image me-1"></i>Upload existing photo</button> }
+        <button type="button" class="btn btn-sm btn-primary d-none" data-cc="capture"><i class="bi bi-camera-fill me-1"></i>Capture</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-cc="switch" title="Switch camera"><i class="bi bi-arrow-repeat"></i></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-cc="cancel">Cancel</button>
+        <button type="button" class="btn btn-sm btn-outline-primary d-none" data-cc="retake"><i class="bi bi-arrow-counterclockwise me-1"></i>Retake</button>
+        <button type="button" class="btn btn-sm btn-outline-danger d-none" data-cc="remove"><i class="bi bi-x-lg me-1"></i>Remove</button>
+    </div>
+    <video data-cc="video" class="d-none rounded border mt-1 w-100" style="max-height:220px;background:#000;" autoplay playsinline muted></video>
+    <img data-cc="thumb" class="d-none rounded border mt-1" style="max-height:110px;max-width:100%;" alt="Captured photo preview" />
+    <div data-cc="msg" class="small text-muted mt-1"></div>
+    <div data-cc="fallback" class="d-none mt-1"><input type="file" name="@ccName" data-cc="file" accept="image/*" capture="environment" class="form-control form-control-sm" /></div>
+    @if (!string.IsNullOrEmpty(ccUpload)) { <input type="file" name="@ccUpload" data-cc="upload" accept="image/*" class="d-none" /> }
+    @if (!string.IsNullOrEmpty(ccB64)) { <input type="hidden" name="@ccB64" data-cc="b64" /> }
+</div>
+<script src="/js/camera-capture.js" asp-append-version="true"></script>

@@ -1,0 +1,34 @@
+@page
+@model Security_firm_project.Pages.Patrol.ScanModel
+@{
+    ViewData["Title"] = "Checking point";
+}
+<div class="text-center py-5" style="max-width:480px;margin:0 auto">
+    <div class="spinner-border text-warning mb-3" role="status"></div>
+    <h5>Checking @(Model.CheckpointName ?? "checkpoint")…</h5>
+    <p class="small text-secondary" id="scanMsg">Capturing location</p>
+    <form id="tokForm">@Html.AntiForgeryToken()</form>
+</div>
+@section Scripts {
+<script>
+(function () {
+    var done = false;
+    function send(pos) {
+        if (done) return; done = true;
+        var fd = new FormData();
+        fd.append('roundId', '@Model.RoundId');
+        fd.append('code', '@Model.Code');
+        fd.append('__RequestVerificationToken', document.querySelector('#tokForm input').value);
+        if (pos) { fd.append('lat', pos.coords.latitude); fd.append('lng', pos.coords.longitude); fd.append('acc', pos.coords.accuracy); }
+        fetch('/Patrol/Run?handler=Scan', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) { return r.json(); })
+            .then(function (res) { sessionStorage.setItem('patrolScanMsg', res.message || ''); })
+            .catch(function () { sessionStorage.setItem('patrolScanMsg', 'Could not record the scan. Try again from the Patrol screen.'); })
+            .finally(function () { location.replace('/Patrol/Run'); });
+    }
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(send, function () { send(null); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 20000 });
+    else send(null);
+    setTimeout(function () { send(null); }, 9000);
+})();
+</script>
+}

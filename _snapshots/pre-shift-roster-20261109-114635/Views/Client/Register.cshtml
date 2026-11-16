@@ -1,0 +1,202 @@
+@{
+    ViewData["Title"] = "Client Registration";
+    string token        = ViewBag.Token       ?? "";
+    string invitedEmail = ViewBag.InvitedEmail ?? "";
+    int dayGuards       = ViewBag.DayGuards as int? ?? 1;
+    int nightGuards     = ViewBag.NightGuards as int? ?? 1;
+    bool setPwOnly      = ViewBag.SetPasswordOnly is bool sp && sp;
+    string setPwAction  = ViewBag.SetPasswordAction as string ?? "/Client/SetPassword";
+    string accountKind  = ViewBag.AccountKind as string ?? "client account";
+    string? orgName     = ViewBag.OrgName as string;
+    var siteOptions     = ViewBag.SiteOptions as List<Security_firm_project.Controllers.ClientController.RegisterSiteOption> ?? new();
+    int? selectedSiteId = ViewBag.SelectedSiteId as int?;
+    if (setPwOnly) { ViewData["Title"] = "Set your password"; }
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-7">
+        <div class="card shadow-sm">
+            <div class="card-header">
+                <i class="bi bi-person-check me-2"></i>@(setPwOnly ? "Set your nanosec password" : "Complete Client Registration")
+            </div>
+            <div class="card-body">
+                @if (setPwOnly)
+                {
+                    <p class="text-muted mb-3">Your nanosec @accountKind <strong>@invitedEmail</strong> has been created. Choose your own password to sign in.</p>
+                }
+                else
+                {
+                    <p class="text-muted mb-3">
+                        You have been invited to join the client portal.
+                        Fill in your details below and choose your own password to complete your account registration.
+                    </p>
+                }
+
+                @if (!ViewData.ModelState.IsValid)
+                {
+                    <div class="alert alert-danger">
+                        @foreach (var err in ViewData.ModelState.Values.SelectMany(v => v.Errors))
+                        {
+                            <div>@err.ErrorMessage</div>
+                        }
+                    </div>
+                }
+
+                <form method="post" action="@(setPwOnly ? setPwAction : "/Client/Register")">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="token" value="@token" />
+                    @if (!setPwOnly)
+                    {
+
+                    <div class="mb-3">
+                        <label class="form-label">Client / Company Name <span class="text-danger">*</span></label>
+                        <input type="text" id="companyName" class="form-control bg-body-tertiary" value="@(orgName ?? "")" readonly aria-readonly="true" tabindex="-1" />
+                        <div class="form-text">Filled in automatically from the organization that invited you.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Contact E-mail <span class="text-danger">*</span></label>
+                        <input type="email" name="contactEmail" class="form-control" value="@invitedEmail" required />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Phone</label>
+                        <input type="tel" name="phone" class="form-control" placeholder="+254 700 000 000" />
+                    </div>
+
+                    <hr />
+
+                    <div class="mb-3">
+                        <label class="form-label">Inviting company</label>
+                        <div class="form-control bg-body-tertiary" aria-readonly="true"><i class="bi bi-building me-1"></i>@(orgName ?? "Your security company")</div>
+                    </div>
+
+                    @if (siteOptions.Count > 0)
+                    {
+                        <div class="mb-3">
+                            <label class="form-label" for="siteId">Your site <span class="text-danger">*</span></label>
+                            <select id="siteId" name="siteId" class="form-select" required>
+                                <option value="">-- Select your site --</option>
+                                @foreach (var so in siteOptions)
+                                {
+                                    <option value="@so.Id" data-zone="@(so.Zone ?? "")" selected="@(selectedSiteId == so.Id)">@so.Name</option>
+                                }
+                            </select>
+                            <label class="form-label mt-3" for="siteZoneDisplay">Zone</label>
+                            <input type="text" id="siteZoneDisplay" class="form-control bg-body-tertiary" value="" placeholder="Select a site first" readonly aria-readonly="true" tabindex="-1" />
+                            <div class="form-text" id="siteZone">Picked automatically from the site you choose.</div>
+                            <div class="form-text">Don't see your site? Ask your security company; it may already be linked to another account.</div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-info py-2 small">No site is available to choose yet. You can still register; your security company will assign your site.</div>
+                    }
+
+                    <hr />
+
+                    <label class="form-label fw-semibold mb-1">Guards on site <span class="text-danger">*</span></label>
+                    <div class="form-text mt-0 mb-2">How many guards you want at your site during each shift (0-50). Your security company confirms the numbers.</div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm-6">
+                            <label class="form-label small" for="dayGuards"><i class="bi bi-sun me-1"></i>Day shift</label>
+                            <div class="input-group">
+                                <button type="button" class="btn btn-outline-secondary" data-step="-1" data-target="dayGuards" aria-label="Fewer day guards">&minus;</button>
+                                <input type="number" id="dayGuards" name="dayGuards" class="form-control text-center" min="0" max="50" step="1" value="@dayGuards" required />
+                                <button type="button" class="btn btn-outline-secondary" data-step="1" data-target="dayGuards" aria-label="More day guards">+</button>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label small" for="nightGuards"><i class="bi bi-moon-stars me-1"></i>Night shift</label>
+                            <div class="input-group">
+                                <button type="button" class="btn btn-outline-secondary" data-step="-1" data-target="nightGuards" aria-label="Fewer night guards">&minus;</button>
+                                <input type="number" id="nightGuards" name="nightGuards" class="form-control text-center" min="0" max="50" step="1" value="@nightGuards" required />
+                                <button type="button" class="btn btn-outline-secondary" data-step="1" data-target="nightGuards" aria-label="More night guards">+</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr />
+                    }
+
+                    <div class="mb-2">
+                        <label class="form-label" for="pw1">Create Password <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <input type="password" id="pw1" name="password" class="form-control" required minlength="@Security_firm_project.Services.ClientOnboarding.MinPasswordLength" maxlength="128" autocomplete="new-password" />
+                            <button type="button" class="btn btn-outline-secondary pw-toggle" data-target="pw1" aria-label="Show password"><i class="bi bi-eye"></i></button>
+                        </div>
+                    </div>
+                    <ul class="small list-unstyled mb-3" id="pwRules">
+                        @{ var ruleKeys = new[] { "len", "letter", "digit" }; }
+                        @for (var ri = 0; ri < Security_firm_project.Services.ClientOnboarding.PasswordRules.Length; ri++)
+                        {
+                            <li data-rule="@ruleKeys[ri]" class="text-muted"><i class="bi bi-circle me-1"></i>@Security_firm_project.Services.ClientOnboarding.PasswordRules[ri]</li>
+                        }
+                        <li data-rule="match" class="text-muted"><i class="bi bi-circle me-1"></i>Both passwords match</li>
+                    </ul>
+
+                    <div class="mb-4">
+                        <label class="form-label" for="pw2">Confirm Password <span class="text-danger">*</span></label>
+                        <div class="input-group">
+                            <input type="password" id="pw2" name="confirmPassword" class="form-control" required minlength="@Security_firm_project.Services.ClientOnboarding.MinPasswordLength" maxlength="128" autocomplete="new-password" />
+                            <button type="button" class="btn btn-outline-secondary pw-toggle" data-target="pw2" aria-label="Show password"><i class="bi bi-eye"></i></button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-check2-circle me-1"></i>@(setPwOnly ? "Set password" : "Complete Registration")
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        var sel = document.getElementById('siteId'), out = document.getElementById('siteZone');
+        if (!sel || !out) return;
+        function showZone() {
+            var o = sel.options[sel.selectedIndex];
+            var box = document.getElementById('siteZoneDisplay');
+            if (!o || !o.value) { if (box) box.value = ''; return; }
+            var z = o.getAttribute('data-zone');
+            if (box) box.value = z ? z : 'No zone';
+        }
+        sel.addEventListener('change', showZone); showZone();
+    })();
+    (function () {
+        var p1 = document.getElementById('pw1'), p2 = document.getElementById('pw2');
+        var min = @Security_firm_project.Services.ClientOnboarding.MinPasswordLength;
+        function mark(rule, ok) {
+            var li = document.querySelector('#pwRules [data-rule="' + rule + '"]');
+            if (!li) return;
+            li.className = ok ? 'text-success' : 'text-muted';
+            li.querySelector('i').className = 'bi ' + (ok ? 'bi-check-circle-fill' : 'bi-circle') + ' me-1';
+        }
+        function check() {
+            var v = p1.value;
+            mark('len', v.length >= min);
+            mark('letter', /[A-Za-z]/.test(v));
+            mark('digit', /[0-9]/.test(v));
+            mark('match', v.length > 0 && v === p2.value);
+        }
+        p1.addEventListener('input', check); p2.addEventListener('input', check);
+        document.querySelectorAll('.pw-toggle').forEach(function (b) {
+            b.addEventListener('click', function () {
+                var i = document.getElementById(b.getAttribute('data-target'));
+                var show = i.type === 'password';
+                i.type = show ? 'text' : 'password';
+                b.querySelector('i').className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+                b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+            });
+        });
+    })();
+    document.querySelectorAll('[data-step]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var i = document.getElementById(b.getAttribute('data-target'));
+            var v = (parseInt(i.value, 10) || 0) + parseInt(b.getAttribute('data-step'), 10);
+            i.value = Math.max(0, Math.min(50, v));
+        });
+    });
+</script>

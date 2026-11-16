@@ -1,0 +1,112 @@
+@model Security_firm_project.Controllers.OpsComplaintsVm
+@using Security_firm_project.Services
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Complaints";
+    var L = Model.Lookups;
+    string Badge(string s) => s.ToLowerInvariant() switch
+    {
+        "in progress" => "inprogress",
+        "closed" => "resolved",
+        var x => x
+    };
+}
+<h1>Complaints</h1>
+<p class="ops-sub">Client complaints from the client portal and guard complaints from the OB, in one inbox. Times are Kenya time (EAT).</p>
+
+<div class="ops-kpis">
+    <div class="ops-kpi @(Model.OpenClient > 0 ? "warn" : "")"><a href="/Ops/Complaints?source=client&amp;status=Unresolved"><div class="lbl">Open client complaints</div><div class="val">@Model.OpenClient</div></a></div>
+    <div class="ops-kpi"><a href="/Ops/Complaints?source=client&amp;status=In%20progress"><div class="lbl">Client: in progress</div><div class="val">@Model.InProgressClient</div></a></div>
+    <div class="ops-kpi @(Model.OpenGuard > 0 ? "warn" : "")"><a href="/Ops/Complaints?source=guard&amp;status=Unresolved"><div class="lbl">Open guard complaints</div><div class="val">@Model.OpenGuard</div></a></div>
+</div>
+
+<form method="get" class="ops-filters">
+    <div>
+        <label class="form-label" for="q">Search</label>
+        <input class="form-control" name="q" id="q" value="@Model.Q" placeholder="Subject, text, reporter, site" />
+    </div>
+    <div>
+        <label class="form-label" for="source">Source</label>
+        <select class="form-select" name="source" id="source">
+            <option value="">Client &amp; guard</option>
+            <option value="client" selected="@(Model.Source == "client" ? "selected" : null)">Client</option>
+            <option value="guard" selected="@(Model.Source == "guard" ? "selected" : null)">Guard</option>
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="status">Status</label>
+        <select class="form-select" name="status" id="status">
+            <option value="">All</option>
+            @foreach (var st in new[] { "Unresolved", "Open", "In progress", "Assigned", "Resolved", "Closed" })
+            { <option value="@st" selected="@(Model.Status == st ? "selected" : null)">@st</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="regionId">Region</label>
+        <select class="form-select" name="regionId" id="regionId">
+            <option value="">All</option>
+            @foreach (var r in L.Regions) { <option value="@r.Id" selected="@(Model.RegionId == r.Id ? "selected" : null)">@r.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="zoneId">Zone</label>
+        <select class="form-select" name="zoneId" id="zoneId">
+            <option value="">All</option>
+            @foreach (var z in L.Zones) { <option value="@z.Id" selected="@(Model.ZoneId == z.Id ? "selected" : null)">@z.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="propertyId">Property</label>
+        <select class="form-select" name="propertyId" id="propertyId">
+            <option value="">All</option>
+            @foreach (var p in L.Properties) { <option value="@p.Id" selected="@(Model.PropertyId == p.Id ? "selected" : null)">@p.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="siteId">Site</label>
+        <select class="form-select" name="siteId" id="siteId">
+            <option value="">All sites</option>
+            @foreach (var s in L.Sites) { <option value="@s.Id" selected="@(Model.SiteId == s.Id ? "selected" : null)">@s.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="from">From</label>
+        <input class="form-control" type="date" name="from" id="from" value="@(Model.From?.ToString("yyyy-MM-dd"))" />
+    </div>
+    <div>
+        <label class="form-label" for="to">To</label>
+        <input class="form-control" type="date" name="to" id="to" value="@(Model.To?.ToString("yyyy-MM-dd"))" />
+    </div>
+    <button type="submit" class="ops-btn">Filter</button>
+    <a class="ops-btn-ghost" href="/Ops/Complaints">Clear</a>
+</form>
+
+<div class="ops-card">
+    <table class="ops-table">
+        <thead><tr><th>#</th><th>Received</th><th>Source</th><th>Subject</th><th>Site / property</th><th>From</th><th>Status</th></tr></thead>
+        <tbody>
+        @if (Model.Rows.Count == 0)
+        {
+            <tr><td colspan="7" class="ops-muted">No complaints match this filter.</td></tr>
+        }
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td style="white-space:nowrap;"><a href="@r.Href">@(r.Source == "client" ? "C-" : "OB-")@r.Id</a></td>
+                <td>@PatrolService.Eat(r.CreatedUtc, "dd MMM HH:mm")</td>
+                <td>@(r.Source == "client" ? "Client" : "Guard")</td>
+                <td>
+                    <a href="@r.Href">@r.Subject</a>
+                    <div class="ops-muted" style="font-size:.75rem;">@(r.Description.Length > 90 ? r.Description[..90] + "..." : r.Description)</div>
+                </td>
+                <td>@(r.Site?.Name ?? "—")
+                    <div class="ops-muted" style="font-size:.75rem;">@(r.Site?.Property?.Name ?? "No property") · @(r.Site?.Zone?.Region?.Name ?? "—") / @(r.Site?.Zone?.Name ?? "—")</div>
+                </td>
+                <td>@r.Reporter</td>
+                <td style="white-space:nowrap;"><span class="ops-badge @Badge(r.Status)" style="white-space:nowrap;">@r.Status</span></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <p class="ops-muted mb-0 mt-2" style="font-size:.8rem;">Guard complaints open on the incident page, where you can assign a supervisor and resolve them.</p>
+</div>

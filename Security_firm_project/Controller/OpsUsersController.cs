@@ -1,0 +1,653 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Security_firm_project.Data;
+using Security_firm_project.Models;
+using Security_firm_project.Services;
+
+namespace Security_firm_project.Controllers
+{
+    /// <summary>
+    /// Operations Admin role-based user creation and the organisation user list.
+    /// Does not share routes or allowed-role lists with the staff Create User page.
+    /// </summary>
+    [Authorize(Roles = "OpsAdmin")]
+    [Route("Ops")]
+    public class OpsUsersController : Controller
+    {
+        public static readonly string[] AllowedCreateRoles = { "Guard", "Supervisor", "Client", "Admin" };
+
+        private readonly Security_firm_projectContext _db;
+        private readonly IUserProvisioningService _provisioning;
+        private readonly IEmailSender _emailSender;
+        private readonly ILogger<OpsUsersController> _logger;
+        private readonly IPermissionService _permissions;
+
+        public OpsUsersController(
+            Security_firm_projectContext db,
+            IUserProvisioningService provisioning,
+            IEmailSender emailSender,
+            ILogger<OpsUsersController> logger,
+            IPermissionService permissions)
+        {
+            _db = db;
+            _provisioning = provisioning;
+            _emailSender = emailSender;
+            _logger = logger;
+            _permissions = permissions;
+        }
+
+        private int OrgId => OpsAccess.OrgId(User);
+        private string Actor => OpsAccess.Actor(User);
+
+        public override void OnActionExecuting(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext context)
+        {
+            ViewBag.OpsOrgName = OpsAccess.OrgName(User);
+            ViewBag.OpsUserName = Actor;
+            ViewBag.OpsRole = "Operations Admin";
+            base.OnActionExecuting(context);
+        }
+
+        private void Nav(string key) => ViewBag.OpsNav = key;
+
+        /// <summary>Tabs shown on /Ops/Users, in order. Each maps to one or more roles.</summary>
+        public static readonly (string Key, string Title, string[] Roles)[] UserTabs =
+        {
+            ("guards", "Guards", new[] { "Guard" }),
+            ("clients", "Clients", new[] { "Client" }),
+            ("supervisors", "Supervisors", new[] { "Supervisor" }),
+            ("admins", "Admins", new[] { "Admin", "OpsAdmin", "Office", "PropertyAdmin" }),
+        };
+
+        [HttpGet("Users")]
+        public async Task<IActionResult> Index(string? tab, string? role, string? q)
+        {
+            Nav("users");
+            var orgId = OrgId;
+            if (orgId <= 0)
+            {
+                TempData["Error"] = "Your account is not linked to an organisation.";
+                return RedirectToAction("Home", "Ops");
+            }
+
+            var rows = await BuildUserRowsAsync(orgId, null);
+            var key = (tab ?? "").Trim().ToLowerInvariant();
+            if (!UserTabs.Any(t => t.Key == key) && !string.IsNullOrWhiteSpace(role))
+            {
+                var r = role.Trim();
+                key = UserTabs.FirstOrDefault(t => t.Roles.Contains(r, StringComparer.OrdinalIgnoreCase)).Key ?? "";
+            }
+            if (!UserTabs.Any(t => t.Key == key)) key = UserTabs[0].Key;
+            ViewBag.ActiveTab = key;
+            ViewBag.Query = q;
+            ViewBag.Tabs = UserTabs;
+            return View("~/Views/Ops/Users.cshtml", rows);
+        }
+
+        [HttpGet("Users/{id:int}")]
+        public async Task<IActionResult> Details(int id)
+        {
+            Nav("users");
+            var orgId = OrgId;
+            if (orgId <= 0) return NotFound();
+            var rows = await BuildUserRowsAsync(orgId, id);
+            var row = rows.FirstOrDefault();
+            if (row == null) return NotFound();
+            ViewBag.TabKey = UserTabs.FirstOrDefault(t => t.Roles.Contains(row.User.Role, StringComparer.OrdinalIgnoreCase)).Key ?? "admins";
+            return View("~/Views/Ops/UserDetails.cshtml", row);
+        }
+
+        /// <summary>Full next-of-kin phone / email / address for the masked card. Own organisation only, audited (values never logged).</summary>
+        [HttpPost("Users/RevealNextOfKin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RevealNextOfKin(int id)
+        {
+            Response.Headers["Cache-Control"] = "no-store";
+            var orgId = OrgId;
+            var k = await _db.GuardNextOfKin.AsNoTracking().Include(x => x.User)
+                .FirstOrDefaultAsync(x => x.Id == id && x.User != null && x.User.OrganizationId == orgId && orgId > 0);
+            if (k == null)
+            {
+                await OpsSupport.LogAuditAsync(_db, Actor, "Administration", "Next of Kin Reveal Denied",
+                    $"Reveal requested for next of kin #{id}: not found in this organisation", "Warning");
+                return NotFound(new { ok = false });
+            }
+            await OpsSupport.LogAuditAsync(_db, Actor, "Administration", "Next of Kin Viewed",
+                $"Next-of-kin contact details shown for {k.User!.Role.ToLowerInvariant()} {k.User.Username ?? k.User.Email}");
+            return Json(NextOfKinMasking.RevealPayload(k));
+        }
+
+        /// <summary>Org-scoped rows for the Users tabs (all users) or one user's detail page.</summary>
+        private async Task<List<OpsUserRow>> BuildUserRowsAsync(int orgId, int? onlyUserId)
+        {
+            var uq = _db.Users.AsNoTracking().Where(u => u.OrganizationId == orgId);
+            if (onlyUserId is int oid) uq = uq.Where(u => u.Id == oid);
+            var users = await uq.OrderBy(u => u.Username ?? u.Email).ToListAsync();
+            if (users.Count == 0) return new List<OpsUserRow>();
+            var ids = users.Select(u => u.Id).ToList();
+
+            var sites = await _db.Site.AsNoTracking().Include(s => s.Zone).ThenInclude(z => z!.Region).Include(s => s.Property)
+                .Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).ToListAsync();
+            var zones = await _db.Zones.AsNoTracking().Include(z => z.Region).Where(z => z.OrganizationId == orgId).ToListAsync();
+            var properties = await _db.Properties.AsNoTracking().Include(p => p.PropertyType)
+                .Where(p => p.OrganizationId == orgId).OrderBy(p => p.Name).ToListAsync();
+            var supRegions = await _db.SupervisorRegions.AsNoTracking().Include(x => x.Region)
+                .Where(x => ids.Contains(x.UserId) && x.Region.OrganizationId == orgId).ToListAsync();
+            var supZones = await _db.SupervisorZones.AsNoTracking().Include(x => x.Zone).ThenInclude(z => z.Region)
+                .Where(x => ids.Contains(x.UserId) && x.Zone.OrganizationId == orgId).ToListAsync();
+            var kin = await _db.GuardNextOfKin.AsNoTracking().Where(k => ids.Contains(k.UserId)).ToListAsync();
+            var open = users.Any(u => u.Role == "Guard")
+                ? await _db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null).ToListAsync()
+                : new List<Attendance>();
+            var siteNames = sites.ToDictionary(s => s.Id, s => s.Name);
+
+            var rows = new List<OpsUserRow>();
+            foreach (var u in users)
+            {
+                var row = new OpsUserRow { User = u, NextOfKin = kin.FirstOrDefault(k => k.UserId == u.Id) };
+                switch (u.Role)
+                {
+                    case "Guard":
+                    {
+                        var site = string.IsNullOrWhiteSpace(u.AssignedSite) ? null
+                            : sites.FirstOrDefault(s => string.Equals(s.Name, u.AssignedSite.Trim(), StringComparison.OrdinalIgnoreCase));
+                        row.Site = site;
+                        row.SiteName = site?.Name ?? (string.IsNullOrWhiteSpace(u.AssignedSite) ? null : u.AssignedSite);
+                        row.ZoneName = site?.Zone?.Name;
+                        row.RegionName = site?.Zone?.Region?.Name ?? (string.IsNullOrWhiteSpace(u.Region) ? null : u.Region);
+                        row.PropertyName = site?.Property?.Name;
+                        var keys = OpsSupport.GuardKeys(u).ToList();
+                        var att = open.FirstOrDefault(a => OpsSupport.MatchesGuard(keys, a.GuardId));
+                        row.OnDuty = att != null;
+                        row.LastCheckInUtc = att?.Timestamp;
+                        if (att?.SiteId is int sid && siteNames.TryGetValue(sid, out var dn)) row.DutySiteName = dn;
+                        break;
+                    }
+                    case "Supervisor":
+                    {
+                        // Scope matches SupervisorScope: directly headed sites (Site.SupervisorUserId
+                        // plus legacy AssignedSite name match), every site in a headed zone
+                        // (SupervisorZones), and every site in zones under a headed region
+                        // (SupervisorRegions). Property / Region / Zone / Site lists are derived
+                        // from that same covered-site set (plus directly headed region/zone names).
+                        var headedRegionIds = supRegions.Where(x => x.UserId == u.Id).Select(x => x.RegionId).ToHashSet();
+                        var zoneIds = supZones.Where(x => x.UserId == u.Id).Select(x => x.ZoneId).ToHashSet();
+                        foreach (var z in zones.Where(z => z.RegionId is int rid && headedRegionIds.Contains(rid)))
+                            zoneIds.Add(z.Id);
+                        var legacy = (u.AssignedSite ?? "").Trim();
+                        var covered = sites.Where(s =>
+                            s.SupervisorUserId == u.Id
+                            || (s.ZoneId is int zid && zoneIds.Contains(zid))
+                            || (legacy.Length > 0 && string.Equals(s.Name, legacy, StringComparison.OrdinalIgnoreCase))
+                        ).ToList();
+                        row.CoveredSiteCount = covered.Count;
+                        row.Sites = covered.Select(s => s.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().OrderBy(n => n).ToList();
+                        row.Properties = covered.Where(s => s.Property != null && !string.IsNullOrWhiteSpace(s.Property.Name))
+                            .Select(s => s.Property!.Name).Distinct().OrderBy(n => n).ToList();
+                        var regionNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var x in supRegions.Where(x => x.UserId == u.Id && !string.IsNullOrWhiteSpace(x.Region != null ? x.Region.Name : null)))
+                            regionNames.Add(x.Region.Name);
+                        foreach (var z in zones.Where(z => zoneIds.Contains(z.Id) && !string.IsNullOrWhiteSpace(z.Region != null ? z.Region.Name : null)))
+                            regionNames.Add(z.Region!.Name);
+                        foreach (var s in covered)
+                        {
+                            var rn = s.Zone?.Region?.Name;
+                            if (!string.IsNullOrWhiteSpace(rn)) regionNames.Add(rn);
+                        }
+                        row.Regions = regionNames.OrderBy(n => n).ToList();
+                        var zoneNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var x in supZones.Where(x => x.UserId == u.Id && !string.IsNullOrWhiteSpace(x.Zone != null ? x.Zone.Name : null)))
+                            zoneNames.Add(x.Zone.Name);
+                        foreach (var z in zones.Where(z => zoneIds.Contains(z.Id) && !string.IsNullOrWhiteSpace(z.Name)))
+                            zoneNames.Add(z.Name);
+                        foreach (var s in covered)
+                        {
+                            var zn = s.Zone?.Name;
+                            if (!string.IsNullOrWhiteSpace(zn)) zoneNames.Add(zn);
+                        }
+                        row.Zones = zoneNames.OrderBy(n => n).ToList();
+                        break;
+                    }
+                    case "Client":
+                    {
+                        row.OwnedProperties = properties.Where(p => p.ClientUserId == u.Id).ToList();
+                        var owned = sites.Where(s => s.ClientUserId == u.Id).ToList();
+                        row.Sites = owned.Select(s => s.Name).ToList();
+                        row.Properties = row.OwnedProperties.Select(p => p.Name)
+                            .Concat(owned.Where(s => s.Property != null).Select(s => s.Property!.Name)).Distinct().OrderBy(n => n).ToList();
+                        break;
+                    }
+                }
+                rows.Add(row);
+            }
+            return rows;
+        }
+
+        [HttpGet("Users/Create")]
+        public async Task<IActionResult> Create(string? role = null)
+        {
+            Nav("users");
+            if (OrgId <= 0)
+            {
+                TempData["Error"] = "Your account is not linked to an organisation.";
+                return RedirectToAction(nameof(Index));
+            }
+            var selected = _provisioning.NormalizeRole(role);
+            var preselected = selected != null && AllowedCreateRoles.Contains(selected);
+            // Stay on step 1. A ?role= value only preselects the dropdown; the admin still confirms it.
+            await PopulateWizardAsync(preselected ? selected! : "", 1, null, null, null);
+            return View("~/Views/Ops/CreateUser.cshtml");
+        }
+
+        /// <summary>
+        /// Final POST of the five-step wizard (Role, Details, Credentials, Access, Review). The steps are one form;
+        /// everything is validated here and the wizard reopens on the first step that has an error.
+        /// </summary>
+        [HttpPost("Users/Create")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(
+            UserProvisionRequest input,
+            [Bind(Prefix = "nok")] NextOfKinInput? nok,
+            [Bind(Prefix = "cc")] ClientContactInput? cc,
+            List<string>? perms,
+            List<string>? permsShown)
+        {
+            Nav("users");
+            var orgId = OrgId;
+            if (orgId <= 0)
+            {
+                TempData["Error"] = "Your account is not linked to an organisation.";
+                return RedirectToAction(nameof(Index));
+            }
+            input ??= new UserProvisionRequest();
+            input.SentByEmail = User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? Actor;
+            var role = _provisioning.NormalizeRole(input.Role) ?? "";
+
+            // Supervisor scope comes from the multi-select chips on the Access step.
+            if (role == "Supervisor") input.ScopeKind = "multi";
+
+            // Wizard-only checks first (the service does the rest).
+            var stepErrors = new List<(int Step, string Error)>();
+            nok ??= new NextOfKinInput();
+            cc ??= new ClientContactInput();
+            if (string.IsNullOrEmpty(role) || !AllowedCreateRoles.Contains(role))
+            {
+                return await RedisplayAsync(input, nok, perms, permsShown,
+                    new List<(int Step, string Error)> { (1, "Choose a role.") }, cc);
+            }
+            if (role == "Guard")
+            {
+                // Mandatory for guards: full name, relationship and phone.
+                if (nok.IsEmpty)
+                    stepErrors.Add((2, "Next of kin is required for guards: enter their full name, relationship and phone."));
+                else
+                {
+                    foreach (var e in nok.Validate()) stepErrors.Add((2, e));
+                    if (string.IsNullOrWhiteSpace(nok.Relationship))
+                        stepErrors.Add((2, "Next of kin: choose the relationship (required for guards)."));
+                }
+            }
+            else if (role == "Supervisor")
+            {
+                // Optional for supervisors; validated only when something is entered.
+                foreach (var e in nok.Validate()) stepErrors.Add((2, e));
+            }
+            if (role == "Client")
+            {
+                foreach (var e in cc.Validate()) stepErrors.Add((2, e));
+            }
+            if (stepErrors.Count > 0)
+                return await RedisplayAsync(input, nok, perms, permsShown, stepErrors, cc);
+
+            var options = new UserProvisionOptions
+            {
+                AllowedRoles = AllowedCreateRoles,
+                SupervisorScopeRequired = false,
+                ClientSitesRequired = false,
+                AllowClientInvitation = true
+            };
+            var result = await _provisioning.CreateAsync(orgId, input, options, Actor);
+            if (!result.Succeeded)
+            {
+                return await RedisplayAsync(input, nok, perms, permsShown,
+                    result.Errors.Select(e => (StepForError(role, e), e)).ToList(), cc);
+            }
+
+            // Extras saved after the account exists: next of kin (guards, supervisors), client contact
+            // details on owned properties, and per-user permission overrides.
+            var extras = new List<string>();
+            if (result.User != null)
+            {
+                if (role == "Client" && cc.HasPropertyFields)
+                {
+                    var owned = await _db.Properties.Where(p => p.OrganizationId == orgId && p.ClientUserId == result.User.Id).ToListAsync();
+                    if (owned.Count == 0)
+                        extras.Add("contact person / address not saved (link a property to store them)");
+                    else if (cc.ApplyToProperties)
+                    {
+                        var filled = 0;
+                        foreach (var p in owned) filled += cc.FillBlanks(p, result.User.PhoneNumber);
+                        if (filled > 0)
+                        {
+                            await _db.SaveChangesAsync();
+                            extras.Add($"contact details added to {owned.Count} owned propert{(owned.Count == 1 ? "y" : "ies")}");
+                        }
+                    }
+                }
+                if ((role == "Guard" || role == "Supervisor") && !nok.IsEmpty)
+                {
+                    var kin = new GuardNextOfKin { UserId = result.User.Id, CreatedAt = DateTime.UtcNow, UpdatedBy = Actor };
+                    nok.ApplyTo(kin);
+                    _db.GuardNextOfKin.Add(kin);
+                    await _db.SaveChangesAsync();
+                    extras.Add("next of kin saved");
+                }
+                var overridable = PermissionKeys.OverridableKeysFor(role);
+                var shown = (permsShown ?? new()).Where(k => overridable.Contains(k)).ToList();
+                if (shown.Count > 0)
+                {
+                    var ticked = new HashSet<string>(perms ?? new(), StringComparer.OrdinalIgnoreCase);
+                    var wanted = shown.ToDictionary(k => k, k => ticked.Contains(k), StringComparer.OrdinalIgnoreCase);
+                    var count = await _permissions.SaveUserOverridesAsync(orgId, result.User.Id, role, wanted);
+                    if (count > 0)
+                    {
+                        extras.Add($"{count} permission change(s) for this user only");
+                        await OpsSupport.LogAuditAsync(_db, Actor, "Administration", "User Permissions Set",
+                            $"{count} permission override(s) set for {result.User.Username ?? result.User.Email} ({role}) at creation");
+                    }
+                }
+            }
+
+            if (result.Invitation != null && result.Email != null)
+            {
+                var token = result.Invitation.Token;
+                var link = Url.Action("Register", "Client", new { token }, Request.Scheme)!;
+                var orgName = OpsAccess.OrgName(User);
+                var subject = string.IsNullOrWhiteSpace(orgName) || orgName == "Organisation"
+                    ? "Your client invitation"
+                    : $"{orgName}: your client invitation";
+                var html = ClientOnboarding.BuildEmail(
+                    string.IsNullOrWhiteSpace(orgName) || orgName == "Organisation" ? "You're invited" : $"{orgName} invited you",
+                    (string.IsNullOrWhiteSpace(orgName) || orgName == "Organisation" ? "You have" : $"{orgName} has")
+                        + " invited you to the client portal. Click the button below to enter your details, choose how many guards you want on site, and set your own password.",
+                    "Complete your registration", link, result.Invitation.ExpiresAt, orgName);
+                var (emailed, error) = await SendEmailAsync(result.Email, subject, html);
+                ShowLinkResult(result.Email, link, emailed, error, "invite");
+                if (emailed) TempData["Success"] = $"Invitation emailed to {result.Email}.";
+                return RedirectToAction(nameof(Create), new { role = "Client" });
+            }
+
+            if (result.SendSetPasswordLink && result.Email != null)
+            {
+                if (result.ClientPortal)
+                {
+                    var (link, expiresUtc) = await IssueSetPasswordTokenAsync(result.Email, clientPortal: true);
+                    var html = ClientOnboarding.BuildEmail("Set your password",
+                        "Your client account has been created. Click the button below to set your own password and sign in.",
+                        "Set your password", link, expiresUtc);
+                    var (emailed, error) = await SendEmailAsync(result.Email, "Set your password", html);
+                    ShowLinkResult(result.Email, link, emailed, error, "password");
+                    if (emailed) TempData["Success"] = $"Account created and a set-password email was sent to {result.Email}.";
+                }
+                else
+                {
+                    await IssueAndSendSetPasswordAsync(result.Email, result.SetPasswordKind ?? result.Role.ToLowerInvariant(),
+                        result.SetPasswordIntro ?? "Your account has been created. Click the button below to set your own password and sign in.");
+                }
+            }
+            else if (!string.IsNullOrEmpty(result.SuccessMessage))
+            {
+                TempData["Success"] = result.SuccessMessage;
+            }
+            if (extras.Count > 0)
+            {
+                var msg = TempData.Peek("Success") as string;
+                TempData["Success"] = (string.IsNullOrEmpty(msg) ? $"{result.Role} created." : msg) + " Also: " + string.Join("; ", extras) + ".";
+            }
+
+            if (result.Invitation == null && result.SendSetPasswordLink && TempData.Peek("InviteLink") is string)
+            {
+                // Link could not be emailed: stay on the wizard so the copy-link box is shown.
+                return RedirectToAction(nameof(Create), new { role = result.Role });
+            }
+            // Land on the Users tab for the new account's role.
+            var tabKey = UserTabs.FirstOrDefault(t => t.Roles.Contains(result.Role, StringComparer.OrdinalIgnoreCase)).Key ?? "admins";
+            return RedirectToAction(nameof(Index), new { tab = tabKey });
+        }
+
+        /// <summary>Which wizard step an error from the provisioning service belongs to (2 Details, 3 Credentials, 4 Access).</summary>
+        internal static int StepForError(string role, string error)
+        {
+            var e = (error ?? "").ToLowerInvariant();
+            if (e.Contains("not allowed to create")) return 1;
+            if (e.Contains("next of kin")) return 2;
+            if (role == "Guard")
+            {
+                if (e.Contains("guard name") || e.Contains("phone") || e.Contains("valid email")) return 2;
+                if (e.Contains("work id") || e.Contains("username") || e.Contains("password") || e.Contains("already exists")) return 3;
+                if (e.Contains("site") || e.Contains("scope")) return 4;
+                return 2;
+            }
+            if (e.Contains("username")) return 2;
+            if (e.Contains("email") || e.Contains("password") || e.Contains("invitation")) return 3;
+            if (e.Contains("region") || e.Contains("zone") || e.Contains("site") || e.Contains("propert")) return 4;
+            return 2;
+        }
+
+        // ---- Per-user access (permission overrides) -------------------------------------
+
+        [HttpGet("Users/{id:int}/Access")]
+        public async Task<IActionResult> Access(int id)
+        {
+            Nav("users");
+            var user = await FindOrgUserAsync(id);
+            if (user == null) return NotFound();
+            await PopulateAccessAsync(user);
+            return View("~/Views/Ops/UserAccess.cshtml", user);
+        }
+
+        [HttpPost("Users/{id:int}/Access")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Access(int id, List<string>? perms, bool resetDefaults = false)
+        {
+            Nav("users");
+            var user = await FindOrgUserAsync(id);
+            if (user == null) return NotFound();
+            var keys = PermissionKeys.OverridableKeysFor(user.Role);
+            if (keys.Count == 0)
+            {
+                TempData["Error"] = $"{user.Role} accounts have no per-user permissions to change.";
+                return RedirectToAction(nameof(Access), new { id });
+            }
+            Dictionary<string, bool> wanted;
+            if (resetDefaults)
+            {
+                var baseline = await _permissions.GetRoleBaselineAsync(OrgId, user.Role);
+                wanted = keys.ToDictionary(k => k, k => baseline.TryGetValue(k, out var b) && b, StringComparer.OrdinalIgnoreCase);
+            }
+            else
+            {
+                var ticked = new HashSet<string>(perms ?? new(), StringComparer.OrdinalIgnoreCase);
+                wanted = keys.ToDictionary(k => k, k => ticked.Contains(k), StringComparer.OrdinalIgnoreCase);
+            }
+            var count = await _permissions.SaveUserOverridesAsync(OrgId, user.Id, user.Role, wanted);
+            await OpsSupport.LogAuditAsync(_db, Actor, "Administration", "User Permissions Updated",
+                $"Permissions for {user.Username ?? user.Email} ({user.Role}) saved: {count} override(s)");
+            TempData["Success"] = count == 0
+                ? $"Access for {user.Username ?? user.Email} now follows the {user.Role} defaults."
+                : $"Access saved for {user.Username ?? user.Email}: {count} change(s) from the {user.Role} defaults.";
+            return RedirectToAction(nameof(Access), new { id });
+        }
+
+        private Task<User?> FindOrgUserAsync(int id)
+        {
+            var orgId = OrgId;
+            return _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.OrganizationId == orgId);
+        }
+
+        private async Task PopulateAccessAsync(User user)
+        {
+            var keys = PermissionKeys.OverridableKeysFor(user.Role);
+            ViewBag.Keys = keys;
+            ViewBag.Baseline = keys.Count == 0 ? new Dictionary<string, bool>() : await _permissions.GetRoleBaselineAsync(OrgId, user.Role);
+            ViewBag.Overrides = keys.Count == 0 ? new Dictionary<string, bool>() : await _permissions.GetUserOverridesAsync(user.Id);
+        }
+
+        [HttpGet("Users/Create/scope-preview")]
+        public async Task<IActionResult> ScopePreview(string? kind, int? regionId, int? zoneId, int? siteId)
+        {
+            var orgId = OrgId;
+            if (orgId <= 0) return Json(new { ok = false });
+            var text = await _provisioning.ScopePreviewTextAsync(orgId, kind, regionId, zoneId, siteId);
+            if (text == null) return Json(new { ok = false });
+            return Json(new { ok = true, text });
+        }
+
+        private async Task<IActionResult> RedisplayAsync(UserProvisionRequest input, NextOfKinInput? nok,
+            List<string>? perms, List<string>? permsShown, List<(int Step, string Error)> errors, ClientContactInput? cc = null)
+        {
+            foreach (var (_, err) in errors)
+                ModelState.AddModelError("", err);
+            var selected = _provisioning.NormalizeRole(input.Role);
+            if (selected == null || !AllowedCreateRoles.Contains(selected))
+                selected = "";
+            var step = errors.Count == 0 ? 1 : errors.Min(e => e.Step);
+            await PopulateWizardAsync(selected, step, input, nok, permsShown != null && permsShown.Count > 0 ? perms ?? new() : null);
+            ViewBag.ClientContact = cc ?? new ClientContactInput();
+            ViewBag.StepErrors = errors.Select(e => new KeyValuePair<int, string>(e.Step, e.Error)).ToList();
+            return View("~/Views/Ops/CreateUser.cshtml");
+        }
+
+        private async Task PopulateWizardAsync(string selectedRole, int step, UserProvisionRequest? input, NextOfKinInput? nok, List<string>? tickedPerms)
+        {
+            var orgId = OrgId;
+            ViewBag.AvailableRegions = await _db.Regions.Where(r => r.OrganizationId == orgId && r.IsActive).OrderBy(r => r.Name).ToListAsync();
+            ViewBag.AvailableZones = await _db.Zones.Include(z => z.Region).Where(z => z.OrganizationId == orgId).OrderBy(z => z.Name).ToListAsync();
+            ViewBag.AvailableSites = await _db.Site.Include(s => s.Zone).Include(s => s.Property).Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).ToListAsync();
+            ViewBag.AvailableProperties = await _db.Properties.Where(p => p.OrganizationId == orgId && p.IsActive).OrderBy(p => p.Name).ToListAsync();
+            ViewBag.SelectedRole = selectedRole;
+            ViewBag.WizardStep = step;
+            ViewBag.AllowedRoles = AllowedCreateRoles.ToList();
+            ViewBag.EmailConfigured = _emailSender.IsConfigured;
+            ViewBag.Input = input;
+            ViewBag.Nok = nok ?? new NextOfKinInput();
+            ViewBag.TickedPerms = tickedPerms;
+            var baselines = new Dictionary<string, Dictionary<string, bool>>();
+            foreach (var r in new[] { "Supervisor", "Guard" })
+                baselines[r] = await _permissions.GetRoleBaselineAsync(orgId, r);
+            ViewBag.PermBaselines = baselines;
+        }
+
+        private async Task IssueAndSendSetPasswordAsync(string email, string kind, string intro)
+        {
+            var (link, expiresUtc) = await IssueSetPasswordTokenAsync(email, clientPortal: false);
+            var html = ClientOnboarding.BuildEmail("Set your password", intro, "Set your password", link, expiresUtc);
+            var (emailed, error) = await SendEmailAsync(email, "Set your password", html);
+            ShowLinkResult(email, link, emailed, error, "password");
+            if (emailed) TempData["Success"] = $"Account created and a set-password email was sent to {email}.";
+        }
+
+        private void ShowLinkResult(string email, string link, bool emailed, string? error, string kind)
+        {
+            TempData["InviteLink"] = emailed ? null : link;
+            TempData["InviteEmail"] = email;
+            TempData["InviteEmailed"] = emailed;
+            TempData["InviteEmailError"] = error;
+            TempData["InviteKind"] = kind;
+        }
+
+        private async Task<(string Link, DateTime ExpiresUtc)> IssueSetPasswordTokenAsync(string email, bool clientPortal)
+        {
+            var tok = await ClientOnboarding.IssueSetPasswordTokenAsync(_db, email);
+            var link = clientPortal
+                ? Url.Action("SetPassword", "Client", new { token = tok.Token }, Request.Scheme)!
+                : Url.Action("SetPassword", "Account", new { token = tok.Token }, Request.Scheme)!;
+            return (link, tok.ExpiresAt);
+        }
+
+        private async Task<(bool Emailed, string? Error)> SendEmailAsync(string to, string subject, string html)
+        {
+            if (!_emailSender.IsConfigured) return (false, null);
+            try
+            {
+                await _emailSender.SendAsync(to, subject, html);
+                return (true, null);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to send onboarding email to {Recipient}", to);
+                return (false, ex.Message);
+            }
+        }
+    }
+
+    /// <summary>Client "contact details" on wizard step 2 (posted with the "cc." prefix). The phone goes on
+    /// User.PhoneNumber; contact person, contact email and address have no column on Users, so they are
+    /// stored on the client's owned properties (empty fields only).</summary>
+    public class ClientContactInput
+    {
+        public string? ContactName { get; set; }
+        public string? ContactEmail { get; set; }
+        public string? Address { get; set; }
+        public bool ApplyToProperties { get; set; } = true;
+
+        public bool HasPropertyFields =>
+            !string.IsNullOrWhiteSpace(ContactName) || !string.IsNullOrWhiteSpace(ContactEmail) || !string.IsNullOrWhiteSpace(Address);
+
+        private static string? Clean(string? v, int max)
+        {
+            if (string.IsNullOrWhiteSpace(v)) return null;
+            v = v.Trim();
+            return v.Length > max ? v.Substring(0, max) : v;
+        }
+
+        public List<string> Validate()
+        {
+            var errors = new List<string>();
+            ContactName = Clean(ContactName, 150);
+            ContactEmail = Clean(ContactEmail, 150)?.ToLowerInvariant();
+            Address = Clean(Address, 300);
+            if (ContactEmail != null && !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(ContactEmail))
+                errors.Add("Contact email: enter a valid email address, or leave it empty.");
+            return errors;
+        }
+
+        /// <summary>Fills empty contact fields on a property. Returns how many fields were set.</summary>
+        public int FillBlanks(Property p, string? phone)
+        {
+            var n = 0;
+            if (string.IsNullOrWhiteSpace(p.ContactName) && ContactName != null) { p.ContactName = ContactName; n++; }
+            if (string.IsNullOrWhiteSpace(p.ContactEmail) && ContactEmail != null) { p.ContactEmail = ContactEmail; n++; }
+            if (string.IsNullOrWhiteSpace(p.Address) && Address != null) { p.Address = Address; n++; }
+            var ph = string.IsNullOrWhiteSpace(phone) ? null : (phone.Trim().Length > 30 ? phone.Trim().Substring(0, 30) : phone.Trim());
+            if (n > 0 && string.IsNullOrWhiteSpace(p.ContactPhone) && ph != null) { p.ContactPhone = ph; n++; }
+            return n;
+        }
+    }
+
+    /// <summary>One row on the Ops Users tabs / detail page.</summary>
+    public class OpsUserRow
+    {
+        public User User { get; set; } = null!;
+        public GuardNextOfKin? NextOfKin { get; set; }
+        // Guards
+        public Site? Site { get; set; }
+        public string? SiteName { get; set; }
+        public string? ZoneName { get; set; }
+        public string? RegionName { get; set; }
+        public string? PropertyName { get; set; }
+        public bool OnDuty { get; set; }
+        public string? DutySiteName { get; set; }
+        public DateTime? LastCheckInUtc { get; set; }
+        // Supervisors / clients
+        public List<string> Regions { get; set; } = new();
+        public List<string> Zones { get; set; } = new();
+        public List<string> Sites { get; set; } = new();
+        public List<string> Properties { get; set; } = new();
+        public int CoveredSiteCount { get; set; }
+        public List<Property> OwnedProperties { get; set; } = new();
+
+        public string DisplayName => !string.IsNullOrWhiteSpace(User.Username) ? User.Username! : (User.Email ?? $"User #{User.Id}");
+    }
+}

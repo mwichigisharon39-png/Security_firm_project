@@ -1,4 +1,4 @@
-using Security_firm_project.Controllers;
+﻿using Security_firm_project.Controllers;
 
 namespace Security_firm_project.Models
 {
@@ -32,6 +32,10 @@ namespace Security_firm_project.Models
         /// <summary>When non-null, a Zone dropdown is rendered (name="zoneId"). Add Site under a zone passes null (zone is a hidden field).</summary>
         public IReadOnlyList<Zone>? ZoneOptions { get; init; }
         public int? SelectedZoneId { get; init; }
+
+        /// <summary>Optional region filter for the Zone dropdown (Region → Zone cascade).</summary>
+        public IReadOnlyList<Region>? RegionOptions { get; init; }
+        public int? SelectedRegionId { get; init; }
 
         public bool HasCoordinates => Latitude.HasValue && Longitude.HasValue && (Latitude.Value != 0 || Longitude.Value != 0);
         public double BufferMeters => DefaultBufferMeters;

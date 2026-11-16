@@ -25,7 +25,7 @@ namespace Security_firm_project.Pages.SupervisorVisitPages
 
         public async Task<IActionResult> OnGetAsync()
         {
-            SiteList = new SelectList(await _context.Site.ToListAsync(), "Id", "SiteName");
+            SiteList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Site)).ToListAsync(), "Id", "SiteName");
             return Page();
         }
 
@@ -33,10 +33,11 @@ namespace Security_firm_project.Pages.SupervisorVisitPages
         {
             if (!ModelState.IsValid)
             {
-                SiteList = new SelectList(await _context.Site.ToListAsync(), "Id", "SiteName");
+                SiteList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Site)).ToListAsync(), "Id", "SiteName");
                 return Page();
             }
 
+            if (!await Security_firm_project.Services.SupervisorScope.CanSeeSiteAsync(_context, User, SupervisorVisit.SiteId)) return Forbid();
             SupervisorVisit.VisitTime = DateTime.UtcNow;
             _context.Supervisorvisits.Add(SupervisorVisit);
             await _context.SaveChangesAsync();

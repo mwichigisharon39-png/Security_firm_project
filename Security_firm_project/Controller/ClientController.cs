@@ -91,7 +91,7 @@ namespace Security_firm_project.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Register(
             string token,
-            string companyName,
+            string? companyName,
             string contactEmail,
             string phone,
             string password,
@@ -138,7 +138,11 @@ namespace Security_firm_project.Controllers
             }
 
             var email = (contactEmail?.Trim() ?? invite.InvitedEmail).ToLower();
-            var displayName = !string.IsNullOrWhiteSpace(companyName) ? companyName.Trim() : email;
+            // Client / company name is never taken from the form: it is the inviting organization's name (posted companyName is ignored).
+            var inviteOrgName = orgId is int onm
+                ? await _context.Organizations.IgnoreQueryFilters().Where(x => x.Id == onm).Select(x => x.Name).FirstOrDefaultAsync()
+                : null;
+            var displayName = !string.IsNullOrWhiteSpace(inviteOrgName) ? inviteOrgName.Trim() : email;
             var phoneNumber = phone?.Trim() ?? string.Empty;
 
             var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
@@ -160,6 +164,7 @@ namespace Security_firm_project.Controllers
             {
                 client = existingUser;
                 client.PasswordHash = hasher.HashPassword(null!, password);
+                client.MustChangePassword = false;
                 client.Role = "Client";
                 client.Username = displayName;
                 client.PhoneNumber = phoneNumber;
@@ -174,6 +179,7 @@ namespace Security_firm_project.Controllers
                     PhoneNumber = phoneNumber,
                     PasswordHash = hasher.HashPassword(null!, password),
                     Role = "Client",
+                    MustChangePassword = false,
                     OrganizationId = orgId
                 };
                 _context.Users.Add(client);
@@ -254,6 +260,7 @@ namespace Security_firm_project.Controllers
             var (row, user) = t.Value.Pair;
             var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
             user.PasswordHash = hasher.HashPassword(user, password);
+            user.MustChangePassword = false;
             row.IsUsed = true;
             _context.AuditLogs.Add(new AuditLog { Actor = user.Email ?? "client", Category = "Client", Action = "Client Password Set",
                 Detail = $"{user.Email} set their own password via the emailed link", Status = "Success", Timestamp = DateTime.UtcNow });

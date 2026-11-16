@@ -1,7 +1,9 @@
-@model dynamic
+﻿@model dynamic
 @{
     ViewData["Title"] = "Add Guard";
     var sites = ViewBag.AvailableSites as List<Security_firm_project.Models.Site> ?? new();
+    var zones = ViewBag.AvailableZones as List<Security_firm_project.Models.Zone> ?? new();
+    var regions = ViewBag.AvailableRegions as List<Security_firm_project.Models.Region> ?? new();
     var resetSuccess = TempData["ResetGuardSuccess"] as string;
     var resetError   = TempData["ResetGuardError"] as string;
 }
@@ -30,14 +32,27 @@
 }
 <form asp-action="AddGuard" method="post" class="row g-3" autocomplete="off">
     @Html.AntiForgeryToken()
-    <div class="col-md-6">
-        <label class="form-label" for="username">Guard Username <span class="text-danger">*</span></label>
+    <div class="col-md-3">
+        <label class="form-label" for="guardName">Guard name <span class="text-danger">*</span></label>
         <div class="input-group">
             <span class="input-group-text"><i class="bi bi-person-badge"></i></span>
-            <input type="text" class="form-control" id="username" name="username" placeholder="e.g. guard10" required autocomplete="off" />
+            <input type="text" class="form-control" id="guardName" name="guardName" value="@ViewBag.GuardName" placeholder="e.g. Ronoo" required pattern="[A-Za-z0-9_\-]+" title="Letters, numbers, '-' or '_' (no spaces or dots)" autocomplete="off" />
         </div>
-        <div class="form-text small">Used by the guard to log in.</div>
     </div>
+    <div class="col-md-3">
+        <label class="form-label" for="workId">Work ID (guard number) <span class="text-danger">*</span></label>
+        <input type="text" class="form-control" id="workId" name="workId" value="@ViewBag.WorkId" placeholder="e.g. 202" required maxlength="30" pattern="[A-Za-z0-9_\-]+" title="Letters, numbers, '-' or '_' (max 30)" autocomplete="off" />
+    </div>
+    <div class="col-12 mt-1">
+        <div class="form-text small">Login username: <strong id="loginPreview" class="text-body-emphasis">Name.WorkId</strong> &mdash; built automatically; used by the guard to log in. Work ID must be unique in your organisation.</div>
+    </div>
+    <script>
+        (function () {
+            var n = document.getElementById('guardName'), w = document.getElementById('workId'), pv = document.getElementById('loginPreview');
+            function upd() { var a = (n.value || '').trim(), b = (w.value || '').trim(); pv.textContent = (a || 'Name') + '.' + (b || 'WorkId'); }
+            n.addEventListener('input', upd); w.addEventListener('input', upd); upd();
+        })();
+    </script>
     <div class="col-md-6">
         <label class="form-label" for="phoneNumber">Phone Number <span class="text-danger">*</span></label>
         <div class="input-group">
@@ -59,20 +74,36 @@
             <span class="input-group-text"><i class="bi bi-key"></i></span>
             <input type="password" class="form-control" id="password" name="password" placeholder="Defaults to Phone Number" autocomplete="new-password" />
         </div>
+        <div class="form-text">Leave blank to use the phone number. A typed password must meet the rules below.</div>
+        <partial name="_PasswordChecklist" model='new Security_firm_project.Services.PasswordChecklistModel("password")' />
     </div>
     <div class="col-md-6">
         <label class="form-label" for="region">Region (optional)</label>
         <input type="text" class="form-control" id="region" name="region" placeholder="e.g. Nairobi CBD" />
     </div>
     <div class="col-md-6">
-        <label class="form-label" for="siteId">Assigned Site (optional)</label>
-        <select class="form-select" id="siteId" name="siteId">
-            <option value="">-- No site --</option>
-            @foreach (var s in sites)
-            {
-                <option value="@s.Id">@s.Name</option>
-            }
-        </select>
+        <div data-cascade-group="addguard">
+                <label class="form-label" for="ag-region">Region (filter)</label>
+                <select id="ag-region" data-cascade="region" data-cascade-group="addguard" class="form-select mb-2">
+                    <option value="">All regions</option>
+                    <option value="0">Unassigned / standalone</option>
+                    @foreach (var r in regions) { <option value="@r.Id">@r.Name</option> }
+                </select>
+                <label class="form-label" for="ag-zone">Zone (filter)</label>
+                <select id="ag-zone" data-cascade="zone" data-cascade-group="addguard" class="form-select mb-2">
+                    <option value="">All zones</option>
+                    <option value="0">Standalone (no zone)</option>
+                    @foreach (var z in zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
+                </select>
+                <label class="form-label" for="siteId">Assigned Site (optional)</label>
+                <select class="form-select" id="siteId" name="siteId" data-cascade="site" data-cascade-group="addguard">
+                    <option value="">-- No site --</option>
+                    @foreach (var s in sites)
+                    {
+                        <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))">@s.Name</option>
+                    }
+                </select>
+                </div>
     </div>
     <partial name="_NextOfKinFields" model="@(ViewBag.Nok as Security_firm_project.Services.NextOfKinInput)" />
     <div class="col-12 mt-4">
@@ -86,7 +117,7 @@
         <i class="bi bi-key me-2"></i>Reset Guard Login Details
     </div>
     <div class="card-body">
-        <p class="text-muted mb-3">Update an existing guard's login username, phone number or password — e.g. when their phone number changes. Leave a field blank to keep it unchanged.</p>
+        <p class="text-muted mb-3">Update an existing guard's login username, phone number or password â€” e.g. when their phone number changes. Leave a field blank to keep it unchanged.</p>
 
         <form method="post" asp-action="ResetGuardLogin" asp-controller="Admin" class="row g-3" autocomplete="off">
             @Html.AntiForgeryToken()
@@ -103,8 +134,9 @@
                 <input type="tel" name="newPhone" class="form-control" placeholder="07xx xxx xxx" autocomplete="off" />
             </div>
             <div class="col-md-6">
-                <label class="form-label">New Password <span class="text-muted">(optional, min 6 chars)</span></label>
-                <input type="password" name="newPassword" class="form-control" minlength="6" autocomplete="new-password" />
+                <label class="form-label" for="resetNewPassword">New Password <span class="text-muted">(optional)</span></label>
+                <input type="password" id="resetNewPassword" name="newPassword" class="form-control" minlength="@Security_firm_project.Services.PasswordPolicy.MinLength" autocomplete="new-password" />
+                <partial name="_PasswordChecklist" model='new Security_firm_project.Services.PasswordChecklistModel("resetNewPassword")' />
             </div>
             <div class="col-12">
                 <button type="submit" class="btn btn-warning">
@@ -114,3 +146,5 @@
         </form>
     </div>
 </div>
+
+<script src="~/js/region-cascade.js" asp-append-version="true"></script>

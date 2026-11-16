@@ -1,0 +1,36 @@
+@inject Security_firm_project.Data.Security_firm_projectContext PatrolNavDb
+@{
+    // Patrol section pill tabs (admin + supervisor), same look as _AdminDigitalOBNav.
+    var pPath = (Context.Request.Path.Value ?? "").ToLowerInvariant().TrimEnd('/');
+    string PTab(string key) => key switch
+    {
+        "live" => pPath == "/patrol" || pPath == "/patrol/index" ? "active" : "",
+        "routes" => pPath.StartsWith("/patrol/routes") || pPath.StartsWith("/patrol/qrsheet") ? "active" : "",
+        "history" => pPath.StartsWith("/patrol/history") || pPath.StartsWith("/patrol/round") ? "active" : "",
+        "missed" => pPath.StartsWith("/patrol/missed") ? "active" : "",
+        _ => ""
+    };
+    var unread = 0;
+    try
+    {
+        if (User.IsInRole("Admin"))
+        {
+            var org = int.TryParse(User.FindFirst("OrganizationId")?.Value, out var o) ? o : -1;
+            unread = PatrolNavDb.AdminNotifications.Count(n => n.OrganizationId == org && n.Type == Security_firm_project.Services.PatrolService.NotifType && n.ReadAt == null);
+        }
+        else
+        {
+            var me = await Security_firm_project.Services.SupervisorScope.FindAsync(PatrolNavDb, User.Identity?.Name);
+            if (me != null) unread = PatrolNavDb.UserNotifications.Count(n => n.UserId == me.Id && n.Type == Security_firm_project.Services.PatrolService.NotifType && n.ReadAt == null);
+        }
+    }
+    catch { }
+}
+<nav class="admin-digital-ob-nav mb-3" aria-label="Patrol sections">
+    <ul class="nav nav-pills flex-wrap gap-1 admin-dob-tabs">
+        <li class="nav-item"><a class="nav-link @PTab("live")" href="/Patrol"><i class="bi bi-broadcast me-1"></i>Live patrols</a></li>
+        <li class="nav-item"><a class="nav-link @PTab("routes")" href="/Patrol/Routes"><i class="bi bi-signpost-split me-1"></i>Routes &amp; checkpoints</a></li>
+        <li class="nav-item"><a class="nav-link @PTab("history")" href="/Patrol/History"><i class="bi bi-clock-history me-1"></i>History</a></li>
+        <li class="nav-item"><a class="nav-link @PTab("missed")" href="/Patrol/Missed"><i class="bi bi-exclamation-diamond me-1"></i>Missed@if (unread > 0) { <span class="badge bg-danger ms-1">@unread</span> }</a></li>
+    </ul>
+</nav>

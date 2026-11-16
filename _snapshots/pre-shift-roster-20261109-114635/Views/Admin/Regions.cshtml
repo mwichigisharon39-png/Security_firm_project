@@ -1,0 +1,113 @@
+﻿@model Security_firm_project.Controllers.AdminController.RegionsAdminViewModel
+@{
+    ViewData["Title"] = "Regions";
+    ViewBag.ActiveTab = "Regions";
+}
+<partial name="_AdminSectionNav" />
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show"><i class="bi bi-check-circle-fill me-2"></i>@TempData["Success"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show"><i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["Error"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h4 class="mb-0 text-white"><i class="bi bi-globe2 me-2"></i>Regions</h4>
+        <div class="small text-muted">Region → Zone → Site. Zones with no region show as Unassigned on the Zones page.</div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-info btn-sm" asp-controller="Admin" asp-action="Zones"><i class="bi bi-geo-alt me-1"></i>Zones &amp; Sites</a>
+        <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreateRegion"><i class="bi bi-plus-circle me-1"></i>New Region</button>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm text-center py-3" style="background:#1e293b;border-left:4px solid #3b82f6!important;border-radius:10px;">
+            <div class="fs-2 fw-bold text-white">@Model.Regions.Count</div>
+            <div class="small text-muted"><i class="bi bi-globe2 me-1"></i>Regions</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm text-center py-3" style="background:#1e293b;border-left:4px solid #10b981!important;border-radius:10px;">
+            <div class="fs-2 fw-bold text-success">@Model.Regions.Count(r => r.IsActive)</div>
+            <div class="small text-muted">Active</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm text-center py-3" style="background:#1e293b;border-left:4px solid #f59e0b!important;border-radius:10px;">
+            <div class="fs-2 fw-bold text-warning">@Model.ZoneCounts.Values.Sum()</div>
+            <div class="small text-muted">Zones assigned to regions</div>
+        </div>
+    </div>
+</div>
+
+@if (!Model.Regions.Any())
+{
+    <div class="card border-0 shadow-sm p-4 text-center" style="background:#1e293b;border-radius:12px;">
+        <h5 class="text-white mb-2">No regions yet</h5>
+        <p class="text-muted mb-3">Create a region, then assign zones to it from the Zones page.</p>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalCreateRegion"><i class="bi bi-plus-lg me-1"></i>Create First Region</button>
+    </div>
+}
+else
+{
+    <div class="card border-0 shadow-sm" style="background:#1e293b;border-radius:12px;">
+        <div class="table-responsive">
+            <table class="table table-dark table-hover mb-0 align-middle">
+                <thead><tr><th>Name</th><th>Description</th><th>Zones</th><th>Status</th><th>Created</th><th class="text-end">Actions</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Regions)
+                {
+                    var zc = Model.ZoneCounts.TryGetValue(r.Id, out var n) ? n : 0;
+                    <tr>
+                        <td class="fw-semibold">@r.Name</td>
+                        <td class="text-muted small">@(string.IsNullOrWhiteSpace(r.Description) ? "—" : r.Description)</td>
+                        <td><span class="badge bg-primary">@zc</span></td>
+                        <td>@if (r.IsActive) { <span class="badge bg-success">Active</span> } else { <span class="badge bg-secondary">Inactive</span> }</td>
+                        <td class="small text-muted">@r.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
+                        <td class="text-end">
+                            <button class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#editRegion-@r.Id"><i class="bi bi-pencil"></i></button>
+                            <form method="post" asp-action="DeleteRegion" asp-controller="Admin" class="d-inline" onsubmit="return confirm('Delete region @r.Name? Zones will become Unassigned.');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="regionId" value="@r.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                    <div class="modal fade" id="editRegion-@r.Id" tabindex="-1"><div class="modal-dialog">
+                        <form method="post" asp-action="EditRegion" asp-controller="Admin" class="modal-content" style="background:#0f172a;color:#f8fafc;">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="regionId" value="@r.Id" />
+                            <div class="modal-header border-secondary"><h5 class="modal-title">Edit @r.Name</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+                            <div class="modal-body">
+                                <div class="mb-3"><label class="form-label">Name</label><input name="name" class="form-control" value="@r.Name" required maxlength="150" style="background:#0f172a;border-color:#475569;color:#f8fafc;" /></div>
+                                <div class="mb-3"><label class="form-label">Description</label><textarea name="description" class="form-control" rows="2" maxlength="500" style="background:#0f172a;border-color:#475569;color:#f8fafc;">@r.Description</textarea></div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" name="isActive" value="true" id="active-@r.Id" @(r.IsActive ? "checked" : "") /><label class="form-check-label" for="active-@r.Id">Active</label></div>
+                            </div>
+                            <div class="modal-footer border-secondary"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
+                        </form>
+                    </div></div>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="modal fade" id="modalCreateRegion" tabindex="-1"><div class="modal-dialog">
+    <form method="post" asp-action="CreateRegion" asp-controller="Admin" class="modal-content" style="background:#0f172a;color:#f8fafc;">
+        @Html.AntiForgeryToken()
+        <div class="modal-header border-secondary"><h5 class="modal-title"><i class="bi bi-plus-circle me-2"></i>New Region</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <div class="mb-3"><label class="form-label">Name <span class="text-danger">*</span></label><input name="name" class="form-control" required maxlength="150" placeholder="e.g. Nairobi Metro" style="background:#0f172a;border-color:#475569;color:#f8fafc;" /></div>
+            <div class="mb-3"><label class="form-label">Description</label><textarea name="description" class="form-control" rows="2" maxlength="500" style="background:#0f172a;border-color:#475569;color:#f8fafc;"></textarea></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" name="isActive" value="true" id="createActive" checked /><label class="form-check-label" for="createActive">Active</label></div>
+        </div>
+        <div class="modal-footer border-secondary"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Create</button></div>
+    </form>
+</div></div>

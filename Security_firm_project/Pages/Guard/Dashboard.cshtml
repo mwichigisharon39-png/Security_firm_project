@@ -1,310 +1,217 @@
 @page
 @model Security_firm_project.Pages.Guard.DashboardModel
 @{
-    ViewData["Title"] = "Guard Dashboard";
+    ViewData["Title"] = "Guard Home";
+    var shift = Model.CurrentShift;
+    var night = shift?.Name == "Night";
+    var open = Model.OpenCheckIn;
+    var me = Model.CanonicalGuardId ?? Model.GuardId;
+    var siteLabel = string.IsNullOrEmpty(Model.AssignedSiteName) ? "Not yet assigned" : Model.AssignedSiteName;
 }
 
+@* Guard home ("Option B" compact): Option 1 - duty strip, 2x3 count cards, recent lists, round quick links.
+   Check-in itself (mandatory photo, auto shift pick) lives at /AttendancePages/CheckIn; guards with no
+   open check-in are redirected there by DashboardModel.OnGetAsync (check-in-first rule). *@
 <style>
-    .role-header { background: linear-gradient(135deg,#1a2e1a 0%,#1f3d1f 100%); border-radius:14px; padding:1.25rem 1.75rem; margin-bottom:1.5rem; }
-    .role-header h2 { font-size:1.3rem; font-weight:700; margin:0; color:#86efac; }
-    .role-header p  { font-size:.8rem; color:#9ca3af; margin:.2rem 0 0; }
-    .action-card { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; }
-    .action-card .card-header { background:#252525; border-bottom:1px solid #2a2a2a; font-weight:600; font-size:.9rem; letter-spacing:.3px; }
-    .stat-tile { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; padding:1rem 1.15rem; }
-    .stat-tile .stat-value { font-size:1.6rem; font-weight:700; color:#f38b1c; line-height:1.1; }
-    .stat-tile .stat-label { font-size:.72rem; text-transform:uppercase; letter-spacing:.5px; color:#9ca3af; margin-top:.25rem; }
-    .badge-in  { background:#052e16; color:#86efac; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
-    .badge-out { background:#2d0a0a; color:#fca5a5; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
-    .badge-priority-high     { background:#fee2e2; color:#dc2626; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
-    .badge-priority-critical { background:#fce7f3; color:#9d174d; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
-    .badge-priority-medium   { background:#fef3c7; color:#92400e; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
-    .badge-priority-low      { background:#d1fae5; color:#065f46; font-size:.72rem; padding:3px 9px; border-radius:20px; font-weight:600; }
-    .quick-link { display:flex; align-items:center; gap:.75rem; padding:.85rem 1rem; background:#1e1e1e; border:1px solid #2a2a2a; border-radius:10px; text-decoration:none; color:#e5e7eb; transition:border-color .15s, background .15s; }
-    .quick-link:hover { border-color:#f38b1c; background:#252525; color:#fff; }
-    .quick-link i { font-size:1.25rem; color:#f38b1c; }
-    .cred-row { display:flex; justify-content:space-between; gap:1rem; padding:.45rem 0; border-bottom:1px solid #2a2a2a; font-size:.85rem; }
-    .cred-row:last-child { border-bottom:none; }
-    .cred-row .lbl { color:#9ca3af; }
-    .cred-row .val { color:#e5e7eb; font-weight:600; text-align:right; }
+    .gd-wrap { max-width: none; width: 100%; }
+    .gd-head .h { font-weight: 600; font-size: 1.02rem; }
+    .gd-head .d { font-size: .78rem; color: var(--bs-secondary-color); }
+    .gd-duty { display: flex; align-items: center; gap: .5rem; padding: .5rem .65rem; border-radius: 8px;
+               background: rgba(59,130,246,.10); border: 1px solid rgba(59,130,246,.45); }
+    .gd-duty.on { background: rgba(25,135,84,.14); border-color: rgba(25,135,84,.55); }
+    .gd-duty .txt { font-size: .82rem; line-height: 1.3; min-width: 0; }
+    .gd-duty .sub { color: var(--bs-secondary-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gd-duty .acts { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; font-size: .8rem; white-space: nowrap; }
+    .gd-stat { display: block; height: 100%; border-radius: 8px; padding: .5rem; line-height: 1.2; text-decoration: none; color: var(--bs-body-color); }
+    .gd-stat:hover, .gd-stat:focus { color: var(--bs-body-color); filter: brightness(1.15); }
+    .gd-stat .n { margin-left: auto; font-size: 1.5rem; font-weight: 700; line-height: 1; }
+    .gd-stat .l { font-size: .72rem; margin-top: .2rem; }
+    .gd-s-warning { background: var(--bs-warning-bg-subtle); border: 1px solid var(--bs-warning-border-subtle); }
+    .gd-s-danger  { background: var(--bs-danger-bg-subtle);  border: 1px solid var(--bs-danger-border-subtle); }
+    .gd-s-primary { background: var(--bs-primary-bg-subtle); border: 1px solid var(--bs-primary-border-subtle); }
+    .gd-s-success { background: var(--bs-success-bg-subtle); border: 1px solid var(--bs-success-border-subtle); }
+    .gd-s-info    { background: var(--bs-info-bg-subtle);    border: 1px solid var(--bs-info-border-subtle); }
+    .gd-list { border: 1px solid var(--bs-border-color); border-radius: 8px; background: var(--bs-tertiary-bg); font-size: .82rem; }
+    .gd-list .hd { display: flex; align-items: center; padding: .35rem .6rem; font-weight: 600; }
+    .gd-list .hd a { margin-left: auto; font-weight: 400; text-decoration: none; }
+    .gd-list .it { display: flex; align-items: center; gap: .5rem; padding: .35rem .6rem; border-top: 1px solid var(--bs-border-color); }
+    .gd-list .it .sm { font-size: .7rem; color: var(--bs-secondary-color); }
+    .gd-list .it .badge { margin-left: auto; flex: 0 0 auto; }
+    .gd-quick { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem; }
+    .gd-q { width: 68px; text-align: center; text-decoration: none; color: var(--bs-body-color); font-size: .68rem; line-height: 1.15; position: relative; }
+    .gd-q .c { width: 42px; height: 42px; margin: 0 auto .25rem; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+               background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); font-size: 1.15rem; }
+    .gd-q:hover .c { border-color: #f38b1c; }
+    .gd-q.em .c { background: rgba(220,53,69,.22); border-color: rgba(220,53,69,.6); }
+    .gd-q .badge { position: absolute; top: -2px; right: 6px; font-size: .6rem; }
+    .gb-more { border: 1px solid var(--bs-border-color); border-radius: 8px; background: var(--bs-tertiary-bg); }
+    .gb-more > summary { cursor: pointer; list-style: none; font-weight: 600; font-size: .85rem; padding: .5rem .7rem; }
+    .gb-more > summary::-webkit-details-marker { display: none; }
+    .gb-more > summary::after { content: "\F282"; font-family: bootstrap-icons; float: right; transition: transform .15s; }
+    .gb-more[open] > summary::after { transform: rotate(180deg); }
+    .gb-kv { display: flex; justify-content: space-between; gap: .75rem; padding: .3rem 0; border-bottom: 1px solid var(--bs-border-color); font-size: .8rem; }
+    .gb-kv:last-child { border-bottom: none; }
+    .gb-kv .k { color: var(--bs-secondary-color); }
+    .gb-kv .v { font-weight: 600; text-align: right; word-break: break-word; }
 </style>
 
-<div class="role-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-    <div>
-        <h2><i class="bi bi-person-badge-fill me-2"></i>Guard Dashboard</h2>
-        <p>Overview for <strong style="color:#f38b1c;">@(Model.CanonicalGuardId ?? Model.GuardId)</strong> &mdash; @DateTime.Now.ToString("dddd, dd MMMM yyyy")</p>
+<div class="mx-auto gd-wrap">
+    <div class="gd-head d-flex align-items-end mb-2">
+        <div>
+            <div class="h">Hello, @me</div>
+            <div class="d">@DateTime.Now.ToString("dddd, d MMMM yyyy")</div>
+        </div>
+        <a asp-page="/Guard/Notifications" class="ms-auto small text-secondary text-decoration-none"><i class="bi bi-bell"></i>@if (Model.UnreadNotifications > 0) { <span class="badge bg-danger ms-1">@Model.UnreadNotifications</span> }</a>
     </div>
-</div>
 
-@if (Model.CurrentShift != null)
+    @* 1. Duty status strip (check-in itself lives on its own page) *@
+    <div class="gd-duty @(open != null ? "on" : "") mb-2" id="currentShiftBanner">
+        <i class="bi @(night ? "bi-moon-stars-fill text-info" : "bi-sun-fill text-warning")"></i>
+        <div class="txt">
+            @if (open != null)
+            {
+                <div><b class="text-success">&#9679; On duty</b> since @open.Timestamp.ToLocalTime().ToString("HH:mm")@if (!open.IsWithinGeofence) { <span class="badge bg-danger ms-1">Outside geofence</span> }</div>
+                <div class="sub">@(open.Site?.Name ?? siteLabel) &middot; @(shift?.Display ?? open.Shift + " shift")</div>
+            }
+            else
+            {
+                <div><b class="text-primary">&#9679; Not checked in</b></div>
+                <div class="sub">@siteLabel &middot; @(shift?.Display ?? "Shift")</div>
+            }
+            @if (shift != null && shift.IsHoliday)
+            {
+                <span class="badge bg-warning text-dark">Public holiday &middot; @shift.HolidayName</span>
+            }
+        </div>
+        <div class="acts">
+            <a asp-page="/AttendancePages/CheckIn" id="dashGoCheckInLink" class="text-info text-decoration-none">Go to Check-in <i class="bi bi-arrow-right"></i></a>
+            @if (open != null)
+            {
+                <a asp-page="/AttendancePages/CheckOut" id="dashCheckOutLink" class="btn btn-outline-danger btn-sm py-0 px-2"><i class="bi bi-box-arrow-right me-1"></i>Check out</a>
+            }
+        </div>
+    </div>
+
+    @* Patrol: prominent start / continue button (route list + scanning live on /Patrol/Run) *@
+    <a href="/Patrol/Run" id="dashStartPatrol" class="btn @(Model.PatrolInProgress ? "btn-success" : "btn-primary") w-100 mb-2 py-2 fw-bold d-flex align-items-center justify-content-center gap-2" style="border-radius:10px;font-size:1.05rem;">
+        <i class="bi @(Model.PatrolInProgress ? "bi-signpost-split-fill" : "bi-play-circle-fill") fs-5"></i>
+        @(Model.PatrolInProgress ? "Continue patrol" : "Start patrol")
+        @if (Model.PatrolInProgress) { <span class="badge bg-light text-dark">@Model.PatrolDone/@Model.PatrolTotal</span> }
+    </a>
+
+    @* 2. 2x3 count cards (always 3 per row); incident counts respect GuardIncidentScope *@
+    
+@if (Model.UpcomingShifts.Count > 0)
 {
-    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 py-2 px-3 mb-3" id="currentShiftBanner"
-         style="background:#1e1e1e; border:1px solid #2a2a2a; border-left:4px solid @(Model.CurrentShift.Name == "Night" ? "#3b82f6" : "#f38b1c"); border-radius:10px; color:#e5e7eb;">
-        <span class="d-flex align-items-center gap-2" style="font-size:.88rem;">
-            <i class="bi @(Model.CurrentShift.Name == "Night" ? "bi-moon-stars" : "bi-sun")" style="color:@(Model.CurrentShift.Name == "Night" ? "#3b82f6" : "#f38b1c");"></i>
-            <strong>Current shift: @Model.CurrentShift.Display</strong>
-            <span class="text-muted" style="font-size:.8rem;">Check-in pre-picks this from your admin's shift hours.</span>
-        </span>
-        @if (Model.CurrentShift.IsHoliday)
+    <div class="gd-card mb-2">
+        <div class="hd"><span><i class="bi bi-calendar2-week text-info me-1"></i>Your upcoming shifts</span></div>
+        <ul class="list-unstyled mb-0 small">
+        @foreach (var r in Model.UpcomingShifts)
         {
-            <span class="badge bg-warning text-dark">Public holiday &middot; @Model.CurrentShift.HolidayName</span>
+            <li class="d-flex justify-content-between gap-2 py-1 border-bottom border-secondary border-opacity-25">
+                <span><b>@r.Date.ToString("ddd dd MMM")</b> · @r.ShiftName @if (r.IsCover) { <span class="badge bg-info text-dark">cover</span> }</span>
+                <span class="text-secondary">@(r.Site?.Name ?? ("site #"+r.SiteId)) · @r.StartTime.ToString(@"hh\:mm")–@r.EndTime.ToString(@"hh\:mm")</span>
+            </li>
         }
+        </ul>
     </div>
 }
 
-<div class="row g-3 mb-3">
-    <div class="col-6 col-md-3">
-        <div class="stat-tile">
-            <div class="stat-value">@Model.TotalAttendanceCount</div>
-            <div class="stat-label">Total check-ins</div>
-        </div>
+<div class="row g-2 mb-2">
+        <div class="col-4"><a class="gd-stat gd-s-warning" asp-page="/Guard/MyIncidents"><div class="d-flex align-items-center"><i class="bi bi-folder2-open text-warning"></i><span class="n">@Model.MyOpenReportedCount</span></div><div class="l">My open incidents</div></a></div>
+        <div class="col-4"><a class="gd-stat gd-s-danger" asp-page="/Guard/MyIncidents"><div class="d-flex align-items-center"><i class="bi bi-person-exclamation text-danger"></i><span class="n">@Model.AssignedToMeUnresolvedCount</span></div><div class="l">Assigned to me</div></a></div>
+        <div class="col-4"><a class="gd-stat gd-s-primary" asp-page="/DigitalOBPages/Index"><div class="d-flex align-items-center"><i class="bi bi-journal-text text-primary"></i><span class="n">@Model.ReportedThisMonthCount</span></div><div class="l">Reported this month</div></a></div>
+        <div class="col-4"><a class="gd-stat gd-s-success" asp-page="/AttendancePages/CheckIn"><div class="d-flex align-items-center"><i class="bi bi-box-arrow-in-right text-success"></i><span class="n">@Model.CheckInsThisWeek</span></div><div class="l">Check-ins this week<span class="text-secondary"> &middot; @Model.HoursThisWeek.ToString("0.#") h</span></div></a></div>
+        <div class="col-4"><div class="gd-stat gd-s-warning"><div class="d-flex align-items-center"><i class="bi bi-alarm text-warning"></i><span class="n">@Model.LateCheckInsThisMonth</span></div><div class="l">Late this month</div></div></div>
+        <div class="col-4"><a class="gd-stat gd-s-info" asp-page="/Guard/Notifications"><div class="d-flex align-items-center"><i class="bi bi-bell text-info"></i><span class="n">@Model.UnreadNotifications</span></div><div class="l">Unread alerts</div></a></div>
     </div>
-    <div class="col-6 col-md-3">
-        <div class="stat-tile">
-            <div class="stat-value">@Model.TodayAttendanceCount</div>
-            <div class="stat-label">Today</div>
-        </div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="stat-tile">
-            <div class="stat-value">@Model.TotalIncidentCount</div>
-            <div class="stat-label">OB entries</div>
-        </div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="stat-tile">
-            <div class="stat-value">@Model.WithinGeofenceCount<span class="text-muted" style="font-size:.9rem;">/@Model.TotalAttendanceCount</span></div>
-            <div class="stat-label">In geofence</div>
-        </div>
-    </div>
-</div>
 
-<div class="row g-3 mb-3">
-    <div class="col-12 col-md-4">
-        <a class="quick-link" asp-page="/AttendancePages/CheckIn">
-            <i class="bi bi-geo-alt-fill"></i>
-            <div>
-                <div class="fw-semibold">Go to Check-In</div>
-                <div class="text-muted" style="font-size:.75rem;">Photo + geofence verification</div>
-            </div>
-        </a>
-    </div>
-    <div class="col-12 col-md-4">
-        <a class="quick-link" asp-page="/AttendancePages/CheckOut" id="dashCheckOutLink">
-            <i class="bi bi-box-arrow-right"></i>
-            <div>
-                <div class="fw-semibold">Go to Check-Out</div>
-                <div class="text-muted" style="font-size:.75rem;">
-                    @if (Model.OpenCheckIn != null)
-                    {
-                        <span style="color:#fbbf24;">On shift since @Model.OpenCheckIn.Timestamp.ToLocalTime().ToString("HH:mm") @(Model.OpenCheckIn.Site != null ? "at " + Model.OpenCheckIn.Site.Name : "")</span>
-                    }
-                    else
-                    {
-                        <span>Not on shift &mdash; check in first</span>
-                    }
+    @* 3. Recent activity *@
+    <div class="gd-list mb-2">
+        <div class="hd"><span><i class="bi bi-journal-text text-primary me-1"></i>Recent OB entries</span><a asp-page="/DigitalOBPages/Index" class="text-info">View all</a></div>
+        @if (!Model.RecentIncidents.Any())
+        {
+            <div class="it text-muted">No OB entries yet.</div>
+        }
+        @foreach (var d in Model.RecentIncidents.Take(3))
+        {
+            var resolved = Security_firm_project.Services.IncidentSections.IsResolvedForGuard(d);
+            var inProgress = !resolved && (d.Status == "Assigned" || !string.IsNullOrEmpty(d.GuardStatus) || d.AcknowledgedAt != null);
+            var title = string.IsNullOrWhiteSpace(d.Description) ? d.IncidentType : (d.Description.Length > 48 ? d.Description.Substring(0, 48) + "\u2026" : d.Description);
+            <div class="it">
+                <div class="lh-sm text-truncate">
+                    <div class="text-truncate">@title</div>
+                    <div class="sm">@d.Timestamp.ToLocalTime().ToString("ddd dd MMM HH:mm") &middot; @d.IncidentType@(d.Priority == "High" || d.Priority == "Critical" ? " \u00b7 " + d.Priority : "")</div>
                 </div>
+                @if (resolved) { <span class="badge bg-success">Resolved</span> }
+                else if (inProgress) { <span class="badge bg-info text-dark">In progress</span> }
+                else { <span class="badge bg-warning text-dark">Open</span> }
             </div>
-        </a>
+        }
     </div>
-    <div class="col-12 col-md-4">
-        <a class="quick-link" asp-page="/DigitalOBPages/Index">
-            <i class="bi bi-journal-text"></i>
-            <div>
-                <div class="fw-semibold">Digital OB</div>
-                <div class="text-muted" style="font-size:.75rem;">Log and review occurrence book entries</div>
+
+    <div class="gd-list mb-2">
+        <div class="hd"><span><i class="bi bi-clock-history text-success me-1"></i>Recent check-ins</span><a asp-page="/AttendancePages/CheckIn" class="text-info">View all</a></div>
+        @if (!Model.RecentAttendance.Any())
+        {
+            <div class="it text-muted">No check-ins recorded yet.</div>
+        }
+        @foreach (var a in Model.RecentAttendance.Take(3))
+        {
+            var late = Model.LateAttendanceIds.Contains(a.Id);
+            <div class="it">
+                <span style="width:84px;flex:0 0 auto;">@a.Timestamp.ToLocalTime().ToString("ddd d MMM")</span>
+                <span class="text-secondary text-truncate">In @a.Timestamp.ToLocalTime().ToString("HH:mm") &middot; Out @(a.CheckOutTimestamp.HasValue ? a.CheckOutTimestamp.Value.ToLocalTime().ToString("HH:mm") : "\u2014")@if (!a.IsWithinGeofence) { <span class="text-danger"> &middot; outside</span> }</span>
+                @if (late) { <span class="badge bg-danger">Late</span> } else { <span class="badge bg-success">On time</span> }
             </div>
-        </a>
+        }
     </div>
+
+    @* 4. Quick links *@
+    <div class="gd-quick mb-2">
+        <a class="gd-q" asp-page="/DigitalOBPages/Index"><div class="c"><i class="bi bi-journal-text text-primary"></i></div>Digital OB</a>
+        <a class="gd-q" asp-page="/DigitalOBPages/Create"><div class="c"><i class="bi bi-exclamation-triangle text-warning"></i></div>Report incident</a>
+        <a class="gd-q" href="/Patrol/Run"><div class="c"><i class="bi bi-signpost-split text-info"></i></div>Patrol</a>
+        @* HIDDEN Nov 9 2026 per owner: Guard Visitors quick link *@
+        @* <a class="gd-q" asp-page="/VisitorPages/Index"><div class="c"><i class="bi bi-person-vcard text-info"></i></div>Visitors</a> *@
+        <a class="gd-q em" asp-page="/Guard/EmergencyExit"><div class="c"><i class="bi bi-telephone-fill text-danger"></i></div>Emergency<partial name="_EmergencyExitBadge" /></a>
+        <a class="gd-q" asp-page="/Guard/Messages"><div class="c"><i class="bi bi-envelope text-success"></i></div>Messages<partial name="_GuardMessagesBadge" /></a>
+        <a class="gd-q" asp-page="/Guard/MyIncidents"><div class="c"><i class="bi bi-clipboard-check text-secondary"></i></div>My incidents</a>
+    </div>
+
+    @* 5. Collapsed details *@
+    <details class="gb-more mb-3">
+        <summary><i class="bi bi-person-vcard me-2"></i>My details &amp; Next of kin</summary>
+        <div class="px-3 pb-3">
+            <div class="gb-kv"><span class="k">Guard ID</span><span class="v">@me</span></div>
+            <div class="gb-kv"><span class="k">Login</span><span class="v">@Model.GuardId</span></div>
+            @if (!string.IsNullOrEmpty(Model.GuardWorkId))
+            {
+                <div class="gb-kv"><span class="k">Work ID</span><span class="v">@Model.GuardWorkId</span></div>
+            }
+            @if (!string.IsNullOrEmpty(Model.GuardEmail))
+            {
+                <div class="gb-kv"><span class="k">Email</span><span class="v">@Model.GuardEmail</span></div>
+            }
+            @if (!string.IsNullOrEmpty(Model.GuardPhone))
+            {
+                <div class="gb-kv"><span class="k">Phone</span><span class="v">@Model.GuardPhone</span></div>
+            }
+            @if (Model.AssignedSite != null)
+            {
+                <div class="gb-kv"><span class="k">Site</span><span class="v">@Model.AssignedSite.Name@if (!string.IsNullOrEmpty(Model.AssignedSite.Address)) { <span class="d-block fw-normal small text-muted">@Model.AssignedSite.Address</span> }</span></div>
+                <div class="gb-kv"><span class="k">Geofence</span><span class="v">@Model.AssignedSite.EffectiveRadiusMeters m <span class="fw-normal small text-muted">(@Model.AssignedSite.GeofenceRadiusMeters m + @Model.AssignedSite.GeofenceBufferMeters m buffer)</span></span></div>
+            }
+            else
+            {
+                <div class="gb-kv"><span class="k">Site</span><span class="v">@siteLabel</span></div>
+            }
+            <div class="mt-3">
+                <partial name="_NextOfKinCard" model='new Security_firm_project.Services.NextOfKinCardModel { Kin = Model.NextOfKin, RevealUrl = Url.Page("/Guard/Dashboard", "RevealNok"), Key = "self", EmptyText = "No next of kin on file. Ask your admin to add one." }' />
+            </div>
+        </div>
+    </details>
 </div>
-
-<div class="row g-3">
-    <div class="col-12 col-md-5">
-        <div class="action-card mb-3">
-            <div class="card-header d-flex align-items-center gap-2">
-                <i class="bi bi-person-vcard" style="color:#f38b1c;"></i> Guard Credentials
-            </div>
-            <div class="p-3">
-                <div class="cred-row">
-                    <span class="lbl">Guard ID</span>
-                    <span class="val">@(Model.CanonicalGuardId ?? Model.GuardId)</span>
-                </div>
-                <div class="cred-row">
-                    <span class="lbl">Login</span>
-                    <span class="val">@Model.GuardId</span>
-                </div>
-                @if (!string.IsNullOrEmpty(Model.GuardEmail))
-                {
-                    <div class="cred-row">
-                        <span class="lbl">Email</span>
-                        <span class="val">@Model.GuardEmail</span>
-                    </div>
-                }
-                @if (!string.IsNullOrEmpty(Model.GuardPhone))
-                {
-                    <div class="cred-row">
-                        <span class="lbl">Phone</span>
-                        <span class="val">@Model.GuardPhone</span>
-                    </div>
-                }
-            </div>
-        </div>
-
-        <div class="action-card">
-            <div class="card-header d-flex align-items-center gap-2">
-                <i class="bi bi-building" style="color:#f38b1c;"></i> Assigned Site
-            </div>
-            <div class="p-3">
-                @if (Model.AssignedSite == null && string.IsNullOrEmpty(Model.AssignedSiteName))
-                {
-                    <p class="text-muted small mb-0">No site assigned yet.</p>
-                }
-                else if (Model.AssignedSite != null)
-                {
-                    <div class="fw-semibold mb-1">@Model.AssignedSite.Name</div>
-                    <div class="text-muted small mb-2">@Model.AssignedSite.Address</div>
-                    <div class="d-flex flex-wrap gap-1">
-                        <span class="badge" style="background:#1c3a5e;color:#60a5fa;font-size:.68rem;">
-                            <i class="bi bi-circle me-1"></i>Base @Model.AssignedSite.GeofenceRadiusMeters m
-                        </span>
-                        <span class="badge" style="background:#2d2000;color:#fbbf24;font-size:.68rem;">
-                            <i class="bi bi-circle-dotted me-1"></i>Buffer +@Model.AssignedSite.GeofenceBufferMeters m
-                        </span>
-                        <span class="badge" style="background:#1a1a1a;color:#9ca3af;font-size:.65rem;border:1px solid #3f3f46;">
-                            Effective @Model.AssignedSite.EffectiveRadiusMeters m
-                        </span>
-                    </div>
-                }
-                else
-                {
-                    <div class="fw-semibold">@Model.AssignedSiteName</div>
-                }
-            </div>
-        </div>
-    </div>
-
-    <div class="col-12 col-md-7">
-        <div class="action-card mb-3">
-            <div class="card-header d-flex align-items-center justify-content-between">
-                <span><i class="bi bi-clock-history" style="color:#f38b1c;"></i> Recent Check-Ins</span>
-                <a asp-page="/AttendancePages/CheckIn" class="btn btn-primary btn-sm py-0" style="font-size:.72rem;">Check in</a>
-            </div>
-            <div class="p-0">
-                @if (!Model.RecentAttendance.Any())
-                {
-                    <p class="text-muted small p-3 mb-0">No check-ins recorded yet.</p>
-                }
-                else
-                {
-                    <div class="table-responsive">
-                        <table class="table table-sm mb-0" style="font-size:.82rem;">
-                            <thead>
-                                <tr><th>Site</th><th>Time</th><th>Out</th><th>Zone</th><th>Photo</th></tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var a in Model.RecentAttendance)
-                                {
-                                    <tr>
-                                        <td>@(a.Site?.Name ?? "—")</td>
-                                        <td>@a.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</td>
-                                        <td>
-                                            @if (a.CheckOutTimestamp.HasValue)
-                                            {
-                                                <span title="@Security_firm_project.Pages.AttendancePages.CheckOutModel.FormatDuration(a.WorkedDuration) on shift">@a.CheckOutTimestamp.Value.ToLocalTime().ToString("HH:mm")</span>
-                                            }
-                                            else
-                                            {
-                                                <span class="text-warning" style="font-size:.75rem;">Open</span>
-                                            }
-                                        </td>
-                                        <td>
-                                            <span class="@(a.IsWithinGeofence ? "badge-in" : "badge-out")">
-                                                @(a.IsWithinGeofence ? "Within" : "Outside")
-                                            </span>
-                                        </td>
-                                        <td>
-                                            @if (!string.IsNullOrEmpty(a.PhotoPath))
-                                            {
-                                                <span class="badge bg-success" style="font-size:.68rem;">Yes</span>
-                                            }
-                                            else
-                                            {
-                                                <span class="badge bg-secondary" style="font-size:.68rem;">No</span>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            </div>
-        </div>
-
-        <div class="action-card">
-            <div class="card-header d-flex align-items-center justify-content-between">
-                <span><i class="bi bi-exclamation-triangle" style="color:#f38b1c;"></i> Recent OB Activity</span>
-                <a asp-page="/DigitalOBPages/Index" class="btn btn-secondary btn-sm py-0" style="font-size:.72rem;">Open OB</a>
-            </div>
-            <div class="p-0">
-                @if (!Model.RecentIncidents.Any())
-                {
-                    <p class="text-muted small p-3 mb-0">No OB entries yet. Use Digital OB to log incidents.</p>
-                }
-                else
-                {
-                    <div class="ob-sections">
-                    @foreach (var __sec in Security_firm_project.Services.IncidentSections.Split(Model.RecentIncidents))
-                    {
-                        <details class="ob-section mb-2" open="@__sec.Open" data-ob-section="@__sec.Key">
-                            <summary class="fw-semibold px-2 py-2" style="cursor:pointer;"><i class="bi @__sec.Icon me-1"></i>@__sec.Title <span class="badge @__sec.Badge ms-1">@__sec.Items.Count</span></summary>
-                            @if (__sec.Items.Count == 0)
-                            {
-                                <p class="text-muted small px-3 py-2 mb-0">@__sec.Empty</p>
-                            }
-                            else
-                            {
-                        <div class="table-responsive">
-                            <table class="table table-sm mb-0" style="font-size:.82rem;">
-                                <thead>
-                                    <tr><th>Site</th><th>Type</th><th>Priority</th><th>Time</th></tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var inc in __sec.Items)
-                                    {
-                                        var pc = inc.Priority?.ToLower() switch
-                                        {
-                                            "critical" => "badge-priority-critical",
-                                            "high"     => "badge-priority-high",
-                                            "medium"   => "badge-priority-medium",
-                                            _          => "badge-priority-low"
-                                        };
-                                        <tr>
-                                            <td>@(inc.Site?.Name ?? "—")</td>
-                                            <td>@inc.IncidentType</td>
-                                            <td><span class="@pc">@inc.Priority</span></td>
-                                            <td>@inc.Timestamp.ToString("dd MMM HH:mm")@if (__sec.Key != "unresolved") { <div class="small text-success">@Security_firm_project.Services.IncidentSections.ResolvedInfo(inc)</div> }<partial name="_IncidentVerification" model="inc" /></td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                            }
-                        </details>
-                    }
-                    </div>
-                    <div class="px-3 py-2 text-muted" style="font-size:.72rem;">
-                        @Model.TodayIncidentCount logged today · @Model.TotalIncidentCount total
-                        @if (Model.OutsideGeofenceCount > 0)
-                        {
-                            <span>· @Model.OutsideGeofenceCount outside-geofence check-ins</span>
-                        }
-                    </div>
-                }
-            </div>
-        </div>
-    </div>
-</div>
-
 @section Scripts {
     <script>
         // Silent live GPS beacon on overview (no check-in UI)

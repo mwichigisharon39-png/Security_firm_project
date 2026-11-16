@@ -1,0 +1,5 @@
+@* Optional proof photo for a resolve/update form (form must be enctype="multipart/form-data"). Take photo with the camera;
+   resized client-side to max 800px wide JPEG ~0.7. Server re-validates (real image bytes, <= 2 MB). *@
+<div class="resolution-photo">
+    <partial name="_CameraCapture" view-data='new ViewDataDictionary(ViewData) { ["Name"] = "resolutionPhoto", ["Label"] = "Proof photo (optional)", ["FileName"] = "proof.jpg", ["Hint"] = "Point the camera at the proof, then Capture." }' />
+</div>

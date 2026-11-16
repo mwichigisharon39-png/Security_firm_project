@@ -20,6 +20,8 @@
         (function () { try { var t = localStorage.getItem('nanosec-theme'); document.documentElement.setAttribute('data-bs-theme', t === 'light' ? 'light' : 'dark'); } catch (e) { } })();
     </script>
     <title>@ViewData["Title"] - NanoSec Security</title>
+    <link rel="icon" type="image/png" href="/images/brand/favicon-shield.png" />
+    <link rel="apple-touch-icon" href="/images/brand/apple-touch-icon.png" />
     <script type="importmap"></script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
@@ -33,6 +35,14 @@
         .navbar-brand:hover { color:#3b82f6 !important; }
 
         .nav-link { color:#e5e7eb !important; font-size:.875rem; font-weight:500; padding:.45rem .85rem !important; border-radius:6px; transition:color .15s,background-color .15s; }
+        .guard-nav-spread { justify-content: space-evenly; flex-wrap: wrap; }
+        body.role-guard .navbar .nav-link { padding: .45rem .55rem !important; text-align: center; white-space: nowrap; }
+        body.role-guard header .container,
+        body.role-guard > .container {
+            max-width: 100%;
+            padding-left: 1.25rem;
+            padding-right: 1.25rem;
+        }
         .nav-link:hover, .nav-link:focus { color:#f38b1c !important; background-color:rgba(243,139,28,.09); }
 
         .role-badge { font-size:.65rem; font-weight:700; padding:2px 7px; border-radius:10px; vertical-align:middle; margin-left:4px; }
@@ -64,25 +74,30 @@
         .alert-danger  { background-color:#2d0a0a; border-color:#7f1d1d; color:#fca5a5; }
         .alert-warning { background-color:#2d1f00; border-color:#78350f; color:#fcd34d; }
         .alert-info    { background-color:#0c1a2e; border-color:#1e40af; color:#93c5fd; }
+
+        /* Admin Digital OB secondary tabs (Option 3) */
+        .admin-digital-ob-nav { border-bottom:1px solid #2a2a2a; padding-bottom:.35rem; }
+        .admin-dob-tabs .nav-link {
+            color:#9ca3af !important; background:transparent; border:1px solid transparent;
+            font-size:.82rem; font-weight:600; padding:.35rem .75rem !important; border-radius:6px;
+        }
+        .admin-dob-tabs .nav-link:hover, .admin-dob-tabs .nav-link:focus {
+            color:#f38b1c !important; background:rgba(243,139,28,.09); border-color:rgba(243,139,28,.25);
+        }
+        .admin-dob-tabs .nav-link.active {
+            color:#fff !important; background:rgba(243,139,28,.22); border-color:#f38b1c;
+        }
+        .nav-link.dob-top-active { color:#f38b1c !important; background-color:rgba(243,139,28,.09); }
     </style>
     <link rel="stylesheet" href="~/css/theme-light.css" asp-append-version="true" />
 </head>
-<body>
+<body class="@(StaffAccess.IsAdminShell(User) ? "role-admin" : User.IsInRole("Supervisor") ? "role-supervisor" : User.IsInRole("Guard") ? "role-guard" : User.IsInRole("Client") ? "role-client" : null)">
     <header>
         <nav class="navbar navbar-expand-sm navbar-dark navbar-custom mb-3">
             <div class="container">
 
                 <!-- Brand — links to role home -->
-                @if (User.IsInRole("Admin"))
-                {
-                    <a class="navbar-brand d-flex align-items-center" asp-page="/Admin/Dashboard">
-                        <svg width="24" height="24" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-1">
-                            <circle cx="34" cy="48" r="12" fill="#4169E1"/>
-                            <path d="M24 36 C 24 22, 44 22, 44 36" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                            <path d="M20 30 C 20 12, 48 12, 48 30" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                            <path d="M16 24 C 16 2, 52 2, 52 24" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                        </svg>
-                        <span>NanoSec</span>
+                '""' />
                         <span class="role-badge role-badge-admin">Admin</span>
                         @if (!string.IsNullOrEmpty(orgName))
                         {
@@ -95,52 +110,28 @@
                 else if (User.IsInRole("Supervisor"))
                 {
                     <a class="navbar-brand" asp-page="/Supervisor/Dashboard">
-                        <svg width="24" height="24" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-1">
-                            <circle cx="34" cy="48" r="12" fill="#4169E1"/>
-                            <path d="M24 36 C 24 22, 44 22, 44 36" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                            <path d="M20 30 C 20 12, 48 12, 48 30" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                            <path d="M16 24 C 16 2, 52 2, 52 24" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                        </svg>
-                        NanoSec
+                        <partial name="_BrandLogo" model='""' />
                         <span class="role-badge role-badge-supervisor">Supervisor</span>
                     </a>
                 }
                 else if (User.IsInRole("Guard"))
                 {
                     <a class="navbar-brand" asp-page="/Guard/Dashboard">
-                        <svg width="24" height="24" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-1">
-                            <circle cx="34" cy="48" r="12" fill="#4169E1"/>
-                            <path d="M24 36 C 24 22, 44 22, 44 36" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                            <path d="M20 30 C 20 12, 48 12, 48 30" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                            <path d="M16 24 C 16 2, 52 2, 52 24" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                        </svg>
-                        NanoSec
+                        <partial name="_BrandLogo" model='""' />
                         <span class="role-badge role-badge-guard">Guard</span>
                     </a>
                 }
                 else if (User.IsInRole("Client"))
                 {
                     <a class="navbar-brand" asp-page="/Client/Dashboard">
-                        <svg width="24" height="24" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-1">
-                            <circle cx="34" cy="48" r="12" fill="#4169E1"/>
-                            <path d="M24 36 C 24 22, 44 22, 44 36" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                            <path d="M20 30 C 20 12, 48 12, 48 30" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                            <path d="M16 24 C 16 2, 52 2, 52 24" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                        </svg>
-                        NanoSec
+                        <partial name="_BrandLogo" model='""' />
                         <span class="role-badge role-badge-client">Client</span>
                     </a>
                 }
                 else
                 {
                     <a class="navbar-brand" asp-page="/Index">
-                        <svg width="24" height="24" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg" class="me-1">
-                            <circle cx="34" cy="48" r="12" fill="#4169E1"/>
-                            <path d="M24 36 C 24 22, 44 22, 44 36" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                            <path d="M20 30 C 20 12, 48 12, 48 30" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                            <path d="M16 24 C 16 2, 52 2, 52 24" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                        </svg>
-                        NanoSec
+                        <partial name="_BrandLogo" model='""' />
                     </a>
                 }
 
@@ -154,107 +145,115 @@
                 <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
                     <ul class="navbar-nav flex-grow-1 gap-1">
 
-                        @* ── Admin ──────────────────────────────────────── *@
-                        @if (User.IsInRole("Admin"))
+                        @* Admin Option A: top = Dashboard / Patrol / Reports; rest in sidebar *@
+                        @if (StaffAccess.IsAdminShell(User))
                         {
+                            <li class="nav-item d-lg-none">
+                                <button class="nav-link btn btn-link admin-sidebar-toggle" type="button"
+                                        data-bs-toggle="offcanvas" data-bs-target="#adminSidebar"
+                                        aria-controls="adminSidebar" title="Open menu">
+                                    <i class="bi bi-list fs-5"></i>
+                                </button>
+                            </li>
                             <li class="nav-item">
-                                <a class="nav-link" asp-page="/Admin/Dashboard">
+                                <a class="nav-link" href="/Admin/Dashboard">
                                     <i class="bi bi-speedometer2 me-1"></i>Dashboard
                                 </a>
                             </li>
+                            if (User.IsInRole("Admin") || PermissionService.Has(User, PermissionKeys.PatrolConfigure))
+                            {
+                            var patrolActiveTop = (Context.Request.Path.Value ?? "").StartsWith("/patrol", StringComparison.OrdinalIgnoreCase);
                             <li class="nav-item">
-                                <a class="nav-link" asp-page="/SitePages/Index">
-                                    <i class="bi bi-building me-1"></i>Sites
+                                <a class="nav-link@(patrolActiveTop ? " dob-top-active" : "")" href="/Patrol">
+                                    <i class="bi bi-signpost-split me-1"></i>Patrol
                                 </a>
                             </li>
+                            }
+                            if (User.IsInRole("Admin") || PermissionService.Has(User, PermissionKeys.ReportsView))
+                            {
                             <li class="nav-item">
-                                <a class="nav-link" asp-page="/SupervisorVisitPages/Index">
-                                    <i class="bi bi-person-badge me-1"></i>Visits
+                                <a class="nav-link" href="/Admin/Reports">
+                                    <i class="bi bi-bar-chart-line me-1"></i>Reports
                                 </a>
                             </li>
-                            <li class="nav-item"><a class="nav-link" asp-page="/EmergencyExits/Review"><i class="bi bi-exclamation-octagon me-1"></i>Emergency Exits<partial name="_EmergencyExitBadge" /></a></li>
-                            <li class="nav-item"><a class="nav-link" asp-page="/Admin/Incidents"><i class="bi bi-exclamation-triangle me-1"></i>Incidents<partial name="_IncidentVerifyBadge" /></a></li>
-                            <li class="nav-item"><a class="nav-link" asp-page="/Messages/Index"><i class="bi bi-envelope-paper me-1"></i>Messages</a></li>
-                            <li class="nav-item"><a class="nav-link" asp-page="/Admin/Complaints"><i class="bi bi-chat-left-dots me-1"></i>Complaints</a></li>
-                            <li class="nav-item"><a class="nav-link" asp-page="/Admin/Reports"><i class="bi bi-bar-chart-line me-1"></i>Reports</a></li>
+                            }
                         }
 
-                        @* ── Supervisor ──────────────────────────────────── *@
                         @if (User.IsInRole("Supervisor"))
                         {
+                            <li class="nav-item d-lg-none">
+                                <button class="nav-link btn btn-link admin-sidebar-toggle" type="button"
+                                        data-bs-toggle="offcanvas" data-bs-target="#supervisorSidebar"
+                                        aria-controls="supervisorSidebar" title="Open menu">
+                                    <i class="bi bi-list fs-5"></i>
+                                </button>
+                            </li>
                             <li class="nav-item">
                                 <a class="nav-link" asp-page="/Supervisor/Dashboard">
                                     <i class="bi bi-speedometer2 me-1"></i>Dashboard
                                 </a>
                             </li>
-                            <li class="nav-item"><a class="nav-link" asp-page="/Supervisor/Incidents"><i class="bi bi-person-gear me-1"></i>Incidents@{ var supInc = 0; try { var dbx = Context.RequestServices.GetService(typeof(Security_firm_project.Data.Security_firm_projectContext)) as Security_firm_project.Data.Security_firm_projectContext; if (dbx != null) { var nm = (User.Identity?.Name ?? "").Trim().ToLower(); var su = dbx.Users.FirstOrDefault(u => u.Role == "Supervisor" && ((u.Email != null && u.Email.ToLower() == nm) || (u.Username != null && u.Username.ToLower() == nm))); var ks = Security_firm_project.Services.IncidentAssignment.SupervisorKeys(su); if (su != null && ks.Count > 0) { supInc = dbx.DigitalOB.Count(o => o.Status != "Resolved" && o.EscalatedToAdminAt == null && o.AssignedSupervisor != null && ks.Contains(o.AssignedSupervisor.Trim().ToLower()) && o.Site != null && o.Site.OrganizationId == su.OrganizationId); } } } catch { } }@if (supInc > 0) { <span class="badge bg-warning text-dark ms-1" id="supIncBadge">@supInc</span> }</a></li>
+                            var supPatrolTop = (Context.Request.Path.Value ?? "").StartsWith("/patrol", StringComparison.OrdinalIgnoreCase);
                             <li class="nav-item">
-                                <a class="nav-link" asp-page="/SitePages/Index">
-                                    <i class="bi bi-building me-1"></i>Sites
+                                <a class="nav-link@(supPatrolTop ? " dob-top-active" : "")" href="/Patrol">
+                                    <i class="bi bi-signpost-split me-1"></i>Patrol
                                 </a>
                             </li>
+                            var supDobTop = (Context.Request.Path.Value ?? "").StartsWith("/supervisor/digitalob", StringComparison.OrdinalIgnoreCase)
+                                         || (Context.Request.Path.Value ?? "").StartsWith("/digitalobpages", StringComparison.OrdinalIgnoreCase);
                             <li class="nav-item">
-                                <a class="nav-link" asp-page="/AttendancePages/CheckIn">
-                                    <i class="bi bi-geo-alt me-1"></i>Guard Check-In
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" asp-page="/Supervisor/DigitalOB">
+                                <a class="nav-link@(supDobTop ? " dob-top-active" : "")" asp-page="/Supervisor/DigitalOB">
                                     <i class="bi bi-journal-text me-1"></i>Digital OB
                                 </a>
                             </li>
-                            @if (!User.IsInRole("Admin"))
-                            {
-                                <li class="nav-item"><a class="nav-link" asp-page="/EmergencyExits/Review"><i class="bi bi-exclamation-octagon me-1"></i>Emergency Exits<partial name="_EmergencyExitBadge" /></a></li>
-                                <li class="nav-item"><a class="nav-link" asp-page="/Incidents/Verify"><i class="bi bi-patch-check me-1"></i>Verify<partial name="_IncidentVerifyBadge" /></a></li>
-                                <li class="nav-item"><a class="nav-link" asp-page="/Supervisor/MyMessages"><i class="bi bi-envelope-paper me-1"></i>Messages<partial name="_MyMessagesBadge" /><partial name="_GuardMessagesBadge" /></a></li>
-                            }
                         }
 
-                        @* ── Guard ───────────────────────────────────────── *@
                         @if (User.IsInRole("Guard"))
                         {
+                            <li class="nav-item d-lg-none">
+                                <button class="nav-link btn btn-link admin-sidebar-toggle" type="button"
+                                        data-bs-toggle="offcanvas" data-bs-target="#guardSidebar"
+                                        aria-controls="guardSidebar" title="Open menu">
+                                    <i class="bi bi-list fs-5"></i>
+                                </button>
+                            </li>
                             <li class="nav-item">
                                 <a class="nav-link" asp-page="/Guard/Dashboard">
                                     <i class="bi bi-speedometer2 me-1"></i>Dashboard
                                 </a>
                             </li>
+                            var guardAttTop = (Context.Request.Path.Value ?? "").StartsWith("/attendancepages", StringComparison.OrdinalIgnoreCase);
                             <li class="nav-item">
-                                <a class="nav-link" asp-page="/AttendancePages/CheckIn">
-                                    <i class="bi bi-geo-alt me-1"></i>Check-In
+                                <a class="nav-link@(guardAttTop ? " dob-top-active" : "")" asp-page="/AttendancePages/CheckIn" id="guardNavCheckIn">
+                                    <i class="bi bi-camera-fill me-1"></i>Check in
                                 </a>
                             </li>
+                            var guardPatrolTop = (Context.Request.Path.Value ?? "").StartsWith("/patrol", StringComparison.OrdinalIgnoreCase);
                             <li class="nav-item">
-                                <a class="nav-link" asp-page="/AttendancePages/CheckOut">
-                                    <i class="bi bi-box-arrow-right me-1"></i>Check-Out
+                                <a class="nav-link@(guardPatrolTop ? " dob-top-active" : "")" href="/Patrol/Run">
+                                    <i class="bi bi-signpost-split me-1"></i>Patrol
                                 </a>
                             </li>
-                            <li class="nav-item">
-                                <a class="nav-link" asp-page="/DigitalOBPages/Index">
-                                    <i class="bi bi-journal-text me-1"></i>Digital OB
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" asp-page="/VisitorPages/Index">
-                                    <i class="bi bi-person-vcard me-1"></i>Visitors
-                                </a>
-                            </li>
-                            <li class="nav-item"><a class="nav-link" asp-page="/Guard/Messages"><i class="bi bi-envelope me-1"></i>Messages<partial name="_GuardMessagesBadge" /></a></li>
-                            <li class="nav-item"><a class="nav-link" asp-page="/Guard/MyIncidents"><i class="bi bi-clipboard-check me-1"></i>My Incidents</a></li>
-                            <li class="nav-item"><a class="nav-link text-danger fw-semibold" asp-page="/Guard/EmergencyExit"><i class="bi bi-exclamation-octagon me-1"></i>Emergency Exit<partial name="_EmergencyExitBadge" /></a></li>
                             <partial name="_GuardNotificationBell" />
                         }
 
-                        @* ── Client ──────────────────────────────────────── *@
                         @if (User.IsInRole("Client"))
                         {
-                            <li class="nav-item">
-                                <a class="nav-link" asp-page="/Client/Dashboard">
-                                    <i class="bi bi-speedometer2 me-1"></i>Portal
-                                </a>
+                            <li class="nav-item d-lg-none">
+                                <button class="nav-link btn btn-link admin-sidebar-toggle" type="button"
+                                        data-bs-toggle="offcanvas" data-bs-target="#clientSidebar"
+                                        aria-controls="clientSidebar" title="Open menu">
+                                    <i class="bi bi-list fs-5"></i>
+                                </button>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link" asp-page="/Client/SiteChange">
+                                <a class="nav-link" asp-page="/Client/Dashboard">
+                                    <i class="bi bi-speedometer2 me-1"></i>Dashboard
+                                </a>
+                            </li>
+                            var clientScTop = (Context.Request.Path.Value ?? "").StartsWith("/client/sitechange", StringComparison.OrdinalIgnoreCase);
+                            <li class="nav-item">
+                                <a class="nav-link@(clientScTop ? " dob-top-active" : "")" asp-page="/Client/SiteChange">
                                     <i class="bi bi-arrow-left-right me-1"></i>Site Change@{ var scAwait = 0; try { var dbc = Context.RequestServices.GetService(typeof(Security_firm_project.Data.Security_firm_projectContext)) as Security_firm_project.Data.Security_firm_projectContext; var cn = User.Identity?.Name ?? ""; if (dbc != null && cn.Length > 0) { scAwait = dbc.SiteChangeRequests.Count(r => r.ClientUserId == cn && r.Status == "Approved"); } } catch { } }@if (scAwait > 0) { <span class="badge bg-success ms-1" id="siteChangeBadge">@scAwait</span> }
                                 </a>
                             </li>
@@ -264,6 +263,17 @@
 
                     <!-- Right: username + sign-out -->
                     <ul class="navbar-nav align-items-center gap-2">
+                        @if (StaffAccess.IsAdminShell(User))
+                        {
+                            var bellOrg = int.TryParse(User.FindFirst("OrganizationId")?.Value, out var bo) ? bo : -1;
+                            var bellUnread = bellOrg > 0 ? DbContext.AdminNotifications.Where(Security_firm_project.Data.Security_firm_projectContext.AdminBellAllowed).Count(n => n.OrganizationId == bellOrg && n.ReadAt == null) : 0;
+                            <li class="nav-item">
+                                <a class="nav-link position-relative" href="/Admin/Dashboard#notifications" id="adminNotifBell" title="Notifications">
+                                    <i class="bi bi-bell"></i>
+                                    @if (bellUnread > 0) { <span class="badge rounded-pill bg-danger" id="adminNotifCount" style="font-size:.6rem;">@bellUnread</span> }
+                                </a>
+                            </li>
+                        }
                         <li class="nav-item">
                             <button type="button" class="nav-link btn btn-link theme-toggle" data-theme-toggle title="Switch to light theme" aria-label="Switch to light theme">
                                 <i class="bi bi-sun"></i>
@@ -274,7 +284,7 @@
                             <li class="nav-item d-none d-sm-block">
                                 <span style="font-size:.78rem;color:#6b7280;">
                                     <i class="bi bi-person-circle me-1"></i>@User.Identity.Name
-                                    @if (User.IsInRole("Admin") && !string.IsNullOrEmpty(orgName))
+                                    @if (StaffAccess.IsAdminShell(User) && !string.IsNullOrEmpty(orgName))
                                     {
                                         <span class="badge bg-dark border border-secondary text-info ms-1" title="Organization">
                                             <i class="bi bi-building me-1 text-warning"></i>@orgName
@@ -297,17 +307,50 @@
         </nav>
     </header>
 
-    <div class="container">
-        <main role="main" class="pb-4">
-            @RenderBody()
-        </main>
-    </div>
+    @if (StaffAccess.IsAdminShell(User) || User.IsInRole("Supervisor") || User.IsInRole("Guard") || User.IsInRole("Client"))
+    {
+        <div class="admin-shell">
+            @if (StaffAccess.IsAdminShell(User))
+            {
+                <partial name="_AdminSidebar" />
+            }
+            else if (User.IsInRole("Supervisor"))
+            {
+                <partial name="_SupervisorSidebar" />
+            }
+            else if (User.IsInRole("Guard"))
+            {
+                <partial name="_GuardSidebar" />
+            }
+            else if (User.IsInRole("Client"))
+            {
+                <partial name="_ClientSidebar" />
+            }
+            <div class="admin-main">
+                <div class="container-fluid px-3 px-lg-4">
+                    <main role="main" class="pb-4 pt-2">
+                        @RenderBody()
+                    </main>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="container">
+            <partial name="_AdminDigitalOBNav" />
+            <main role="main" class="pb-4">
+                @RenderBody()
+            </main>
+        </div>
+    }
 
     <!-- Include jQuery, Bootstrap JS bundle and site scripts for Razor Pages -->
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/theme.js" asp-append-version="true"></script>
+    <script src="~/js/nok-card.js" asp-append-version="true"></script>
 
     @await RenderSectionAsync("Scripts", required: false)
 <partial name="_GuardWarningModal" />

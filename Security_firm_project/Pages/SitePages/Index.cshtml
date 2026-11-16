@@ -1,4 +1,4 @@
-@page
+﻿@page
 @model Security_firm_project.Pages.SitePages.IndexModel
 @{
     ViewData["Title"] = "Sites";
@@ -21,6 +21,8 @@
     .action-btn { background:transparent; border:1px solid #3a3a3a; color:#9ca3af; border-radius:6px; padding:3px 9px; font-size:.75rem; transition:all .15s; }
     .action-btn:hover { border-color:#f38b1c; color:#f38b1c; }
     .action-btn-danger:hover { border-color:#ef4444; color:#ef4444; }
+    .cc-missing { border: 1px dashed #ef4444; border-radius: 6px; background: rgba(127,29,29,.25); padding: .5rem .65rem; margin-top: .5rem; }
+    .cc-cover-list { font-size: .72rem; color: #9ca3af; }
 </style>
 
 <!-- Header -->
@@ -29,12 +31,18 @@
         <h2><i class="bi bi-building me-2"></i>Site Directory</h2>
         <p>@Model.Sites.Count site(s) registered &mdash; @DateTime.Now.ToString("dd MMMM yyyy")</p>
     </div>
-    @if (User.IsInRole("Admin"))
-    {
-        <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addSiteModal">
-            <i class="bi bi-plus-lg me-1"></i>Add New Site
-        </button>
-    }
+    <div class="d-flex gap-2 flex-wrap">
+        @if (User.IsInRole("Supervisor") || User.IsInRole("Admin"))
+        {
+            <a asp-page="/Supervisor/Coverage" class="btn btn-outline-info btn-sm"><i class="bi bi-people me-1"></i>Shift cover</a>
+        }
+        @if (User.IsInRole("Admin"))
+        {
+            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addSiteModal">
+                <i class="bi bi-plus-lg me-1"></i>Add New Site
+            </button>
+        }
+    </div>
 </div>
 
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
@@ -70,7 +78,7 @@ else
                                 <h6 class="fw-700 mb-0" style="color:#e5e7eb;">@site.Name</h6>
                                 @if (site.Zone != null)
                                 {
-                                    <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle mt-1"><i class="bi bi-diagram-3 me-1"></i>@site.Zone.Name</span>
+                                    <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle mt-1"><i class="bi bi-diagram-3 me-1"></i>@(string.IsNullOrEmpty(site.Zone.Region?.Name) ? site.Zone.Name : site.Zone.Region!.Name + " › " + site.Zone.Name)</span>
                                 }
                                 else
                                 {
@@ -97,7 +105,79 @@ else
                                 <i class="bi bi-people me-1"></i>Guards required: Day @site.DayGuardsRequired / Night @site.NightGuardsRequired
                             </div>
                         </div>
-                        <div class="d-flex gap-2 flex-wrap">
+                        @{
+                            Model.ShiftCoverBySite.TryGetValue(site.Id, out var cover);
+                            var onSite = cover?.OnSiteCount ?? 0;
+                            var required = cover?.Required ?? 0;
+                            var missing = cover?.Missing ?? 0;
+                        }
+                        @if (cover != null && required > 0)
+                        {
+                            <div class="d-flex align-items-center gap-2 mb-1" style="font-size:.8rem;">
+                                <span class="stat-chip @(missing > 0 ? "chip-orange" : "chip-green")">@onSite / @required guards in</span>
+                                @if (!string.IsNullOrEmpty(Model.CurrentShiftLabel))
+                                {
+                                    <span class="text-muted" style="font-size:.7rem;">@Model.CurrentShiftLabel</span>
+                                }
+                            </div>
+                            @if (cover.Covers.Count > 0)
+                            {
+                                <div class="cc-cover-list mb-1">
+                                    <div class="fw-semibold" style="color:#93c5fd;"><i class="bi bi-clock-history me-1"></i>Covers this shift</div>
+                                    <ul class="mb-0 ps-3">
+                                        @foreach (var c in cover.Covers)
+                                        {
+                                            <li>@(c.Description ?? "")</li>
+                                        }
+                                    </ul>
+                                </div>
+                            }
+                            @if (missing > 0)
+                            {
+                                <div class="cc-missing">
+                                    <div class="text-danger mb-1" style="font-size:.8rem;"><i class="bi bi-exclamation-triangle me-1"></i>@missing guard@(missing == 1 ? "" : "s") missing</div>
+                                    <p class="mb-2" style="font-size:.7rem;color:#9ca3af;">Temporary cover for this shift at this site only â€” does not change the guard&rsquo;s permanent site.</p>
+                                    @if (cover.Candidates.Count == 0)
+                                    {
+                                        <div style="font-size:.72rem;color:#9ca3af;"><i class="bi bi-info-circle me-1"></i>No free guard available to cover.</div>
+                                    }
+                                    else
+                                    {
+                                        <form method="post" asp-page-handler="AssignCover" class="row g-1 align-items-end">
+                                            <input type="hidden" name="siteId" value="@site.Id" />
+                                            <div class="col-12">
+                                                <label class="form-label mb-0" style="font-size:.7rem;">Cover guard</label>
+                                                <select name="coverUserId" class="form-select form-select-sm" required>
+                                                    @foreach (var c in cover.Candidates)
+                                                    {
+                                                        <option value="@c.UserId">@c.Label</option>
+                                                    }
+                                                </select>
+                                            </div>
+                                            <div class="col-12">
+                                                <label class="form-label mb-0" style="font-size:.7rem;">Covering for</label>
+                                                <select name="missingUserId" class="form-select form-select-sm">
+                                                    <option value="">Missing slot</option>
+                                                    @foreach (var m in cover.NotOnSite)
+                                                    {
+                                                        <option value="@m.UserId">@m.Name</option>
+                                                    }
+                                                </select>
+                                            </div>
+                                            <div class="col-12">
+                                                <input name="note" maxlength="200" class="form-control form-control-sm mb-1" placeholder="Note (optional)" />
+                                                <div class="form-check mb-1">
+                                                    <input class="form-check-input" type="checkbox" name="confirmCover" value="true" id="confirmCover-@site.Id" required />
+                                                    <label class="form-check-label" for="confirmCover-@site.Id" style="font-size:.7rem;">Confirm temp cover for this shift only</label>
+                                                </div>
+                                                <button type="submit" class="btn btn-sm btn-info w-100 py-0"><i class="bi bi-person-plus me-1"></i>Assign cover</button>
+                                            </div>
+                                        </form>
+                                    }
+                                </div>
+                            }
+                        }
+                        <div class="d-flex gap-2 flex-wrap mt-2">
                             <a asp-page="./Details" asp-route-id="@site.Id" class="action-btn">
                                 <i class="bi bi-eye me-1"></i>View
                             </a>
@@ -130,7 +210,7 @@ else
     </div>
 }
 
-<!-- ── Add Site Modal ───────────────────────────────────────── -->
+<!-- â”€â”€ Add Site Modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
 @if (User.IsInRole("Admin"))
 {
     <div class="modal fade" id="addSiteModal" tabindex="-1" aria-labelledby="addSiteLabel" aria-hidden="true">
@@ -184,7 +264,7 @@ else
         </div>
     </div>
 
-    <!-- ── Edit Site Modal ─────────────────────────────────── -->
+    <!-- â”€â”€ Edit Site Modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
     <div class="modal fade" id="editSiteModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content" style="background:#1e1e1e;border:1px solid #2a2a2a;border-radius:14px;">

@@ -1,0 +1,80 @@
+@page
+@model Security_firm_project.Pages.Patrol.MissedModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Missed patrols";
+    ViewData["Statuses"] = PatrolService.ProblemStatuses;
+}
+<partial name="_PatrolStyles" />
+<partial name="_PatrolNav" />
+<div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+    <h4 class="mb-0"><i class="bi bi-exclamation-diamond text-warning me-2"></i>Missed &amp; late patrols</h4>
+    <div class="ms-auto d-flex gap-2">
+        <a class="btn btn-outline-success btn-sm" href="/Patrol/Missed@(Model.F.Query("handler=Csv&kind=rounds"))"><i class="bi bi-filetype-csv me-1"></i>Rounds CSV</a>
+        <a class="btn btn-outline-success btn-sm" href="/Patrol/Missed@(Model.F.Query("handler=Csv&kind=points"))"><i class="bi bi-filetype-csv me-1"></i>Missed checkpoints CSV</a>
+    </div>
+</div>
+
+@if (Model.Alerts.Any())
+{
+    <div class="card mb-3 border-warning">
+        <div class="card-header d-flex align-items-center"><i class="bi bi-bell-fill text-warning me-2"></i>Unread patrol alerts <span class="badge bg-danger ms-2">@Model.Alerts.Count</span>
+            <form method="post" asp-page-handler="ReadAll" class="ms-auto"><button class="btn btn-outline-secondary btn-sm py-0">Mark all read</button></form>
+        </div>
+        <ul class="list-group list-group-flush">
+            @foreach (var a in Model.Alerts)
+            {
+                <li class="list-group-item small d-flex gap-2" style="background:transparent">
+                    <span class="text-secondary text-nowrap">@PatrolService.Eat(a.At)</span>
+                    @if (!string.IsNullOrEmpty(a.Link)) { <a class="text-decoration-none" href="@a.Link">@a.Message</a> } else { <span>@a.Message</span> }
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+<partial name="_PatrolFilter" model="Model.F" view-data="ViewData" />
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">Problem rounds <span class="badge bg-secondary ms-1">@Model.Rounds.Count</span></div>
+            <div class="table-responsive"><table class="table table-sm table-hover mb-0 pt-table">
+                <thead><tr><th>When (EAT)</th><th>Site</th><th>Route</th><th>Guard</th><th class="text-end">Points</th><th>Status</th><th>Missed</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Rounds)
+                {
+                    <tr>
+                        <td class="text-nowrap">@PatrolService.Eat(r.StartedAt ?? r.ScheduledFor, "ddd dd MMM HH:mm")</td>
+                        <td>@Model.SiteNames.GetValueOrDefault(r.SiteId)</td>
+                        <td>@r.RouteName</td>
+                        <td>@(string.IsNullOrEmpty(r.GuardId) ? "—" : r.GuardId)</td>
+                        <td class="text-end">@r.DonePoints/@r.TotalPoints</td>
+                        <td><span class="badge @PatrolService.StatusBadge(r.Status)">@PatrolService.StatusText(r.Status)</span></td>
+                        <td class="small text-secondary">@(r.Status == PatrolService.Missed ? "whole round" : r.MissedList)</td>
+                        <td class="text-end"><a class="btn btn-outline-secondary btn-sm py-0" href="/Patrol/Round?id=@r.Id"><i class="bi bi-eye"></i></a></td>
+                    </tr>
+                }
+                @if (!Model.Rounds.Any()) { <tr><td colspan="8" class="text-secondary">No missed, late or incomplete patrols for this filter.</td></tr> }
+                </tbody>
+            </table></div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">Missed checkpoints</div>
+            <div class="table-responsive"><table class="table table-sm mb-0 pt-table">
+                <thead><tr><th>Checkpoint</th><th class="text-end">Times</th><th>Last</th></tr></thead>
+                <tbody>
+                @foreach (var p in Model.Points.Take(100))
+                {
+                    <tr><td><div class="fw-semibold">@p.Checkpoint</div><div class="small text-secondary">@p.Site@(p.Guards.Any() ? " · " + string.Join(", ", p.Guards) : "")</div></td>
+                        <td class="text-end text-danger fw-semibold">@p.Times</td><td class="small text-nowrap">@PatrolService.Eat(p.Last, "dd MMM HH:mm")</td></tr>
+                }
+                @if (!Model.Points.Any()) { <tr><td colspan="3" class="text-secondary">None.</td></tr> }
+                </tbody>
+            </table></div>
+        </div>
+    </div>
+</div>
+@section Scripts { <script src="~/js/region-cascade.js" asp-append-version="true"></script> }

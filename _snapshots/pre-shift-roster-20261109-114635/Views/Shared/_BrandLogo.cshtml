@@ -1,0 +1,13 @@
+@model string
+@{
+    // Usage: <partial name="_BrandLogo" /> (navbar) or <partial name="_BrandLogo" model='"lg"' /> (login).
+    var size = string.IsNullOrWhiteSpace(Model) ? "" : " ns-brand-" + Model.Trim();
+}
+<link rel="stylesheet" href="~/css/brand.css" asp-append-version="true" />
+<span class="ns-brand@(size)" role="img" aria-label="nanosec">
+    <span class="ns-shield" aria-hidden="true">
+        <img class="ns-shield-on-dark" src="~/images/brand/nanosec-shield-light.png" alt="" />
+        <img class="ns-shield-on-light" src="~/images/brand/nanosec-shield.png" alt="" />
+    </span>
+    <span class="ns-word" aria-hidden="true">nan<span class="ns-o"><svg class="ns-arc" viewBox="0 0 24 14" preserveAspectRatio="xMidYMax meet"><path d="M6.5 11.5 A 7.5 7.5 0 0 1 17.5 11.5" stroke-width="2.4" /><path d="M2 8 A 13 13 0 0 1 22 8" stroke-width="2.4" /></svg></span>sec</span>
+</span>

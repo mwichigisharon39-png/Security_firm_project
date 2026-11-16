@@ -1,4 +1,4 @@
-namespace Security_firm_project.Models
+﻿namespace Security_firm_project.Models
 {
     public class Site
     {
@@ -35,6 +35,10 @@ namespace Security_firm_project.Models
         // Zone association: A site can belong to only one zone
         public int? ZoneId { get; set; }
         public Zone? Zone { get; set; }
+
+        // Property association: sites created in the Ops portal sit under a property (null for older sites)
+        public int? PropertyId { get; set; }
+        public Property? Property { get; set; }
 
         // Specific supervisor association: A site can have a specific assigned supervisor
         public int? SupervisorUserId { get; set; }

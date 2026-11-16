@@ -6,10 +6,13 @@
     var rels = Security_firm_project.Services.NextOfKinInput.Relationships;
     var isOther = m.Relationship == "Other";
     var savedIdMasked = ViewData["NokIdMasked"] as string;
+    // NokBare: just the grouped fields (no collapsible card / help text), used by the Edit Next of Kin page.
+    var bare = (ViewData["NokBare"] as bool?) ?? false;
+    if (bare) startOpen = true;
 }
 <div class="col-12">
-    <div class="card nok-card">
-        <div class="card-header p-0">
+    <div class="@(bare ? "nok-bare" : "card nok-card")">
+        <div class="card-header p-0 @(bare ? "d-none" : "")">
             <button class="btn w-100 text-start d-flex align-items-center justify-content-between px-3 py-2 nok-toggle @(startOpen ? "" : "collapsed")"
                     type="button" data-bs-toggle="collapse" data-bs-target="#nokSection" aria-expanded="@(startOpen ? "true" : "false")" aria-controls="nokSection">
                 <span><i class="bi bi-people-fill me-2"></i>Next of kin <span class="text-muted small fw-normal">(optional emergency contact)</span></span>
@@ -17,8 +20,9 @@
             </button>
         </div>
         <div id="nokSection" class="collapse @(startOpen ? "show" : "")">
-            <div class="card-body row g-3">
-                <p class="text-muted small mb-0">Leave everything empty to skip. If you fill in any field, the full name and phone number are required.</p>
+            <div class="@(bare ? "row g-3" : "card-body row g-3")">
+                @if (bare) { <div class="col-12 nok-group">Contact</div> }
+                <p class="text-muted small mb-0 @(bare ? "d-none" : "")">Leave everything empty to skip. If you fill in any field, the full name and phone number are required.</p>
                 <div class="col-md-6">
                     <label class="form-label" for="nokFullName">Full name</label>
                     <input type="text" class="form-control" id="nokFullName" name="nok.FullName" value="@m.FullName" maxlength="150" autocomplete="off" data-nok />
@@ -37,6 +41,7 @@
                     <label class="form-label" for="nokRelationshipDetail">Relationship (describe) <span class="text-danger">*</span></label>
                     <input type="text" class="form-control" id="nokRelationshipDetail" name="nok.RelationshipDetail" value="@m.RelationshipDetail" maxlength="60" placeholder="e.g. Uncle, Friend, Guardian" autocomplete="off" data-nok />
                 </div>
+                @if (bare) { <div class="col-12 nok-group">Phone &amp; ID</div> }
                 <div class="col-md-6">
                     <label class="form-label" for="nokPhone">Phone number <span class="text-danger nok-req" style="display:none;">*</span></label>
                     <div class="input-group">
@@ -59,6 +64,7 @@
                         </div>
                     }
                 </div>
+                @if (bare) { <div class="col-12 nok-group">Optional</div> }
                 <div class="col-md-6">
                     <label class="form-label" for="nokEmail">Email (optional)</label>
                     <input type="email" class="form-control" id="nokEmail" name="nok.Email" value="@m.Email" maxlength="150" autocomplete="off" data-nok />
@@ -75,6 +81,8 @@
     .nok-toggle { color: inherit; font-weight: 600; }
     .nok-toggle .nok-chevron { transition: transform .2s; }
     .nok-toggle.collapsed .nok-chevron { transform: rotate(-90deg); }
+    .nok-group { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; opacity: .7; margin-bottom: -.5rem; }
+    .nok-group:not(:first-child) { border-top: 1px solid rgba(148,163,184,.3); padding-top: .75rem; }
 </style>
 <script>
     (function () {

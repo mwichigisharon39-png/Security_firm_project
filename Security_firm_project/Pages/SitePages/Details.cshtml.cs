@@ -8,7 +8,8 @@ using Security_firm_project.Services;
 
 namespace Security_firm_project.Pages.SitePages;
 
-[Authorize(Roles = "Admin,Supervisor")]
+[Authorize(Roles = "Admin,Supervisor,Office")]
+[HasPermission(PermissionKeys.SitesManage)]
 public class DetailsModel : PageModel
 {
     private readonly Security_firm_projectContext _context;
@@ -34,6 +35,7 @@ public class DetailsModel : PageModel
         if (id is null) return NotFound();
         var site = await _context.Site.FirstOrDefaultAsync(m => m.Id == id);
         if (site is null || !_context.IsInCurrentTenant(site)) return NotFound();
+        if (!await SupervisorScope.CanSeeSiteAsync(_context, User, site.Id)) return Forbid();
         Site = site;
         await LoadSecretsAsync(site.Id);
         return Page();
@@ -43,6 +45,7 @@ public class DetailsModel : PageModel
     {
         var site = await _context.Site.FirstOrDefaultAsync(m => m.Id == id);
         if (site is null || !_context.IsInCurrentTenant(site)) return NotFound();
+        if (!await SupervisorScope.CanSeeSiteAsync(_context, User, site.Id)) return Forbid();
         Site = site;
 
         var label = (NewSecretLabel ?? "").Trim();

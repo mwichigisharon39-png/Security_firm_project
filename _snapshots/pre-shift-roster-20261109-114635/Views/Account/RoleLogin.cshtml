@@ -1,0 +1,204 @@
+﻿@using Security_firm_project.Services
+@{
+    Layout = null;
+    var p = (LoginPortals.Portal)ViewBag.Portal;
+    var returnUrl = ViewBag.ReturnUrl as string;
+    var error = ViewBag.Error as string;
+    var correctKey = ViewBag.CorrectPortal as string;
+    var correct = LoginPortals.ByKey(correctKey);
+    var isGuard = p.Key == "guard";
+    var big = isGuard;
+    var userLabel = isGuard ? "Username (Name.WorkID)" : (p.Key == "client" ? "Email or Username" : "Username");
+    var userPh = isGuard ? "e.g. Ronoo.202" : (p.Key == "client" ? "name@company.com" : "");
+    var pwLabel = isGuard ? "Password or phone number" : "Password";
+    var btn = isGuard ? "Sign in & go to duty" : "Sign in";
+    var fieldPrefix = char.ToUpperInvariant(p.Key[0]) + p.Key.Substring(1); // Guard / Supervisor / Client / Staff
+    // Dark-surface fallbacks when a light-designed portal (Client) is viewed in dark theme.
+    var darkBg = p.Light ? "#0b1630" : p.Bg;
+    var darkCard = p.Light ? "#12204a" : p.CardBg;
+    var darkFg = p.Light ? "#ffffff" : p.Fg;
+    var darkMuted = p.Light ? "#9fb0d0" : p.Muted;
+    // Light-surface fallbacks when a dark-designed portal is viewed in light theme.
+    var lightBg = p.Light ? p.Bg : "#f4f7fc";
+    var lightCard = p.Light ? p.CardBg : "#ffffff";
+    var lightFg = p.Light ? p.Fg : "#1a2b49";
+    var lightMuted = p.Light ? p.Muted : "#5a6b85";
+}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+        // Apply saved theme before first paint (no flash). Dark is the default.
+        (function () { try { var t = localStorage.getItem('nanosec-theme'); document.documentElement.setAttribute('data-bs-theme', t === 'light' ? 'light' : 'dark'); } catch (e) { } })();
+    </script>
+    <title>nanosec - @p.Title</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <style>
+        :root {
+            --rl-accent: @p.Accent;
+            --rl-link: @p.LinkColor;
+            --rl-bg: @darkBg;
+            --rl-card: @darkCard;
+            --rl-fg: @darkFg;
+            --rl-muted: @darkMuted;
+        }
+        html[data-bs-theme="light"] {
+            --rl-bg: @lightBg;
+            --rl-card: @lightCard;
+            --rl-fg: @lightFg;
+            --rl-muted: @lightMuted;
+        }
+        body { background: var(--rl-bg); color: var(--rl-fg); min-height: 100vh; transition: background-color .2s ease, color .2s ease; }
+        .rl-wrap { max-width: 460px; margin: 0 auto; }
+        .form-control:focus { border-color: var(--rl-accent); box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--rl-accent) 27%, transparent); }
+        .rl-big { font-size: 1.15rem; padding: 14px; }
+        .ns-pill { display: inline-block; background: #fff; border-radius: 999px; padding: .55rem 1.4rem .6rem; box-shadow: 0 4px 18px rgba(0,0,0,.18); text-decoration: none; }
+        .ns-pill .ns-brand { font-size: 2.2rem; }
+        .ns-pill .ns-word { color: #0f172a; }
+        .ns-pill .ns-shield .ns-shield-on-dark { display: none; }
+        .ns-pill .ns-shield .ns-shield-on-light { display: block; }
+        .ns-pill .ns-o .ns-arc path { stroke: #1d7ff0; }
+        @@media (max-width: 400px) { .ns-pill .ns-brand { font-size: 1.9rem; } }
+        .rl-eye { background: var(--rl-card); color: var(--rl-accent); border-color: color-mix(in srgb, var(--rl-accent) 40%, transparent); }
+        .rl-eye:hover, .rl-eye:focus { background: color-mix(in srgb, var(--rl-accent) 13%, transparent); color: var(--rl-accent); border-color: var(--rl-accent); }
+        .rl-eye:focus { box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--rl-accent) 27%, transparent); }
+        .rl-card { background: var(--rl-card); border: 1px solid color-mix(in srgb, var(--rl-accent) 20%, transparent); transition: background .2s ease, border-color .2s ease; }
+        .rl-muted { color: var(--rl-muted); }
+        .rl-icon-ring { background: color-mix(in srgb, var(--rl-accent) 13%, transparent); border: 2px solid var(--rl-accent); }
+        .rl-icon { color: var(--rl-accent); }
+        .rl-submit { background: var(--rl-accent); color: #fff; }
+        .rl-other a { color: var(--rl-link); text-decoration: none; }
+        html[data-bs-theme="light"] .form-control { background: #fff; color: #0f172a; border-color: #cbd5e1; }
+        html[data-bs-theme="dark"] .form-control { background: #fff; color: #0f172a; }
+    </style>
+    <link rel="stylesheet" href="~/css/theme-light.css" asp-append-version="true" />
+    <style>
+        /* Beat theme-light.css body !important so each portal keeps its accent-tinted surfaces. */
+        html[data-bs-theme="light"] body.ns-auth.rl-portal,
+        html[data-bs-theme="dark"] body.ns-auth.rl-portal {
+            background: var(--rl-bg) !important;
+            color: var(--rl-fg) !important;
+        }
+        html[data-bs-theme="light"] body.ns-auth.rl-portal h2 { color: var(--rl-fg) !important; }
+    </style>
+</head>
+<body class="ns-auth rl-portal">
+    <button type="button" class="theme-toggle theme-toggle-floating" data-theme-toggle title="Switch to light theme" aria-label="Switch to light theme"><i class="bi bi-sun"></i></button>
+    <main class="rl-wrap">
+        <div class="text-center pt-4"><a href="/portal" class="ns-pill" title="Choose another portal"><partial name="_BrandLogo" model='"lg"' /></a></div>
+        <div class="px-4 pt-3 pb-4">
+            <div class="text-center mb-3">
+                <div class="mx-auto d-flex align-items-center justify-content-center rounded-circle rl-icon-ring" style="width:84px;height:84px">
+                    <i class="bi bi-@p.Icon rl-icon" style="font-size:40px"></i>
+                </div>
+                <h2 class="mt-3 mb-1 fw-bold">@p.Title</h2>
+                <div class="rl-muted">@p.Subtitle</div>
+            </div>
+
+            @if (ViewBag.SignedOutNote is string signedOut)
+            {
+                <div class="alert alert-info py-2 small" role="status" id="roleLoginSignedOut"><i class="bi bi-box-arrow-right me-1"></i>@signedOut</div>
+            }
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <div class="alert alert-danger py-2 small" role="alert" id="roleLoginError">
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i>@error
+                    @if (correct != null)
+                    {
+                        <div class="mt-1"><a href="@correct.Path" class="alert-link" id="roleLoginCorrectLink">Go to the @correct.Title login <i class="bi bi-arrow-right"></i></a></div>
+                    }
+                </div>
+            }
+
+            <div class="p-4 rounded-4 rl-card">
+                <form method="post" action="@p.Path" autocomplete="off" id="roleLoginForm-@p.Key" name="roleLogin-@p.Key">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    <label class="form-label fw-semibold" for="rl-@p.Key-user">@userLabel</label>
+                    <input id="rl-@p.Key-user" name="@(fieldPrefix)Username" class="form-control mb-3 @(big ? "rl-big" : "")" placeholder="@userPh" value="" required autocapitalize="none" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly');" />
+                    <label class="form-label fw-semibold" for="rl-@p.Key-pass">@pwLabel</label>
+                    <div class="input-group mb-3">
+                        <input id="rl-@p.Key-pass" name="@(fieldPrefix)Password" type="password" value="" class="form-control @(big ? "rl-big" : "")" required autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly');" />
+                        <button type="button" class="btn rl-eye @(big ? "px-4" : "")" id="rl-@p.Key-eye" aria-controls="rl-@p.Key-pass" aria-label="Show password" aria-pressed="false" title="Show password"><i class="bi bi-eye"></i></button>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="rememberMe" value="true" id="rlRemember" />
+                        <label class="form-check-label small rl-muted" for="rlRemember">Keep me signed in</label>
+                    </div>
+                    <button type="submit" class="btn w-100 fw-bold rl-submit @(big ? "btn-lg py-3 fs-5" : "py-2")">@btn <i class="bi bi-arrow-right"></i></button>
+                </form>
+                @if (p.Key == "client")
+                {
+                    <div class="text-center mt-3"><a href="/Account/ForgotPassword" class="text-decoration-none small" style="color:var(--rl-link)">Forgot password?</a></div>
+                }
+                @if (isGuard)
+                {
+                    <div class="text-center small mt-3 rl-muted"><i class="bi bi-info-circle"></i> Staff, supervisors and clients use their own login</div>
+                }
+                else if (p.Key == "staff")
+                {
+                    <div class="text-center small mt-3 rl-muted"><i class="bi bi-lock-fill"></i> Authorised personnel only</div>
+                }
+            </div>
+
+            <div class="text-center mt-4 small rl-other" style="opacity:.85">
+                Other portals:
+                <div class="d-flex justify-content-center flex-wrap gap-3 mt-1">
+                    @foreach (var o in LoginPortals.All.Where(x => x.Key != p.Key))
+                    {
+                        <a href="@o.Path"><i class="bi bi-@o.Icon"></i> @o.Short</a>
+                    }
+                </div>
+            </div>
+            <div class="text-center small mt-3 rl-muted">&copy; @DateTime.Now.Year nanosec Security</div>
+        </div>
+    </main>
+    <script>
+        // Show/hide password toggle (only changes the input type; never touches the typed value).
+        (function () {
+            var pw = document.getElementById("rl-@p.Key-pass"), eye = document.getElementById("rl-@p.Key-eye");
+            if (!pw || !eye) return;
+            function set(show) {
+                pw.type = show ? "text" : "password";
+                var lbl = show ? "Hide password" : "Show password";
+                eye.setAttribute("aria-label", lbl); eye.title = lbl; eye.setAttribute("aria-pressed", show ? "true" : "false");
+                eye.querySelector("i").className = show ? "bi bi-eye-slash" : "bi bi-eye";
+            }
+            eye.addEventListener("click", function () { set(pw.type === "password"); pw.focus(); });
+            if (pw.form) pw.form.addEventListener("submit", function () { set(false); });
+            window.addEventListener("pageshow", function () { set(false); });
+        })();
+    </script>
+    <script>
+        // Never show credentials carried over from another portal: clear the fields on load, after Chrome's delayed
+        // autofill, and when the page is restored from the back/forward cache. Stops once the user starts typing.
+        (function () {
+            var key = "@p.Key";
+            var u = document.getElementById("rl-" + key + "-user"), pw = document.getElementById("rl-" + key + "-pass");
+            var touched = false;
+            [u, pw].forEach(function (el) {
+                if (!el) return;
+                el.addEventListener("keydown", function () { touched = true; });
+                el.addEventListener("paste", function () { touched = true; });
+                el.addEventListener("pointerdown", function () { el.removeAttribute("readonly"); });
+            });
+            function clear() {
+                if (touched) return;
+                [u, pw].forEach(function (el) { if (el) { el.value = ""; el.defaultValue = ""; } });
+            }
+            function burst() { clear(); [0, 50, 200, 500, 1000].forEach(function (ms) { setTimeout(clear, ms); }); }
+            burst();
+            document.addEventListener("DOMContentLoaded", burst);
+            window.addEventListener("load", burst);
+            window.addEventListener("pageshow", function (e) {
+                if (e.persisted) { touched = false; [u, pw].forEach(function (el) { el && el.setAttribute("readonly", ""); }); }
+                burst();
+            });
+        })();
+    </script>
+    <script src="~/js/theme.js" asp-append-version="true"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+@model Security_firm_project.Services.NextOfKinInput
+@{
+    ViewData["Title"] = "Next of Kin";
+    var guardName = ViewBag.GuardName as string ?? "";
+    var hasRecord = ViewBag.HasRecord as bool? ?? false;
+    var kin = ViewBag.Kin as Security_firm_project.Models.GuardNextOfKin;
+    var editing = ViewBag.Editing as bool? ?? !hasRecord;
+    ViewData["NokOpen"] = true;
+    ViewData["NokBare"] = true;
+}
+@* One next of kin per guard. View mode = masked card only (no form, so no full values in the page);
+   ?edit=true or "no record yet" shows the form. Remove posts an empty form (existing server behaviour). *@
+<div class="mx-auto" style="max-width:640px;">
+    <a asp-action="NextOfKin" asp-route-username="@guardName" class="btn btn-link btn-sm px-0 mb-2 text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Back to next of kin</a>
+    <div class="d-flex align-items-center gap-2 mb-3">
+        <i class="bi bi-person-badge fs-3"></i>
+        <div>
+            <h1 class="h4 mb-0">@guardName</h1>
+            <div class="text-muted small">Next of kin@(hasRecord && !string.IsNullOrEmpty(ViewBag.UpdatedInfo as string) ? " · updated " + (ViewBag.UpdatedInfo as string) : "")</div>
+        </div>
+    </div>
+
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div class="alert alert-danger py-2" role="alert" id="nokErrors">
+            @foreach (var err in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <div><i class="bi bi-x-circle me-1"></i>@err.ErrorMessage</div> }
+        </div>
+    }
+
+    @if (!editing && kin != null)
+    {
+        <partial name="_NextOfKinCard" model='new Security_firm_project.Services.NextOfKinCardModel { Kin = kin, RevealUrl = Url.Action("RevealNextOfKin", "Admin"), RevealFields = new() { ["id"] = kin.Id.ToString() }, CanRevealId = User.IsInRole("Admin"), Key = "page", StartOpen = true }' />
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            <a asp-action="GuardNextOfKin" asp-route-username="@guardName" asp-route-edit="true" class="btn btn-primary"><i class="bi bi-pencil me-1"></i>Edit</a>
+            <form asp-action="GuardNextOfKin" method="post" class="m-0" data-confirm="Remove the next of kin for @guardName? This cannot be undone." onsubmit="return confirm(this.dataset.confirm);">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="username" value="@guardName" />
+                <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash me-1"></i>Remove</button>
+            </form>
+        </div>
+    }
+    else
+    {
+        <div class="card">
+            <div class="card-body">
+                @if (!hasRecord)
+                {
+                    <p class="text-muted mb-3"><i class="bi bi-info-circle me-1"></i>No next of kin yet. Name and phone are required.</p>
+                }
+                <form asp-action="GuardNextOfKin" method="post" autocomplete="off">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="username" value="@guardName" />
+                    <partial name="_NextOfKinFields" model="Model" view-data="ViewData" />
+                    <div class="d-flex flex-wrap gap-2 mt-4">
+                        <button type="submit" class="btn btn-primary"><i class="bi @(hasRecord ? "bi-check-circle" : "bi-plus-lg") me-1"></i>@(hasRecord ? "Save changes" : "Add next of kin")</button>
+                        @if (hasRecord)
+                        {
+                            <a asp-action="GuardNextOfKin" asp-route-username="@guardName" class="btn btn-outline-secondary">Cancel</a>
+                        }
+                    </div>
+                </form>
+            </div>
+        </div>
+    }
+</div>

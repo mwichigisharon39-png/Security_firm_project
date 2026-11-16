@@ -1,0 +1,40 @@
+@model Security_firm_project.Controllers.OpsPatrolQrVm
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Patrol QR sheet";
+}
+<style>
+    .qr-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap:14px; }
+    .qr-card { border:2px dashed #94a3b8; border-radius:10px; padding:12px; text-align:center; background:#fff; color:#111; break-inside:avoid; page-break-inside:avoid; }
+    .qr-card img { width:180px; height:180px; image-rendering:pixelated; }
+    .qr-card .nm { font-weight:800; font-size:1.05rem; margin-top:4px; }
+    .qr-card .st { font-size:.75rem; color:#555; }
+    .qr-card code { color:#111; font-size:.8rem; letter-spacing:1px; }
+    @@media print {
+        .ops-sidebar, .ops-topbar, .no-print, .ops-backdrop { display:none !important; }
+        html, body, .ops-main, .ops-content { background:#fff !important; color:#111 !important; margin:0 !important; padding:0 !important; }
+        .qr-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+</style>
+<div class="no-print d-flex align-items-center flex-wrap gap-2 mb-3">
+    <a class="ops-btn-ghost" href="/Ops/Patrols?siteId=@Model.Site.Id#checkpoints"><i class="bi bi-arrow-left me-1"></i>Back to setup</a>
+    <h1 class="mb-0" style="font-size:1.3rem;">QR codes: @Model.Site.Name <span class="ops-muted" style="font-size:.9rem;">(@Model.Items.Count)</span></h1>
+    <button type="button" class="ops-btn ms-auto" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print</button>
+</div>
+@if (!Model.Items.Any())
+{
+    <div class="alert alert-info">No active checkpoints on this site yet.</div>
+}
+<div class="qr-grid">
+    @foreach (var it in Model.Items)
+    {
+        <div class="qr-card">
+            <div class="st">Patrol checkpoint</div>
+            <img src="@it.Qr" alt="QR code for @it.Cp.Name" />
+            <div class="nm">@it.Cp.Name</div>
+            <div class="st">@Model.Site.Name</div>
+            <div class="mt-1"><code>@it.Cp.Token</code></div>
+        </div>
+    }
+</div>
+<p class="no-print ops-muted pt-small mt-3">Stick each code at its checkpoint. Guards scan it from their patrol screen (or with the phone camera, which opens the patrol page). The code under each QR can be typed in if the camera is not working.</p>

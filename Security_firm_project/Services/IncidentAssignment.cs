@@ -63,7 +63,7 @@ namespace Security_firm_project.Services
 
         public sealed record GuardOption(User User, string GuardId, bool OnShift);
 
-        /// <summary>The supervisor's DB user and the sites they supervise (assigned site, else all org sites).</summary>
+        /// <summary>The supervisor's DB user and the sites they head (see SupervisorScope; empty when none).</summary>
         public static async Task<(User? Supervisor, List<Site> Sites)> SupervisorScopeAsync(Security_firm_projectContext db, string? name)
         {
             var key = (name ?? "").Trim().ToLower();
@@ -73,13 +73,8 @@ namespace Security_firm_project.Services
                 ((u.Email != null && u.Email.ToLower() == key) || (u.Username != null && u.Username.ToLower() == key)
                  || (u.Email != null && u.Email.ToLower() == local + "@security.com")));
             if (sup?.OrganizationId == null) return (sup, new());
-            var orgSites = await db.Site.Where(s => s.OrganizationId == sup.OrganizationId).OrderBy(s => s.Name).ToListAsync();
-            if (!string.IsNullOrWhiteSpace(sup.AssignedSite))
-            {
-                var mine = orgSites.Where(s => string.Equals(s.Name, sup.AssignedSite.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
-                if (mine.Count > 0) return (sup, mine);
-            }
-            return (sup, orgSites);
+            // Only the sites this supervisor heads (direct site supervisor + sites in zones they head); never all org sites.
+            return (sup, await SupervisorScope.SitesAsync(db, sup));
         }
 
         /// <summary>Guards of the site's org whose assigned site is this site; on-shift guards first.</summary>

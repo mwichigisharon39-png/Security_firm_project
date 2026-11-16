@@ -1,0 +1,348 @@
+@page
+@model Security_firm_project.Pages.VisitorPages.IndexModel
+@{
+    ViewData["Title"] = "Visitors";
+}
+
+<style>
+    .page-hdr { background:linear-gradient(135deg,#0f2635,#143148); border-radius:14px; padding:1.2rem 1.6rem; margin-bottom:1.25rem; }
+    .page-hdr h2 { font-size:1.25rem; font-weight:700; margin:0; color:#60a5fa; }
+    .page-hdr p  { font-size:.78rem; color:#94a3b8; margin:.15rem 0 0; }
+    .panel { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; overflow:hidden; margin-bottom:1.25rem; }
+    .panel-hdr { background:#252525; border-bottom:1px solid #2a2a2a; padding:.6rem 1rem; font-weight:600; font-size:.875rem; color:#e5e7eb; }
+    .panel-body { padding:1rem; }
+    .lbl { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#6b7280; margin-bottom:.25rem; display:block; }
+    .badge-in  { background:#065f46; color:#a7f3d0; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+    .badge-out { background:#7f1d1d; color:#fecaca; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
+    .table-dark { color:#e5e7eb; }
+    .table-dark thead th { color:#94a3b8; font-size:.72rem; text-transform:uppercase; letter-spacing:.5px; border-bottom:1px solid #2a2a2a; }
+    .table-dark td { border-top:1px solid #262626; font-size:.82rem; vertical-align:middle; }
+    .alert-nano { font-size:.82rem; padding:.6rem .9rem; border-radius:8px; margin-bottom:1rem; }
+    .alert-nano.success { background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.35); color:#34d399; }
+    .alert-nano.error   { background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.35); color:#f87171; }
+    .is-invalid ~ .invalid-feedback, .invalid-feedback { font-size:.72rem; }
+    .host-office { background:rgba(96,165,250,.10); border:1px solid rgba(96,165,250,.45); border-radius:10px; padding:.6rem .9rem; color:#bfdbfe; }
+    .host-office .office { font-size:1.15rem; font-weight:700; color:#fff; }
+    .host-office .who { font-size:.78rem; color:#93c5fd; }
+</style>
+
+<div class="page-hdr">
+    <h2><i class="bi bi-person-vcard me-2"></i>Visitor Log</h2>
+    <p>Record every visitor on site: name, ID, phone, host, purpose, vehicle and time in / out. Admins see these records read-only.</p>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert-nano @(Model.IsSuccess ? "success" : "error")" id="visitorStatus">@Model.StatusMessage</div>
+}
+
+<div class="panel">
+    <div class="panel-hdr"><i class="bi bi-plus-circle me-1"></i>Log a Visitor</div>
+    <div class="panel-body">
+        <form method="post" asp-page-handler="Add" enctype="multipart/form-data" id="logVisitorForm">
+            <div class="row g-2 mb-2">
+                <div class="col-12 col-md-4"><label class="lbl">Full name *</label><input asp-for="NewEntry.VisitorName" class="form-control form-control-sm" maxlength="120" placeholder="Full name" required /><span asp-validation-for="NewEntry.VisitorName" class="text-danger small"></span></div>
+                <div class="col-12 col-md-4"><label class="lbl">ID / Passport No. *</label><input asp-for="NewEntry.IdNumber" class="form-control form-control-sm" maxlength="60" placeholder="e.g. 12345678" required /><span asp-validation-for="NewEntry.IdNumber" class="text-danger small"></span></div>
+                <div class="col-12 col-md-4"><label class="lbl">Phone *</label><input asp-for="NewEntry.Phone" type="tel" class="form-control form-control-sm" maxlength="30" placeholder="07xx xxx xxx" required /><span asp-validation-for="NewEntry.Phone" class="text-danger small"></span></div>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-12 col-md-6"><label class="lbl">Company <span class="text-muted">(optional)</span></label><input asp-for="NewEntry.Company" class="form-control form-control-sm" maxlength="120" /><span asp-validation-for="NewEntry.Company" class="text-danger small"></span></div>
+                <div class="col-12 col-md-6"><label class="lbl">Site *</label>
+                    @if (Model.IsGuard)
+                    {
+                        <input type="hidden" asp-for="NewEntry.SiteId" />
+                        if (Model.GuardSite != null)
+                        {
+                            <div class="form-control form-control-sm bg-light" aria-readonly="true"><strong>@Model.GuardSite.Name</strong>@(string.IsNullOrWhiteSpace(Model.GuardSite.Address) ? "" : " - " + Model.GuardSite.Address)</div>
+                        }
+                        else
+                        {
+                            <div class="alert alert-warning py-1 px-2 small mb-0">@IndexModel.NoGuardSiteMessage</div>
+                        }
+                    }
+                    else
+                    {
+                        <select asp-for="NewEntry.SiteId" class="form-select form-select-sm" asp-items="Model.SiteList" required><option value="">-- Select site --</option></select>
+                    }
+                    <span asp-validation-for="NewEntry.SiteId" class="text-danger small"></span></div>
+            </div>
+            @* Host / person visited: two linked dropdowns (by name or by position) fed from the admin Staff Directory, plus "Other". *@
+            <div class="row g-2 mb-2" id="hostPicker">
+                <div class="col-12 col-md-4"><label class="lbl">Person visited (by name) *</label>
+                    <select id="hostNameSel" class="form-select form-select-sm"></select>
+                    <input type="hidden" asp-for="NewEntry.HostStaffId" id="HostStaffIdInput" />
+                    <span asp-validation-for="NewEntry.HostStaffId" class="text-danger small"></span>
+                    <span asp-validation-for="NewEntry.HostName" class="text-danger small"></span></div>
+                <div class="col-12 col-md-4"><label class="lbl">...or by position</label>
+                    <select id="hostPosSel" class="form-select form-select-sm"></select>
+                    <div class="small text-warning mt-1 d-none" id="hostPosHint"></div></div>
+                <div class="col-12 col-md-4">
+                    <div class="host-office d-none" id="hostOfficeBox"><div class="lbl" style="color:#93c5fd">Direct visitor to</div><div class="office" id="hostOfficeText"></div><div class="who" id="hostWhoText"></div></div>
+                    @if (Model.Hosts.Count == 0) { <div class="small text-muted mt-3">No staff directory entries for your site yet; use Other. Admins add hosts under Admin &gt; Staff Directory.</div> }
+                </div>
+            </div>
+            <div class="row g-2 mb-2 d-none" id="hostManual">
+                <div class="col-12 col-md-4"><label class="lbl">Host name (other) *</label><input asp-for="NewEntry.HostName" id="HostNameInput" class="form-control form-control-sm" maxlength="120" placeholder="Person being visited" /></div>
+                <div class="col-12 col-md-4"><label class="lbl">Host position <span class="text-muted">(optional)</span></label><input asp-for="NewEntry.HostPosition" id="HostPositionInput" class="form-control form-control-sm" maxlength="100" /><span asp-validation-for="NewEntry.HostPosition" class="text-danger small"></span></div>
+                <div class="col-12 col-md-4"><label class="lbl">Host office <span class="text-muted">(optional)</span></label><input asp-for="NewEntry.HostOffice" id="HostOfficeInput" class="form-control form-control-sm" maxlength="200" /><span asp-validation-for="NewEntry.HostOffice" class="text-danger small"></span></div>
+            </div>
+            @* The host must be emailed before the visitor can be logged (enforced server-side by NotifyToken). *@
+            <div class="row g-2 mb-2 align-items-end">
+                <div class="col-12 col-md-4 d-none" id="hostEmailWrap"><label class="lbl">Host email * <span class="text-muted" id="hostEmailWhy"></span></label>
+                    <input asp-for="NewEntry.HostEmail" id="HostEmailInput" type="email" class="form-control form-control-sm" maxlength="256" placeholder="name@example.com" />
+                    <span asp-validation-for="NewEntry.HostEmail" class="text-danger small"></span></div>
+                <div class="col-12 col-md-8">
+                    <button type="button" id="sendHostEmailBtn" class="btn btn-sm btn-info" disabled title="Fill in visitor name, site and host first"><i class="bi bi-envelope me-1"></i>Send email to host</button>
+                    <span id="hostEmailStatus" class="small ms-2 text-muted">The host must be emailed before the visitor can be logged.</span>
+                    <input type="hidden" name="NotifyToken" id="NotifyTokenInput" value="@Model.NotifyToken" />
+                </div>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-12 col-md-8"><label class="lbl">Purpose of visit *</label><input asp-for="NewEntry.Purpose" class="form-control form-control-sm" maxlength="300" placeholder="e.g. Meeting, Delivery, Site Inspection" required /><span asp-validation-for="NewEntry.Purpose" class="text-danger small"></span></div>
+                <div class="col-12 col-md-4"><label class="lbl">Vehicle reg <span class="text-muted">(optional)</span></label><input asp-for="NewEntry.VehicleReg" class="form-control form-control-sm" maxlength="20" placeholder="e.g. KDA 123X" /><span asp-validation-for="NewEntry.VehicleReg" class="text-danger small"></span></div>
+            </div>
+            <div class="row g-2 mb-2">
+                <div class="col-12 col-md-4"><label class="lbl">Time in <span class="text-muted">(Kenya time, EAT)</span></label>
+                    <div class="d-flex gap-1"><input asp-for="NewEntry.TimeIn" id="TimeInInput" class="form-control form-control-sm" type="datetime-local" step="60" /><button type="button" class="btn btn-sm btn-outline-secondary text-nowrap now-btn">Now</button></div>
+                    <span asp-validation-for="NewEntry.TimeIn" class="text-danger small"></span></div>
+                <div class="col-12 col-md-4" id="visitorPhotoBox"><label class="lbl">ID / visitor photo <span class="text-muted">(optional)</span></label>
+                    <partial name="_CameraCapture" view-data='new ViewDataDictionary(ViewData) { ["Name"] = "Photo", ["Base64Name"] = "PhotoBase64", ["FileName"] = "visitor.jpg", ["UploadName"] = "PhotoUpload", ["Hint"] = "Point the camera at the visitor or ID card, then Capture." }' />
+                    <span asp-validation-for="Photo" class="text-danger small"></span></div>
+                <div class="col-12 col-md-4"><label class="lbl">Notes <span class="text-muted">(optional)</span></label><input asp-for="NewEntry.Notes" class="form-control form-control-sm" maxlength="500" placeholder="Escorted by, items carried, etc." /><span asp-validation-for="NewEntry.Notes" class="text-danger small"></span></div>
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-2">
+                <button type="submit" class="btn btn-sm btn-primary" id="logVisitorBtn" disabled title="Send the email to the host first"><i class="bi bi-check2-circle me-1"></i>Log Visitor</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-hdr d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-people me-1"></i>@(User.IsInRole("Guard") ? "Active Visitors On Site" : "Visitor Records") <span class="text-muted">(@Model.Entries.Count)</span></span>
+        @if (User.IsInRole("Guard"))
+        {
+            <form method="get" class="d-flex gap-1 flex-wrap">
+                <input type="text" name="Search" value="@Model.Search" class="form-control form-control-sm" placeholder="Search active visitors" style="width:180px;" />
+                <button class="btn btn-sm btn-outline-light" type="submit" title="Search"><i class="bi bi-search"></i></button>
+                @if (!string.IsNullOrWhiteSpace(Model.Search))
+                {
+                    <a class="btn btn-sm btn-outline-secondary" asp-page="/VisitorPages/Index" title="Clear"><i class="bi bi-x-lg"></i></a>
+                }
+            </form>
+        }
+        else
+        {
+            <form method="get" class="d-flex gap-1 flex-wrap">
+                <input type="date" name="FilterFrom" value="@(Model.FilterFrom?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" style="width:auto;" />
+                <input type="date" name="FilterTo" value="@(Model.FilterTo?.ToString("yyyy-MM-dd"))" class="form-control form-control-sm" style="width:auto;" />
+                <input type="text" name="Search" value="@Model.Search" class="form-control form-control-sm" placeholder="Search name/ID/phone" style="width:180px;" />
+                <button class="btn btn-sm btn-outline-light" type="submit"><i class="bi bi-funnel"></i></button>
+                <a class="btn btn-sm btn-outline-secondary" asp-page="/VisitorPages/Index"><i class="bi bi-x-lg"></i></a>
+            </form>
+        }
+    </div>
+    <div class="table-responsive">
+        <table class="table table-dark table-hover mb-0 align-middle" id="guardVisitorsTable">
+            <thead>
+                <tr>
+                    <th>Visitor</th>
+                    <th>ID / Passport</th>
+                    <th>Phone</th>
+                    <th>Host</th>
+                    <th>Site</th>
+                    <th>Purpose</th>
+                    <th>Vehicle</th>
+                    <th>Time In (EAT)</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Entries.Count == 0)
+                {
+                    <tr><td colspan="10" class="text-center text-muted py-4">@(User.IsInRole("Guard") ? "No active visitors currently on site." : "No visitor records found.")</td></tr>
+                }
+                @foreach (var v in Model.Entries)
+                {
+                    <tr data-visitor-id="@v.Id">
+                        <td class="fw-semibold">@v.VisitorName @if (!string.IsNullOrEmpty(v.Company)) { <div class="small text-muted">@v.Company</div> }</td>
+                        <td class="text-muted">@Security_firm_project.Services.IdMasking.Display(v.IdNumber, "visitor", v.Id, canReveal: false)</td>
+                        <td>@(v.Phone ?? "-")</td>
+                        <td>
+                            <div class="fw-semibold">@(v.HostName ?? "-")</div>
+                            @if (!string.IsNullOrEmpty(v.HostPosition)) { <div class="small text-muted">@v.HostPosition</div> }
+                            @if (!string.IsNullOrEmpty(v.HostOffice)) { <div class="small" style="color:#93c5fd"><i class="bi bi-geo-alt me-1"></i>@v.HostOffice</div> }
+                            @if (v.HostNotifiedAt.HasValue)
+                            {
+                                <div class="small text-success"><i class="bi bi-envelope-check me-1"></i>Notified at @v.HostNotifiedAt.Value.ToString("dd MMM HH:mm") EAT</div>
+                            }
+                            else if (v.HostStaffId.HasValue)
+                            {
+                                var hasEmail = !string.IsNullOrWhiteSpace(v.HostStaff?.Email);
+                                <form method="post" asp-page-handler="NotifyHost" asp-route-id="@v.Id" class="mt-1">
+                                    <button type="submit" class="btn btn-sm btn-outline-info py-0 px-2 notify-host-btn" disabled="@(!hasEmail)"
+                                            title="@(hasEmail ? (Model.EmailConfigured ? "Email the host that their visitor has arrived" : "Email is not configured on the server") : "Host has no email in the staff directory")"><i class="bi bi-envelope me-1"></i>Notify host</button>
+                                </form>
+                            }
+                        </td>
+                        <td>@(v.Site?.Name ?? "-")</td>
+                        <td>@v.Purpose</td>
+                        <td>@(v.VehicleReg ?? "-")</td>
+                        <td>@v.TimeIn.ToString("dd MMM yyyy HH:mm")</td>
+                        <td>@if (v.TimeOut.HasValue) { <span class="badge-out">Out @v.TimeOut.Value.ToString("dd MMM HH:mm")</span> } else { <span class="badge-in">On Site</span> }</td>
+                        <td class="text-end">
+                            @if (!v.TimeOut.HasValue)
+                            {
+                                <form method="post" asp-page-handler="CheckOut" asp-route-id="@v.Id" onsubmit="return confirm('Sign out this visitor?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-warning py-0 px-2" title="Sign out"><i class="bi bi-box-arrow-right me-1"></i>Sign out</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const pad = n => String(n).padStart(2, '0');
+            const toLocal = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+            const tin = document.getElementById('TimeInInput');
+            if (tin && !tin.value) tin.value = toLocal(new Date());
+            document.querySelectorAll('.now-btn').forEach(btn => btn.addEventListener('click', () => { if (tin) tin.value = toLocal(new Date()); }));
+        })();
+
+        // Host picker: by name -> fills position + office; by position -> narrows names (auto-picks if only one).
+        (function () {
+            const hosts = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Hosts, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+            const nameSel = document.getElementById('hostNameSel'), posSel = document.getElementById('hostPosSel');
+            const idInput = document.getElementById('HostStaffIdInput'), siteSel = document.getElementById('NewEntry_SiteId');
+            const manual = document.getElementById('hostManual'), manualName = document.getElementById('HostNameInput');
+            const box = document.getElementById('hostOfficeBox'), officeText = document.getElementById('hostOfficeText'), whoText = document.getElementById('hostWhoText');
+            const hint = document.getElementById('hostPosHint');
+            if (!nameSel) return;
+            const OTHER = 'other';
+            const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
+            const siteZones = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.SiteZones.ToDictionary(k => k.Key.ToString(), k => k.Value)));
+            // At a site: staff linked to that site, staff linked to the site's zone (no site), and org-wide staff.
+            const forSite = () => {
+                const s = parseInt(siteSel && siteSel.value);
+                if (!s) return hosts;
+                const z = siteZones[String(s)] ?? null;
+                return hosts.filter(h => h.siteId != null ? h.siteId === s : (h.zoneId == null || h.zoneId === z));
+            };
+
+            function fillNames(list, selectedId) {
+                nameSel.innerHTML = '';
+                nameSel.appendChild(opt('', list.length ? '-- Select person --' : '-- No match --'));
+                list.forEach(h => nameSel.appendChild(opt(String(h.id), h.name + ' - ' + h.position)));
+                nameSel.appendChild(opt(OTHER, 'Other (not in list)...'));
+                nameSel.value = selectedId != null ? String(selectedId) : '';
+            }
+            function fillPositions(selected) {
+                const ps = [...new Set(forSite().map(h => h.position))].sort((a, b) => a.localeCompare(b));
+                posSel.innerHTML = '';
+                posSel.appendChild(opt('', '-- Any position --'));
+                ps.forEach(p => posSel.appendChild(opt(p, p)));
+                posSel.value = selected && ps.includes(selected) ? selected : '';
+            }
+            function show(h) {
+                idInput.value = h ? h.id : '';
+                if (h) {
+                    officeText.textContent = h.office || 'Office not recorded - ask reception';
+                    whoText.textContent = h.name + ' (' + h.position + ')' + (h.hasEmail ? '' : ' - no email on file');
+                    box.classList.remove('d-none');
+                } else box.classList.add('d-none');
+            }
+            function setManual(on) {
+                manual.classList.toggle('d-none', !on);
+                if (manualName) manualName.required = on;
+                if (on) { idInput.value = ''; show(null); }
+                else if (manualName) manualName.value = '';
+            }
+            nameSel.addEventListener('change', () => {
+                hint.classList.add('d-none');
+                if (nameSel.value === OTHER) { setManual(true); manualName && manualName.focus(); return; }
+                setManual(false);
+                const h = hosts.find(x => String(x.id) === nameSel.value);
+                if (h) posSel.value = h.position;
+                show(h || null);
+            });
+            posSel.addEventListener('change', () => {
+                setManual(false);
+                const p = posSel.value;
+                const list = p ? forSite().filter(h => h.position === p) : forSite();
+                fillNames(list, list.length === 1 && p ? list[0].id : null);
+                show(list.length === 1 && p ? list[0] : null);
+                if (p && list.length > 1) { hint.textContent = list.length + ' people are ' + p + ' - choose the right name.'; hint.classList.remove('d-none'); }
+                else hint.classList.add('d-none');
+            });
+            if (siteSel) siteSel.addEventListener('change', () => { fillPositions(''); fillNames(forSite(), null); show(null); hint.classList.add('d-none'); });
+
+            // Initial state (also restores the selection after a validation error).
+            const pre = hosts.find(x => String(x.id) === idInput.value);
+            fillPositions(pre ? pre.position : '');
+            fillNames(forSite(), pre ? pre.id : null);
+            if (pre) show(pre);
+            else if ((manualName && manualName.value) || hosts.length === 0) { nameSel.value = OTHER; setManual(true); }
+
+            // ---- "Send email to host" gate: Log Visitor stays disabled until the email is sent for the current details ----
+            const form = document.getElementById('logVisitorForm');
+            const sendBtn = document.getElementById('sendHostEmailBtn'), logBtn = document.getElementById('logVisitorBtn');
+            const tokenInput = document.getElementById('NotifyTokenInput'), status = document.getElementById('hostEmailStatus');
+            const emailWrap = document.getElementById('hostEmailWrap'), emailInput = document.getElementById('HostEmailInput'), emailWhy = document.getElementById('hostEmailWhy');
+            const visitorName = document.getElementById('NewEntry_VisitorName');
+            const setStatus = (text, cls) => { status.textContent = text; status.className = 'small ms-2 ' + cls; };
+            const currentHost = () => hosts.find(x => String(x.id) === nameSel.value) || null;
+            function needsEmail() {
+                if (nameSel.value === OTHER) { emailWhy.textContent = '(host not in directory)'; return true; }
+                const h = currentHost();
+                if (h && !h.hasEmail) { emailWhy.textContent = '(' + h.name + ' has no email on file)'; return true; }
+                return false;
+            }
+            function refresh() {
+                const ne = needsEmail();
+                emailWrap.classList.toggle('d-none', !ne);
+                if (emailInput) emailInput.required = ne;
+                const hostOk = nameSel.value === OTHER ? !!(manualName && manualName.value.trim()) : !!currentHost();
+                const emailOk = !ne || (emailInput && emailInput.value.trim() && emailInput.checkValidity());
+                const ready = !!(visitorName && visitorName.value.trim()) && !!(siteSel && siteSel.value) && hostOk && emailOk;
+                sendBtn.disabled = !ready;
+                sendBtn.title = ready ? 'Email the host about this visitor' : 'Fill in visitor name, site and host' + (ne ? ' (and host email)' : '') + ' first';
+                logBtn.disabled = !tokenInput.value;
+            }
+            function invalidate() {
+                if (tokenInput.value) { tokenInput.value = ''; setStatus('Details changed after the email was sent - send the email to the host again.', 'text-warning'); }
+                refresh();
+            }
+            [visitorName, siteSel, nameSel, posSel, manualName, emailInput,
+             document.getElementById('NewEntry_Company'), document.getElementById('NewEntry_Purpose')]
+                .filter(Boolean).forEach(el => { el.addEventListener('input', invalidate); el.addEventListener('change', invalidate); });
+
+            sendBtn.addEventListener('click', async () => {
+                sendBtn.disabled = true;
+                setStatus('Sending email...', 'text-muted');
+                const fd = new FormData(form);
+                fd.delete('Photo');
+                fd.delete('PhotoBase64');
+                try {
+                    const res = await fetch(location.pathname + '?handler=SendHostEmail', { method: 'POST', body: fd, credentials: 'same-origin' });
+                    const data = await res.json().catch(() => ({ ok: false, message: 'Unexpected server response.' }));
+                    if (data.ok) { tokenInput.value = data.token; setStatus('Email sent to ' + data.host + ' at ' + data.sentAt + ' EAT. You can now log the visitor.', 'text-success'); }
+                    else { tokenInput.value = ''; setStatus(data.message || 'Could not send the email.', 'text-danger'); }
+                } catch (e) {
+                    tokenInput.value = '';
+                    setStatus('Could not reach the server to send the email. Check the connection and try again.', 'text-danger');
+                }
+                refresh();
+            });
+            form.addEventListener('submit', e => { if (!tokenInput.value) { e.preventDefault(); setStatus('Send the email to the host before logging the visitor.', 'text-danger'); } });
+            if (tokenInput.value) setStatus('Host already emailed for these details. You can log the visitor.', 'text-success');
+            refresh();
+        })();
+    </script>
+}

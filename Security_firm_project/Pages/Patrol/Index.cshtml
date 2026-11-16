@@ -1,0 +1,121 @@
+@page
+@model Security_firm_project.Pages.Patrol.IndexModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Live patrols";
+    var siteOfRoute = Model.Routes.ToDictionary(r => r.Id, r => r.SiteId);
+}
+<partial name="_PatrolStyles" />
+<partial name="_PatrolNav" />
+<div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+    <h4 class="mb-0"><i class="bi bi-broadcast text-warning me-2"></i>Live patrols</h4>
+    <span class="small text-secondary">Refreshes every 60 s · times in EAT</span>
+</div>
+@if (!string.IsNullOrEmpty(Model.Msg))
+{
+    <div class="alert @(Model.MsgOk ? "alert-success" : "alert-warning") py-2">@Model.Msg</div>
+}
+@{ ViewData["ShowStatus"] = false; ViewData["ShowDates"] = false; }
+<partial name="_PatrolFilter" model="Model.F" view-data="ViewData" />
+
+<div class="d-flex flex-wrap gap-3 small mb-2 text-secondary">
+    <span><span class="pt-dot bg-success"></span>On track / last round complete</span>
+    <span><span class="pt-dot bg-warning"></span>Near time limit / last round late or incomplete</span>
+    <span><span class="pt-dot bg-danger"></span>Overdue / last round missed</span>
+</div>
+
+@if (!Model.Cards.Any())
+{
+    <div class="alert alert-info">No sites in your scope match this filter.</div>
+}
+<div class="row g-3">
+@foreach (var c in Model.Cards)
+{
+    <div class="col-md-6 col-xl-4">
+        <div class="card h-100 pt-card pt-border-@c.Color">
+            <div class="card-header d-flex align-items-center">
+                <span class="pt-dot bg-@c.Color"></span>
+                <span class="text-truncate">@c.Site.Name</span>
+                <a class="ms-auto small text-info text-decoration-none" href="/Patrol/Routes?siteId=@c.Site.Id"><i class="bi bi-signpost-split"></i> @c.RoutesCount route(s)</a>
+            </div>
+            <div class="card-body py-2">
+                @if (!c.Active.Any())
+                {
+                    <div class="small text-secondary mb-2">No patrol in progress.</div>
+                }
+                @foreach (var a in c.Active)
+                {
+                    var pct = a.Round.TotalPoints == 0 ? 0 : (int)Math.Round(100.0 * a.Done / a.Round.TotalPoints);
+                    <div class="mb-2 pb-2 border-bottom">
+                        <div class="d-flex small">
+                            <span class="fw-semibold text-truncate"><i class="bi bi-person-walking me-1"></i>@a.Round.GuardId</span>
+                            <span class="ms-auto">@a.Done of @a.Round.TotalPoints points</span>
+                        </div>
+                        <div class="progress my-1" style="height:10px" role="progressbar" aria-valuenow="@pct" aria-valuemin="0" aria-valuemax="100">
+                            <div class="progress-bar bg-@a.Color" style="width:@pct%"></div>
+                        </div>
+                        <div class="d-flex small text-secondary">
+                            <span>@a.Round.RouteName · started @PatrolService.Eat(a.Round.StartedAt, "HH:mm")</span>
+                            <span class="ms-auto @(a.Color == "danger" ? "text-danger fw-semibold" : "")">@a.ElapsedMin / @a.AllowedMin min</span>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 mt-1">
+                            <a class="btn btn-outline-secondary btn-sm py-0" href="/Patrol/Round?id=@a.Round.Id"><i class="bi bi-eye"></i> View</a>
+                            <form method="post" asp-page-handler="Reassign" class="d-flex gap-1">
+                                <input type="hidden" name="roundId" value="@a.Round.Id" />
+                                <select name="guardUserId" class="form-select form-select-sm py-0" style="max-width:150px" required>
+                                    <option value="">Reassign to…</option>
+                                    @foreach (var g in Model.Guards.Where(g => g.Id != a.Round.GuardUserId)) { <option value="@g.Id">@GuardIdentity.CanonicalId(g) (@g.AssignedSite)</option> }
+                                </select>
+                                <button class="btn btn-outline-info btn-sm py-0"><i class="bi bi-arrow-left-right"></i></button>
+                            </form>
+                            <form method="post" asp-page-handler="Close" onsubmit="return confirm('Close this round now? Unvisited checkpoints count as missed.');">
+                                <input type="hidden" name="roundId" value="@a.Round.Id" />
+                                <button class="btn btn-outline-danger btn-sm py-0"><i class="bi bi-stop-circle"></i> Close</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+                <div class="small">
+                    <div><span class="text-secondary">Last round:</span>
+                        @if (c.Last == null) { <span>none yet</span> }
+                        else { <a class="text-decoration-none" href="/Patrol/Round?id=@c.Last.Id"><span class="badge @PatrolService.StatusBadge(c.Last.Status)">@PatrolService.StatusText(c.Last.Status)</span> @c.Last.DonePoints/@c.Last.TotalPoints · @PatrolService.Eat(c.Last.FinishedAt ?? c.Last.ScheduledFor)</a> }
+                    </div>
+                    <div><span class="text-secondary">Next scheduled:</span> @(c.NextSlot.HasValue ? PatrolService.Eat(c.NextSlot, "ddd HH:mm") + " · " + c.NextRoute : "—")</div>
+                    <div><span class="text-secondary">Today:</span> @c.TodayTotal round(s) · <span class="text-success">@c.TodayOk complete</span>@if (c.TodayProblems > 0) { <span class="text-warning"> · @c.TodayProblems problem(s)</span> }</div>
+                </div>
+                @{ var siteRoutes = Model.Routes.Where(r => r.SiteId == c.Site.Id).ToList(); }
+                @if (siteRoutes.Any())
+                {
+                    <details class="mt-2">
+                        <summary class="small text-info" style="cursor:pointer"><i class="bi bi-play-circle me-1"></i>Start a round for a guard</summary>
+                        <form method="post" asp-page-handler="Start" class="row g-1 mt-1">
+                            <div class="col-6"><select name="routeId" class="form-select form-select-sm" required>
+                                @foreach (var r in siteRoutes) { <option value="@r.Id">@r.Name</option> }
+                            </select></div>
+                            <div class="col-6"><select name="guardUserId" class="form-select form-select-sm" required>
+                                <option value="">Guard…</option>
+                                @foreach (var g in Model.Guards.OrderByDescending(g => string.Equals(g.AssignedSite?.Trim(), c.Site.Name?.Trim(), StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    <option value="@g.Id">@GuardIdentity.CanonicalId(g)@(string.Equals(g.AssignedSite?.Trim(), c.Site.Name?.Trim(), StringComparison.OrdinalIgnoreCase) ? "" : " (" + g.AssignedSite + ")")</option>
+                                }
+                            </select></div>
+                            <div class="col-12"><button class="btn btn-primary btn-sm w-100"><i class="bi bi-play-fill"></i> Start round</button></div>
+                        </form>
+                    </details>
+                }
+            </div>
+        </div>
+    </div>
+}
+</div>
+@section Scripts {
+    <script src="~/js/region-cascade.js" asp-append-version="true"></script>
+    <script>
+        // Light auto-refresh while nobody is typing in a form.
+        setTimeout(function tick() {
+            var a = document.activeElement;
+            if (a && (a.tagName === 'SELECT' || a.tagName === 'INPUT') || document.querySelector('details[open]')) { setTimeout(tick, 30000); return; }
+            location.reload();
+        }, 60000);
+    </script>
+}

@@ -1,0 +1,95 @@
+@model Security_firm_project.Controllers.OpsPatrolRoundVm
+@using Security_firm_project.Services
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Patrol round #" + Model.Round.Id;
+    ViewData["PatrolTab"] = "history";
+    var r = Model.Round;
+    var site = Model.Site;
+    var scanned = Model.Scans.Where(s => s.PatrolCheckpointId.HasValue).GroupBy(s => s.PatrolCheckpointId!.Value).ToDictionary(g => g.Key, g => g.First());
+    var extra = Model.Scans.Where(x => x.PatrolCheckpointId == null || Model.Points.All(p => p.Id != x.PatrolCheckpointId)).ToList();
+    var guardName = Model.GuardUser == null ? null : (Model.GuardUser.Username ?? Model.GuardUser.Email);
+}
+<h1>Round #@r.Id <span class="ops-badge @r.Status.ToLowerInvariant()" style="font-size:.8rem;vertical-align:middle;">@PatrolService.StatusText(r.Status)</span></h1>
+<p class="ops-sub">@(site?.Name ?? "Site " + r.SiteId) &middot; @(r.RouteName ?? "Ad-hoc round") &middot; @(site?.Property?.Name ?? "No property") &middot; @(site?.Zone?.Region?.Name ?? "No region") / @(site?.Zone?.Name ?? "Standalone"). Times are Kenya time (EAT).</p>
+<partial name="_OpsPatrolTabs" />
+<p><a class="ops-btn-ghost" href="/Ops/Patrols/History?siteId=@r.SiteId"><i class="bi bi-arrow-left me-1"></i>Site history</a>
+    @if (r.PatrolRouteId != null) { <a class="ops-btn-ghost" href="/Ops/Patrols?siteId=@r.SiteId#routes"><i class="bi bi-signpost-split me-1"></i>Route setup</a> }
+    @if (r.DigitalOBId != null) { <a class="ops-btn-ghost" href="/Ops/Incidents/@r.DigitalOBId"><i class="bi bi-journal-text me-1"></i>OB entry #@r.DigitalOBId</a> }
+</p>
+
+<div class="ops-kpis">
+    <div class="ops-kpi"><div class="lbl">Guard</div><div class="val" style="font-size:1.05rem;">@(string.IsNullOrEmpty(r.GuardId) ? "Nobody started it" : r.GuardId)</div>@if (guardName != null && guardName != r.GuardId) { <div class="ops-muted pt-small">@guardName</div> }</div>
+    <div class="ops-kpi"><div class="lbl">Scheduled slot</div><div class="val" style="font-size:1.05rem;">@(r.ScheduledFor.HasValue ? PatrolService.Eat(r.ScheduledFor, "dd MMM HH:mm") : "Unscheduled")</div></div>
+    <div class="ops-kpi"><div class="lbl">Started / finished</div><div class="val" style="font-size:1.05rem;">@PatrolService.Eat(r.StartedAt, "HH:mm") to @PatrolService.Eat(r.FinishedAt, "HH:mm")</div></div>
+    <div class="ops-kpi @(r.Status == PatrolService.Late ? "warn" : "")"><div class="lbl">Duration / allowed</div><div class="val" style="font-size:1.05rem;">@(r.StartedAt.HasValue ? PatrolService.FormatDuration(r.Duration) : "-") / @(r.StartedAt.HasValue ? PatrolService.AllowedFor(r) + " min" : "-")</div></div>
+    <div class="ops-kpi @(r.DonePoints < r.TotalPoints && !r.IsOpen ? "bad" : "ok")"><div class="lbl">Checkpoints done</div><div class="val">@r.DonePoints <span class="ops-muted" style="font-size:.9rem;">/ @r.TotalPoints</span></div></div>
+    <div class="ops-kpi"><div class="lbl">Shift</div><div class="val" style="font-size:1.05rem;">@(r.Shift ?? "-")</div></div>
+</div>
+@if (!string.IsNullOrEmpty(r.Notes)) { <div class="alert alert-info py-2">@r.Notes</div> }
+@if (!string.IsNullOrEmpty(r.StartedBy) && r.StartedBy != r.GuardId) { <p class="ops-muted">Started by @r.StartedBy</p> }
+@if (r.Status == PatrolService.Missed)
+{
+    <div class="alert alert-warning py-2">This scheduled round was never started. The patrol monitor logged it as missed@(r.AlertedAt.HasValue ? " and sent alerts at " + PatrolService.Eat(r.AlertedAt, "HH:mm") : "").</div>
+}
+
+<div class="ops-card mb-3">
+    <h2>Checkpoints</h2>
+    <table class="ops-table">
+        <thead><tr><th>#</th><th>Checkpoint</th><th>Scanned (EAT)</th><th>Method</th><th>Distance</th><th>Note</th><th>Photo</th></tr></thead>
+        <tbody>
+        @if (Model.Points.Count == 0 && extra.Count == 0)
+        {
+            <tr><td colspan="7" class="ops-muted">This round has no checkpoints on record.</td></tr>
+        }
+        @{ var i = 0; }
+        @foreach (var p in Model.Points)
+        {
+            i++;
+            var s = scanned.GetValueOrDefault(p.Id);
+            <tr class="@(s == null && !r.IsOpen ? "pt-missed" : null)">
+                <td>@i</td>
+                <td>@p.Name</td>
+                <td>@if (s == null) { <span class="ops-badge @(r.IsOpen ? "inprogress" : "missed")">@(r.IsOpen ? "pending" : "missed")</span> } else { @PatrolService.Eat(s.ScannedAt, "dd MMM HH:mm:ss") }</td>
+                <td>@s?.Method</td>
+                <td>@(s?.DistanceMeters.HasValue == true ? Math.Round(s.DistanceMeters.Value) + " m" : "")@(s?.AccuracyMeters.HasValue == true ? $" (+/-{Math.Round(s.AccuracyMeters!.Value)} m)" : "")</td>
+                <td class="pt-small">@s?.Note</td>
+                <td>@if (!string.IsNullOrEmpty(s?.PhotoPath)) { <a href="@s.PhotoPath" target="_blank"><img src="@s.PhotoPath" alt="photo" style="height:42px;border-radius:4px" /></a> }</td>
+            </tr>
+        }
+        @foreach (var s in extra)
+        {
+            <tr class="ops-muted"><td>-</td><td>@s.CheckpointName <span class="pt-small">(no longer on this route)</span></td><td>@PatrolService.Eat(s.ScannedAt, "dd MMM HH:mm:ss")</td><td>@s.Method</td><td></td><td class="pt-small">@s.Note</td><td></td></tr>
+        }
+        </tbody>
+    </table>
+    @if (!string.IsNullOrEmpty(r.MissedList)) { <p class="ops-muted pt-small mt-2 mb-0">Missed when it closed: @r.MissedList</p> }
+    <p class="ops-muted pt-small mt-2 mb-0">The checkpoint list is the route as it is set up now; scans keep the checkpoint name they had at the time.</p>
+</div>
+
+<div class="ops-card">
+    <h2>Other rounds at this site that day</h2>
+    @if (Model.SameDay.Count == 0)
+    {
+        <p class="ops-muted mb-0">None.</p>
+    }
+    else
+    {
+        <table class="ops-table">
+            <thead><tr><th>#</th><th>When</th><th>Route</th><th>Guard</th><th>Status</th><th>Checkpoints</th></tr></thead>
+            <tbody>
+            @foreach (var x in Model.SameDay)
+            {
+                <tr>
+                    <td><a href="/Ops/Patrols/Rounds/@x.Id">@x.Id</a></td>
+                    <td>@PatrolService.Eat(x.StartedAt ?? x.ScheduledFor ?? x.FinishedAt, "HH:mm")</td>
+                    <td>@(x.RouteName ?? "Ad-hoc")</td>
+                    <td>@(string.IsNullOrEmpty(x.GuardId) ? "-" : x.GuardId)</td>
+                    <td><span class="ops-badge @x.Status.ToLowerInvariant()">@PatrolService.StatusLabel(x.Status)</span></td>
+                    <td>@x.DonePoints / @x.TotalPoints</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

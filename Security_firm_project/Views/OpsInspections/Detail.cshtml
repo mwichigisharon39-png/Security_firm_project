@@ -1,0 +1,65 @@
+@model Security_firm_project.Controllers.OpsInspectionDetailVm
+@using Security_firm_project.Services
+@{
+    Layout = "_OpsLayout";
+    var v = Model.Visit;
+    ViewData["Title"] = "Inspection #" + v.Id;
+}
+<p class="mb-1"><a href="/Ops/Inspections" class="ops-muted">&larr; All inspections</a></p>
+<h1>Inspection #@v.Id</h1>
+<p class="ops-sub">@(v.Site?.Name ?? "Site") · visited @PatrolService.Eat(v.VisitTime, "dd MMM yyyy HH:mm") EAT</p>
+
+<div class="ops-grid-2">
+    <div class="ops-card">
+        <h2>Visit</h2>
+        <table class="ops-table">
+            <tbody>
+                <tr><th style="width:10rem;">Site condition</th><td><span class="ops-badge @(v.IsSiteSatisfactory ? "covered" : "critical")">@(v.IsSiteSatisfactory ? "Satisfactory" : "Unsatisfactory")</span></td></tr>
+                <tr><th>Guards present</th><td>@v.GuardsOnDuty <span class="ops-muted">(required: day @(v.Site?.DayGuardsRequired ?? 0), night @(v.Site?.NightGuardsRequired ?? 0))</span></td></tr>
+                <tr><th>Supervisor</th><td>@v.SupervisorId
+                    @if (Model.SupervisorUser != null)
+                    { <div class="ops-muted" style="font-size:.75rem;">@Model.SupervisorUser.Email · @Model.SupervisorUser.PhoneNumber · <a href="/Ops/Users/@Model.SupervisorUser.Id">Profile</a></div> }
+                </td></tr>
+                <tr><th>Audit remarks</th><td style="white-space:pre-wrap;">@v.Remarks</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="ops-card">
+        <h2>Site</h2>
+        <table class="ops-table">
+            <tbody>
+                <tr><th style="width:10rem;">Site</th><td>@(v.Site?.Name ?? "—") <div class="ops-muted" style="font-size:.75rem;">@v.Site?.Address</div></td></tr>
+                <tr><th>Property</th><td>@if (v.Site?.Property != null) { <a href="/Ops/Properties/@v.Site.Property.Id">@v.Site.Property.Name</a> } else { <span class="ops-muted">Not linked to a property</span> }</td></tr>
+                <tr><th>Region</th><td>@(v.Site?.Zone?.Region?.Name ?? "—")</td></tr>
+                <tr><th>Zone</th><td>@(v.Site?.Zone?.Name ?? "—")</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="ops-card mt-3">
+    <h2>Earlier visits to this site</h2>
+    @if (Model.SiteHistory.Count == 0)
+    {
+        <p class="ops-muted mb-0">No other visits recorded for this site.</p>
+    }
+    else
+    {
+        <table class="ops-table">
+            <thead><tr><th>#</th><th>Visited</th><th>Supervisor</th><th>Guards</th><th>Condition</th><th>Remarks</th></tr></thead>
+            <tbody>
+            @foreach (var h in Model.SiteHistory)
+            {
+                <tr>
+                    <td><a href="/Ops/Inspections/@h.Id">@h.Id</a></td>
+                    <td>@PatrolService.Eat(h.VisitTime, "dd MMM yyyy HH:mm")</td>
+                    <td>@h.SupervisorId</td>
+                    <td>@h.GuardsOnDuty</td>
+                    <td><span class="ops-badge @(h.IsSiteSatisfactory ? "covered" : "critical")">@(h.IsSiteSatisfactory ? "Satisfactory" : "Unsatisfactory")</span></td>
+                    <td>@(h.Remarks.Length > 80 ? h.Remarks[..80] + "..." : h.Remarks)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

@@ -1,0 +1,57 @@
+﻿@model dynamic
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Add Supervisor";
+    var sites = ViewBag.AvailableSites as List<Security_firm_project.Models.Site> ?? new();
+    var zones = ViewBag.AvailableZones as List<Security_firm_project.Models.Zone> ?? new();
+    var regions = ViewBag.AvailableRegions as List<Security_firm_project.Models.Region> ?? new();
+}
+
+<h2>Add Supervisor</h2>
+
+<form asp-action="AddSupervisor" method="post" class="row g-3">
+    @Html.AntiForgeryToken()
+    <div class="col-md-6">
+        <label class="form-label" for="email">Email</label>
+        <input type="email" class="form-control" id="email" name="email" required />
+    </div>
+    <div class="col-md-6">
+        <label class="form-label" for="password">Password</label>
+        <input type="password" class="form-control" id="password" name="password" required autocomplete="new-password" />
+        <partial name="_PasswordChecklist" model='new PasswordChecklistModel("password")' />
+    </div>
+    <div class="col-md-6">
+        <label class="form-label" for="region">Region (optional)</label>
+        <input type="text" class="form-control" id="region" name="region" />
+    </div>
+    <div class="col-md-6">
+        <div data-cascade-group="addsup">
+                <label class="form-label" for="as-region">Region (filter)</label>
+                <select id="as-region" data-cascade="region" data-cascade-group="addsup" class="form-select mb-2">
+                    <option value="">All regions</option>
+                    <option value="0">Unassigned / standalone</option>
+                    @foreach (var r in regions) { <option value="@r.Id">@r.Name</option> }
+                </select>
+                <label class="form-label" for="as-zone">Zone (filter)</label>
+                <select id="as-zone" data-cascade="zone" data-cascade-group="addsup" class="form-select mb-2">
+                    <option value="">All zones</option>
+                    <option value="0">Standalone (no zone)</option>
+                    @foreach (var z in zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
+                </select>
+                <label class="form-label" for="siteId">Site (optional)</label>
+                <select class="form-select" id="siteId" name="siteId" data-cascade="site" data-cascade-group="addsup">
+                    <option value="">-- No site --</option>
+                    @foreach (var s in sites)
+                    {
+                        <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))">@s.Name</option>
+                    }
+                </select>
+                </div>
+    </div>
+    <div class="col-12">
+        <button type="submit" class="btn btn-primary">Create Supervisor</button>
+        <a asp-action="Supervisors" class="btn btn-secondary ms-2">Cancel</a>
+    </div>
+</form>
+
+<script src="~/js/region-cascade.js" asp-append-version="true"></script>

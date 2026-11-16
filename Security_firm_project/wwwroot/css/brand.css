@@ -1,0 +1,37 @@
+/* nanosec wordmark (Views/Shared/_BrandLogo.cshtml): shield + "nan" + glowing blue O with signal arc + "sec".
+   Font is self-hosted (Nunito, SIL OFL) with rounded system fallbacks, so it also works offline. */
+@font-face {
+    font-family: 'NanoSec Nunito';
+    font-style: normal;
+    font-weight: 600 900;
+    font-display: swap;
+    src: url('../fonts/nunito-latin-800.woff2') format('woff2');
+}
+.ns-brand { display: inline-flex; align-items: center; gap: .4em; line-height: 1; text-decoration: none; white-space: nowrap; vertical-align: middle; font-size: 1.35rem; }
+.ns-brand-lg { font-size: 2.6rem; gap: .35em; }
+.ns-brand-sm { font-size: 1.15rem; }
+.ns-shield { display: inline-flex; width: 1.25em; height: 1.25em; flex-shrink: 0; }
+.ns-shield img { width: 100%; height: 100%; object-fit: contain; }
+.ns-shield .ns-shield-on-light { display: none; }
+.ns-word { font-family: 'NanoSec Nunito', 'Nunito', 'Quicksand', 'Varela Round', ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', 'Segoe UI', system-ui, sans-serif;
+    font-weight: 800; letter-spacing: .01em; color: #ffffff; text-transform: lowercase; display: inline-flex; align-items: baseline;
+    padding-top: .3em; /* room for the signal arc */ }
+.ns-o { position: relative; display: inline-block; width: .6em; height: .6em; margin: 0 .045em; border-radius: 50%;
+    background: radial-gradient(circle at 34% 30%, #e0f2ff 0, #7cc4ff 14%, #2b8cff 40%, #0b55d9 70%, #062c86 100%);
+    box-shadow: 0 0 .12em rgba(80,170,255,.95), 0 0 .35em rgba(40,130,255,.65), 0 0 .7em rgba(20,100,255,.35); }
+.ns-o .ns-arc { position: absolute; left: 50%; bottom: 100%; width: .6em; height: .34em; transform: translate(-50%, -.04em); overflow: visible;
+    filter: drop-shadow(0 0 .06em rgba(90,180,255,.9)); }
+.ns-o .ns-arc path { fill: none; stroke: #4fb0ff; stroke-linecap: round; }
+
+/* Light theme: dark text, black shield; the blue O keeps its glow. */
+html[data-bs-theme="light"] .ns-word { color: #0f172a; }
+html[data-bs-theme="light"] .ns-shield .ns-shield-on-dark { display: none; }
+html[data-bs-theme="light"] .ns-shield .ns-shield-on-light { display: block; }
+html[data-bs-theme="light"] .ns-o { box-shadow: 0 0 .1em rgba(40,130,255,.8), 0 0 .3em rgba(40,130,255,.4); }
+html[data-bs-theme="light"] .ns-o .ns-arc path { stroke: #1d7ff0; }
+
+@media (max-width: 400px) {
+    .ns-brand:not(.ns-brand-lg) { font-size: 1.1rem; }
+}
+
+.ns-login-brand { margin: 0 0 .6rem; line-height: 1; }

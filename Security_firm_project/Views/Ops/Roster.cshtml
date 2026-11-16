@@ -1,0 +1,151 @@
+@model Security_firm_project.Controllers.OpsRosterVm
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Roster";
+}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+    <h1>Shift roster</h1>
+    <a class="ops-btn-ghost" href="/Ops/Shifts"><i class="bi bi-clock"></i> Shift setup</a>
+</div>
+<p class="ops-sub">Assign one or more guards to a site and shift. Double-booking and back-to-back shifts with less than @Model.MinRestHours hours' rest are blocked.</p>
+
+<form method="get" class="ops-filters" id="rosterFilter">
+    <div>
+        <label class="form-label" for="date">Date</label>
+        <input class="form-control" type="date" name="date" id="date" value="@Model.Date.ToString("yyyy-MM-dd")" />
+    </div>
+    <div>
+        <label class="form-label" for="regionId">Region</label>
+        <select class="form-select" name="regionId" id="regionId">
+            <option value="">All</option>
+            @foreach (var r in Model.Regions) { <option value="@r.Id" selected="@(Model.RegionId == r.Id ? "selected" : null)">@r.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="zoneId">Zone</label>
+        <select class="form-select" name="zoneId" id="zoneId">
+            <option value="">All</option>
+            @foreach (var z in Model.Zones)
+            {
+                <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")" selected="@(Model.ZoneId == z.Id ? "selected" : null)">@z.Name</option>
+            }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="siteId">Site</label>
+        <select class="form-select" name="siteId" id="siteId" required>
+            <option value="">Select a site</option>
+            @foreach (var s in Model.Sites)
+            {
+                <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.Zone?.RegionId?.ToString() ?? "0")" selected="@(Model.SiteId == s.Id ? "selected" : null)">@s.Name</option>
+            }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="shiftName">Shift</label>
+        <select class="form-select" name="shiftName" id="shiftName">
+            @foreach (var sl in Model.Slots)
+            {
+                <option value="@sl.Name" selected="@(string.Equals(Model.ShiftName, sl.Name, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@sl.Display</option>
+            }
+        </select>
+    </div>
+    <button type="submit" class="ops-btn">Show</button>
+</form>
+
+@if (Model.SiteId is int sid && Model.Slots.Count > 0)
+{
+    <div class="ops-card">
+        <h2>Assigned for @Model.Date.ToString("ddd dd MMM") — @Model.ShiftName</h2>
+        @if (Model.Rows.Count == 0)
+        {
+            <p class="ops-muted">Nobody is on this roster yet.</p>
+        }
+        else
+        {
+            <table class="ops-table">
+                <thead><tr><th>Guard</th><th>Shift</th><th>Window</th><th>Cover</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr>
+                        <td>@(row.GuardUser != null ? (row.GuardUser.Username ?? row.GuardUser.Email) : ("#" + row.GuardUserId))</td>
+                        <td>@row.ShiftName</td>
+                        <td>@row.StartTime.ToString(@"hh\:mm")–@row.EndTime.ToString(@"hh\:mm")</td>
+                        <td>@(row.IsCover ? "Cover" : "")</td>
+                        <td>
+                            <form method="post" action="/Ops/Roster/Remove" class="d-inline" onsubmit="return confirm('Remove this assignment?');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@row.Id" />
+                                <input type="hidden" name="siteId" value="@sid" />
+                                <input type="hidden" name="shiftName" value="@Model.ShiftName" />
+                                <input type="hidden" name="date" value="@Model.Date.ToString("yyyy-MM-dd")" />
+                                <button type="submit" class="ops-btn-ghost" style="padding:4px 8px;font-size:.8rem;">Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+    <div class="ops-card">
+        <h2>Assign guards</h2>
+        <form method="post" action="/Ops/Roster/Assign">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="siteId" value="@sid" />
+            <input type="hidden" name="shiftName" value="@Model.ShiftName" />
+            <input type="hidden" name="date" value="@Model.Date.ToString("yyyy-MM-dd")" />
+            <div class="mb-2">
+                <label class="form-label">Guards</label>
+                <select class="form-select" name="guardUserIds" multiple size="10">
+                    @foreach (var c in Model.Candidates)
+                    {
+                        <option value="@c.UserId" disabled="@(!c.Selectable ? "disabled" : null)">@c.Name — @c.StatusLabel@(string.IsNullOrEmpty(c.Detail) ? "" : " (" + c.Detail + ")")</option>
+                    }
+                </select>
+                <div class="form-text">Greyed-out guards are blocked by a clash or rest rule.</div>
+            </div>
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" name="asCover" value="true" id="asCover" />
+                <label class="form-check-label" for="asCover">Assign as cover</label>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="notes">Notes</label>
+                <input class="form-control" name="notes" id="notes" />
+            </div>
+            <button type="submit" class="ops-btn">Assign</button>
+        </form>
+    </div>
+}
+else
+{
+    <div class="ops-card"><p class="ops-muted mb-0">Pick a site and press Show to view or assign the roster.</p></div>
+}
+@section Scripts {
+<script>
+(function () {
+    var region = document.getElementById('regionId'), zone = document.getElementById('zoneId'), site = document.getElementById('siteId');
+    if (!region || !zone || !site) return;
+    function apply() {
+        var r = region.value, z = zone.value;
+        Array.from(zone.options).forEach(function (o) {
+            if (!o.value) { o.hidden = false; return; }
+            o.hidden = r && o.getAttribute('data-region') !== r;
+        });
+        if (zone.selectedOptions[0] && zone.selectedOptions[0].hidden) zone.value = '';
+        z = zone.value;
+        Array.from(site.options).forEach(function (o) {
+            if (!o.value) { o.hidden = false; return; }
+            var okR = !r || o.getAttribute('data-region') === r;
+            var okZ = !z || o.getAttribute('data-zone') === z;
+            o.hidden = !(okR && okZ);
+        });
+        if (site.selectedOptions[0] && site.selectedOptions[0].hidden) site.value = '';
+    }
+    region.addEventListener('change', apply);
+    zone.addEventListener('change', apply);
+    apply();
+})();
+</script>
+}

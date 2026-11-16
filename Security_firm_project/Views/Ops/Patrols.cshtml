@@ -1,0 +1,98 @@
+@model List<PatrolRound>
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Patrols today";
+    ViewData["PatrolTab"] = "today";
+    var regions = ViewBag.Regions as List<Region> ?? new();
+    var zones = ViewBag.Zones as List<Zone> ?? new();
+    var sites = ViewBag.Sites as List<Site> ?? new();
+    int? regionId = ViewBag.RegionId as int?;
+    int? zoneId = ViewBag.ZoneId as int?;
+    int? siteId = ViewBag.SiteId as int?;
+    var status = ViewBag.Status as string;
+}
+<h1>Patrols today</h1>
+<p class="ops-sub">Rounds scheduled or started on @(((DateTime)ViewBag.Today).ToString("ddd dd MMM yyyy")). Missed / late: @ViewBag.MissedLate. In progress: @ViewBag.InProgress.</p>
+<partial name="_OpsPatrolTabs" />
+<form method="get" class="ops-filters" action="/Ops/Patrols/Today">
+    <div>
+        <label class="form-label" for="regionId">Region</label>
+        <select class="form-select" name="regionId" id="regionId">
+            <option value="">All</option>
+            @foreach (var r in regions) { <option value="@r.Id" selected="@(regionId == r.Id ? "selected" : null)">@r.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="zoneId">Zone</label>
+        <select class="form-select" name="zoneId" id="zoneId">
+            <option value="">All</option>
+            @foreach (var z in zones)
+            {
+                <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")" selected="@(zoneId == z.Id ? "selected" : null)">@z.Name</option>
+            }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="siteId">Site</label>
+        <select class="form-select" name="siteId" id="siteId">
+            <option value="">All sites</option>
+            @foreach (var s in sites)
+            {
+                <option value="@s.Id" selected="@(siteId == s.Id ? "selected" : null)">@s.Name</option>
+            }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="status">Status</label>
+        <select class="form-select" name="status" id="status">
+            <option value="">All</option>
+            @foreach (var st in PatrolService.AllStatuses)
+            {
+                <option value="@st" selected="@(status == st ? "selected" : null)">@PatrolService.StatusLabel(st)</option>
+            }
+        </select>
+    </div>
+    <button type="submit" class="ops-btn">Filter</button>
+</form>
+<div class="ops-card">
+    @if (Model.Count == 0)
+    {
+        <p class="ops-muted mb-0">No rounds today for this filter.</p>
+    }
+    else
+    {
+        <table class="ops-table">
+            <thead><tr><th>When</th><th>Site / route</th><th>Guard</th><th>Status</th><th>Checkpoints</th><th>Scans</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model)
+            {
+                var when = r.StartedAt ?? r.ScheduledFor ?? r.FinishedAt;
+                var badge = r.Status.ToLowerInvariant();
+                <tr>
+                    <td><a href="/Ops/Patrols/Rounds/@r.Id">@PatrolService.Eat(when, "HH:mm")</a></td>
+                    <td>
+                        <div>@(r.Site?.Name ?? "Site " + r.SiteId)</div>
+                        <div class="ops-muted" style="font-size:.75rem;">@(r.RouteName ?? "Ad-hoc")</div>
+                    </td>
+                    <td>@(string.IsNullOrEmpty(r.GuardId) ? "—" : r.GuardId)</td>
+                    <td><span class="ops-badge @badge">@PatrolService.StatusLabel(r.Status)</span></td>
+                    <td>@r.DonePoints / @r.TotalPoints</td>
+                    <td>
+                        @if (r.Scans == null || r.Scans.Count == 0)
+                        { <span class="ops-muted">None</span> }
+                        else
+                        {
+                            <div style="font-size:.8rem;">
+                                @foreach (var sc in r.Scans.OrderBy(s => s.Order).ThenBy(s => s.ScannedAt))
+                                {
+                                    <div>@sc.CheckpointName · @sc.Method · @PatrolService.Eat(sc.ScannedAt, "HH:mm")</div>
+                                }
+                            </div>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

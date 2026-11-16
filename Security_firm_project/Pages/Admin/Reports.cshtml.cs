@@ -13,7 +13,8 @@ using Security_firm_project.Services;
 namespace Security_firm_project.Pages.Admin
 {
     /// <summary>Customizable admin reports with column picker, CSV export, print view and saved setups (org-scoped).</summary>
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Office")]
+[HasPermission(PermissionKeys.ReportsView)]
     public class ReportsModel : PageModel
     {
         private readonly Security_firm_projectContext _db;
@@ -34,6 +35,7 @@ namespace Security_firm_project.Pages.Admin
             public DateTime? To { get; set; }
             public int? SiteId { get; set; }
             public int? ZoneId { get; set; }
+            public int? RegionId { get; set; }
             public string? Guard { get; set; }
             public string? Status { get; set; }
             public string? Kind { get; set; }
@@ -54,7 +56,7 @@ namespace Security_firm_project.Pages.Admin
                 Key = "attendance", Title = "Guard attendance / check-ins", DateLabel = "Check-in", KindLabel = "Shift",
                 Statuses = new[] { "On shift", "Checked out", "Closed by admin", "Outside geofence" },
                 Kinds = new[] { "Day", "Night" },
-                Cols = new() { C("id","#",false), C("guard","Guard"), C("site","Site"), C("zone","Zone"), C("shift","Shift"), C("checkIn","Check-in (EAT)"), C("checkOut","Check-out (EAT)"), C("hours","Hours"), C("inGeo","In geofence (in)"), C("outGeo","In geofence (out)",false), C("byAdmin","Closed by admin",false), C("closedBy","Closed by",false), C("note","Check-out note",false) }
+                Cols = new() { C("id","#",false), C("guard","Guard"), C("workId","Work ID",false), C("site","Site"), C("zone","Zone"), C("shift","Shift"), C("checkIn","Check-in (EAT)"), C("checkOut","Check-out (EAT)"), C("hours","Hours"), C("inGeo","In geofence (in)"), C("outGeo","In geofence (out)",false), C("byAdmin","Closed by admin",false), C("closedBy","Closed by",false), C("note","Check-out note",false) }
             },
             ["visitors"] = new ReportDef
             {
@@ -90,6 +92,7 @@ namespace Security_firm_project.Pages.Admin
         [BindProperty(SupportsGet = true)] public DateTime? To { get; set; }
         [BindProperty(SupportsGet = true)] public int? SiteId { get; set; }
         [BindProperty(SupportsGet = true)] public int? ZoneId { get; set; }
+        [BindProperty(SupportsGet = true)] public int? RegionId { get; set; }
         [BindProperty(SupportsGet = true)] public string? Guard { get; set; }
         [BindProperty(SupportsGet = true)] public string? Status { get; set; }
         [BindProperty(SupportsGet = true)] public string? Kind { get; set; }
@@ -108,6 +111,7 @@ namespace Security_firm_project.Pages.Admin
         public List<(string Label, int Count)> Summary { get; set; } = new();
         public List<Site> Sites { get; set; } = new();
         public List<Zone> Zones { get; set; } = new();
+        public List<Region> Regions { get; set; } = new();
         public List<string> Guards { get; set; } = new();
         public List<string> KindOptions { get; set; } = new();
         public List<SavedReport> SavedReports { get; set; } = new();
@@ -131,6 +135,9 @@ namespace Security_firm_project.Pages.Admin
                 Run = true;
             }
             if (!Defs.ContainsKey(Type ?? "")) Type = "incidents";
+            // First open (no from/to in query): default to today EAT and run so data shows immediately.
+            // Explicit dates, including a saved report's dates, win; only both-null triggers the default.
+            if (ApplyDefaultDates()) Run = true;
             await LoadLookupsAsync();
             ShownCols = PickCols();
             if (Run || Print) await BuildAsync();
@@ -145,6 +152,7 @@ namespace Security_firm_project.Pages.Admin
                 if (s != null) ApplySaved(s);
             }
             if (!Defs.ContainsKey(Type ?? "")) Type = "incidents";
+            ApplyDefaultDates();
             ShownCols = PickCols();
             await BuildAsync();
             var sb = new StringBuilder();
@@ -164,7 +172,7 @@ namespace Security_firm_project.Pages.Admin
             if (name.Length == 0 || name.Length > 120) { IsSuccess = false; StatusMessage = "Enter a report name (1-120 characters)."; return RedirectToPage(RouteValues()); }
             if (Org is not int org || org <= 0) { IsSuccess = false; StatusMessage = "Your account has no organization; cannot save."; return RedirectToPage(RouteValues()); }
             var cols = PickCols().Select(c => c.Key);
-            var filters = JsonSerializer.Serialize(new Filters { From = From, To = To, SiteId = SiteId, ZoneId = ZoneId, Guard = Guard, Status = Status, Kind = Kind });
+            var filters = JsonSerializer.Serialize(new Filters { From = From, To = To, SiteId = SiteId, ZoneId = ZoneId, RegionId = RegionId, Guard = Guard, Status = Status, Kind = Kind });
             var existing = await ScopedSaved().FirstOrDefaultAsync(r => r.Name == name);
             if (existing == null) { existing = new SavedReport { OrganizationId = org, Name = name, CreatedBy = Me, CreatedAt = DateTime.UtcNow }; _db.SavedReports.Add(existing); }
             existing.ReportType = Type!; existing.FiltersJson = filters; existing.Columns = string.Join(",", cols);
@@ -185,7 +193,7 @@ namespace Security_firm_project.Pages.Admin
             return RedirectToPage();
         }
 
-        public object RouteValues() => new { type = Type, from = From?.ToString("yyyy-MM-dd"), to = To?.ToString("yyyy-MM-dd"), siteId = SiteId, zoneId = ZoneId, guard = Guard, status = Status, kind = Kind, run = true };
+        public object RouteValues() => new { type = Type, from = From?.ToString("yyyy-MM-dd"), to = To?.ToString("yyyy-MM-dd"), siteId = SiteId, zoneId = ZoneId, regionId = RegionId, guard = Guard, status = Status, kind = Kind, run = true };
 
         /// <summary>Query string for the current setup (used by CSV / print links).</summary>
         public string QueryString(string? extra = null)
@@ -193,12 +201,22 @@ namespace Security_firm_project.Pages.Admin
             var p = new List<string> { "type=" + Uri.EscapeDataString(Type) };
             void Add(string k, string? v) { if (!string.IsNullOrEmpty(v)) p.Add(k + "=" + Uri.EscapeDataString(v)); }
             Add("from", From?.ToString("yyyy-MM-dd")); Add("to", To?.ToString("yyyy-MM-dd"));
-            Add("siteId", SiteId?.ToString()); Add("zoneId", ZoneId?.ToString());
+            Add("siteId", SiteId?.ToString()); Add("zoneId", ZoneId?.ToString()); Add("regionId", RegionId?.ToString());
             Add("guard", Guard); Add("status", Status); Add("kind", Kind);
             foreach (var c in ShownCols) Add("cols", c.Key);
             p.Add("run=true");
             if (extra != null) p.Add(extra);
             return string.Join("&", p);
+        }
+
+        /// <summary>When neither from nor to was supplied, use today (EAT). Returns true if defaults were applied.</summary>
+        private bool ApplyDefaultDates()
+        {
+            if (From.HasValue || To.HasValue) return false;
+            var today = KenyaTime.Today();
+            From = today;
+            To = today;
+            return true;
         }
 
         private void ApplySaved(SavedReport s)
@@ -207,7 +225,7 @@ namespace Security_firm_project.Pages.Admin
             Type = Defs.ContainsKey(s.ReportType) ? s.ReportType : "incidents";
             Filters f;
             try { f = JsonSerializer.Deserialize<Filters>(s.FiltersJson) ?? new Filters(); } catch { f = new Filters(); }
-            From = f.From; To = f.To; SiteId = f.SiteId; ZoneId = f.ZoneId; Guard = f.Guard; Status = f.Status; Kind = f.Kind;
+            From = f.From; To = f.To; SiteId = f.SiteId; ZoneId = f.ZoneId; RegionId = f.RegionId; Guard = f.Guard; Status = f.Status; Kind = f.Kind;
             Cols = s.Columns.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
         }
 
@@ -217,10 +235,27 @@ namespace Security_firm_project.Pages.Admin
             return picked.Count > 0 ? picked : Def.Cols.Where(c => c.Default).ToList();
         }
 
+        private Dictionary<string, string>? _workIdMap;
+        /// <summary>Guard Work ID for a check-in's GuardId (username or email), scoped to the report's org.</summary>
+        private string WorkIdOf(string? guardId)
+        {
+            if (_workIdMap == null)
+            {
+                _workIdMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var u in _db.Users.Where(u => u.Role == "Guard" && u.WorkId != null && (Org == null || u.OrganizationId == Org)).Select(u => new { u.Username, u.Email, u.WorkId }).ToList())
+                {
+                    if (!string.IsNullOrEmpty(u.Username)) _workIdMap[u.Username] = u.WorkId!;
+                    if (!string.IsNullOrEmpty(u.Email)) _workIdMap[u.Email] = u.WorkId!;
+                }
+            }
+            return guardId != null && _workIdMap.TryGetValue(guardId, out var w) ? w : "";
+        }
+
         private async Task LoadLookupsAsync()
         {
-            Sites = await _db.Site.OrderBy(s => s.Name).ToListAsync();
+            Sites = await _db.Site.Include(s => s.Zone).OrderBy(s => s.Name).ToListAsync();
             Zones = await _db.Zones.OrderBy(z => z.Name).ToListAsync();
+            Regions = await _db.Regions.Where(r => r.IsActive).OrderBy(r => r.Name).ToListAsync();
             var guards = await _db.Users.Where(u => u.Role == "Guard" && (Org == null || u.OrganizationId == Org)).ToListAsync();
             Guards = guards.Select(GuardIdentity.CanonicalId).Distinct().OrderBy(g => g).ToList();
             SavedReports = await ScopedSaved().OrderBy(r => r.Name).ToListAsync();
@@ -238,11 +273,21 @@ namespace Security_firm_project.Pages.Admin
         private DateTime? FromEat => From?.Date;
         private DateTime? ToEat => To?.Date.AddDays(1);
 
-        private async Task<HashSet<int>?> ZoneSitesAsync() =>
-            ZoneId is int z ? (await _db.Site.Where(s => s.ZoneId == z).Select(s => s.Id).ToListAsync()).ToHashSet() : null;
+        private async Task<HashSet<int>?> ZoneSitesAsync()
+        {
+            if (ZoneId is int z)
+                return (await _db.Site.Where(s => s.ZoneId == z).Select(s => s.Id).ToListAsync()).ToHashSet();
+            if (RegionId is int rid)
+            {
+                if (rid == 0)
+                    return (await _db.Site.Where(s => s.ZoneId == null || s.Zone == null || s.Zone.RegionId == null).Select(s => s.Id).ToListAsync()).ToHashSet();
+                return (await _db.Site.Where(s => s.Zone != null && s.Zone.RegionId == rid).Select(s => s.Id).ToListAsync()).ToHashSet();
+            }
+            return null;
+        }
 
         private async Task<Dictionary<int, (string Site, string Zone)>> SiteNamesAsync() =>
-            (await _db.Site.Include(s => s.Zone).ToListAsync()).ToDictionary(s => s.Id, s => (s.Name, s.Zone?.Name ?? ""));
+            (await _db.Site.Include(s => s.Zone)!.ThenInclude(z => z!.Region).ToListAsync()).ToDictionary(s => s.Id, s => (s.Name, s.Zone == null ? "" : (string.IsNullOrEmpty(s.Zone.Region?.Name) ? s.Zone.Name : s.Zone.Region!.Name + " › " + s.Zone.Name)));
 
         private async Task BuildAsync()
         {
@@ -300,7 +345,7 @@ namespace Security_firm_project.Pages.Admin
                     foreach (var a in list)
                         rows.Add(new()
                         {
-                            ["id"] = a.Id.ToString(), ["guard"] = a.GuardId, ["site"] = SN(a.SiteId), ["zone"] = ZN(a.SiteId), ["shift"] = a.Shift,
+                            ["id"] = a.Id.ToString(), ["guard"] = a.GuardId, ["workId"] = WorkIdOf(a.GuardId), ["site"] = SN(a.SiteId), ["zone"] = ZN(a.SiteId), ["shift"] = a.Shift,
                             ["checkIn"] = T(a.Timestamp), ["checkOut"] = T(a.CheckOutTimestamp),
                             ["hours"] = a.WorkedDuration is TimeSpan d ? d.TotalHours.ToString("0.00", CultureInfo.InvariantCulture) : "",
                             ["inGeo"] = YN(a.IsWithinGeofence), ["outGeo"] = YN(a.CheckOutWithinGeofence), ["byAdmin"] = YN(a.CheckOutByAdmin),

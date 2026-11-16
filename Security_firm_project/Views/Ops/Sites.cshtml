@@ -1,0 +1,103 @@
+@model List<Security_firm_project.Services.OpsSupport.SiteLiveRow>
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Live sites";
+    var regions = ViewBag.Regions as List<Region> ?? new();
+    var zones = ViewBag.Zones as List<Zone> ?? new();
+    int? regionId = ViewBag.RegionId as int?;
+    int? zoneId = ViewBag.ZoneId as int?;
+}
+<h1>Live sites</h1>
+<p class="ops-sub">Current shift: <strong>@ViewBag.ShiftName</strong> <span class="ops-muted">(@ViewBag.ShiftWindow)</span>. Filter by region, then zone.</p>
+<form method="get" class="ops-filters" id="liveFilter">
+    <div>
+        <label class="form-label" for="regionId">Region</label>
+        <select class="form-select" name="regionId" id="regionId">
+            <option value="">All regions</option>
+            <option value="0" selected="@(regionId == 0 ? "selected" : null)">Unassigned</option>
+            @foreach (var r in regions)
+            {
+                <option value="@r.Id" selected="@(regionId == r.Id ? "selected" : null)">@r.Name</option>
+            }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="zoneId">Zone</label>
+        <select class="form-select" name="zoneId" id="zoneId">
+            <option value="">All zones</option>
+            <option value="0" selected="@(zoneId == 0 ? "selected" : null)">Unassigned</option>
+            @foreach (var z in zones)
+            {
+                <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")" selected="@(zoneId == z.Id ? "selected" : null)">@z.Name</option>
+            }
+        </select>
+    </div>
+    <button type="submit" class="ops-btn">Filter</button>
+</form>
+<div class="ops-card">
+    @if (Model.Count == 0)
+    {
+        <p class="ops-muted mb-0">No sites match this filter.</p>
+    }
+    else
+    {
+        <table class="ops-table">
+            <thead>
+                <tr>
+                    <th>Site</th>
+                    <th>Region / zone</th>
+                    <th>Guards on shift</th>
+                    <th>Last patrol scan</th>
+                    <th>Open incidents</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var s in Model)
+            {
+                <tr>
+                    <td>
+                        <div>@s.SiteName</div>
+                        @if (!string.IsNullOrEmpty(s.PropertyName)) { <div class="ops-muted" style="font-size:.75rem;"><i class="bi bi-house-door"></i> @s.PropertyName</div> }
+                        @if (!string.IsNullOrEmpty(s.Address)) { <div class="ops-muted" style="font-size:.75rem;">@s.Address</div> }
+                    </td>
+                    <td>@s.RegionName · @s.ZoneName</td>
+                    <td>
+                        @s.OnDuty / @s.Required
+                        @if (s.GuardsOnShift.Count > 0)
+                        {
+                            <div class="ops-muted" style="font-size:.75rem;">@string.Join(", ", s.GuardsOnShift)</div>
+                        }
+                    </td>
+                    <td>@(s.LastScanUtc == null ? "—" : PatrolService.Eat(s.LastScanUtc, "dd MMM HH:mm"))</td>
+                    <td>
+                        @if (s.OpenIncidents > 0)
+                        { <a href="/Ops/Incidents?siteId=@s.SiteId&amp;status=Open">@s.OpenIncidents</a> }
+                        else { <span>0</span> }
+                    </td>
+                    <td><span class="ops-badge @s.Coverage">@s.Coverage</span></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+@section Scripts {
+<script>
+(function () {
+    var region = document.getElementById('regionId');
+    var zone = document.getElementById('zoneId');
+    if (!region || !zone) return;
+    function apply() {
+        var r = region.value;
+        Array.from(zone.options).forEach(function (o) {
+            if (!o.value || o.value === '0') { o.hidden = false; return; }
+            o.hidden = r && r !== '0' && o.getAttribute('data-region') !== r;
+        });
+        if (zone.selectedOptions[0] && zone.selectedOptions[0].hidden) zone.value = '';
+    }
+    region.addEventListener('change', apply);
+    apply();
+})();
+</script>
+}

@@ -1,0 +1,73 @@
+@{
+    if (!(User.IsInRole("Guard")) || User.IsInRole("Admin") || User.IsInRole("Supervisor")) { return; }
+
+    var path = (Context.Request.Path.Value ?? "").ToLowerInvariant();
+    var qs = Context.Request.Query;
+    var recording = string.Equals(qs["record"].ToString(), "true", StringComparison.OrdinalIgnoreCase)
+                 || string.Equals(qs["log"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+
+    string A(string key)
+    {
+        var on = key switch
+        {
+            "dashboard" => path.StartsWith("/guard/dashboard") || path == "/guard" || path == "/guard/index",
+            "checkin" => path.StartsWith("/attendancepages/checkin"),
+            "checkout" => path.StartsWith("/attendancepages/checkout"),
+            "patrol" => path.StartsWith("/patrol"),
+            "dob" => path.StartsWith("/digitalobpages") && !recording,
+            "record" => path.StartsWith("/digitalobpages") && recording,
+            "messages" => path.StartsWith("/guard/messages"),
+            "incidents" => path.StartsWith("/guard/myincidents"),
+            "emergency" => path.StartsWith("/guard/emergencyexit"),
+            _ => false
+        };
+        return on ? "active" : "";
+    }
+}
+<aside class="offcanvas-lg offcanvas-start admin-sidebar" tabindex="-1" id="guardSidebar" aria-labelledby="guardSidebarLabel">
+    <div class="offcanvas-header border-bottom border-secondary d-lg-none">
+        <h2 class="offcanvas-title h6 mb-0" id="guardSidebarLabel">Guard menu</h2>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#guardSidebar" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body admin-sidebar-body p-2">
+        <nav aria-label="Guard sidebar">
+            <div class="admin-side-label">Attendance</div>
+            <a class="admin-side-link @A("checkin")" href="/AttendancePages/CheckIn">
+                <i class="bi bi-camera-fill"></i><span>Check in</span>
+            </a>
+            <a class="admin-side-link @A("checkout")" href="/AttendancePages/CheckOut">
+                <i class="bi bi-box-arrow-right"></i><span>Check-Out</span>
+            </a>
+
+            <div class="admin-side-group">
+                <div class="admin-side-label">Digital OB</div>
+                <a class="admin-side-link @A("dob")" href="/DigitalOBPages/Index">
+                    <i class="bi bi-journal-text"></i><span>Open Digital OB</span>
+                </a>
+                <a class="admin-side-link @A("record")" href="/DigitalOBPages/Index?record=true#newEntryForm">
+                    <i class="bi bi-plus-circle"></i><span>Record incident</span>
+                </a>
+                <a class="admin-side-link @A("incidents")" href="/Guard/MyIncidents">
+                    <i class="bi bi-clipboard-check"></i><span>My Incidents</span>
+                </a>
+            </div>
+
+            <div class="admin-side-group">
+                <div class="admin-side-label">Operations</div>
+                <a class="admin-side-link @A("patrol")" href="/Patrol/Run">
+                    <i class="bi bi-signpost-split"></i><span>Patrol</span>
+                </a>
+                <a class="admin-side-link @A("messages")" href="/Guard/Messages">
+                    <i class="bi bi-envelope"></i><span>Messages</span><partial name="_GuardMessagesBadge" />
+                </a>
+            </div>
+
+            <div class="admin-side-group">
+                <div class="admin-side-label">Safety</div>
+                <a class="admin-side-link side-link-danger @A("emergency")" href="/Guard/EmergencyExit">
+                    <i class="bi bi-exclamation-octagon"></i><span>Emergency Exit</span><partial name="_EmergencyExitBadge" />
+                </a>
+            </div>
+        </nav>
+    </div>
+</aside>

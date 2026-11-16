@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authentication.Cookies;
+﻿using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
@@ -11,6 +11,14 @@ public partial class Program
     private static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+
+        // The Demo launch profile is a local run environment, not Production.
+        // CreateBuilder only auto-loads user secrets and static web assets in Development.
+        if (builder.Environment.IsEnvironment("Demo"))
+        {
+            builder.Configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
+            builder.WebHost.UseStaticWebAssets();
+        }
 
         // 1. Register DbContext
         // The context resolves the caller's tenant from HttpContext, so the accessor
@@ -26,7 +34,18 @@ public partial class Program
         builder.Services.AddScoped<ISecretProvider, SecretProvider>();
         builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection(EmailSettings.SectionName));
         builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+        builder.Services.AddScoped<IPermissionService, PermissionService>();
+        builder.Services.AddScoped<IUserProvisioningService, UserProvisioningService>();
+        builder.Services.AddScoped<OfficePermissionFilter>();
+        builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, PermissionAuthorizationHandler>();
+        builder.Services.AddAuthorization(o =>
+        {
+            foreach (var key in PermissionKeys.All)
+                o.AddPolicy("Perm:" + key, p => p.Requirements.Add(new PermissionRequirement(key)));
+        });
         builder.Services.AddSingleton<IUploadStorage, UploadStorage>();
+        // Patrol: missed / late round alerts (every Patrol:CheckMinutes, default 5).
+        builder.Services.AddHostedService<PatrolMonitor>();
 
         // 3. Configure Cookie Authentication
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -37,10 +56,26 @@ public partial class Program
                 options.AccessDeniedPath = "/Account/AccessDenied";
                 options.ExpireTimeSpan = TimeSpan.FromHours(8);
                 options.SlidingExpiration = true;
+                // Signed-out visitors go to the matching role login (/guard/login, /supervisor/login, /client/login,
+                // /staff/login, /ops/login) by area, else to the /portal chooser. AJAX/API calls keep getting 401.
+                options.Events.OnRedirectToLogin = ctx =>
+                {
+                    var req = ctx.Request;
+                    if (string.Equals(req.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.Ordinal) || req.Path.StartsWithSegments("/api"))
+                    {
+                        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                        return Task.CompletedTask;
+                    }
+                    var target = LoginPortals.LoginPathFor(req.Path.Value);
+                    var back = req.PathBase + req.Path + req.QueryString;
+                    var url = back == "/" || string.IsNullOrEmpty(back) ? target : target + "?returnUrl=" + Uri.EscapeDataString(back);
+                    ctx.Response.Redirect(req.PathBase + url);
+                    return Task.CompletedTask;
+                };
             });
 
         // 4. Enable Controllers with Views and Razor Pages
-        builder.Services.AddControllersWithViews();
+        builder.Services.AddControllersWithViews(o => o.Filters.Add<AntiforgeryFailureRedirectFilter>());
         builder.Services.AddRazorPages();
 
         var app = builder.Build();
@@ -63,7 +98,9 @@ public partial class Program
         await SeedDemoDataAsync(app);
 
         // 6. Configure the HTTP request pipeline
-        if (!app.Environment.IsDevelopment())
+        // Treat the local Demo profile like Development (developer exception page, no HSTS).
+        var isDevLike = app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Demo");
+        if (!isDevLike)
         {
             app.UseExceptionHandler("/Error");
             app.UseHsts();
@@ -93,6 +130,11 @@ public partial class Program
                         var ok = await GuardIncidentScope.Visible(db.DigitalOB, keys).AnyAsync(d => d.VoiceNotePath == rel || d.VoiceNotePath == "/" + rel);
                         if (!ok) { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return; }
                     }
+                }
+                else if (ctx.Request.Path.StartsWithSegments("/uploads/patrol", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Patrol checkpoint photos: admins and supervisors only.
+                    if (GuardIncidentScope.IsClientOnly(ctx.User) || GuardIncidentScope.IsGuardOnly(ctx.User)) { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return; }
                 }
                 else if (ctx.Request.Path.StartsWithSegments("/uploads/attendance", StringComparison.OrdinalIgnoreCase))
                 {
@@ -124,7 +166,7 @@ public partial class Program
             await next();
         });
         app.UseStaticFiles();
-        // Canonical /uploads tree — always the project wwwroot/uploads, even when the
+        // Canonical /uploads tree â€” always the project wwwroot/uploads, even when the
         // process ContentRoot is bin/Debug/netX.0 (see UploadStorage).
         var uploadsRoot = app.Services.GetRequiredService<IUploadStorage>().UploadsRoot;
         app.UseStaticFiles(new StaticFileOptions
@@ -136,6 +178,25 @@ public partial class Program
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
+        // Force password change: signed-in users with MustChangePassword claim may only hit ChangePassword / Logout.
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.User?.Identity?.IsAuthenticated == true &&
+                ctx.User.HasClaim("MustChangePassword", "true"))
+            {
+                var path = ctx.Request.Path.Value ?? "";
+                var ok =
+                    path.Equals("/Account/ChangePassword", StringComparison.OrdinalIgnoreCase) ||
+                    path.Equals("/Account/Logout", StringComparison.OrdinalIgnoreCase) ||
+                    path.Equals("/Logout", StringComparison.OrdinalIgnoreCase);
+                if (!ok)
+                {
+                    ctx.Response.Redirect("/Account/ChangePassword");
+                    return;
+                }
+            }
+            await next();
+        });
 
         app.MapControllers();
         app.MapRazorPages();
@@ -148,7 +209,14 @@ public partial class Program
 
             // Ensure DB schema is up-to-date with migrations before seeding.
             try { await db.Database.MigrateAsync(); }
-            catch { return; }   // DB not accessible â€” skip seeding
+            catch { return; }   // DB not accessible Ã¢â‚¬â€ skip seeding
+
+            try
+            {
+                var perms = scope.ServiceProvider.GetRequiredService<IPermissionService>();
+                await perms.EnsureDefaultsForAllOrgsAsync();
+            }
+            catch { /* never block startup if permissions seed fails */ }
 
             // Keep UserOrganizations in sync with DB even when demo seed is disabled,
             // so any remaining in-memory lookups see real tenant staff (Annex org, etc.).
@@ -165,7 +233,7 @@ public partial class Program
             }
             catch { }
 
-            // SEED_DEMO_DATA_DISABLED: local wipe â€” do not refill sites/attendance/OB/audit on startup
+            // SEED_DEMO_DATA_DISABLED: local wipe Ã¢â‚¬â€ do not refill sites/attendance/OB/audit on startup
 #if SEED_DEMO_DATA
             try
             {
@@ -221,7 +289,7 @@ public partial class Program
                 db.DigitalOB.AddRange(
                     new DigitalOB { GuardId = "guard@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Security Breach", Priority = "High", Timestamp = now.AddHours(-2), Description = "Unknown vehicle near perimeter gate 3. Plate noted and reported to management." },
                     new DigitalOB { GuardId = "guard1@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Routine Log", Priority = "Low", Timestamp = now.AddHours(-3), Description = "End of shift handover complete. All sections secured. No incidents." },
-                    new DigitalOB { GuardId = "guard2@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Visitor", Priority = "Low", Timestamp = now.AddHours(-4), Description = "Authorised client visit â€” ID verified. Visitor signed out at 14:30." },
+                    new DigitalOB { GuardId = "guard2@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Visitor", Priority = "Low", Timestamp = now.AddHours(-4), Description = "Authorised client visit Ã¢â‚¬â€ ID verified. Visitor signed out at 14:30." },
                     new DigitalOB { GuardId = "guard3@security.com", SiteId = streetPlaza.Id, IncidentType = "Maintenance", Priority = "Medium", Timestamp = now.AddHours(-1), Description = "CCTV at north entrance offline. IT notified. Manual patrol increased." },
                     new DigitalOB { GuardId = "guard4@security.com", SiteId = streetPlaza.Id, IncidentType = "Security Breach", Priority = "Critical", Timestamp = now.AddMinutes(-90), Description = "Attempted forced entry at warehouse loading bay. Police notified. Area secured." },
                     new DigitalOB { GuardId = "guard5@security.com", SiteId = streetPlaza.Id, IncidentType = "Routine Log", Priority = "Low", Timestamp = now.AddHours(-6), Description = "Perimeter check completed. All gates locked. Lights operational." },
@@ -256,3 +324,4 @@ public partial class Program
         }
     }
 }
+

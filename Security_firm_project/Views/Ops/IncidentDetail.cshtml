@@ -1,0 +1,92 @@
+@model DigitalOB
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Incident #" + Model.Id;
+    var timeline = ViewBag.Timeline as List<IncidentUpdate> ?? new();
+    var supers = ViewBag.Supervisors as List<string> ?? new();
+    var resolved = string.Equals(Model.Status, "Resolved", StringComparison.OrdinalIgnoreCase);
+}
+<p class="mb-1"><a href="/Ops/Incidents" class="ops-muted">&larr; All incidents</a></p>
+<h1>Incident #@Model.Id</h1>
+<p class="ops-sub">@Model.Priority @Model.EntryType / @Model.IncidentType at @(Model.Site?.Name ?? "site") · logged @Model.Timestamp.AddHours(3).ToString("dd MMM yyyy HH:mm") EAT</p>
+
+<div class="ops-grid-2">
+    <div class="ops-card">
+        <h2>Details</h2>
+        <p><strong>Status:</strong> <span class="ops-badge @Model.Status.ToLowerInvariant()">@Model.Status</span>
+           &nbsp; <strong>Shift:</strong> @Model.Shift
+           &nbsp; <strong>Guard:</strong> @Model.GuardId</p>
+        <p>@Model.Description</p>
+        @if (!string.IsNullOrEmpty(Model.ResolutionNotes))
+        {
+            <p><strong>Resolution notes:</strong> @Model.ResolutionNotes</p>
+        }
+        @if (!string.IsNullOrEmpty(Model.AssignedSupervisor))
+        {
+            <p><strong>Assigned supervisor:</strong> @Model.AssignedSupervisor</p>
+        }
+        @if (!string.IsNullOrEmpty(Model.PhotoPath))
+        {
+            <p><a href="@Model.PhotoPath" target="_blank">Incident photo</a></p>
+        }
+
+        @if (!resolved)
+        {
+            <form method="post" action="/Ops/Incidents/@Model.Id/Assign" class="mb-3">
+                @Html.AntiForgeryToken()
+                <label class="form-label" for="assignedSupervisor">Assign supervisor</label>
+                <div class="d-flex gap-2">
+                    <select class="form-select" name="assignedSupervisor" id="assignedSupervisor">
+                        <option value="">— Clear —</option>
+                        @foreach (var s in supers)
+                        {
+                            <option value="@s" selected="@(string.Equals(Model.AssignedSupervisor, s, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@s</option>
+                        }
+                    </select>
+                    <button type="submit" class="ops-btn">Save</button>
+                </div>
+            </form>
+            <form method="post" action="/Ops/Incidents/@Model.Id/Resolve" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <label class="form-label" for="resolutionNotes">Resolution notes</label>
+                <textarea class="form-control mb-2" name="resolutionNotes" id="resolutionNotes" rows="3" required></textarea>
+                <label class="form-label" for="resolutionPhoto">Resolution photo <span class="ops-muted">(optional)</span></label>
+                <input class="form-control mb-3" type="file" name="resolutionPhoto" id="resolutionPhoto" accept="image/*" />
+                <button type="submit" class="ops-btn">Resolve</button>
+            </form>
+        }
+        else
+        {
+            <form method="post" action="/Ops/Incidents/@Model.Id/Reopen">
+                @Html.AntiForgeryToken()
+                <label class="form-label" for="note">Reopen note</label>
+                <input class="form-control mb-2" name="note" id="note" />
+                <button type="submit" class="ops-btn-ghost">Reopen</button>
+            </form>
+        }
+    </div>
+    <div class="ops-card">
+        <h2>Timeline</h2>
+        @if (timeline.Count == 0)
+        {
+            <p class="ops-muted mb-0">No updates yet.</p>
+        }
+        else
+        {
+            <table class="ops-table">
+                <tbody>
+                @foreach (var t in timeline)
+                {
+                    <tr>
+                        <td style="width:7.5rem;" class="ops-muted">@t.CreatedAt.AddHours(3).ToString("dd MMM HH:mm")</td>
+                        <td>
+                            <div><strong>@t.Type</strong> · @t.Author <span class="ops-muted">(@t.AuthorRole)</span></div>
+                            @if (!string.IsNullOrEmpty(t.Note)) { <div>@t.Note</div> }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>

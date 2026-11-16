@@ -1,0 +1,127 @@
+@model Security_firm_project.Controllers.OpsInspectionsVm
+@using Security_firm_project.Services
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Site inspections";
+    var L = Model.Lookups;
+}
+<h1>Site inspections</h1>
+<p class="ops-sub">Supervisor site visits (logged by supervisors from their portal). View only. Weeks start on Monday; times are Kenya time (EAT).</p>
+
+<div class="ops-kpis">
+    <div class="ops-kpi"><div class="lbl">Visits this week</div><div class="val">@Model.VisitsThisWeek</div></div>
+    <div class="ops-kpi @(Model.UnsatisfactoryThisWeek > 0 ? "bad" : "ok")"><a href="/Ops/Inspections?satisfactory=no&amp;from=@OpsScopeLookups.WeekStartEat().ToString("yyyy-MM-dd")"><div class="lbl">Unsatisfactory this week</div><div class="val">@Model.UnsatisfactoryThisWeek</div></a></div>
+    <div class="ops-kpi @(Model.NotInspected.Count > 0 ? "warn" : "ok")"><a href="#not-inspected"><div class="lbl">Sites not inspected in @Model.Days days</div><div class="val">@Model.NotInspected.Count <span class="ops-muted" style="font-size:.9rem;">/ @L.Sites.Count</span></div></a></div>
+</div>
+
+<form method="get" class="ops-filters">
+    <div>
+        <label class="form-label" for="supervisor">Supervisor</label>
+        <select class="form-select" name="supervisor" id="supervisor">
+            <option value="">All</option>
+            @foreach (var s in Model.Supervisors) { <option value="@s" selected="@(string.Equals(Model.Supervisor, s, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@s</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="regionId">Region</label>
+        <select class="form-select" name="regionId" id="regionId">
+            <option value="">All</option>
+            @foreach (var r in L.Regions) { <option value="@r.Id" selected="@(Model.RegionId == r.Id ? "selected" : null)">@r.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="zoneId">Zone</label>
+        <select class="form-select" name="zoneId" id="zoneId">
+            <option value="">All</option>
+            @foreach (var z in L.Zones) { <option value="@z.Id" selected="@(Model.ZoneId == z.Id ? "selected" : null)">@z.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="propertyId">Property</label>
+        <select class="form-select" name="propertyId" id="propertyId">
+            <option value="">All</option>
+            @foreach (var p in L.Properties) { <option value="@p.Id" selected="@(Model.PropertyId == p.Id ? "selected" : null)">@p.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="siteId">Site</label>
+        <select class="form-select" name="siteId" id="siteId">
+            <option value="">All sites</option>
+            @foreach (var s in L.Sites) { <option value="@s.Id" selected="@(Model.SiteId == s.Id ? "selected" : null)">@s.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="satisfactory">Site condition</label>
+        <select class="form-select" name="satisfactory" id="satisfactory">
+            <option value="">All</option>
+            <option value="yes" selected="@(Model.Satisfactory == "yes" ? "selected" : null)">Satisfactory</option>
+            <option value="no" selected="@(Model.Satisfactory == "no" ? "selected" : null)">Unsatisfactory</option>
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="from">From</label>
+        <input class="form-control" type="date" name="from" id="from" value="@(Model.From?.ToString("yyyy-MM-dd"))" />
+    </div>
+    <div>
+        <label class="form-label" for="to">To</label>
+        <input class="form-control" type="date" name="to" id="to" value="@(Model.To?.ToString("yyyy-MM-dd"))" />
+    </div>
+    <div>
+        <label class="form-label" for="days">Not inspected in (days)</label>
+        <input class="form-control" type="number" min="1" max="365" name="days" id="days" value="@Model.Days" style="max-width:7rem;" />
+    </div>
+    <button type="submit" class="ops-btn">Filter</button>
+    <a class="ops-btn-ghost" href="/Ops/Inspections">Clear</a>
+</form>
+
+<div class="ops-card">
+    <h2>Visits <span class="ops-muted" style="font-size:.8rem;font-weight:500;">(@Model.Visits.Count shown, up to 300)</span></h2>
+    <table class="ops-table">
+        <thead><tr><th>#</th><th>Visited</th><th>Supervisor</th><th>Site</th><th>Property</th><th>Region / zone</th><th>Guards on duty</th><th>Condition</th></tr></thead>
+        <tbody>
+        @if (Model.Visits.Count == 0)
+        {
+            <tr><td colspan="8" class="ops-muted">No inspections match this filter.</td></tr>
+        }
+        @foreach (var v in Model.Visits)
+        {
+            <tr>
+                <td><a href="/Ops/Inspections/@v.Id">@v.Id</a></td>
+                <td>@PatrolService.Eat(v.VisitTime, "dd MMM HH:mm")</td>
+                <td>@v.SupervisorId</td>
+                <td><a href="/Ops/Inspections/@v.Id">@(v.Site?.Name ?? "—")</a>
+                    <div class="ops-muted" style="font-size:.75rem;">@(v.Remarks.Length > 70 ? v.Remarks[..70] + "..." : v.Remarks)</div></td>
+                <td>@(v.Site?.Property?.Name ?? "—")</td>
+                <td>@(v.Site?.Zone?.Region?.Name ?? "—") / @(v.Site?.Zone?.Name ?? "—")</td>
+                <td>@v.GuardsOnDuty</td>
+                <td><span class="ops-badge @(v.IsSiteSatisfactory ? "covered" : "critical")">@(v.IsSiteSatisfactory ? "Satisfactory" : "Unsatisfactory")</span></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+<div class="ops-card mt-3" id="not-inspected">
+    <h2>Sites not inspected in the last @Model.Days days</h2>
+    @if (Model.NotInspected.Count == 0)
+    {
+        <p class="ops-muted mb-0">Every site has had a supervisor visit in the last @Model.Days days.</p>
+    }
+    else
+    {
+        <table class="ops-table">
+            <thead><tr><th>Site</th><th>Property</th><th>Region / zone</th><th>Last visit</th></tr></thead>
+            <tbody>
+            @foreach (var x in Model.NotInspected)
+            {
+                <tr>
+                    <td>@x.Site.Name</td>
+                    <td>@(x.Site.Property?.Name ?? "—")</td>
+                    <td>@(x.Site.Zone?.Region?.Name ?? "—") / @(x.Site.Zone?.Name ?? "—")</td>
+                    <td>@(x.LastVisitUtc.HasValue ? PatrolService.Eat(x.LastVisitUtc, "dd MMM yyyy HH:mm") : "Never")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

@@ -1,4 +1,4 @@
-@page
+﻿@page
 @model Security_firm_project.Pages.Admin.ComplaintsModel
 @{
     ViewData["Title"] = "Complaints";
@@ -47,10 +47,25 @@
     </div>
     <div class="col-auto">
         <label class="form-label small mb-0">Site</label>
-        <select name="siteId" class="form-select form-select-sm" onchange="this.form.submit()">
-            <option value="">All sites</option>
-            @foreach (var s in Model.Sites) { <option value="@s.Id" selected="@(Model.SiteId == s.Id)">@s.Name</option> }
-        </select>
+        <div data-cascade-group="cmp">
+                        <label class="form-label small mb-0">Region</label>
+                        <select data-cascade="region" data-cascade-group="cmp" class="form-select form-select-sm mb-1">
+                            <option value="">All regions</option>
+                            <option value="0">Unassigned</option>
+                            @foreach (var r in Model.Regions) { <option value="@r.Id">@r.Name</option> }
+                        </select>
+                        <label class="form-label small mb-0">Zone</label>
+                        <select data-cascade="zone" data-cascade-group="cmp" class="form-select form-select-sm mb-1">
+                            <option value="">All zones</option>
+                            <option value="0">Standalone</option>
+                            @foreach (var z in Model.Zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
+                        </select>
+                        <label class="form-label small mb-0">Site</label>
+                        <select name="siteId" data-cascade="site" data-cascade-group="cmp" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="">All sites</option>
+                            @foreach (var s in Model.Sites) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))" selected="@(Model.SiteId == s.Id)">@s.Name</option> }
+                        </select>
+                        </div>
     </div>
     <div class="col-auto">
         <a class="btn btn-sm btn-outline-secondary" href="/Admin/Reports?type=requests&kind=@(Model.Tab == "guard" ? "Guard complaint" : "Client complaint")&run=true"><i class="bi bi-bar-chart-line me-1"></i>Report</a>
@@ -117,3 +132,5 @@ else
         </div>
     }
 }
+
+<script src="~/js/region-cascade.js" asp-append-version="true"></script>

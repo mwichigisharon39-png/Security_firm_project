@@ -1,0 +1,128 @@
+﻿@{
+    var action = (ViewContext.RouteData.Values["action"]?.ToString() ?? "").ToLowerInvariant();
+    var path = (Context.Request.Path.Value ?? "").ToLowerInvariant();
+    var current = action switch
+    {
+        "dashboard" => "dashboard",
+        "index" or "addguard" => "guards",
+        "nextofkin" or "guardnextofkin" => "nok",
+        "supervisors" or "addsupervisor" => "supervisors",
+        "clients" => "clients",
+        "zones" or "sites" => "zones",
+        "regions" => "regions",
+        "attendance" => "attendance",
+        "shifts" => "shifts",
+        "visitors" => "visitors",
+        "staff" => "staff",
+        "addclient" => "addclient",
+        "auditlogs" => "audit",
+        "digitalob" => "incidents",
+        _ => path.StartsWith("/admin/incidents") ? "incidents" : ""
+    };
+    var labels = new Dictionary<string, (string Icon, string Text)>
+    {
+        ["dashboard"] = ("bi-speedometer2", "Overview"),
+        ["guards"] = ("bi-people", "Guards"),
+        ["nok"] = ("bi-people-fill", "Next of Kin"),
+        ["supervisors"] = ("bi-person-badge", "Supervisors"),
+        ["clients"] = ("bi-person-vcard", "Clients"),
+        ["regions"] = ("bi-globe2", "Regions"),
+        ["zones"] = ("bi-geo-alt-fill", "Zones"),
+        ["attendance"] = ("bi-calendar-check", "Attendance"),
+        ["shifts"] = ("bi-clock-history", "Shifts"),
+        ["visitors"] = ("bi-person-lines-fill", "Visitors"),
+        ["staff"] = ("bi-person-rolodex", "Staff Directory"),
+        ["addclient"] = ("bi-person-plus", "Add Client"),
+        ["audit"] = ("bi-journal-check", "Logs & Audit"),
+    };
+    var currentIcon = "bi-list";
+    var currentText = "Admin menu";
+    if (labels.TryGetValue(current, out var cur))
+    {
+        currentIcon = cur.Item1;
+        currentText = cur.Item2;
+    }
+    string Cls(string key) => current == key ? "active" : "";
+}
+
+<nav class="admin-section-nav mb-4" aria-label="Admin sections">
+    <button class="admin-section-toggle d-lg-none" type="button"
+            data-bs-toggle="collapse" data-bs-target="#adminSectionMenu"
+            aria-controls="adminSectionMenu" aria-expanded="false">
+        <i class="bi @currentIcon"></i>
+        <span>@currentText</span>
+        <i class="bi bi-chevron-down ms-auto admin-section-chevron" aria-hidden="true"></i>
+    </button>
+    <div class="collapse d-lg-block" id="adminSectionMenu">
+        <ul class="nav nav-tabs admin-section-tabs flex-column flex-lg-row flex-lg-wrap mb-0">
+            <li class="nav-item">
+                <a class="nav-link @Cls("dashboard")" asp-controller="Admin" asp-action="Dashboard">
+                    <i class="bi bi-speedometer2 me-1"></i>Overview
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link @Cls("guards")" asp-controller="Admin" asp-action="Index">
+                    <i class="bi bi-people me-1"></i>Guards
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link @Cls("nok")" asp-controller="Admin" asp-action="NextOfKin">
+                    <i class="bi bi-people-fill me-1"></i>Next of Kin
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link @Cls("supervisors")" asp-controller="Admin" asp-action="Supervisors">
+                    <i class="bi bi-person-badge me-1"></i>Supervisors
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link @Cls("clients")" asp-controller="Admin" asp-action="Clients">
+                    <i class="bi bi-person-vcard me-1"></i>Clients<partial name="_SiteChangePendingBadge" />
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link @Cls("regions")" asp-controller="Admin" asp-action="Regions">
+                    <i class="bi bi-globe2 me-1"></i>Regions
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link @Cls("zones")" asp-controller="Admin" asp-action="Zones">
+                    <i class="bi bi-geo-alt-fill me-1"></i>Zones
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link @Cls("attendance")" asp-controller="Admin" asp-action="Attendance">
+                    <i class="bi bi-calendar-check me-1"></i>Attendance
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link @Cls("shifts")" asp-controller="Admin" asp-action="Shifts">
+                    <i class="bi bi-clock-history me-1"></i>Shifts
+                </a>
+            </li>
+            @* HIDDEN Nov 9 2026 per owner: Visitors + Staff Directory tabs (pages/controllers kept) *@
+            @*
+            <li class="nav-item">
+                <a class="nav-link @Cls("visitors")" asp-controller="Admin" asp-action="Visitors">
+                    <i class="bi bi-person-lines-fill me-1"></i>Visitors
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link @Cls("staff")" asp-controller="Admin" asp-action="Staff">
+                    <i class="bi bi-person-rolodex me-1"></i>Staff Directory
+                </a>
+            </li>
+            *@
+            <li class="nav-item">
+                <a class="nav-link @Cls("addclient")" asp-controller="Admin" asp-action="AddClient">
+                    <i class="bi bi-person-plus me-1"></i>Add Client
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link @Cls("audit")" asp-controller="Admin" asp-action="AuditLogs">
+                    <i class="bi bi-journal-check me-1"></i>Logs &amp; Audit
+                </a>
+            </li>
+        </ul>
+    </div>
+</nav>

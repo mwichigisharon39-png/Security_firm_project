@@ -11,6 +11,8 @@
         (function () { try { var t = localStorage.getItem('nanosec-theme'); document.documentElement.setAttribute('data-bs-theme', t === 'light' ? 'light' : 'dark'); } catch (e) { } })();
     </script>
     <title>Login â€“ NanoSec</title>
+    <link rel="icon" type="image/png" href="/images/brand/favicon-shield.png" />
+    <link rel="apple-touch-icon" href="/images/brand/apple-touch-icon.png" />
     <link href="/lib/bootstrap/dist/css/bootstrap.min.css" rel="stylesheet" />
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
     <style>
@@ -312,17 +314,7 @@
 
             <!-- Brand Header -->
             <div class="brand-header">
-                <div class="brand-icon" aria-hidden="true">
-                    <svg width="68" height="68" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <!-- Solid blue circle serving as the "O" -->
-                        <circle cx="34" cy="48" r="12" fill="#4169E1"/>
-                        <!-- Three curved Wi-Fi signal arcs radiating upward from the circle -->
-                        <path d="M24 36 C 24 22, 44 22, 44 36" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                        <path d="M20 30 C 20 12, 48 12, 48 30" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                        <path d="M16 24 C 16 2, 52 2, 52 24" stroke="#4169E1" stroke-width="3" fill="none" stroke-linecap="round"/>
-                    </svg>
-                </div>
-                <h1>NanoSec</h1>
+                <h1 class="ns-login-brand"><partial name="_BrandLogo" model='"lg"' /></h1>
                 <p>Security Operations Management System</p>
             </div>
 

@@ -1,0 +1,863 @@
+﻿@* Zones management page: allows viewing, creating, editing zones and sites with color coding and GPS features. *@
+@model Security_firm_project.Controllers.AdminController.ZonesAdminViewModel
+@* Zones page: view and manage zones and sites. Includes color coding, GPS auto-pick/manual entry, credentials display. *@
+@{
+    ViewData["Title"] = "Zones & Sites";
+    @* Zones management page: view and manage zones and sites with color coding, GPS, and credentials *@
+var allZones = Model.AllZonesList;
+    var allRegions = Model.AllRegions ?? new List<Security_firm_project.Models.Region>();
+    string? lastRegionKey = "__init__";
+
+    // 8-color zone palette
+    var palette = new[] {
+        "#3b82f6","#10b981","#f59e0b","#8b5cf6","#ec4899","#06b6d4","#f97316","#a3e635"
+    };
+    string Accent(int i) => palette[i % palette.Length];
+    string Bg(int i)     => palette[i % palette.Length] + "18";
+}
+
+<partial name="_AdminSectionNav" />
+
+@if (TempData["Success"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show"><i class="bi bi-check-circle-fill me-2"></i>@TempData["Success"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show"><i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["Error"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+}
+
+<style>
+    /* Standalone sites: neutral grey, dashed, no zone colour (dark default) */
+    .standalone-section { background:#172033; border:1.5px dashed #64748b !important; border-radius:10px; overflow:hidden; }
+    .standalone-header { background:rgba(148,163,184,.08); border-bottom:1px dashed #475569; cursor:pointer; }
+    .standalone-title { color:#cbd5e1; }
+    .standalone-icon { color:#94a3b8; }
+    .standalone-count { background:#334155; color:#e2e8f0; }
+    .standalone-explainer { color:#94a3b8; }
+    .standalone-badge { background:transparent; color:#cbd5e1; border:1px dashed #94a3b8; font-weight:500; }
+    .standalone-row td { border-bottom:1px solid #1e293b; }
+    .kpi-standalone-value { color:#cbd5e1; }
+    .zones-heading { color:#94a3b8; letter-spacing:.6px; }
+    .kpi-standalone:hover { filter:brightness(1.1); }
+    tr.move-highlight > td { box-shadow: inset 0 0 0 9999px rgba(59,130,246,.15); }
+    /* Light theme */
+    html[data-bs-theme="light"] .standalone-section { background:#f8fafc !important; border-color:#94a3b8 !important; }
+    html[data-bs-theme="light"] .standalone-header { background:#f1f5f9; border-bottom-color:#cbd5e1; }
+    html[data-bs-theme="light"] .standalone-title, html[data-bs-theme="light"] .kpi-standalone-value { color:#334155 !important; }
+    html[data-bs-theme="light"] .standalone-icon, html[data-bs-theme="light"] .standalone-explainer, html[data-bs-theme="light"] .zones-heading { color:#475569 !important; }
+    html[data-bs-theme="light"] .standalone-count { background:#e2e8f0; color:#1f2937; }
+    html[data-bs-theme="light"] .standalone-badge { color:#334155; border-color:#64748b; }
+    html[data-bs-theme="light"] .standalone-row td { border-bottom-color:#e5e7eb; }
+</style>
+<!-- â”€â”€ KPI row â”€â”€ -->
+<div class="row g-3 mb-4">
+    <div class="col-4">
+        <div class="card border-0 shadow-sm text-center py-3" style="background:#1e293b;border-left:4px solid #3b82f6!important;border-radius:10px;">
+            <div class="fs-2 fw-bold text-white">@Model.Zones.Count</div>
+            <div class="small text-muted"><i class="bi bi-diagram-3 me-1"></i>Zones</div>
+        </div>
+    </div>
+    <div class="col-4">
+        <div class="card border-0 shadow-sm text-center py-3" style="background:#1e293b;border-left:4px solid #10b981!important;border-radius:10px;">
+            <div class="fs-2 fw-bold text-success">@Model.Zones.Sum(z => z.Sites.Count)</div>
+            <div class="small text-muted"><i class="bi bi-geo-alt me-1"></i>Sites in zones</div>
+        </div>
+    </div>
+    <div class="col-4">
+        <a href="#standalone-sites" class="card border-0 shadow-sm text-center py-3 text-decoration-none kpi-standalone" style="background:#1e293b;border-left:4px dashed #94a3b8!important;border-radius:10px;">
+            <div class="fs-2 fw-bold kpi-standalone-value">@Model.UnassignedSites.Count</div>
+            <div class="small text-muted"><i class="bi bi-pin-map me-1"></i>Standalone sites</div>
+        </a>
+    </div>
+</div>
+
+<!-- â”€â”€ Search + create buttons â”€â”€ -->
+<div class="d-flex flex-wrap gap-2 align-items-center mb-4">
+    <div class="input-group" style="max-width:280px;">
+        <span class="input-group-text" style="background:#1e293b;border-color:#334155;color:#94a3b8;"><i class="bi bi-search"></i></span>
+        <input type="text" id="siteSearch" class="form-control" placeholder="Search sitesâ€¦"
+               oninput="doSearch(this.value)"
+               style="background:#1e293b;border-color:#334155;color:#f8fafc;" />
+    </div>
+    <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreateSite">
+        <i class="bi bi-plus-circle me-1"></i>New Site
+    </button>
+    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreateZone">
+        <i class="bi bi-plus-circle me-1"></i>New Zone
+    </button>
+</div>
+
+<h6 class="zones-heading text-uppercase small fw-bold mb-2"><i class="bi bi-diagram-3 me-1"></i>Zones</h6>
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     ZONE CARDS
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+@if (!Model.Zones.Any())
+{
+    <div class="card text-center p-5" style="background:#1e293b;border:1px dashed #334155;border-radius:10px;">
+        <div class="text-muted fs-1 mb-2"><i class="bi bi-map"></i></div>
+        <h5 class="text-white mb-2">No zones yet</h5>
+        <p class="text-muted mb-3">Create a zone to start grouping your sites.</p>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalCreateZone">
+            <i class="bi bi-plus-lg me-1"></i>Create First Zone
+        </button>
+    </div>
+}
+else
+{
+    @for (int zi = 0; zi < Model.Zones.Count; zi++)
+    {
+        var zone   = Model.Zones[zi];
+        var accent = Accent(zi);
+        var bg     = Bg(zi);
+        var regionKey = zone.RegionId?.ToString() ?? "0";
+        if (regionKey != lastRegionKey)
+        {
+            lastRegionKey = regionKey;
+            <div class="d-flex align-items-center gap-2 mt-3 mb-2">
+                <i class="bi bi-globe2 text-info"></i>
+                <h6 class="mb-0 text-info text-uppercase small fw-bold letter-spacing">@(string.IsNullOrEmpty(zone.RegionName) ? "Unassigned" : zone.RegionName)</h6>
+                <div class="flex-grow-1" style="height:1px;background:#334155;"></div>
+            </div>
+        }
+
+        <div class="card mb-3 shadow-sm site-zone-card" id="zone-@zone.Id"
+             style="background:#1e293b;border:1.5px solid @(accent+"44");border-radius:10px;overflow:hidden;">
+
+            <!-- Zone header -->
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 py-2"
+                 style="background:@bg;cursor:pointer;"
+                 onclick="toggleBody('body-zone-@zone.Id','chev-zone-@zone.Id')">
+
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="rounded-circle flex-shrink-0" style="width:12px;height:12px;background:@accent;box-shadow:0 0 6px @accent;display:inline-block;"></span>
+                    <span class="fw-bold text-white">@zone.Name</span>
+                    <span class="badge bg-dark text-info border" style="border-color:#38bdf855!important;"><i class="bi bi-globe2 me-1"></i>@(string.IsNullOrEmpty(zone.RegionName) ? "Unassigned" : zone.RegionName)</span>
+                    <span class="badge" style="background:@(accent+"33");color:@accent;border:1px solid @(accent+"66");">@zone.Sites.Count sites</span>
+                    @if (zone.Supervisors.Any())
+                    {
+                        <span class="badge bg-dark text-muted">@string.Join(", ", zone.Supervisors.Select(s => s.DisplayName))</span>
+                    }
+                    @if (!string.IsNullOrEmpty(zone.Description))
+                    {
+                        <small class="text-muted">â€” @zone.Description</small>
+                    }
+                </div>
+
+                <div class="d-flex align-items-center gap-2" onclick="event.stopPropagation();">
+                    <button class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#addSiteZone-@zone.Id">
+                        <i class="bi bi-plus-lg"></i> Add Site
+                    </button>
+                    <button class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#editZone-@zone.Id">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#assignSup-@zone.Id">
+                        <i class="bi bi-person-badge"></i>
+                    </button>
+                    <form method="post" asp-action="DeleteZone" asp-controller="Admin" class="d-inline"
+                          onsubmit="return confirm('Delete zone @Html.Raw(zone.Name)? Sites become standalone.')">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="zoneId" value="@zone.Id" />
+                        <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                    </form>
+                    <i class="bi bi-chevron-down" id="chev-zone-@zone.Id" style="color:@accent;transition:transform .3s;font-size:1rem;"></i>
+                </div>
+            </div>
+
+            <!-- Sites table -->
+            <div id="body-zone-@zone.Id" style="display:none;">
+                @if (!zone.Sites.Any())
+                {
+                    <div class="p-4 text-center text-muted">
+                        No sites yet.
+                        <button class="btn btn-sm btn-success ms-2" data-bs-toggle="modal" data-bs-target="#addSiteZone-@zone.Id">
+                            <i class="bi bi-plus-lg"></i> Add First Site
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0 align-middle" style="color:#e2e8f0;">
+                            <thead style="background:#0f172a;font-size:.8rem;text-transform:uppercase;letter-spacing:.5px;">
+                                <tr>
+                                    <th class="ps-3">Site</th>
+                                    <th>Location</th>
+                                    <th>Supervisor</th>
+                                    <th>Credentials</th>
+                                    <th class="text-end pe-3">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var site in zone.Sites)
+                                {
+                                    var hasSCreds = Model.SiteCredentials.TryGetValue(site.Id, out var sc);
+                                    <tr class="site-row" data-search="@site.Name @site.Address @zone.Name"
+                                        style="border-bottom:1px solid #1e293b;">
+                                        <td class="ps-3">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <div style="width:3px;height:34px;background:@accent;border-radius:2px;flex-shrink:0;"></div>
+                                                <div>
+                                                    <div class="fw-semibold text-white">@site.Name</div>
+                                                    <div class="small text-muted">@(site.Address ?? "â€”")</div>
+                                                    <div class="small text-muted"><i class="bi bi-people me-1"></i>Day @site.DayGuardsRequired / Night @site.NightGuardsRequired required</div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            @if (site.Latitude != 0)
+                                            {
+                                                <a href="https://www.google.com/maps?q=@site.Latitude,@site.Longitude" target="_blank"
+                                                   class="badge text-decoration-none" style="background:#0f2942;color:#38bdf8;">
+                                                    <i class="bi bi-geo-alt-fill me-1"></i>@site.Latitude.ToString("F4"), @site.Longitude.ToString("F4")
+                                                </a>
+                                                <div class="small text-muted mt-1">@(100 + site.GeofenceBufferMeters) m fence</div>
+                                            }
+                                            else { <span class="text-muted small">No GPS fix</span> }
+                                        </td>
+                                        <td>
+                                            @if (site.SupervisorUser != null)
+                                            {
+                                                <span class="badge" style="background:#4c1d95;color:#ddd6fe;">@(site.SupervisorUser.Username ?? site.SupervisorUser.Email)</span>
+                                            }
+                                            else if (zone.Supervisors.Any())
+                                            {
+                                                <span class="badge bg-dark text-muted" style="font-size:.7rem;">Via zone</span>
+                                            }
+                                            else { <span class="text-muted small">â€”</span> }
+                                        </td>
+                                        <td>
+                                            @if (hasSCreds && sc!.Count > 0)
+                                            {
+                                                <button class="btn btn-sm btn-outline-success"
+                                                        onclick="toggleCreds('creds-z-@site.Id','chev-z-@site.Id')"
+                                                        style="border-color:@accent;color:@accent;">
+                                                    <i class="bi bi-key-fill me-1"></i>@sc!.Count
+                                                    <i class="bi bi-chevron-down ms-1 small" id="chev-z-@site.Id" style="transition:transform .2s;"></i>
+                                                </button>
+                                                <div id="creds-z-@site.Id" style="display:none;margin-top:4px;">
+                                                    @foreach (var cr in sc!)
+                                                    {
+                                                        <div class="d-flex align-items-center gap-1 mb-1">
+                                                            <small class="text-muted" style="min-width:60px;">@cr.Label</small>
+                                                            <code style="color:@accent;user-select:all;font-size:.78rem;">@cr.Value</code>
+                                                            <button type="button" class="btn btn-link p-0 text-muted"
+                                                                    onclick="cpClip('@cr.Value.Replace("'","\\'")')">
+                                                                <i class="bi bi-clipboard small"></i>
+                                                            </button>
+                                                        </div>
+                                                    }
+                                                    <a href="/SitePages/Details/@site.Id" class="small text-info">
+                                                        <i class="bi bi-pencil-square me-1"></i>Manage
+                                                    </a>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <a href="/SitePages/Details/@site.Id" class="btn btn-sm btn-outline-secondary small">
+                                                    <i class="bi bi-key me-1"></i>Add
+                                                </a>
+                                            }
+                                        </td>
+                                        <td class="text-end pe-3">
+                                            <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#editSite-@site.Id" title="Edit"><i class="bi bi-pencil"></i></button>
+                                            <a class="btn btn-sm btn-outline-secondary" href="/SitePages/Details/@site.Id" title="Credentials"><i class="bi bi-key"></i></a>
+                                            <form method="post" asp-action="DeleteSite" asp-controller="Admin" class="d-inline"
+                                                  onsubmit="return confirm('Delete @Html.Raw(site.Name)?')">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="siteId" value="@site.Id" />
+                                                <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- â”€â”€ Modal: Add Site to Zone â”€â”€ -->
+        <div class="modal fade" id="addSiteZone-@zone.Id" tabindex="-1">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content" style="background:#1e293b;color:#e2e8f0;border:1.5px solid @accent;">
+                    <form method="post" asp-action="CreateSiteUnderZone" asp-controller="Admin">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="zoneId" value="@zone.Id" />
+                        <input type="hidden" name="geofenceRadius" value="100" />
+                        <div class="modal-header" style="background:@bg;border-bottom:1px solid @(accent+"44");">
+                            <h5 class="modal-title">
+                                <span class="rounded-circle me-2 d-inline-block" style="width:10px;height:10px;background:@accent;"></span>
+                                Add Site to <span style="color:@accent;">@zone.Name</span>
+                            </h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <partial name="_SiteFormFields" model="@(new Security_firm_project.Models.SiteFormFieldsModel($"zm-{zone.Id}", accent, Model.AllSupervisors))" />
+                        </div>
+                        <div class="modal-footer" style="background:#182234;border-top:1px solid @(accent+"44");">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-success"><i class="bi bi-plus-lg me-1"></i>Add Site</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- â”€â”€ Modal: Edit Zone â”€â”€ -->
+        <div class="modal fade" id="editZone-@zone.Id" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content" style="background:#1e293b;color:#e2e8f0;border:1.5px solid @accent;">
+                    <form method="post" asp-action="EditZone" asp-controller="Admin">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="zoneId" value="@zone.Id" />
+                        <div class="modal-header" style="background:@bg;border-bottom:1px solid @(accent+"44");">
+                            <h5 class="modal-title">Edit Zone</h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="mb-3">
+                                <label class="form-label">Zone Name</label>
+                                <input type="text" name="name" class="form-control" value="@zone.Name" required
+                                       style="background:#0f172a;border-color:#475569;color:#f8fafc;" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Description</label>
+                                <textarea name="description" class="form-control" rows="2"
+                                          style="background:#0f172a;border-color:#475569;color:#f8fafc;">@zone.Description</textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label"><i class="bi bi-globe2 me-1"></i>Region</label>
+                                <select name="regionId" class="form-select" style="background:#0f172a;border-color:#475569;color:#f8fafc;">
+                                    <option value="0" selected="@(zone.RegionId == null)">— Unassigned —</option>
+                                    @foreach (var r in allRegions)
+                                    {
+                                        <option value="@r.Id" selected="@(zone.RegionId == r.Id)">@r.Name@(r.IsActive ? "" : " (inactive)")</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                        <div class="modal-footer" style="background:#182234;border-top:1px solid @(accent+"44");">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-primary">Save</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- â”€â”€ Modal: Assign Supervisor â”€â”€ -->
+        <div class="modal fade" id="assignSup-@zone.Id" tabindex="-1">
+            <div class="modal-dialog">
+                <div class="modal-content" style="background:#1e293b;color:#e2e8f0;border:1.5px solid @accent;">
+                    <form method="post" asp-action="AssignSupervisorToZone" asp-controller="Admin">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="zoneId" value="@zone.Id" />
+                        <div class="modal-header" style="background:@bg;border-bottom:1px solid @(accent+"44");">
+                            <h5 class="modal-title">Assign Supervisor â€” @zone.Name</h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            @if (zone.Supervisors.Any())
+                            {
+                                <div class="mb-3">
+                                    <label class="form-label text-muted small">Current Supervisors</label>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        @foreach (var sup in zone.Supervisors)
+                                        {
+                                            <span class="badge d-inline-flex align-items-center gap-1 py-1 px-2"
+                                                  style="background:#1e293b;color:@accent;border:1px solid @(accent+"66");">
+                                                @sup.DisplayName
+                                                <form method="post" asp-action="RemoveSupervisorFromZone" asp-controller="Admin" class="d-inline m-0"
+                                                      onsubmit="return confirm('Remove @sup.DisplayName?')">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="userId" value="@sup.UserId" />
+                                                    <input type="hidden" name="zoneId" value="@zone.Id" />
+                                                    <button type="submit" class="btn btn-link p-0 text-danger ms-1" style="font-size:.7rem;" title="Remove">
+                                                        <i class="bi bi-x-circle-fill"></i>
+                                                    </button>
+                                                </form>
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            <label class="form-label">Add Supervisor</label>
+                            <select name="userId" class="form-select" required style="background:#0f172a;border-color:#475569;color:#f8fafc;">
+                                <option value="">â€” Choose â€”</option>
+                                @foreach (var sup in Model.AllSupervisors)
+                                {
+                                    var already = zone.Supervisors.Any(s => s.UserId == sup.UserId);
+                                    <option value="@sup.UserId" disabled="@already">
+                                        @sup.DisplayName (@sup.Email)@(already ? " â€” Already assigned" : "")
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                        <div class="modal-footer" style="background:#182234;border-top:1px solid @(accent+"44");">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            <button type="submit" class="btn btn-primary">Assign</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     STANDALONE SITES (ZoneId null): kept visually separate from zones
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<div class="standalone-section card mb-4" id="standalone-sites">
+    <div class="standalone-header d-flex align-items-center justify-content-between px-3 py-2"
+         onclick="toggleBody('body-standalone','chev-standalone')" role="button" aria-controls="body-standalone">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <i class="bi bi-pin-map standalone-icon"></i>
+            <strong class="standalone-title">Standalone sites</strong>
+            <span class="badge standalone-count">@Model.UnassignedSites.Count</span>
+            <span class="small standalone-explainer d-none d-md-inline">Not part of any zone; managed by their own or a specific supervisor.</span>
+        </div>
+        <i class="bi bi-chevron-down standalone-icon" id="chev-standalone" style="transition:transform .3s;transform:rotate(180deg);"></i>
+    </div>
+    <div id="body-standalone" style="display:block;">
+        <div class="small standalone-explainer px-3 pt-2 d-md-none">Not part of any zone; managed by their own or a specific supervisor.</div>
+        @if (!Model.UnassignedSites.Any())
+        {
+            <div class="text-center text-muted py-4"><i class="bi bi-check2-circle me-1"></i>Every site belongs to a zone.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover mb-0 align-middle">
+                    <thead style="font-size:.8rem;text-transform:uppercase;letter-spacing:.5px;">
+                        <tr>
+                            <th class="ps-3">Site</th>
+                            <th>Location</th>
+                            <th>Supervisor</th>
+                            <th>Credentials</th>
+                            <th class="text-end pe-3">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in Model.UnassignedSites)
+                        {
+                            var hasCreds = Model.SiteCredentials.TryGetValue(s.Id, out var sCreds);
+                            <tr class="site-row standalone-row" data-search="@s.Name @s.Address" id="standalone-site-@s.Id">
+                                <td class="ps-3">
+                                    <div class="fw-semibold text-white d-flex align-items-center gap-2 flex-wrap">@s.Name <span class="badge standalone-badge"><i class="bi bi-pin-map me-1"></i>Standalone</span></div>
+                                    <div class="small text-muted">@(s.Address ?? "â€”")</div>
+                                    <div class="small text-muted"><i class="bi bi-people me-1"></i>Day @s.DayGuardsRequired / Night @s.NightGuardsRequired required</div>
+                                </td>
+                                <td>
+                                    @if (s.Latitude != 0)
+                                    {
+                                        <a href="https://www.google.com/maps?q=@s.Latitude,@s.Longitude" target="_blank"
+                                           class="badge text-decoration-none" style="background:#0f2942;color:#38bdf8;">
+                                            <i class="bi bi-geo-alt-fill me-1"></i>@s.Latitude.ToString("F4"), @s.Longitude.ToString("F4")
+                                        </a>
+                                        <div class="small text-muted mt-1">@(100 + s.GeofenceBufferMeters) m fence</div>
+                                    }
+                                    else { <span class="text-muted small">No GPS fix</span> }
+                                </td>
+                                <td>
+                                    @if (s.SupervisorUser != null)
+                                    {
+                                        <span class="badge" style="background:#4c1d95;color:#ddd6fe;">@(s.SupervisorUser.Username ?? s.SupervisorUser.Email)</span>
+                                    }
+                                    else { <span class="text-muted small">â€”</span> }
+                                </td>
+                                <td>
+                                    @if (hasCreds && sCreds!.Count > 0)
+                                    {
+                                        <button class="btn btn-sm btn-outline-success" onclick="toggleCreds('creds-sa-@s.Id','chev-sa-@s.Id')">
+                                            <i class="bi bi-key-fill me-1"></i>@sCreds!.Count
+                                            <i class="bi bi-chevron-down ms-1 small" id="chev-sa-@s.Id" style="transition:transform .2s;"></i>
+                                        </button>
+                                        <div id="creds-sa-@s.Id" style="display:none;margin-top:4px;">
+                                            @foreach (var cr in sCreds!)
+                                            {
+                                                <div class="d-flex align-items-center gap-1 mb-1">
+                                                    <small class="text-muted" style="min-width:60px;">@cr.Label</small>
+                                                    <code class="text-success small" style="user-select:all;">@cr.Value</code>
+                                                    <button type="button" class="btn btn-link p-0 text-muted"
+                                                            onclick="cpClip('@cr.Value.Replace("'","\\'")')">
+                                                        <i class="bi bi-clipboard small"></i>
+                                                    </button>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <a href="/SitePages/Details/@s.Id" class="btn btn-sm btn-outline-secondary small">
+                                            <i class="bi bi-key me-1"></i>Add
+                                        </a>
+                                    }
+                                </td>
+                                <td class="text-end pe-3">
+                                    @if (allZones.Any())
+                                    {
+                                        <button class="btn btn-sm btn-outline-primary" type="button" onclick="openMoveToZone(@s.Id)" title="Move this site into a zone"><i class="bi bi-box-arrow-in-right me-1"></i>Move to zone</button>
+                                    }
+                                    <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#editSite-@s.Id" title="Edit"><i class="bi bi-pencil"></i></button>
+                                    <a class="btn btn-sm btn-outline-secondary" href="/SitePages/Details/@s.Id" title="Credentials"><i class="bi bi-key"></i></a>
+                                    <form method="post" asp-action="DeleteSite" asp-controller="Admin" class="d-inline"
+                                          onsubmit="return confirm('Delete @Html.Raw(s.Name)?')">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="siteId" value="@s.Id" />
+                                        <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     EDIT SITE MODALS (all sites)
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+@{
+    var allSites = Model.Zones.SelectMany(z => z.Sites).Concat(Model.UnassignedSites).DistinctBy(s => s.Id).ToList();
+}
+@foreach (var site in allSites)
+{
+    <div class="modal fade" id="editSite-@site.Id" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;">
+                <form method="post" asp-action="EditSite" asp-controller="Admin">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="siteId" value="@site.Id" />
+                    <input type="hidden" name="geofenceRadius" value="100" />
+                    <input type="hidden" name="clientUserId" value="@site.ClientUserId" />
+                    <div class="modal-header" style="background:#182234;border-bottom:1px solid #334155;">
+                        <h5 class="modal-title"><i class="bi bi-pencil-square text-info me-2"></i>Edit: @site.Name</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <partial name="_SiteFormFields" model="@(new Security_firm_project.Models.SiteFormFieldsModel($"es-{site.Id}", "#38bdf8", Model.AllSupervisors, site.GeofenceBufferMeters) {
+                            IsEdit = true, SiteName = site.Name, Address = site.Address,
+                            Latitude = site.Latitude, Longitude = site.Longitude,
+                            ZoneOptions = allZones, SelectedZoneId = site.ZoneId, RegionOptions = allRegions, SelectedRegionId = allZones.FirstOrDefault(x => x.Id == site.ZoneId)?.RegionId,
+                            SelectedSupervisorId = site.SupervisorUserId,
+                            DayGuards = site.DayGuardsRequired, NightGuards = site.NightGuardsRequired })" />
+                    </div>
+                    <div class="modal-footer" style="background:#182234;border-top:1px solid #334155;">
+                        <a href="/SitePages/Details/@site.Id" class="btn btn-outline-success me-auto">
+                            <i class="bi bi-key me-1"></i>Credentials
+                        </a>
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     CREATE SITE MODAL (standalone / zone choice)
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<div class="modal fade" id="modalCreateSite" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;">
+            <form method="post" asp-action="AddSite" asp-controller="Admin">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="/Admin/Zones" />
+                <input type="hidden" name="geofenceRadius" value="100" />
+                <div class="modal-header" style="background:#182234;border-bottom:1px solid #334155;">
+                    <h5 class="modal-title"><i class="bi bi-building-add text-success me-2"></i>Create New Site</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Site Name <span class="text-danger">*</span></label>
+                            <input type="text" name="name" class="form-control" required placeholder="e.g. Westlands HQ"
+                                   style="background:#0f172a;border-color:#475569;color:#f8fafc;" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Address</label>
+                            <input type="text" name="address" class="form-control" placeholder="Physical address"
+                                   style="background:#0f172a;border-color:#475569;color:#f8fafc;" />
+                        </div>
+                        <div class="col-md-6" data-cascade-group="ns">
+                            <label class="form-label"><i class="bi bi-globe2 me-1"></i>Region</label>
+                            <select data-cascade="region" data-cascade-group="ns" class="form-select" style="background:#0f172a;border-color:#475569;color:#f8fafc;">
+                                <option value="">All regions</option>
+                                <option value="0">Unassigned</option>
+                                @foreach (var r in allRegions.Where(x => x.IsActive)) { <option value="@r.Id">@r.Name</option> }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Zone</label>
+                            <select name="zoneId" data-cascade="zone" data-cascade-group="ns" class="form-select" style="background:#0f172a;border-color:#475569;color:#f8fafc;">
+                                <option value="">— Standalone (no zone) —</option>
+                                @foreach (var z in allZones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Supervisor</label>
+                            <select name="supervisorUserId" class="form-select" style="background:#0f172a;border-color:#475569;color:#f8fafc;">
+                                <option value="">â€” Zone supervisors â€”</option>
+                                @foreach (var sup in Model.AllSupervisors) { <option value="@sup.UserId">@sup.DisplayName</option> }
+                            </select>
+                        </div>
+                        <!-- GPS -->
+                        <div class="col-12">
+                            <div class="p-3 rounded" style="background:#0f172a;border:1px solid #334155;">
+                                <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                                    <small class="text-white fw-bold"><i class="bi bi-crosshair text-info me-1"></i>GPS / Coordinates</small>
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button" id="ns-tab-auto" class="btn btn-info" onclick="switchGpsMode('ns','auto')">
+                                            <i class="bi bi-crosshair me-1"></i>Auto-Pick
+                                        </button>
+                                        <button type="button" id="ns-tab-manual" class="btn btn-outline-secondary" onclick="switchGpsMode('ns','manual')">
+                                            <i class="bi bi-keyboard me-1"></i>Manual
+                                        </button>
+                                    </div>
+                                </div>
+                                <div id="ns-auto-controls" class="mb-2 d-flex align-items-center gap-2">
+                                    <span id="ns-gps-badge" class="badge bg-secondary"><i class="bi bi-geo-alt"></i> Not captured</span>
+                                    <button type="button" class="btn btn-sm btn-info" onclick="autoPickGPS('ns-lat','ns-lng','ns-gps-badge')">
+                                        <i class="bi bi-crosshair me-1"></i>Acquire Fix
+                                    </button>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <label class="form-label small text-muted mb-1">Latitude</label>
+                                        <input type="number" step="any" id="ns-lat" name="latitude" class="form-control form-control-sm"
+                                               placeholder="Auto-Pick or type" readonly required
+                                               style="background:#090d16;border-color:#334155;color:#38bdf8;font-weight:600;" />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small text-muted mb-1">Longitude</label>
+                                        <input type="number" step="any" id="ns-lng" name="longitude" class="form-control form-control-sm"
+                                               placeholder="Auto-Pick or type" readonly required
+                                               style="background:#090d16;border-color:#334155;color:#38bdf8;font-weight:600;" />
+                                    </div>
+                                </div>
+                                <div id="ns-manual-hint" class="form-text text-muted mt-1" style="display:none;font-size:.75rem;">
+                                    <i class="bi bi-pencil-square text-warning me-1"></i>Decimal degrees, e.g. -1.2921, 36.8219
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label text-warning">Buffer Margin (m)</label>
+                            <input type="number" id="ns-buf" name="bufferMargin" class="form-control" value="50" min="0" max="2000"
+                                   oninput="updateEffPreview('ns-buf','ns-ms','ns-ts')"
+                                   style="background:#182234;border-color:#f59e0b;color:#fbbf24;font-weight:bold;" />
+                            <div class="form-text text-muted small">
+                                100m + <span id="ns-ms">50</span>m = <strong class="text-success"><span id="ns-ts">150</span>m</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer" style="background:#182234;border-top:1px solid #334155;">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success"><i class="bi bi-plus-lg me-1"></i>Create Site</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+     CREATE ZONE MODAL
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<div class="modal fade" id="modalCreateZone" tabindex="-1">    <div class="modal-dialog modal-lg">
+        <div class="modal-content" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;">
+            <form method="post" asp-action="CreateZone" asp-controller="Admin">
+                @Html.AntiForgeryToken()
+                <div class="modal-header" style="background:#182234;border-bottom:1px solid #334155;">
+                    <h5 class="modal-title"><i class="bi bi-geo-alt-fill text-primary me-2"></i>Create New Zone</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Zone Name <span class="text-danger">*</span></label>
+                            <input type="text" name="name" class="form-control" required placeholder="e.g. Nairobi North"
+                                   style="background:#0f172a;border-color:#475569;color:#f8fafc;" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Description</label>
+                            <input type="text" name="description" class="form-control" placeholder="e.g. Westlands, Runda area"
+                                   style="background:#0f172a;border-color:#475569;color:#f8fafc;" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label"><i class="bi bi-globe2 me-1"></i>Region</label>
+                            <select name="regionId" class="form-select" style="background:#0f172a;border-color:#475569;color:#f8fafc;">
+                                <option value="">— Unassigned —</option>
+                                @foreach (var r in allRegions.Where(x => x.IsActive))
+                                {
+                                    <option value="@r.Id">@r.Name</option>
+                                }
+                            </select>
+                        </div>
+
+                        <!-- Supervisors checkbox list -->
+                        @if (Model.AllSupervisors.Any())
+                        {
+                            <div class="col-12">
+                                <label class="form-label"><i class="bi bi-shield-check text-info me-1"></i>Covering Supervisors</label>
+                                <div style="max-height:160px;overflow-y:auto;border:1px solid #334155;border-radius:6px;padding:4px;background:#0f172a;">
+                                    @foreach (var sup in Model.AllSupervisors)
+                                    {
+                                        <label class="d-flex align-items-center gap-2 px-2 py-1 rounded cz-sup-item"
+                                               style="cursor:pointer;" data-supname="@sup.DisplayName.ToLower() @sup.Email.ToLower()">
+                                            <input type="checkbox" name="supervisorIds" value="@sup.UserId"
+                                                   class="form-check-input cz-sup-check mt-0" style="accent-color:#06b6d4;" />
+                                            <span class="text-white">@sup.DisplayName</span>
+                                            <small class="text-muted">@sup.Email</small>
+                                        </label>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        <!-- Unassigned sites picker -->
+                        @if (Model.UnassignedSites.Any())
+                        {
+                            <div class="col-12">
+                                <label class="form-label"><i class="bi bi-geo-alt-fill text-warning me-1"></i>Include Standalone Sites</label>
+                                <div style="max-height:160px;overflow-y:auto;border:1px solid #334155;border-radius:6px;padding:4px;background:#0f172a;">
+                                    @foreach (var us in Model.UnassignedSites)
+                                    {
+                                        <label class="d-flex align-items-center gap-2 px-2 py-1 rounded cz-site-item"
+                                               style="cursor:pointer;" data-sitename="@us.Name.ToLower()">
+                                            <input type="checkbox" name="siteIds" value="@us.Id"
+                                                   class="form-check-input cz-site-check mt-0" style="accent-color:#f59e0b;" />
+                                            <span class="text-white">@us.Name</span>
+                                            @if (!string.IsNullOrEmpty(us.Address))
+                                            {
+                                                <small class="text-muted">@us.Address</small>
+                                            }
+                                        </label>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="modal-footer" style="background:#182234;border-top:1px solid #334155;">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Create Zone</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Add Site under zone modals (simple inline forms via modals, no partial needed) -->
+@for (int zi = 0; zi < Model.Zones.Count; zi++)
+{
+    var zone   = Model.Zones[zi];
+    var accent = Accent(zi);
+    var bg     = Bg(zi);
+
+    <!-- already rendered above via addSiteZone-@zone.Id, skip partial -->
+}
+
+@section Scripts {
+<script>
+// â”€â”€ Move a standalone site into a zone: reuse its Edit Site pop-up and focus the Zone dropdown â”€â”€
+function openMoveToZone(siteId) {
+    var modalEl = document.getElementById('editSite-' + siteId);
+    if (!modalEl) return;
+    var focusZone = function () {
+        var sel = document.getElementById('es-' + siteId + '-zone');
+        if (sel) { sel.focus(); sel.classList.add('border-primary'); }
+        modalEl.removeEventListener('shown.bs.modal', focusZone);
+    };
+    modalEl.addEventListener('shown.bs.modal', focusZone);
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+}
+// â”€â”€ GPS mode toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function switchGpsMode(prefix, mode) {
+    var lat   = document.getElementById(prefix + '-lat');
+    var lng   = document.getElementById(prefix + '-lng');
+    var ac    = document.getElementById(prefix + '-auto-controls');
+    var hint  = document.getElementById(prefix + '-manual-hint');
+    var tabA  = document.getElementById(prefix + '-tab-auto');
+    var tabM  = document.getElementById(prefix + '-tab-manual');
+    if (mode === 'auto') {
+        if (lat)  { lat.readOnly = true;  lat.style.cursor = 'not-allowed'; }
+        if (lng)  { lng.readOnly = true;  lng.style.cursor = 'not-allowed'; }
+        if (ac)   ac.style.removeProperty('display');
+        if (hint) hint.style.display = 'none';
+        if (tabA) { tabA.className = tabA.className.replace('btn-outline-info','btn-info'); }
+        if (tabM) { tabM.className = tabM.className.replace('btn-secondary','btn-outline-secondary'); }
+    } else {
+        if (lat)  { lat.readOnly = false; lat.style.cursor = ''; lat.focus(); }
+        if (lng)  { lng.readOnly = false; lng.style.cursor = ''; }
+        if (ac)   ac.style.display = 'none';
+        if (hint) hint.style.removeProperty('display');
+        if (tabA) { tabA.className = tabA.className.replace('btn-info','btn-outline-info').replace('btn-outline-outline-info','btn-outline-info'); }
+        if (tabM) { tabM.className = tabM.className.replace('btn-outline-secondary','btn-secondary'); }
+    }
+}
+
+// â”€â”€ GPS autopick â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function autoPickGPS(latId, lngId, badgeId) {
+    var badge = document.getElementById(badgeId);
+    if (!navigator.geolocation) { alert('Geolocation not supported.'); return; }
+    if (badge) { badge.className = 'badge bg-warning text-dark'; badge.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Acquiringâ€¦'; }
+    navigator.geolocation.getCurrentPosition(function(pos) {
+        var el = function(id) { return document.getElementById(id); };
+        if (el(latId)) el(latId).value = pos.coords.latitude.toFixed(6);
+        if (el(lngId)) el(lngId).value = pos.coords.longitude.toFixed(6);
+        if (badge) { badge.className = 'badge bg-success'; badge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>Â±' + Math.round(pos.coords.accuracy) + 'm'; }
+    }, function(err) {
+        var msg = err.code === 1 ? 'Permission denied.' : 'GPS unavailable.';
+        if (badge) { badge.className = 'badge bg-danger'; badge.textContent = msg; }
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+}
+
+// â”€â”€ Buffer preview â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function updateEffPreview(bufId, msId, tsId) {
+    var v = parseInt((document.getElementById(bufId)||{}).value, 10) || 0;
+    if (v < 0) v = 0;
+    var ms = document.getElementById(msId); if (ms) ms.textContent = v;
+    var ts = document.getElementById(tsId); if (ts) ts.textContent = 100 + v;
+}
+
+// â”€â”€ Collapse toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function toggleBody(bodyId, chevId) {
+    var body = document.getElementById(bodyId);
+    var chev = document.getElementById(chevId);
+    if (!body) return;
+    var open = body.style.display !== 'none' && body.style.display !== '';
+    body.style.display = open ? 'none' : 'block';
+    if (chev) chev.style.transform = open ? '' : 'rotate(180deg)';
+}
+
+// â”€â”€ Search â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function doSearch(term) {
+    var q = (term || '').toLowerCase().trim();
+    document.querySelectorAll('.site-row').forEach(function(r) {
+        r.style.display = (!q || (r.dataset.search||'').toLowerCase().includes(q)) ? '' : 'none';
+    });
+}
+
+// â”€â”€ Credential inline toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function toggleCreds(panelId, chevId) {
+    var p = document.getElementById(panelId);
+    var c = document.getElementById(chevId);
+    if (!p) return;
+    var hidden = p.style.display === 'none' || p.style.display === '';
+    p.style.display = hidden ? 'block' : 'none';
+    if (c) c.style.transform = hidden ? 'rotate(180deg)' : '';
+}
+
+// â”€â”€ Copy to clipboard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function cpClip(text) {
+    navigator.clipboard.writeText(text).catch(function() {});
+}
+</script>
+}
+
+<script src="~/js/region-cascade.js" asp-append-version="true"></script>
+

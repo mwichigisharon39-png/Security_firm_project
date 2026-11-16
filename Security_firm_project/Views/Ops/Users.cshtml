@@ -1,0 +1,233 @@
+@using Security_firm_project.Controllers
+@using Security_firm_project.Services
+@model List<OpsUserRow>
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Users";
+    var tabs = ViewBag.Tabs as (string Key, string Title, string[] Roles)[] ?? OpsUsersController.UserTabs;
+    var active = ViewBag.ActiveTab as string ?? "guards";
+    var query = ViewBag.Query as string;
+    string D(string? s) => string.IsNullOrWhiteSpace(s) ? "—" : s;
+    string L(IEnumerable<string>? xs) => xs == null || !xs.Any() ? "—" : string.Join(", ", xs);
+    List<OpsUserRow> For(string[] roles) => Model.Where(r => roles.Contains(r.User.Role, StringComparer.OrdinalIgnoreCase)).ToList();
+    List<string> One(string? s) => string.IsNullOrWhiteSpace(s) ? new List<string>() : new List<string> { s! };
+    string Search(OpsUserRow r) => string.Join(" ", new[] { r.User.Username, r.User.Email, r.User.PhoneNumber, r.User.WorkId, r.User.Role, r.SiteName, r.ZoneName, r.RegionName, r.PropertyName }
+        .Concat(r.Regions).Concat(r.Zones).Concat(r.Sites).Concat(r.Properties).Where(x => !string.IsNullOrWhiteSpace(x))).ToLowerInvariant();
+    bool HasAccess(OpsUserRow r) => PermissionKeys.OverridableKeysFor(r.User.Role).Count > 0;
+}
+<style>
+    .ut-tabs { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px; border-bottom:1px solid color-mix(in srgb, var(--rl-accent) 25%, transparent); }
+    .ut-tab { background:none; border:0; border-bottom:2px solid transparent; color:var(--rl-muted); font-weight:650; font-size:.86rem; padding:8px 12px; margin-bottom:-1px; }
+    .ut-tab .n { display:inline-block; min-width:20px; font-size:.7rem; padding:1px 6px; margin-left:6px; border-radius:999px; background:color-mix(in srgb, var(--rl-accent) 18%, transparent); color:var(--rl-fg); }
+    .ut-tab.is-on { color:var(--rl-fg); border-bottom-color:var(--rl-accent); }
+    .ut-pane { display:none; }
+    .ut-pane.is-on { display:block; }
+    .ut-search { max-width:340px; margin-bottom:10px; }
+    .ut-sub { font-size:.74rem; color:var(--rl-muted); }
+    .ut-more-btn { font-size:.76rem; padding:3px 10px; }
+    .ut-more-row > td { background:color-mix(in srgb, var(--rl-accent) 7%, transparent); }
+    .ut-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px 18px; padding:6px 2px; }
+    .ut-grid .k { font-size:.64rem; letter-spacing:.07em; text-transform:uppercase; color:var(--rl-muted); font-weight:700; }
+    .ut-grid .v { font-size:.85rem; }
+    .ut-sec { font-size:.68rem; letter-spacing:.07em; text-transform:uppercase; font-weight:700; color:var(--rl-link); margin:8px 0 2px; }
+    .ut-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .ut-chips { display:inline-flex; flex-wrap:wrap; gap:4px; align-items:center; max-width:220px; }
+    .ut-chip { display:inline-block; font-size:.72rem; font-weight:650; line-height:1.3; padding:2px 8px; border-radius:999px; background:color-mix(in srgb, var(--rl-accent) 16%, transparent); color:var(--rl-fg); max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .ut-chip-more { font-size:.7rem; font-weight:700; color:var(--rl-muted); cursor:default; white-space:nowrap; }
+    .ut-empty { color:var(--rl-muted); }
+    .ut-more-row .ut-chips { max-width:none; }
+</style>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <div>
+        <h1>Users</h1>
+        <p class="ops-sub mb-0">People in this organisation by role. Use <strong>More</strong> for full details and next of kin; add people with the step-by-step wizard.</p>
+    </div>
+    <a class="ops-btn" href="/Ops/Users/Create" id="utAdd"><i class="bi bi-person-plus"></i> Add user</a>
+</div>
+
+<nav class="ut-tabs" role="tablist">
+    @foreach (var t in tabs)
+    {
+        <button type="button" class="ut-tab @(t.Key == active ? "is-on" : null)" role="tab" data-tab="@t.Key" aria-selected="@(t.Key == active ? "true" : "false")">@t.Title<span class="n">@For(t.Roles).Count</span></button>
+    }
+</nav>
+
+@foreach (var t in tabs)
+{
+    var rows = For(t.Roles);
+    var cols = t.Key switch { "guards" => 9, "supervisors" => 8, "clients" => 5, _ => 4 };
+    <section class="ut-pane @(t.Key == active ? "is-on" : null)" data-pane="@t.Key" role="tabpanel">
+        <input type="search" class="form-control ut-search" data-search-for="@t.Key" value="@query" placeholder="Search @t.Title.ToLower()…" aria-label="Search @t.Title" />
+        <div class="ops-card">
+            <table class="ops-table">
+                <thead>
+                    <tr>
+                    @switch (t.Key)
+                    {
+                        case "guards":
+                            <th>Guard</th><th>Work ID</th><th>Phone</th><th>Property</th><th>Region</th><th>Zone</th><th>Site</th><th>Status</th><th></th>
+                            break;
+                        case "supervisors":
+                            <th>Supervisor</th><th>Phone</th><th>Email</th><th>Property</th><th>Region</th><th>Zone</th><th>Site</th><th></th>
+                            break;
+                        case "clients":
+                            <th>Client</th><th>Contact phone</th><th>Contact email</th><th>Properties / sites owned</th><th></th>
+                            break;
+                        default:
+                            <th>Name</th><th>Email</th><th>Role</th><th></th>
+                            break;
+                    }
+                    </tr>
+                </thead>
+                <tbody>
+                @if (rows.Count == 0)
+                {
+                    <tr><td colspan="@cols" class="ops-muted">No @t.Title.ToLower() in this organisation yet.</td></tr>
+                }
+                @foreach (var r in rows)
+                {
+                    var u = r.User;
+                    var k = r.NextOfKin;
+                    <tr class="ut-row" data-search="@Search(r)" data-uid="@u.Id">
+                    @switch (t.Key)
+                    {
+                        case "guards":
+                            <td><div>@r.DisplayName</div>@if (!string.IsNullOrWhiteSpace(u.Email)) { <div class="ut-sub">@u.Email</div> }</td>
+                            <td>@D(u.WorkId)</td>
+                            <td>@D(u.PhoneNumber)</td>
+                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.PropertyName), 1)" /></td>
+                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.RegionName), 1)" /></td>
+                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.ZoneName), 1)" /></td>
+                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.SiteName), 1)" /></td>
+                            <td>@if (r.OnDuty) { <span class="ops-badge on">On duty</span> } else { <span class="ops-badge off">Off duty</span> }</td>
+                            break;
+                        case "supervisors":
+                            <td>@r.DisplayName</td>
+                            <td>@D(u.PhoneNumber)</td>
+                            <td>@D(u.Email)</td>
+                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Properties, 1)" /></td>
+                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Regions, 1)" /></td>
+                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Zones, 1)" /></td>
+                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Sites, 1)" /></td>
+                            break;
+                        case "clients":
+                            <td>@r.DisplayName</td>
+                            <td>@D(u.PhoneNumber)</td>
+                            <td>@D(u.Email)</td>
+                            <td>@if (r.Properties.Count > 0) { <div><span class="ut-sub">Properties:</span> @L(r.Properties)</div> }@if (r.Sites.Count > 0) { <div><span class="ut-sub">Sites:</span> @L(r.Sites)</div> }@if (r.Properties.Count == 0 && r.Sites.Count == 0) { <span>—</span> }</td>
+                            break;
+                        default:
+                            <td>@r.DisplayName</td>
+                            <td>@D(u.Email)</td>
+                            <td>@(u.Role == "OpsAdmin" ? "Operations Admin" : u.Role == "PropertyAdmin" ? "Property Admin" : u.Role)</td>
+                            break;
+                    }
+                        <td class="text-end"><button type="button" class="ops-btn-ghost ut-more-btn" data-more="@u.Id" aria-expanded="false"><i class="bi bi-chevron-down"></i> More</button></td>
+                    </tr>
+                    <tr class="ut-more-row" data-more-row="@u.Id" hidden>
+                        <td colspan="@cols">
+                            <div class="ut-sec">Account</div>
+                            <div class="ut-grid">
+                                <div><div class="k">Username</div><div class="v">@D(u.Username)</div></div>
+                                <div><div class="k">Email</div><div class="v">@D(u.Email)</div></div>
+                                <div><div class="k">Phone</div><div class="v">@D(u.PhoneNumber)</div></div>
+                                <div><div class="k">Role</div><div class="v">@u.Role</div></div>
+                                @if (u.Role == "Guard")
+                                {
+                                    <div><div class="k">Work ID</div><div class="v">@D(u.WorkId)</div></div>
+                                    <div><div class="k">Property</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.PropertyName), 99)" /></div></div>
+                                    <div><div class="k">Region</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.RegionName), 99)" /></div></div>
+                                    <div><div class="k">Zone</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.ZoneName), 99)" /></div></div>
+                                    <div><div class="k">Site</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.SiteName), 99)" /></div></div>
+                                    <div><div class="k">On duty at</div><div class="v">@(r.OnDuty ? D(r.DutySiteName) : "Not checked in")</div></div>
+                                }
+                                @if (u.Role == "Supervisor")
+                                {
+                                    <div><div class="k">Property</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Properties, 99)" /></div></div>
+                                    <div><div class="k">Region</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Regions, 99)" /></div></div>
+                                    <div><div class="k">Zone</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Zones, 99)" /></div></div>
+                                    <div><div class="k">Site</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Sites, 99)" /></div></div>
+                                }
+                                <div><div class="k">Password</div><div class="v">@(u.MustChangePassword ? "Must change on next sign-in" : "Set")</div></div>
+                            </div>
+                            @if (u.Role == "Guard" || u.Role == "Supervisor")
+                            {
+                                <div class="ut-sec">Next of kin</div>
+                                @if (k == null)
+                                {
+                                    <div class="ops-muted" style="font-size:.85rem;">@(u.Role == "Guard" ? "No next of kin recorded (required for guards)." : "No next of kin recorded.")</div>
+                                }
+                                else
+                                {
+                                    <div class="ut-grid">
+                                        <div><div class="k">Name</div><div class="v">@k.FullName</div></div>
+                                        <div><div class="k">Relationship</div><div class="v">@D(k.RelationshipDisplay)</div></div>
+                                        <div><div class="k">Phone</div><div class="v font-monospace">@D(NextOfKinMasking.MaskPhone(k.PhoneNumber))</div></div>
+                                        <div><div class="k">Email</div><div class="v">@D(NextOfKinMasking.MaskEmail(k.Email))</div></div>
+                                    </div>
+                                    <div class="ut-sub mt-1">Phone and email are masked; open the full profile to reveal them.</div>
+                                }
+                            }
+                            @if (u.Role == "Client")
+                            {
+                                <div class="ut-sec">Contact details</div>
+                                <div class="ut-grid">
+                                    <div><div class="k">Contact phone</div><div class="v">@D(u.PhoneNumber)</div></div>
+                                    <div><div class="k">Login email</div><div class="v">@D(u.Email)</div></div>
+                                    @foreach (var p in r.OwnedProperties)
+                                    {
+                                        <div><div class="k">@p.Name</div><div class="v">@D(p.ContactName)<br /><span class="ut-sub">@D(p.ContactPhone) · @D(p.ContactEmail)</span><br /><span class="ut-sub">@D(p.Address)</span></div></div>
+                                    }
+                                </div>
+                            }
+                            <div class="ut-actions">
+                                <a class="ops-btn" style="font-size:.8rem;padding:4px 12px;" href="/Ops/Users/@u.Id"><i class="bi bi-person-lines-fill"></i> Full profile</a>
+                                @if (HasAccess(r))
+                                {
+                                    <a class="ops-btn-ghost" style="font-size:.8rem;padding:4px 12px;" href="/Ops/Users/@u.Id/Access"><i class="bi bi-sliders"></i> Edit access</a>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+                <tr class="ut-none" hidden><td colspan="@cols" class="ops-muted">No matches.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@section Scripts {
+<script>
+(function () {
+    function activate(key, push) {
+        document.querySelectorAll('.ut-tab').forEach(function (b) { var on = b.getAttribute('data-tab') === key; b.classList.toggle('is-on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+        document.querySelectorAll('.ut-pane').forEach(function (p) { p.classList.toggle('is-on', p.getAttribute('data-pane') === key); });
+        if (push) { var u = new URL(location.href); u.searchParams.set('tab', key); u.searchParams.delete('role'); history.replaceState(null, '', u); }
+    }
+    document.querySelectorAll('.ut-tab').forEach(function (b) { b.addEventListener('click', function () { activate(b.getAttribute('data-tab'), true); }); });
+    function filter(input) {
+        var pane = input.closest('.ut-pane'), s = input.value.trim().toLowerCase(), shown = 0, total = 0;
+        pane.querySelectorAll('tr.ut-row').forEach(function (tr) {
+            total++;
+            var ok = !s || (tr.getAttribute('data-search') || '').indexOf(s) >= 0;
+            tr.hidden = !ok; if (ok) shown++;
+            var more = pane.querySelector('tr[data-more-row="' + tr.getAttribute('data-uid') + '"]');
+            if (more && !ok) more.hidden = true;
+        });
+        var none = pane.querySelector('tr.ut-none'); if (none) none.hidden = !(total > 0 && shown === 0);
+    }
+    document.querySelectorAll('[data-search-for]').forEach(function (i) { i.addEventListener('input', function () { filter(i); }); if (i.value) filter(i); });
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('[data-more]');
+        if (!b) return;
+        var row = b.closest('tbody').querySelector('tr[data-more-row="' + b.getAttribute('data-more') + '"]');
+        var open = row.hidden;
+        row.hidden = !open;
+        b.setAttribute('aria-expanded', open ? 'true' : 'false');
+        b.innerHTML = open ? '<i class="bi bi-chevron-up"></i> Less' : '<i class="bi bi-chevron-down"></i> More';
+    });
+    activate('@active', false);
+})();
+</script>
+}

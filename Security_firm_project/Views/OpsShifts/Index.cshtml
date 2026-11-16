@@ -1,0 +1,221 @@
+@model Security_firm_project.Controllers.OpsShiftsVm
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Shifts";
+    var s = Model.Schedule;
+    Func<TimeSpan, string> hm = t => t.ToString(@"hh\:mm");
+    var days = new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday };
+    var sel = Model.SelectedDay;
+    var current = Model.ShiftsFor(sel);
+    int Used(int id) => Model.InUse.TryGetValue(id, out var n) ? n : 0;
+    string Window(TimeSpan a, TimeSpan b) => hm(a) + " - " + hm(b) + (b <= a ? " (next day)" : "");
+}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+    <div>
+        <h1>Shift management</h1>
+        <p class="ops-sub">Default shift clock, shifts per weekday and public holidays. Times are Kenya time (EAT); an end time at or before the start runs into the next day.</p>
+    </div>
+    <a class="ops-btn-ghost" href="/Ops/Roster"><i class="bi bi-calendar-week"></i> Go to roster</a>
+</div>
+
+<div class="ops-kpis">
+    <div class="ops-kpi ok"><div class="lbl">Current shift</div><div class="val" style="font-size:1.05rem;">@Model.Now.Name</div><div class="ops-muted" style="font-size:.8rem;">@Model.Now.Window@(Model.Now.OnHolidayHours ? " · holiday hours" : "")</div></div>
+    <div class="ops-kpi"><div class="lbl">Weekdays with custom shifts</div><div class="val">@Model.DayShifts.Select(d => d.DayOfWeek).Distinct().Count() <span class="ops-muted" style="font-size:.9rem;">/ 7</span></div></div>
+    <div class="ops-kpi"><div class="lbl">Holidays listed</div><div class="val">@Model.Holidays.Count</div></div>
+</div>
+@if (!string.IsNullOrEmpty(Model.Now.Note))
+{
+    <p class="ops-muted" style="font-size:.85rem;"><i class="bi bi-info-circle"></i> @Model.Now.Note</p>
+}
+
+<div class="ops-card">
+    <h2>Shifts by weekday</h2>
+    <p class="ops-muted" style="font-size:.85rem;">A weekday with no custom shifts uses the default day / night clock below. Shifts used by roster assignments from today on can't be deleted or renamed.</p>
+    <div class="d-flex flex-wrap gap-1 mb-3">
+        @foreach (var d in days)
+        {
+            var n = Model.ShiftsFor(d).Count;
+            <a class="@(d == sel ? "ops-btn" : "ops-btn-ghost")" href="/Ops/Shifts?day=@d">@d.ToString().Substring(0, 3)@(n > 0 ? $" ({n})" : "")</a>
+        }
+    </div>
+
+    <h2 style="font-size:1rem;">@sel</h2>
+    @if (current.Count == 0)
+    {
+        <p class="ops-muted">@sel uses the default clock: day @Window(s.DayStart, s.DayEnd), night @Window(s.NightStart, s.NightEnd).</p>
+    }
+    else
+    {
+        <table class="ops-table mb-3">
+            <thead><tr><th>Shift</th><th>Start</th><th>End</th><th>In use</th><th style="width:14rem;"></th></tr></thead>
+            <tbody>
+            @foreach (var d in current)
+            {
+                var used = Used(d.Id);
+                <tr>
+                    <td colspan="3">
+                        <form method="post" action="/Ops/Shifts/Definitions/@d.Id/Edit" class="d-flex gap-2 align-items-center flex-wrap">
+                            @Html.AntiForgeryToken()
+                            <input class="form-control form-control-sm" name="shiftName" value="@d.ShiftName" maxlength="60" style="max-width:12rem;" aria-label="Shift name" />
+                            <input class="form-control form-control-sm" type="time" name="startTime" value="@hm(d.StartTime)" style="max-width:8rem;" aria-label="Start" />
+                            <input class="form-control form-control-sm" type="time" name="endTime" value="@hm(d.EndTime)" style="max-width:8rem;" aria-label="End" />
+                            <button type="submit" class="ops-btn-ghost">Save</button>
+                        </form>
+                    </td>
+                    <td>@if (used > 0) { <span class="ops-badge assigned">@used assignment(s)</span> } else { <span class="ops-muted">—</span> }</td>
+                    <td>
+                        <form method="post" action="/Ops/Shifts/Definitions/@d.Id/Delete" class="d-inline" onsubmit="return confirm('Are you sure?');">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="ops-btn-ghost" disabled="@(used > 0 ? "disabled" : null)" title="@(used > 0 ? "In use on the roster" : "Delete")"><i class="bi bi-trash"></i> Delete</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <div class="d-flex flex-wrap gap-3 align-items-end mb-3">
+            <form method="post" action="/Ops/Shifts/Day/Copy" class="d-flex gap-2 align-items-end">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="sourceDay" value="@sel" />
+                <div>
+                    <label class="form-label" for="copyTarget">Copy @sel's shifts to</label>
+                    <select class="form-select form-select-sm" name="target" id="copyTarget">
+                        @foreach (var d in days.Where(x => x != sel)) { <option value="@d">@d</option> }
+                        <option value="all">All other days</option>
+                    </select>
+                </div>
+                <button type="submit" class="ops-btn-ghost" onclick="return confirm('This replaces the shifts on the target day(s). Continue?');">Copy</button>
+            </form>
+            <form method="post" action="/Ops/Shifts/Day/Clear" onsubmit="return confirm('Are you sure?');">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="dayOfWeek" value="@sel" />
+                <button type="submit" class="ops-btn-ghost">Reset @sel to default</button>
+            </form>
+        </div>
+    }
+
+    <form method="post" action="/Ops/Shifts/Day/Add">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="dayOfWeek" value="@sel" />
+        <h2 style="font-size:.95rem;">Add shifts for @sel</h2>
+        @for (var i = 0; i < 3; i++)
+        {
+            <div class="d-flex gap-2 mb-2 flex-wrap">
+                <input class="form-control form-control-sm" name="rows[@i].Name" placeholder="e.g. Morning, Afternoon, Night" maxlength="60" style="max-width:14rem;" aria-label="Shift name" />
+                <input class="form-control form-control-sm" type="time" name="rows[@i].Start" style="max-width:8rem;" aria-label="Start" />
+                <input class="form-control form-control-sm" type="time" name="rows[@i].End" style="max-width:8rem;" aria-label="End" />
+            </div>
+        }
+        <button type="submit" class="ops-btn"><i class="bi bi-plus-lg"></i> Save shifts</button>
+        <span class="ops-muted ms-2" style="font-size:.8rem;">Blank rows are ignored; nothing is saved if any row has an error.</span>
+    </form>
+</div>
+
+<div class="ops-grid-2 mt-3">
+    <div class="ops-card" id="hours">
+        <h2>Default shift clock</h2>
+        <p class="ops-muted" style="font-size:.85rem;">Used on weekdays without custom shifts. @(Model.ScheduleSaved ? $"Last updated {Security_firm_project.Services.PatrolService.Eat(s.UpdatedAt, "dd MMM yyyy HH:mm")} by {s.UpdatedBy}." : "Not saved yet - built-in defaults shown.")</p>
+        <form method="post" action="/Ops/Shifts/Hours">
+            @Html.AntiForgeryToken()
+            <div class="row g-2 mb-2">
+                <div class="col-6"><label class="form-label" for="dayStart">Day starts</label><input class="form-control" type="time" name="dayStart" id="dayStart" value="@hm(s.DayStart)" required /></div>
+                <div class="col-6"><label class="form-label" for="dayEnd">Day ends</label><input class="form-control" type="time" name="dayEnd" id="dayEnd" value="@hm(s.DayEnd)" required /></div>
+                <div class="col-6"><label class="form-label" for="nightStart">Night starts</label><input class="form-control" type="time" name="nightStart" id="nightStart" value="@hm(s.NightStart)" required /></div>
+                <div class="col-6"><label class="form-label" for="nightEnd">Night ends</label><input class="form-control" type="time" name="nightEnd" id="nightEnd" value="@hm(s.NightEnd)" required /></div>
+            </div>
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" name="useHolidayTimes" id="useHolidayTimes" value="true" checked="@(s.UseHolidayTimes ? "checked" : null)" />
+                <label class="form-check-label" for="useHolidayTimes">Use different hours on public holidays</label>
+            </div>
+            <div class="row g-2 mb-3">
+                <div class="col-6"><label class="form-label" for="holidayDayStart">Holiday day starts</label><input class="form-control" type="time" name="holidayDayStart" id="holidayDayStart" value="@hm(s.HolidayDayStart)" /></div>
+                <div class="col-6"><label class="form-label" for="holidayDayEnd">Holiday day ends</label><input class="form-control" type="time" name="holidayDayEnd" id="holidayDayEnd" value="@hm(s.HolidayDayEnd)" /></div>
+                <div class="col-6"><label class="form-label" for="holidayNightStart">Holiday night starts</label><input class="form-control" type="time" name="holidayNightStart" id="holidayNightStart" value="@hm(s.HolidayNightStart)" /></div>
+                <div class="col-6"><label class="form-label" for="holidayNightEnd">Holiday night ends</label><input class="form-control" type="time" name="holidayNightEnd" id="holidayNightEnd" value="@hm(s.HolidayNightEnd)" /></div>
+            </div>
+            <button type="submit" class="ops-btn">Save shift hours</button>
+        </form>
+    </div>
+
+    <div class="ops-card" id="holidays">
+        <h2>Public holidays</h2>
+        <form method="post" action="/Ops/Shifts/Holidays/Add" class="d-flex gap-2 align-items-end flex-wrap mb-3">
+            @Html.AntiForgeryToken()
+            <div><label class="form-label" for="hDate">Date</label><input class="form-control" type="date" name="date" id="hDate" required /></div>
+            <div><label class="form-label" for="hName">Holiday</label><input class="form-control" name="name" id="hName" maxlength="100" placeholder="e.g. Jamhuri Day" required /></div>
+            <button type="submit" class="ops-btn">Add holiday</button>
+        </form>
+        @if (Model.Holidays.Count == 0)
+        {
+            <p class="ops-muted mb-0">No holidays listed.</p>
+        }
+        @foreach (var h in Model.Holidays)
+        {
+            var hShifts = h.Shifts.OrderBy(x => x.DisplayOrder).ThenBy(x => x.StartTime).ToList();
+            var hUsed = hShifts.Sum(x => Used(x.Id));
+            <div class="border rounded p-2 mb-2" style="border-color:var(--bs-border-color) !important;">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div><strong>@h.Name</strong> <span class="ops-muted">@h.Date.ToString("ddd dd MMM yyyy")</span>
+                        <div class="ops-muted" style="font-size:.78rem;">@(hShifts.Count == 0 ? (s.UseHolidayTimes ? "Uses the holiday hours on the left." : "Uses the ordinary clock (holiday hours are off).") : $"{hShifts.Count} custom shift(s)")</div></div>
+                    <div class="d-flex gap-1">
+                        @if (hShifts.Count > 0)
+                        {
+                            <form method="post" action="/Ops/Shifts/Holidays/@h.Id/Shifts/Clear" onsubmit="return confirm('Are you sure?');">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="ops-btn-ghost" disabled="@(hUsed > 0 ? "disabled" : null)">Reset shifts</button>
+                            </form>
+                        }
+                        <form method="post" action="/Ops/Shifts/Holidays/@h.Id/Delete" onsubmit="return confirm('Are you sure?');">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="ops-btn-ghost" disabled="@(hUsed > 0 ? "disabled" : null)"><i class="bi bi-trash"></i> Remove</button>
+                        </form>
+                    </div>
+                </div>
+                @if (hShifts.Count > 0)
+                {
+                    <table class="ops-table mt-2">
+                        <tbody>
+                        @foreach (var d in hShifts)
+                        {
+                            var used = Used(d.Id);
+                            <tr>
+                                <td>
+                                    <form method="post" action="/Ops/Shifts/Definitions/@d.Id/Edit" class="d-flex gap-2 align-items-center flex-wrap">
+                                        @Html.AntiForgeryToken()
+                                        <input class="form-control form-control-sm" name="shiftName" value="@d.ShiftName" maxlength="60" style="max-width:10rem;" aria-label="Shift name" />
+                                        <input class="form-control form-control-sm" type="time" name="startTime" value="@hm(d.StartTime)" style="max-width:7.5rem;" aria-label="Start" />
+                                        <input class="form-control form-control-sm" type="time" name="endTime" value="@hm(d.EndTime)" style="max-width:7.5rem;" aria-label="End" />
+                                        <button type="submit" class="ops-btn-ghost">Save</button>
+                                    </form>
+                                </td>
+                                <td style="width:7rem;">@if (used > 0) { <span class="ops-badge assigned">@used in use</span> }</td>
+                                <td style="width:3rem;">
+                                    <form method="post" action="/Ops/Shifts/Definitions/@d.Id/Delete" onsubmit="return confirm('Are you sure?');">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="ops-btn-ghost" disabled="@(used > 0 ? "disabled" : null)" title="Delete"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                }
+                <details class="mt-2">
+                    <summary class="ops-muted" style="font-size:.85rem;cursor:pointer;">Add shifts for @h.Name</summary>
+                    <form method="post" action="/Ops/Shifts/Holidays/@h.Id/Shifts/Add" class="mt-2">
+                        @Html.AntiForgeryToken()
+                        @for (var i = 0; i < 3; i++)
+                        {
+                            <div class="d-flex gap-2 mb-2 flex-wrap">
+                                <input class="form-control form-control-sm" name="rows[@i].Name" placeholder="Shift name" maxlength="60" style="max-width:10rem;" aria-label="Shift name" />
+                                <input class="form-control form-control-sm" type="time" name="rows[@i].Start" style="max-width:7.5rem;" aria-label="Start" />
+                                <input class="form-control form-control-sm" type="time" name="rows[@i].End" style="max-width:7.5rem;" aria-label="End" />
+                            </div>
+                        }
+                        <button type="submit" class="ops-btn">Save holiday shifts</button>
+                    </form>
+                </details>
+            </div>
+        }
+    </div>
+</div>

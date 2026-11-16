@@ -1,0 +1,69 @@
+@model List<Region>
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Regions";
+    var zoneCounts = ViewBag.ZoneCounts as Dictionary<int, int> ?? new();
+}
+<p class="mb-1"><a href="/Ops/Settings" class="ops-muted">&larr; Settings</a></p>
+<h1>Regions</h1>
+<p class="ops-sub">Regions sit above zones. Deleting a region leaves its zones unassigned.</p>
+
+<div class="ops-card">
+    <h2>Add region</h2>
+    <form method="post" action="/Ops/Settings/Regions/Create" class="ops-filters">
+        @Html.AntiForgeryToken()
+        <div>
+            <label class="form-label" for="name">Name</label>
+            <input class="form-control" name="name" id="name" required />
+        </div>
+        <div>
+            <label class="form-label" for="description">Description</label>
+            <input class="form-control" name="description" id="description" />
+        </div>
+        <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="isActive" value="true" id="isActive" checked />
+            <label class="form-check-label" for="isActive">Active</label>
+        </div>
+        <button type="submit" class="ops-btn">Create</button>
+    </form>
+</div>
+
+<div class="ops-card">
+    <table class="ops-table">
+        <thead><tr><th>Name</th><th>Zones</th><th>Active</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model)
+        {
+            zoneCounts.TryGetValue(r.Id, out var zc);
+            <tr>
+                <td>
+                    <form method="post" action="/Ops/Settings/Regions/Edit" class="ops-filters" style="margin:0;">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="regionId" value="@r.Id" />
+                        <input class="form-control" name="name" value="@r.Name" required />
+                        <input class="form-control" name="description" value="@r.Description" placeholder="Description" />
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="isActive" value="true" @(r.IsActive ? "checked" : null) />
+                            <label class="form-check-label">Active</label>
+                        </div>
+                        <button type="submit" class="ops-btn-ghost" style="padding:4px 10px;font-size:.8rem;">Save</button>
+                    </form>
+                </td>
+                <td>@zc</td>
+                <td>@(r.IsActive ? "Yes" : "No")</td>
+                <td>
+                    <form method="post" action="/Ops/Settings/Regions/Delete" onsubmit="return confirm('Delete this region? Zones will become unassigned.');">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="regionId" value="@r.Id" />
+                        <button type="submit" class="ops-btn-ghost" style="padding:4px 10px;font-size:.8rem;">Delete</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        @if (Model.Count == 0)
+        {
+            <tr><td colspan="4" class="ops-muted">No regions yet.</td></tr>
+        }
+        </tbody>
+    </table>
+</div>

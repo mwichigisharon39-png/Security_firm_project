@@ -1,0 +1,70 @@
+@{
+    var orgName = ViewBag.OpsOrgName as string ?? "Organisation";
+    var userName = ViewBag.OpsUserName as string ?? "User";
+    var role = ViewBag.OpsRole as string ?? "Operations Admin";
+    var title = ViewData["Title"] as string ?? "Security Operations";
+}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+        (function () { try { var t = localStorage.getItem('so-theme'); document.documentElement.setAttribute('data-bs-theme', t === 'light' ? 'light' : 'dark'); } catch (e) { } })();
+    </script>
+    <title>@title — Security Operations</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/ops-portal.css" asp-append-version="true" />
+</head>
+<body class="ops-portal ops-app">
+    <div class="ops-shell">
+        <partial name="_OpsSidebar" />
+        <div class="ops-content">
+            <header class="ops-topbar">
+                <button type="button" class="ops-nav-toggle" id="opsNavToggle" aria-label="Open menu"><i class="bi bi-list"></i></button>
+                <div class="ops-topbar-org">
+                    <div class="ops-topbar-orgname">@orgName</div>
+                    <div class="ops-topbar-kicker">Security Operations</div>
+                </div>
+                <div class="ops-topbar-right">
+                    <div class="ops-topbar-user">
+                        <div class="ops-topbar-username">@userName</div>
+                        <div class="ops-topbar-role">@role</div>
+                    </div>
+                    <button type="button" class="theme-toggle ops-theme-btn" data-theme-toggle title="Switch theme" aria-label="Switch theme"><i class="bi bi-sun"></i></button>
+                    <form method="post" action="/Account/Logout" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="ops-signout ops-signout-compact"><i class="bi bi-box-arrow-right"></i> Sign out</button>
+                    </form>
+                </div>
+            </header>
+            <main class="ops-main">
+                @if (TempData["Success"] is string ok && !string.IsNullOrEmpty(ok))
+                {
+                    <div class="alert alert-success py-2" role="status"><i class="bi bi-check-circle me-1"></i>@ok</div>
+                }
+                @if (TempData["Error"] is string err && !string.IsNullOrEmpty(err))
+                {
+                    <div class="alert alert-danger py-2" role="alert"><i class="bi bi-exclamation-triangle me-1"></i>@err</div>
+                }
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+    <div class="ops-backdrop" id="opsBackdrop"></div>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/ops-theme.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            var btn = document.getElementById('opsNavToggle');
+            var bd = document.getElementById('opsBackdrop');
+            function close() { document.body.classList.remove('ops-nav-open'); }
+            function toggle() { document.body.classList.toggle('ops-nav-open'); }
+            if (btn) btn.addEventListener('click', toggle);
+            if (bd) bd.addEventListener('click', close);
+        })();
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

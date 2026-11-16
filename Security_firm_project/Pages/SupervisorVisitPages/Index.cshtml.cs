@@ -29,6 +29,7 @@ namespace Security_firm_project.Pages.SupervisorVisitPages
 
         public async Task<IActionResult> OnPostAsync()
         {
+            if (!await Security_firm_project.Services.SupervisorScope.CanSeeSiteAsync(_context, User, NewVisit.SiteId)) return Forbid();
             NewVisit.VisitTime = DateTime.UtcNow;
             _context.Supervisorvisits.Add(NewVisit);
             await _context.SaveChangesAsync();
@@ -40,6 +41,7 @@ namespace Security_firm_project.Pages.SupervisorVisitPages
         public async Task<IActionResult> OnPostDeleteAsync(int id)
         {
             var visit = await _context.Supervisorvisits.FindAsync(id);
+            if (visit != null && !await Security_firm_project.Services.SupervisorScope.CanSeeSiteAsync(_context, User, visit.SiteId)) return Forbid();
             if (visit != null) { _context.Supervisorvisits.Remove(visit); await _context.SaveChangesAsync(); }
             StatusMessage = "Visit deleted.";
             IsSuccess     = false;
@@ -48,9 +50,11 @@ namespace Security_firm_project.Pages.SupervisorVisitPages
 
         private async Task LoadAsync()
         {
-            SiteList = new SelectList(await _context.Site.ToListAsync(), "Id", "Name");
+            SiteList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Site)).ToListAsync(), "Id", "Name");
+            var scopeIds = await Security_firm_project.Services.SupervisorScope.VisibleSiteIdsAsync(_context, User);
             Visits   = await _context.Supervisorvisits
                 .Include(v => v.Site)
+                .Where(v => scopeIds == null || (v.SiteId.HasValue && scopeIds.Contains(v.SiteId.Value)))
                 .OrderByDescending(v => v.VisitTime)
                 .Take(50)
                 .ToListAsync();

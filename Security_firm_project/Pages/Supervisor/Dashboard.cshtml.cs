@@ -47,6 +47,9 @@ namespace Security_firm_project.Pages.Supervisor
         public int OpenHighIncidents { get; set; }
         public int AssignedToMeOpen { get; set; }
 
+        /// <summary>Unread late check-in notifications for this supervisor (LateCheckIn UserNotifications).</summary>
+        public List<UserNotification> LateCheckIns { get; set; } = new();
+
         // ── Digital OB ──────────────────────────────────────────────
         public List<DigitalOB> RecentOBEntries { get; set; } = new();
         /// <summary>Unresolved OB entries older than 24h that are not already in the latest-20 list.</summary>
@@ -64,6 +67,7 @@ namespace Security_firm_project.Pages.Supervisor
         // POST: Log site visit
         public async Task<IActionResult> OnPostVisitAsync()
         {
+            if (!await SupervisorScope.CanSeeSiteAsync(_context, User, VisitForm.SiteId)) return Forbid();
             VisitForm.SupervisorId = SupervisorId;
             VisitForm.VisitTime = DateTime.UtcNow;
             _context.Supervisorvisits.Add(VisitForm);
@@ -76,16 +80,31 @@ namespace Security_firm_project.Pages.Supervisor
         // Legacy POST kept for backward compat (old handler name)
         public async Task<IActionResult> OnPostAsync()
         {
+            if (!await SupervisorScope.CanSeeSiteAsync(_context, User, VisitForm.SiteId)) return Forbid();
             VisitForm.SupervisorId = SupervisorId;
             _context.Supervisorvisits.Add(VisitForm);
             await _context.SaveChangesAsync();
             return RedirectToPage();
         }
 
+        // POST: Dismiss (mark read) this supervisor's late check-in notifications
+        public async Task<IActionResult> OnPostDismissLateAsync()
+        {
+            var me = await GuardMessaging.CurrentUserAsync(_context, User);
+            if (me != null)
+            {
+                var now = DateTime.UtcNow;
+                foreach (var n in await _context.UserNotifications.Where(n => n.UserId == me.Id && n.Type == LateCheckIn.NotifType && n.ReadAt == null).ToListAsync())
+                    n.ReadAt = now;
+                await _context.SaveChangesAsync();
+            }
+            return RedirectToPage();
+        }
         // POST: Approve outside-geofence check-in
         public async Task<IActionResult> OnPostApproveAsync(int attendanceId)
         {
             var record = await _context.Attendance.FindAsync(attendanceId);
+            if (record != null && !await SupervisorScope.CanSeeSiteAsync(_context, User, record.SiteId)) return Forbid();
             if (record != null)
             {
                 record.IsWithinGeofence = true;
@@ -138,17 +157,12 @@ namespace Security_firm_project.Pages.Supervisor
                 }
             }
 
-            if (supUser != null)
+            // Supervisors only see the sites they head (direct + sites in their zones). Admins keep all sites.
+            List<int>? scopeIds = null;
+            if (SupervisorScope.IsScoped(User))
             {
-                var assignedZoneIds = await _context.SupervisorZones
-                    .Where(sz => sz.UserId == supUser.Id)
-                    .Select(sz => sz.ZoneId)
-                    .ToListAsync();
-
-                Sites = await _context.Site
-                    .Where(s => (s.ZoneId.HasValue && assignedZoneIds.Contains(s.ZoneId.Value))
-                             || s.SupervisorUserId == supUser.Id)
-                    .ToListAsync();
+                Sites = await SupervisorScope.SitesAsync(_context, supUser);
+                scopeIds = Sites.Select(s => s.Id).ToList();
             }
 
             if (!string.IsNullOrWhiteSpace(assignedSiteName))
@@ -177,10 +191,16 @@ namespace Security_firm_project.Pages.Supervisor
                     && o.AssignedSupervisor != null && supKeys.Contains(o.AssignedSupervisor.Trim().ToLower())
                     && o.Site != null && o.Site.OrganizationId == supUser.OrganizationId);
 
+            if (supUser != null)
+                LateCheckIns = await _context.UserNotifications
+                    .Where(n => n.UserId == supUser.Id && n.Type == LateCheckIn.NotifType && n.ReadAt == null)
+                    .OrderByDescending(n => n.CreatedAt).Take(20).ToListAsync();
+
             // Attendance with site navigation
             var todayAttendance = await _context.Attendance
                 .Include(a => a.Site)
                 .Where(a => a.Timestamp >= today)
+                .Where(a => scopeIds == null || (a.SiteId.HasValue && scopeIds.Contains(a.SiteId.Value)))
                 .ToListAsync();
 
             TodayCheckIns = todayAttendance.Count;
@@ -193,19 +213,21 @@ namespace Security_firm_project.Pages.Supervisor
                 .ToList();
 
             TotalVisitsThisMonth = await _context.Supervisorvisits
-                .CountAsync(v => v.VisitTime >= monthStart);
+                .CountAsync(v => v.VisitTime >= monthStart && (scopeIds == null || (v.SiteId.HasValue && scopeIds.Contains(v.SiteId.Value))));
 
             OpenHighIncidents = await _context.DigitalOB
-                .CountAsync(o => o.Priority == "High" || o.Priority == "Critical");
+                .CountAsync(o => (o.Priority == "High" || o.Priority == "Critical") && (scopeIds == null || scopeIds.Contains(o.SiteId)));
 
             RecentVisits = await _context.Supervisorvisits
                 .Include(v => v.Site)
+                .Where(v => scopeIds == null || (v.SiteId.HasValue && scopeIds.Contains(v.SiteId.Value)))
                 .OrderByDescending(v => v.VisitTime)
                 .Take(20)
                 .ToListAsync();
 
             RecentOBEntries = await _context.DigitalOB
                 .Include(o => o.Site)
+                .Where(o => scopeIds == null || scopeIds.Contains(o.SiteId))
                 .OrderByDescending(o => o.Timestamp)
                 .Take(20)
                 .ToListAsync();
@@ -215,6 +237,7 @@ namespace Security_firm_project.Pages.Supervisor
             OldUnresolvedOBEntries = await _context.DigitalOB
                 .Include(o => o.Site)
                 .Where(o => o.Status != "Resolved" && o.Timestamp < oldCutoff && !recentIds.Contains(o.Id))
+                .Where(o => scopeIds == null || scopeIds.Contains(o.SiteId))
                 .OrderBy(o => o.Timestamp)
                 .Take(50)
                 .ToListAsync();

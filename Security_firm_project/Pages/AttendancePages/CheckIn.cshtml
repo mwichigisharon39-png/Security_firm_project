@@ -1,7 +1,7 @@
 @page
 @model Security_firm_project.Pages.AttendancePages.CheckInModel
 @{
-    ViewData["Title"] = "Guard Check-In";
+    ViewData["Title"] = "Shift Check-in";
 }
 
 <style>
@@ -68,10 +68,10 @@
     else
     {
         <div>
-            <h2><i class="bi bi-geo-alt-fill me-2"></i>Guard Check-In</h2>
-            <p>Photo + geofence verification for <strong style="color:#f38b1c;">@Model.GuardId</strong></p>
+            <h2><i class="bi bi-camera-fill me-2" style="color:#f38b1c;"></i>Shift Check-in / Check-out</h2>
+            <p>Step 1: take your photo &middot; Step 2: GPS is read automatically &middot; Step 3: submit. Verifying <strong style="color:#f38b1c;">@Model.GuardId</strong></p>
         </div>
-        <a asp-page="/Guard/Dashboard" class="btn btn-secondary btn-sm">
+        <a asp-page="/Guard/Dashboard" asp-route-skipCheckIn="1" class="btn btn-secondary btn-sm">
             <i class="bi bi-speedometer2 me-1"></i>Dashboard
         </a>
     }
@@ -236,16 +236,31 @@
                         }
                     </div>
 
-                    <div class="row g-2 mb-3">
-                        <div class="col-6">
-                            <label class="form-label section-label">Latitude</label>
-                            <input asp-for="CheckInForm.Latitude" class="form-control form-control-sm" type="text" inputmode="decimal" autocomplete="off" pattern="[-+]?[0-9]*[.,]?[0-9]+" placeholder="-1.286" required />
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label section-label">Longitude</label>
-                            <input asp-for="CheckInForm.Longitude" class="form-control form-control-sm" type="text" inputmode="decimal" autocomplete="off" pattern="[-+]?[0-9]*[.,]?[0-9]+" placeholder="36.817" required />
-                        </div>
+                    <div id="locStatus" class="small mb-2 d-flex align-items-center gap-2 flex-wrap" style="font-size:.8rem;" aria-live="polite">
+                        <span id="locStatusText" class="text-info"><span class="spinner-border spinner-border-sm me-1"></span>Getting your location...</span>
+                        <button type="button" id="locRetryBtn" class="btn btn-outline-warning btn-sm py-0" style="display:none;">
+                            <i class="bi bi-arrow-clockwise me-1"></i>Retry
+                        </button>
                     </div>
+                    @if (Model.IsSupervisorOrAdmin)
+                    {
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label section-label">Latitude</label>
+                                <input asp-for="CheckInForm.Latitude" class="form-control form-control-sm" type="text" inputmode="decimal" autocomplete="off" pattern="[-+]?[0-9]*[.,]?[0-9]+" placeholder="-1.286" required />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label section-label">Longitude</label>
+                                <input asp-for="CheckInForm.Longitude" class="form-control form-control-sm" type="text" inputmode="decimal" autocomplete="off" pattern="[-+]?[0-9]*[.,]?[0-9]+" placeholder="36.817" required />
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        @* Guards: GPS auto-picks location into hidden fields; lat/lng never shown *@
+                        <input asp-for="CheckInForm.Latitude" type="hidden" />
+                        <input asp-for="CheckInForm.Longitude" type="hidden" />
+                    }
 
                     <div class="mb-3">
                         <label class="form-label section-label d-flex align-items-center justify-content-between">
@@ -293,9 +308,12 @@
                         <button type="submit" class="btn btn-primary btn-sm flex-grow-1" id="btnSubmitCheckIn" disabled data-open-shift="@(Model.OpenCheckIn != null ? "1" : "0")" title="@(Model.OpenCheckIn != null ? "Check out first" : "Take a verification photo first")">
                             <i class="bi bi-shield-check me-1"></i>Submit Check-In &amp; Verify
                         </button>
-                        <button type="button" id="getLocBtn" class="btn btn-secondary btn-sm" title="Detect GPS coordinates">
-                            <i class="bi bi-crosshair"></i> GPS
-                        </button>
+                        @if (Model.IsSupervisorOrAdmin)
+                        {
+                            <button type="button" id="getLocBtn" class="btn btn-secondary btn-sm" title="Re-detect GPS coordinates">
+                                <i class="bi bi-crosshair"></i> GPS
+                            </button>
+                        }
                     </div>
                     <div id="submitPhotoHint" class="small text-warning mt-2" style="font-size:.75rem;">
                         <i class="bi bi-camera me-1"></i>A verification photo is required. Take a photo to enable Check-In.
@@ -450,26 +468,99 @@
             });
         })();
 
-        document.getElementById('getLocBtn').addEventListener('click', function () {
-            if (!navigator.geolocation) { alert('Geolocation not supported by your browser.'); return; }
-            const btn = this;
-            btn.disabled = true;
-            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
-            navigator.geolocation.getCurrentPosition(
-                pos => {
-                    document.getElementById('CheckInForm_Latitude').value  = pos.coords.latitude.toFixed(7);
-                    document.getElementById('CheckInForm_Longitude').value = pos.coords.longitude.toFixed(7);
-                    btn.disabled = false;
-                    btn.innerHTML = '<i class="bi bi-check-circle-fill text-success"></i> GPS';
-                },
-                err => {
-                    alert('Unable to detect location. Please allow location permissions or enter coordinates manually.');
-                    btn.disabled = false;
-                    btn.innerHTML = '<i class="bi bi-crosshair"></i> GPS';
-                },
-                { enableHighAccuracy: true, timeout: 10000 }
-            );
-        });
+        // Automatic check-in location. Guards cannot type coordinates (inputs are readonly);
+        // supervisors/admins keep editable inputs plus the GPS button as a manual fallback.
+        const isGuardUser = @(Model.IsSupervisorOrAdmin ? "false" : "true");
+        const autoLoc = (function () {
+            const latEl = document.getElementById('CheckInForm_Latitude');
+            const lngEl = document.getElementById('CheckInForm_Longitude');
+            const statusText = document.getElementById('locStatusText');
+            const retryBtn = document.getElementById('locRetryBtn');
+            const gpsBtn = document.getElementById('getLocBtn');
+            const MAX_AGE_MS = 2 * 60 * 1000;
+            const WATCH_MS = 8000;
+            let best = null;          // { lat, lng, acc, at }
+            let busy = false;
+            let watchId = null;
+            let callbacks = [];
+
+            function setStatus(kind, html) {
+                if (!statusText) return;
+                statusText.className = kind === 'ok' ? 'text-success' : kind === 'err' ? 'text-danger' : 'text-info';
+                statusText.innerHTML = html;
+                if (retryBtn) retryBtn.style.display = (kind === 'loading') ? 'none' : '';
+                if (retryBtn) retryBtn.innerHTML = kind === 'ok'
+                    ? '<i class="bi bi-arrow-clockwise me-1"></i>Refresh'
+                    : '<i class="bi bi-arrow-clockwise me-1"></i>Retry';
+            }
+
+            function apply(pos) {
+                const c = pos.coords;
+                if (best && best.at > Date.now() - MAX_AGE_MS && c.accuracy >= best.acc) return;
+                best = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, at: Date.now() };
+                if (latEl) latEl.value = best.lat.toFixed(7);
+                if (lngEl) lngEl.value = best.lng.toFixed(7);
+                setStatus('ok', '<i class="bi bi-geo-alt-fill me-1"></i>Location captured (&plusmn;' + Math.round(best.acc) + ' m)'
+                    + (isGuardUser ? '' : (' <span class="text-muted ms-1" style="font-size:.72rem;">' + best.lat.toFixed(5) + ', ' + best.lng.toFixed(5) + '</span>')));
+            }
+
+            function finish(ok) {
+                busy = false;
+                if (gpsBtn) { gpsBtn.disabled = false; gpsBtn.innerHTML = ok ? '<i class="bi bi-check-circle-fill text-success"></i> GPS' : '<i class="bi bi-crosshair"></i> GPS'; }
+                if (!ok) {
+                    setStatus('err', '<i class="bi bi-exclamation-triangle-fill me-1"></i>Location not available. Turn on GPS/location and allow it for this site.'
+                        + (isGuardUser ? '' : ' You can enter coordinates manually.'));
+                }
+                const cbs = callbacks; callbacks = [];
+                cbs.forEach(cb => { try { cb(ok); } catch (e) { } });
+            }
+
+            function improveWithWatch() {
+                if (watchId !== null) return;
+                try {
+                    watchId = navigator.geolocation.watchPosition(apply, () => { }, { enableHighAccuracy: true, maximumAge: 0, timeout: WATCH_MS });
+                    setTimeout(() => { if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; } }, WATCH_MS);
+                } catch (e) { watchId = null; }
+            }
+
+            function acquire(cb) {
+                if (cb) callbacks.push(cb);
+                if (busy) return;
+                if (!navigator.geolocation) {
+                    setStatus('err', '<i class="bi bi-exclamation-triangle-fill me-1"></i>Location not available. This browser does not support location.');
+                    finish(false); return;
+                }
+                busy = true;
+                best = null;
+                setStatus('loading', '<span class="spinner-border spinner-border-sm me-1"></span>Getting your location...');
+                if (gpsBtn) { gpsBtn.disabled = true; gpsBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+                navigator.geolocation.getCurrentPosition(
+                    pos => { apply(pos); finish(true); improveWithWatch(); },
+                    err => {
+                        if (err && err.code === 1) { finish(false); return; } // permission denied
+                        // High accuracy failed/timed out: fall back to a low-accuracy fix.
+                        navigator.geolocation.getCurrentPosition(
+                            pos => { apply(pos); finish(true); improveWithWatch(); },
+                            () => finish(false),
+                            { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+                        );
+                    },
+                    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+                );
+            }
+
+            function hasFix() {
+                const lat = parseFloat(((latEl && latEl.value) || '').replace(',', '.'));
+                const lng = parseFloat(((lngEl && lngEl.value) || '').replace(',', '.'));
+                return isFinite(lat) && isFinite(lng);
+            }
+            function isStale() { return !best || (Date.now() - best.at) > MAX_AGE_MS; }
+
+            if (retryBtn) retryBtn.addEventListener('click', () => acquire());
+            if (gpsBtn) gpsBtn.addEventListener('click', () => acquire());
+
+            return { acquire, hasFix, isStale, isBusy: () => busy };
+        })();
 
         let mediaStream = null;
         const video = document.getElementById('cameraVideo');
@@ -593,8 +684,10 @@
                 return;
             }
 
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
+            // Cap size to save storage (max 1280px wide) without visible quality loss
+            const scale = Math.min(1, 1280 / video.videoWidth);
+            canvas.width = Math.round(video.videoWidth * scale);
+            canvas.height = Math.round(video.videoHeight * scale);
             const ctx = canvas.getContext('2d');
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -603,7 +696,7 @@
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
             ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
             if (!dataUrl || dataUrl.length < 2000) {
                 alert('Captured photo was empty or too small. Please retake.');
                 return;
@@ -665,6 +758,30 @@
                     if (btnStart) btnStart.focus();
                     return false;
                 }
+                if (isGuardUser) {
+                    if (!autoLoc.hasFix()) {
+                        e.preventDefault();
+                        alert('Waiting for your location... Turn on GPS/location and allow it for this site, then try again.');
+                        autoLoc.acquire();
+                        return false;
+                    }
+                    if (autoLoc.isStale() && !checkInForm.dataset.locRefreshed) {
+                        // Fix is older than ~2 minutes: refresh once, then submit.
+                        e.preventDefault();
+                        const submitBtn = document.getElementById('btnSubmitCheckIn');
+                        if (submitBtn) submitBtn.disabled = true;
+                        autoLoc.acquire(ok => {
+                            if (submitBtn) submitBtn.disabled = false;
+                            if (ok) {
+                                checkInForm.dataset.locRefreshed = '1';
+                                if (checkInForm.requestSubmit) checkInForm.requestSubmit(submitBtn || undefined); else checkInForm.submit();
+                            } else {
+                                alert('Waiting for your location... Turn on GPS/location and allow it for this site, then try again.');
+                            }
+                        });
+                        return false;
+                    }
+                }
             });
         }
 
@@ -683,15 +800,10 @@
         window.addEventListener('DOMContentLoaded', () => {
             const latInput = document.getElementById('CheckInForm_Latitude');
             const lngInput = document.getElementById('CheckInForm_Longitude');
-            if (latInput && !latInput.value && navigator.geolocation) {
-                navigator.geolocation.getCurrentPosition(
-                    pos => {
-                        latInput.value = pos.coords.latitude.toFixed(7);
-                        lngInput.value = pos.coords.longitude.toFixed(7);
-                    },
-                    () => { },
-                    { enableHighAccuracy: false, timeout: 5000 }
-                );
+            if (latInput && lngInput) {
+                // Always take a fresh high-accuracy fix on load (guards can't type coordinates).
+                if (isGuardUser) { latInput.value = ''; lngInput.value = ''; }
+                autoLoc.acquire();
             }
         });
 

@@ -23,12 +23,12 @@ namespace Security_firm_project.Services
         public static string DetailLink(int id) => $"/Incidents/Detail?id={id}";
 
         public static string RoleOf(ClaimsPrincipal u) =>
-            u.IsInRole("Admin") ? "Admin" : u.IsInRole("Supervisor") ? "Supervisor" : u.IsInRole("Guard") ? "Guard" : "User";
+            u.IsInRole("Admin") || u.IsInRole("OpsAdmin") ? "Admin" : u.IsInRole("Supervisor") ? "Supervisor" : u.IsInRole("Guard") ? "Guard" : "User";
 
         public static string NameOf(ClaimsPrincipal u) => (u.FindFirstValue(ClaimTypes.Name) ?? u.Identity?.Name ?? "Unknown").Trim();
 
         /// <summary>Critical incidents can only be resolved by an Admin.</summary>
-        public static bool CanResolve(ClaimsPrincipal u, DigitalOB e) => !IsCritical(e) || u.IsInRole("Admin");
+        public static bool CanResolve(ClaimsPrincipal u, DigitalOB e) => !IsCritical(e) || u.IsInRole("Admin") || u.IsInRole("OpsAdmin");
         public const string OnlyAdminResolves = "Critical incidents can only be resolved by an admin. Post an update or recommend resolve instead.";
 
         /// <summary>Guard party = assigned guard or the reporter.</summary>

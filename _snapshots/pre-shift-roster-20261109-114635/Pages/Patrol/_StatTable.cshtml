@@ -1,0 +1,17 @@
+@model (string Title, List<Security_firm_project.Pages.Patrol.HistoryModel.Stat> Rows)
+<div class="card h-100">
+    <div class="card-header small">@Model.Title</div>
+    <div class="table-responsive"><table class="table table-sm mb-0 pt-table">
+        <thead><tr><th>Name</th><th class="text-end">Rounds</th><th class="text-end" title="Every checkpoint visited (on time or late)">Complete</th><th class="text-end">On time</th><th class="text-end">Points</th></tr></thead>
+        <tbody>
+        @foreach (var s in Model.Rows)
+        {
+            var cls = s.CompletionRate >= 90 ? "text-success" : s.CompletionRate >= 70 ? "text-warning" : "text-danger";
+            <tr><td class="text-truncate" style="max-width:160px">@s.Key</td><td class="text-end">@s.Rounds</td>
+                <td class="text-end fw-semibold @cls">@s.CompletionRate.ToString("0")%</td><td class="text-end">@s.OnTimeRate.ToString("0")%</td>
+                <td class="text-end">@s.PointsDone/@s.PointsTotal</td></tr>
+        }
+        @if (!Model.Rows.Any()) { <tr><td colspan="5" class="text-secondary">No finished rounds.</td></tr> }
+        </tbody>
+    </table></div>
+</div>

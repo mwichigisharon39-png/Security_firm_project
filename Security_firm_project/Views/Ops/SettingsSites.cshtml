@@ -1,0 +1,44 @@
+@model List<Site>
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Sites";
+    var zones = ViewBag.Zones as List<Zone> ?? new();
+}
+<p class="mb-1"><a href="/Ops/Settings" class="ops-muted">&larr; Settings</a></p>
+<h1>Sites</h1>
+<p class="ops-sub">Assign a zone and set day / night guard requirements. Creating a brand-new site (address and geofence) is not on this portal — that still lives on the staff site form, which is not opened to Operations Admin.</p>
+<div class="ops-card">
+    <table class="ops-table">
+        <thead><tr><th>Site</th><th>Current region / zone</th><th>Zone &amp; requirements</th></tr></thead>
+        <tbody>
+        @foreach (var s in Model)
+        {
+            <tr>
+                <td>
+                    <div>@s.Name</div>
+                    <div class="ops-muted" style="font-size:.75rem;">@s.Address</div>
+                </td>
+                <td>@(s.Zone?.Region?.Name ?? "Unassigned") · @(s.Zone?.Name ?? "Unassigned")</td>
+                <td>
+                    <form method="post" action="/Ops/Settings/Sites/Edit" class="ops-filters" style="margin:0;">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="siteId" value="@s.Id" />
+                        <select class="form-select" name="zoneId">
+                            <option value="">Unassigned</option>
+                            @foreach (var z in zones)
+                            { <option value="@z.Id" selected="@(s.ZoneId == z.Id ? "selected" : null)">@z.Name</option> }
+                        </select>
+                        <input class="form-control" type="number" min="0" max="50" name="dayGuardsRequired" value="@s.DayGuardsRequired" title="Day guards required" style="width:6rem;" />
+                        <input class="form-control" type="number" min="0" max="50" name="nightGuardsRequired" value="@s.NightGuardsRequired" title="Night guards required" style="width:6rem;" />
+                        <button type="submit" class="ops-btn-ghost" style="padding:4px 10px;font-size:.8rem;">Save</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        @if (Model.Count == 0)
+        {
+            <tr><td colspan="3" class="ops-muted">No sites in this organisation.</td></tr>
+        }
+        </tbody>
+    </table>
+</div>

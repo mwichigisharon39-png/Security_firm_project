@@ -1,0 +1,188 @@
+﻿@page
+@model Security_firm_project.Pages.Admin.ReportsModel
+@{
+    ViewData["Title"] = "Reports";
+    if (Model.Print) { Layout = null; }
+    var d = Model.Def;
+}
+@if (Model.Print)
+{
+    <!DOCTYPE html>
+    <html><head><meta charset="utf-8" /><title>@d.Title report</title>
+    <style>body{font-family:Arial,sans-serif;font-size:11px;margin:16px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:3px 5px;text-align:left;vertical-align:top}th{background:#eee}.sum span{display:inline-block;border:1px solid #ccc;padding:3px 8px;margin:0 6px 6px 0}@@media print{.noprint{display:none}}</style>
+    </head><body>
+    <div class="noprint" style="margin-bottom:8px"><button onclick="window.print()">Print / Save as PDF</button> <a href="?@Model.QueryString()">Back</a></div>
+    <h2 style="margin:0">@d.Title report@(Model.SavedName != null ? " - " + Model.SavedName : "")</h2>
+    <p>Generated @Security_firm_project.Services.KenyaTime.Now().ToString("yyyy-MM-dd HH:mm") EAT
+        @if (Model.From != null || Model.To != null) { <text> | Period: @(Model.From?.ToString("yyyy-MM-dd") ?? "start") to @(Model.To?.ToString("yyyy-MM-dd") ?? "today")</text> }
+        @if (!string.IsNullOrEmpty(Model.Status)) { <text> | Status: @Model.Status</text> }
+        @if (!string.IsNullOrEmpty(Model.Kind)) { <text> | @d.KindLabel: @Model.Kind</text> }
+        @if (!string.IsNullOrEmpty(Model.Guard)) { <text> | Guard: @Model.Guard</text> }
+    </p>
+    <div class="sum">@foreach (var s in Model.Summary) { <span>@s.Label@(s.Count >= 0 ? ": " + s.Count : "")</span> }</div>
+    <table><thead><tr>@foreach (var c in Model.ShownCols) { <th>@c.Label</th> }</tr></thead>
+    <tbody>@foreach (var r in Model.Rows) { <tr>@foreach (var c in Model.ShownCols) { <td>@r.GetValueOrDefault(c.Key, "")</td> }</tr> }</tbody></table>
+    @if (Model.Truncated) { <p>Only the first @ReportsModel.MaxRows rows are shown; narrow the filters.</p> }
+    <script>window.addEventListener('load', function () { window.print(); });</script>
+    </body></html>
+    return;
+}
+
+<h3 class="mb-3"><i class="bi bi-bar-chart-line me-2"></i>Reports</h3>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2">@Model.StatusMessage</div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-9">
+        <ul class="nav nav-pills mb-3 flex-wrap">
+            @foreach (var def in ReportsModel.Defs.Values)
+            {
+                <li class="nav-item"><a class="nav-link @(def.Key == d.Key ? "active" : "")" href="/Admin/Reports?type=@def.Key">@def.Title</a></li>
+            }
+        </ul>
+
+        <form method="get" class="card card-body mb-3" id="reportFilters">
+            <input type="hidden" name="type" value="@d.Key" />
+            <input type="hidden" name="run" value="true" />
+            <div class="row g-2">
+                <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">@d.DateLabel from</label><input type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+                <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">to</label><input type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+                @if (d.HasZone || d.HasSite)
+                {
+                    <div class="col-sm-6 col-md-3" data-cascade-group="rpt"><label class="form-label small mb-0">Region</label>
+                        <select name="regionId" data-cascade="region" data-cascade-group="rpt" class="form-select form-select-sm">
+                            <option value="">All regions</option>
+                            <option value="0" selected="@(Model.RegionId == 0)">Unassigned</option>
+                            @foreach (var r in Model.Regions) { <option value="@r.Id" selected="@(Model.RegionId == r.Id)">@r.Name</option> }
+                        </select></div>
+                }
+                @if (d.HasZone)
+                {
+                    <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">Zone</label>
+                        <select name="zoneId" data-cascade="zone" data-cascade-group="rpt" class="form-select form-select-sm"><option value="">All zones</option>
+                            @foreach (var z in Model.Zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")" selected="@(Model.ZoneId == z.Id)">@z.Name</option> }
+                        </select></div>
+                }
+                @if (d.HasSite)
+                {
+                    <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">Site</label>
+                        <select name="siteId" data-cascade="site" data-cascade-group="rpt" class="form-select form-select-sm"><option value="">All sites</option>
+                            @foreach (var s in Model.Sites) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))" selected="@(Model.SiteId == s.Id)">@s.Name</option> }
+                        </select></div>
+                }
+                @if (d.HasGuard)
+                {
+                    <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">@(d.Key == "visitors" ? "Logged by guard" : "Guard")</label>
+                        <select name="guard" class="form-select form-select-sm"><option value="">All guards</option>
+                            @foreach (var g in Model.Guards) { <option value="@g" selected="@(Model.Guard == g)">@g</option> }
+                        </select></div>
+                }
+                @if (d.Statuses.Length > 0)
+                {
+                    <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">Status</label>
+                        <select name="status" class="form-select form-select-sm"><option value="">Any status</option>
+                            @foreach (var s in d.Statuses) { <option value="@s" selected="@(Model.Status == s)">@s</option> }
+                        </select></div>
+                }
+                @if (Model.KindOptions.Count > 0)
+                {
+                    <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">@d.KindLabel</label>
+                        <select name="kind" class="form-select form-select-sm"><option value="">All</option>
+                            @foreach (var k in Model.KindOptions) { <option value="@k" selected="@(Model.Kind == k)">@k</option> }
+                        </select></div>
+                }
+            </div>
+            <details class="mt-2" @(Model.Cols.Count > 0 ? "open" : "")>
+                <summary class="small fw-semibold">Columns</summary>
+                <div class="d-flex flex-wrap gap-3 mt-1">
+                    @foreach (var c in d.Cols)
+                    {
+                        <label class="form-check small mb-0"><input type="checkbox" class="form-check-input" name="cols" value="@c.Key" checked="@Model.ShownCols.Any(x => x.Key == c.Key)" /> @c.Label</label>
+                    }
+                </div>
+            </details>
+            <div class="mt-2 d-flex gap-2 flex-wrap">
+                <button class="btn btn-sm btn-primary"><i class="bi bi-play-fill me-1"></i>Run report</button>
+                <a class="btn btn-sm btn-outline-secondary" href="/Admin/Reports?type=@d.Key">Reset</a>
+                @if (Model.Run)
+                {
+                    <a class="btn btn-sm btn-outline-success" href="/Admin/Reports?handler=Csv&@Model.QueryString()"><i class="bi bi-filetype-csv me-1"></i>Export CSV</a>
+                    <a class="btn btn-sm btn-outline-dark" target="_blank" href="/Admin/Reports?@Model.QueryString("print=true")"><i class="bi bi-printer me-1"></i>Print / PDF</a>
+                }
+            </div>
+        </form>
+
+        @if (Model.Run)
+        {
+            <form method="post" asp-page-handler="Save" class="d-flex gap-2 mb-3">
+                <input type="hidden" name="type" value="@d.Key" />
+                <input type="hidden" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" />
+                <input type="hidden" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" />
+                <input type="hidden" name="siteId" value="@Model.SiteId" />
+                <input type="hidden" name="zoneId" value="@Model.ZoneId" />
+            <input type="hidden" name="regionId" value="@Model.RegionId" />
+                <input type="hidden" name="guard" value="@Model.Guard" />
+                <input type="hidden" name="status" value="@Model.Status" />
+                <input type="hidden" name="kind" value="@Model.Kind" />
+                @foreach (var c in Model.ShownCols) { <input type="hidden" name="cols" value="@c.Key" /> }
+                <input name="SaveName" maxlength="120" required class="form-control form-control-sm" style="max-width:280px" placeholder="Save this setup as..." value="@Model.SavedName" />
+                <button class="btn btn-sm btn-outline-primary"><i class="bi bi-save me-1"></i>Save report</button>
+            </form>
+
+            <div class="d-flex flex-wrap gap-2 mb-2" id="reportSummary">
+                @foreach (var s in Model.Summary)
+                {
+                    <span class="badge bg-light text-dark border fs-6 fw-normal">@s.Label@if (s.Count >= 0) {<text>: <strong>@s.Count</strong></text>}</span>
+                }
+            </div>
+            @if (Model.Truncated) { <div class="alert alert-warning py-1 small">Only the first @ReportsModel.MaxRows rows are shown; narrow the filters.</div> }
+            @if (!Model.Rows.Any())
+            {
+                <p class="text-muted">No records match these filters.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped align-middle small" id="reportTable">
+                        <thead><tr>@foreach (var c in Model.ShownCols) { <th class="text-nowrap">@c.Label</th> }</tr></thead>
+                        <tbody>
+                        @foreach (var r in Model.Rows)
+                        {
+                            <tr>@foreach (var c in Model.ShownCols) { <td>@r.GetValueOrDefault(c.Key, "")</td> }</tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+        else
+        {
+            <p class="text-muted">Choose filters and columns, then run the report.</p>
+        }
+    </div>
+
+    <div class="col-lg-3">
+        <div class="card">
+            <div class="card-header py-2 fw-semibold"><i class="bi bi-bookmark me-1"></i>Saved reports</div>
+            <ul class="list-group list-group-flush">
+                @if (!Model.SavedReports.Any()) { <li class="list-group-item small text-muted">None yet.</li> }
+                @foreach (var s in Model.SavedReports)
+                {
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-1">
+                        <span class="small">
+                            <a href="/Admin/Reports?saved=@s.Id">@s.Name</a><br />
+                            <span class="text-muted">@(ReportsModel.Defs.TryGetValue(s.ReportType, out var sd) ? sd.Title : s.ReportType)</span>
+                        </span>
+                        <form method="post" asp-page-handler="Delete" asp-route-id="@s.Id" onsubmit="return confirm('Delete this saved report?');">
+                            <button class="btn btn-sm btn-link text-danger p-0" title="Delete"><i class="bi bi-trash"></i></button>
+                        </form>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+</div>
+
+<script src="~/js/region-cascade.js" asp-append-version="true"></script>

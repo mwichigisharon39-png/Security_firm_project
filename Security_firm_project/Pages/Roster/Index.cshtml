@@ -1,0 +1,200 @@
+@page
+@model Security_firm_project.Pages.Roster.IndexModel
+@{
+    ViewData["Title"] = "Shift Roster";
+    var day = (Model.Date ?? DateTime.Today).ToString("yyyy-MM-dd");
+}
+<div class="container-fluid py-3" style="max-width:1100px;">
+    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+        <div>
+            <h1 class="h4 mb-0"><i class="bi bi-calendar2-week me-2 text-info"></i>Shift Roster</h1>
+            <div class="text-secondary small">Assign one or many guards to a site for a single day and shift. Permanent home site is never changed. Min rest between shifts: <strong>@Model.MinRestHours h</strong>.</div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.StatusMessage))
+    {
+        <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2">@Model.StatusMessage</div>
+    }
+
+    <form method="get" class="card border-secondary mb-3" data-cascade-group="roster" id="rosterFilter">
+        <div class="card-body row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label small mb-0">Region</label>
+                <select name="RegionId" class="form-select form-select-sm" data-cascade="region" data-cascade-group="roster">
+                    <option value="">All</option>
+                    <option value="0">Unassigned</option>
+                    @foreach (var r in Model.Regions)
+                    {
+                        <option value="@r.Id" selected="@(Model.RegionId == r.Id)">@r.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-0">Zone</label>
+                <select name="ZoneId" class="form-select form-select-sm" data-cascade="zone" data-cascade-group="roster">
+                    <option value="">All</option>
+                    <option value="0" data-region="0">Standalone</option>
+                    @foreach (var z in Model.Zones)
+                    {
+                        <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")" selected="@(Model.ZoneId == z.Id)">@z.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-0">Site</label>
+                <select name="SiteId" class="form-select form-select-sm" data-cascade="site" data-cascade-group="roster" required>
+                    <option value="">Select site…</option>
+                    @foreach (var s in Model.Sites)
+                    {
+                        <option value="@s.Id"
+                                data-zone="@(s.ZoneId?.ToString() ?? "0")"
+                                data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))"
+                                selected="@(Model.SiteId == s.Id)">@s.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-0">Date (EAT)</label>
+                <input type="date" name="Date" value="@day" class="form-control form-control-sm" required />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-0">Shift</label>
+                <select name="ShiftName" class="form-select form-select-sm">
+                    @foreach (var sl in Model.Slots)
+                    {
+                        <option value="@sl.Name" selected="@(string.Equals(Model.ShiftName, sl.Name, StringComparison.OrdinalIgnoreCase))">@sl.Display</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-1">
+                <button type="submit" class="btn btn-sm btn-info w-100">Load</button>
+            </div>
+        </div>
+    </form>
+
+    @if (Model.SiteId is int sid && Model.Candidates.Count > 0)
+    {
+        <form method="post" asp-page-handler="Assign" class="card border-info mb-3">
+            <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-people me-1"></i>Assign guards — searchable multi-select</span>
+                <input type="search" id="guardSearch" class="form-control form-control-sm" style="max-width:220px;" placeholder="Search guards…" autocomplete="off" />
+            </div>
+            <div class="card-body p-0">
+                <input type="hidden" name="siteId" value="@sid" />
+                <input type="hidden" name="shiftName" value="@Model.ShiftName" />
+                <input type="hidden" name="date" value="@day" />
+                <div class="table-responsive" style="max-height:340px;overflow:auto;">
+                    <table class="table table-sm table-hover mb-0 align-middle" id="guardTable">
+                        <thead class="sticky-top bg-dark">
+                            <tr>
+                                <th style="width:2rem;"></th>
+                                <th>Guard</th>
+                                <th>Home site</th>
+                                <th>Status</th>
+                                <th>Detail</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var g in Model.Candidates)
+                        {
+                            var badge = g.Status switch
+                            {
+                                "Free" => "bg-success",
+                                "OnDuty" => "bg-primary",
+                                "Covering" => "bg-info text-dark",
+                                "AlreadyRostered" => "bg-secondary",
+                                "RestBlocked" => "bg-danger",
+                                "OnDutyElsewhere" => "bg-warning text-dark",
+                                _ => "bg-secondary"
+                            };
+                            <tr class="guard-row" data-name="@g.Name.ToLowerInvariant() @g.Id.ToLowerInvariant()">
+                                <td>
+                                    @if (g.Selectable)
+                                    {
+                                        <input type="checkbox" class="form-check-input" name="guardUserIds" value="@g.UserId" />
+                                    }
+                                    else
+                                    {
+                                        <input type="checkbox" class="form-check-input" disabled />
+                                    }
+                                </td>
+                                <td class="fw-semibold">@g.Name <span class="text-secondary small">@g.Id</span></td>
+                                <td class="small">@(g.HomeSite ?? "—")</td>
+                                <td><span class="badge @badge">@g.StatusLabel</span></td>
+                                <td class="small text-secondary">@g.Detail</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card-footer py-2 d-flex flex-wrap gap-2 align-items-center">
+                <div class="form-check me-2">
+                    <input class="form-check-input" type="checkbox" name="asCover" value="true" id="asCover" />
+                    <label class="form-check-label small" for="asCover">Also mark as temporary cover (writes Guard Cover OB + notifies)</label>
+                </div>
+                <input type="text" name="notes" class="form-control form-control-sm" style="max-width:280px;" placeholder="Optional note" maxlength="500" />
+                <button type="submit" class="btn btn-sm btn-success ms-auto"><i class="bi bi-check2-all me-1"></i>Assign selected</button>
+            </div>
+        </form>
+    }
+    else if (Model.SiteId == null)
+    {
+        <div class="text-secondary">Pick a site, date and shift, then Load.</div>
+    }
+
+    @if (Model.SiteId is int && Model.Rows.Count > 0)
+    {
+        <div class="card border-secondary">
+            <div class="card-header py-2"><i class="bi bi-list-ul me-1"></i>Roster for this site on @day</div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 align-middle">
+                    <thead><tr><th>Guard</th><th>Shift</th><th>Window</th><th>Cover</th><th>By</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var r in Model.Rows)
+                    {
+                        <tr>
+                            <td>@(r.GuardUser?.Username ?? r.GuardUser?.Email ?? $"#{r.GuardUserId}")</td>
+                            <td>@r.ShiftName</td>
+                            <td class="small">@r.StartTime.ToString(@"hh\:mm")–@r.EndTime.ToString(@"hh\:mm")</td>
+                            <td>@(r.IsCover ? "Yes" : "—")</td>
+                            <td class="small text-secondary">@r.CreatedBy</td>
+                            <td class="text-end">
+                                <form method="post" asp-page-handler="Remove" class="d-inline" onsubmit="return confirm('Remove this roster row?');">
+                                    <input type="hidden" name="id" value="@r.Id" />
+                                    <input type="hidden" name="siteId" value="@Model.SiteId" />
+                                    <input type="hidden" name="shiftName" value="@Model.ShiftName" />
+                                    <input type="hidden" name="date" value="@day" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0">Remove</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+    else if (Model.SiteId is int)
+    {
+        <div class="text-secondary small mt-2">No roster rows for this site on @day yet.</div>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/region-cascade.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            var q = document.getElementById('guardSearch');
+            if (!q) return;
+            q.addEventListener('input', function () {
+                var v = (q.value || '').toLowerCase().trim();
+                document.querySelectorAll('#guardTable .guard-row').forEach(function (tr) {
+                    var hay = tr.getAttribute('data-name') || '';
+                    tr.style.display = (!v || hay.indexOf(v) >= 0) ? '' : 'none';
+                });
+            });
+        })();
+    </script>
+}

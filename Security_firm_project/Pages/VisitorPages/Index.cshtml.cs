@@ -115,6 +115,10 @@ namespace Security_firm_project.Pages.VisitorPages
 
         public const int MaxPhotoBytes = 2 * 1024 * 1024;
 
+        /// <summary>Optional 'Upload existing photo' (gallery/file picker). Normally the browser compresses it into Photo/PhotoBase64 and clears this; it is only posted raw when that fails.</summary>
+        [BindProperty] public IFormFile? PhotoUpload { get; set; }
+        public const int MaxUploadBytes = 10 * 1024 * 1024;
+
         /// <summary>Extension from real image bytes (JPEG/PNG/WebP), else null.</summary>
         private static string? SniffImage(byte[] b)
         {
@@ -224,7 +228,7 @@ namespace Security_firm_project.Pages.VisitorPages
             var host = resolved?.Staff;
 
             // Optional photo (camera capture or file fallback): real image bytes only (JPEG/PNG/WebP), <= 2 MB.
-            string? ext = null; byte[]? photoBytes = null;
+            string? ext = null; byte[]? photoBytes = null; var photoLimit = MaxPhotoBytes;
             if (Photo != null && Photo.Length > 0)
             {
                 if (Photo.Length > MaxPhotoBytes) ModelState.AddModelError("Photo", "Photo must be 2 MB or smaller.");
@@ -247,10 +251,22 @@ namespace Security_firm_project.Pages.VisitorPages
                     catch (FormatException) { ModelState.AddModelError("Photo", "The captured photo could not be read. Retake it or log without a photo."); }
                 }
             }
+            else if (PhotoUpload != null && PhotoUpload.Length > 0)
+            {
+                photoLimit = MaxUploadBytes; // uncompressed upload (browser could not compress it)
+                if (PhotoUpload.Length > MaxUploadBytes) ModelState.AddModelError("Photo", "Uploaded photo must be 10 MB or smaller.");
+                else if (PhotoUpload.ContentType != null && !PhotoUpload.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) ModelState.AddModelError("Photo", "Uploaded file must be an image.");
+                else
+                {
+                    using var ms = new MemoryStream();
+                    await PhotoUpload.CopyToAsync(ms);
+                    photoBytes = ms.ToArray();
+                }
+            }
             if (photoBytes != null)
             {
                 ext = SniffImage(photoBytes);
-                if (photoBytes.Length > MaxPhotoBytes) ModelState.AddModelError("Photo", "Photo must be 2 MB or smaller.");
+                if (photoBytes.Length > photoLimit) ModelState.AddModelError("Photo", photoLimit == MaxPhotoBytes ? "Photo must be 2 MB or smaller." : "Uploaded photo must be 10 MB or smaller.");
                 else if (ext == null) ModelState.AddModelError("Photo", "Photo must be a JPG, PNG or WEBP image.");
             }
 

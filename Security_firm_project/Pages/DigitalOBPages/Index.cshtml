@@ -74,8 +74,8 @@
         <h2><i class="bi bi-journal-text me-2"></i>Digital Occurrence Book</h2>
         <p>All incident and routine log entries across sites</p>
     </div>
-    <button class="btn btn-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#newEntryForm">
-        <i class="bi bi-plus-lg me-1"></i>New Entry
+    <button class="btn btn-danger btn-sm" data-bs-toggle="collapse" data-bs-target="#newEntryForm" id="recordIncidentBtn" aria-controls="newEntryForm">
+        <i class="bi bi-plus-circle me-1"></i>Record incident
     </button>
 </div>
 
@@ -87,7 +87,7 @@
 }
 
 <!-- New Entry Form (collapsible) -->
-<div class="collapse mb-3" id="newEntryForm">
+<div class="collapse mb-3@(string.Equals(ViewContext.HttpContext.Request.Query["record"], "true", StringComparison.OrdinalIgnoreCase) ? " show" : "")" id="newEntryForm">
     <div class="panel">
         <div class="panel-hdr"><i class="bi bi-pencil-square me-1" style="color:#f38b1c;"></i>Log New Entry</div>
         <div class="p-3">
@@ -247,20 +247,25 @@
             }
         }
     </select>
-    <select name="FilterSiteId" class="form-select form-select-sm" style="max-width:200px;">
-        <option value="">All Sites</option>
-        @foreach (var item in Model.SiteList)
-        {
-            if (Model.FilterSiteId?.ToString() == item.Value)
-            {
-                <option value="@item.Value" selected>@item.Text</option>
-            }
-            else
-            {
-                <option value="@item.Value">@item.Text</option>
-            }
-        }
-    </select>
+    <div data-cascade-group="ob">
+                        <label class="form-label small mb-0">Region</label>
+                        <select data-cascade="region" data-cascade-group="ob" class="form-select form-select-sm mb-1">
+                            <option value="">All regions</option>
+                            <option value="0">Unassigned</option>
+                            @foreach (var r in Model.Regions) { <option value="@r.Id">@r.Name</option> }
+                        </select>
+                        <label class="form-label small mb-0">Zone</label>
+                        <select data-cascade="zone" data-cascade-group="ob" class="form-select form-select-sm mb-1">
+                            <option value="">All zones</option>
+                            <option value="0">Standalone</option>
+                            @foreach (var z in Model.Zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
+                        </select>
+                        <label class="form-label small mb-0">Site</label>
+                        <select name="FilterSiteId" data-cascade="site" data-cascade-group="ob" class="form-select form-select-sm" >
+                            <option value="">All sites</option>
+                            @foreach (var s in Model.FilterSites) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))" selected="@(Model.FilterSiteId == s.Id)">@s.Name</option> }
+                        </select>
+                        </div>
     <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-funnel me-1"></i>Filter</button>
     <a asp-page="./Index" class="btn btn-secondary btn-sm">Clear</a>
 </form>
@@ -617,3 +622,5 @@
 </script>
 }
 
+
+<script src="~/js/region-cascade.js" asp-append-version="true"></script>

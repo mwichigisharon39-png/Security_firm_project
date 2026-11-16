@@ -1,0 +1,27 @@
+@{
+    var tab = ViewData["PatrolTab"] as string ?? "setup";
+    string On(string k) => k == tab ? "is-on" : "";
+}
+<style>
+    .pt-tabs { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 14px; border-bottom:1px solid color-mix(in srgb, var(--rl-accent) 25%, transparent); }
+    .pt-tabs a { color:var(--rl-muted); font-weight:650; font-size:.86rem; padding:8px 12px; margin-bottom:-1px; border-bottom:2px solid transparent; text-decoration:none; }
+    .pt-tabs a:hover { color:var(--rl-fg); }
+    .pt-tabs a.is-on { color:var(--rl-fg); border-bottom-color:var(--rl-accent); }
+    .pt-edit { background:color-mix(in srgb, var(--rl-accent) 6%, transparent); }
+    .pt-edit-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; align-items:end; }
+    .pt-cp-pick { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:6px; }
+    .pt-cp-pick label { display:flex; align-items:center; gap:6px; padding:5px 8px; border:1px solid color-mix(in srgb, var(--rl-accent) 25%, transparent); border-radius:8px; font-size:.82rem; }
+    .pt-cp-pick input[type=number] { width:58px; margin-left:auto; }
+    .pt-actions { display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap; }
+    .pt-actions form { display:inline; }
+    .ops-btn-sm { padding:3px 9px !important; font-size:.78rem !important; }
+    .pt-danger { color:#e06c75 !important; border-color:color-mix(in srgb, #e06c75 60%, transparent) !important; }
+    tr.pt-missed td { background:color-mix(in srgb, #e06c75 10%, transparent); }
+    .pt-small { font-size:.75rem; }
+    .ops-badge.incomplete { background: color-mix(in srgb, #f0b35a 22%, transparent); color: #f0b35a; }
+</style>
+<nav class="pt-tabs" aria-label="Patrol pages">
+    <a class="@On("setup")" href="/Ops/Patrols"><i class="bi bi-signpost-split me-1"></i>Setup</a>
+    <a class="@On("today")" href="/Ops/Patrols/Today"><i class="bi bi-broadcast me-1"></i>Today</a>
+    <a class="@On("history")" href="/Ops/Patrols/History"><i class="bi bi-clock-history me-1"></i>History</a>
+</nav>

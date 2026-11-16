@@ -1,0 +1,83 @@
+@model Security_firm_project.Controllers.OpsComplaintDetailVm
+@using Security_firm_project.Services
+@using Security_firm_project.Controllers
+@{
+    Layout = "_OpsLayout";
+    var c = Model.Complaint;
+    ViewData["Title"] = "Complaint C-" + c.Id;
+    string Badge(string s) => s.ToLowerInvariant() switch { "in progress" => "inprogress", "closed" => "resolved", var x => x };
+    var tag = OpsComplaintsController.Tag(c.Id);
+}
+<p class="mb-1"><a href="/Ops/Complaints" class="ops-muted">&larr; All complaints</a></p>
+<h1>Complaint C-@c.Id</h1>
+<p class="ops-sub">Client complaint at @(c.Site?.Name ?? "site") · received @PatrolService.Eat(c.CreatedAt, "dd MMM yyyy HH:mm") EAT</p>
+
+<div class="ops-grid-2">
+    <div class="ops-card">
+        <h2>Complaint</h2>
+        <p><strong>Status:</strong> <span class="ops-badge @Badge(c.Status)">@c.Status</span></p>
+        <p><strong>Subject:</strong> @c.Subject</p>
+        <p style="white-space:pre-wrap;">@c.Description</p>
+        @if (!string.IsNullOrWhiteSpace(c.SiteChangeReason))
+        {
+            <p><strong>Site change reason:</strong> @c.SiteChangeReason</p>
+        }
+        <hr />
+        <h2>Site &amp; client</h2>
+        <table class="ops-table">
+            <tbody>
+                <tr><th style="width:9rem;">Site</th><td>@(c.Site?.Name ?? "—") <div class="ops-muted" style="font-size:.75rem;">@c.Site?.Address</div></td></tr>
+                <tr><th>Property</th><td>@if (c.Site?.Property != null) { <a href="/Ops/Properties/@c.Site.Property.Id">@c.Site.Property.Name</a> } else { <span class="ops-muted">Not linked to a property</span> }</td></tr>
+                <tr><th>Region / zone</th><td>@(c.Site?.Zone?.Region?.Name ?? "—") / @(c.Site?.Zone?.Name ?? "—")</td></tr>
+                <tr><th>Client login</th><td>@c.ClientUserId</td></tr>
+                @if (Model.Client != null)
+                {
+                    <tr><th>Client account</th><td>@(Model.Client.Username ?? Model.Client.Email) <div class="ops-muted" style="font-size:.75rem;">@Model.Client.Email · @Model.Client.PhoneNumber</div></td></tr>
+                }
+                @if (c.Site?.Property != null && (c.Site.Property.ContactName != null || c.Site.Property.ContactPhone != null || c.Site.Property.ContactEmail != null))
+                {
+                    <tr><th>Property contact</th><td>@c.Site.Property.ContactName <div class="ops-muted" style="font-size:.75rem;">@c.Site.Property.ContactPhone · @c.Site.Property.ContactEmail</div></td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="ops-card">
+        <h2>Update status</h2>
+        <form method="post" action="/Ops/Complaints/@c.Id/Status" class="mb-3">
+            @Html.AntiForgeryToken()
+            <label class="form-label" for="status">New status</label>
+            <select class="form-select mb-2" name="status" id="status">
+                @foreach (var st in OpsComplaintsController.ClientStatuses)
+                {
+                    <option value="@st" disabled="@(string.Equals(st, c.Status, StringComparison.OrdinalIgnoreCase) ? "disabled" : null)">@st@(string.Equals(st, c.Status, StringComparison.OrdinalIgnoreCase) ? " (current)" : "")</option>
+                }
+            </select>
+            <label class="form-label" for="statusNote">Note <span class="ops-muted">(required when resolving)</span></label>
+            <textarea class="form-control mb-2" name="note" id="statusNote" rows="3" maxlength="1000" placeholder="What was done, or the resolution"></textarea>
+            <button type="submit" class="ops-btn">Save status</button>
+        </form>
+        <form method="post" action="/Ops/Complaints/@c.Id/Note" class="mb-3">
+            @Html.AntiForgeryToken()
+            <label class="form-label" for="note">Add a note without changing status</label>
+            <textarea class="form-control mb-2" name="note" id="note" rows="2" maxlength="1000"></textarea>
+            <button type="submit" class="ops-btn-ghost">Add note</button>
+        </form>
+        <p class="ops-muted mb-0" style="font-size:.8rem;">The client sees the new status on their portal dashboard. Notes are kept in the history below (audit log).</p>
+    </div>
+</div>
+
+<div class="ops-card mt-3">
+    <h2>History</h2>
+    <table class="ops-table">
+        <thead><tr><th style="width:9rem;">When (EAT)</th><th>Who</th><th>What</th></tr></thead>
+        <tbody>
+            <tr><td>@PatrolService.Eat(c.CreatedAt, "dd MMM yyyy HH:mm")</td><td>@c.ClientUserId</td><td>Complaint submitted (Open)</td></tr>
+            @foreach (var h in Model.History)
+            {
+                var text = h.Detail.StartsWith(tag) ? h.Detail.Substring(tag.Length).Trim() : h.Detail;
+                <tr><td>@PatrolService.Eat(h.Timestamp, "dd MMM yyyy HH:mm")</td><td>@h.Actor</td><td><strong>@h.Action.Replace("Client Complaint ", "")</strong> · @text</td></tr>
+            }
+        </tbody>
+    </table>
+</div>

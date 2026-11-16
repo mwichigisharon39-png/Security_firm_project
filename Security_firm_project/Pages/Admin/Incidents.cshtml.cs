@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +13,8 @@ namespace Security_firm_project.Pages.Admin
     /// Tabs: Open, Awaiting verification, Resolved. All actions live on /Incidents/Detail.
     /// Only EntryType "Incident"; OB complaints are on /Admin/Complaints.
     /// </summary>
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Office")]
+[HasPermission(PermissionKeys.ObView)]
     public class IncidentsModel : PageModel
     {
         private readonly Security_firm_projectContext _db;
@@ -40,8 +41,12 @@ namespace Security_firm_project.Pages.Admin
         public int OverdueCount { get; set; }
         public int ResolvedCount { get; set; }
         public List<Site> Sites { get; set; } = new();
+        public List<Zone> Zones { get; set; } = new();
+        public List<Region> Regions { get; set; } = new();
         public List<string> Categories { get; set; } = new();
-        public bool MoreFiltersUsed => !string.IsNullOrEmpty(Guard) || SiteId != null || !string.IsNullOrEmpty(Category) || From != null || To != null;
+        public List<string> PriorityOptions { get; set; } = new();
+        public bool MoreFiltersUsed => !string.IsNullOrEmpty(Guard) || SiteId != null;
+        public bool AnyFilterUsed => !string.IsNullOrEmpty(Q) || !string.IsNullOrEmpty(Priority) || !string.IsNullOrEmpty(Category) || From != null || To != null || MoreFiltersUsed;
         public const int MaxRows = 300;
 
         private static int Rank(string? p) => p?.ToLower() switch { "critical" => 0, "high" => 1, "medium" => 2, _ => 3 };
@@ -63,8 +68,13 @@ namespace Security_firm_project.Pages.Admin
             OverdueCount = await all.CountAsync(o => o.Status == "Resolved" && o.VerificationStatus == IncidentVerification.Pending && o.FollowUpDueAt != null && o.FollowUpDueAt < now);
             ResolvedCount = await all.CountAsync(o => o.Status == "Resolved" && (o.VerificationStatus == null || o.VerificationStatus != IncidentVerification.Pending));
 
-            Sites = await _db.Site.Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).ToListAsync();
+            Sites = await _db.Site.Include(s => s.Zone).Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).ToListAsync();
+            Zones = await _db.Zones.Where(z => z.OrganizationId == orgId).OrderBy(z => z.Name).ToListAsync();
+            Regions = await _db.Regions.Where(r => r.OrganizationId == orgId && r.IsActive).OrderBy(r => r.Name).ToListAsync();
             Categories = await all.Select(o => o.IncidentType).Distinct().OrderBy(x => x).ToListAsync();
+            PriorityOptions = (await all.Where(o => o.Priority != null && o.Priority != "").Select(o => o.Priority).Distinct().ToListAsync())
+                .OrderBy(Rank).ThenBy(p => p).ToList();
+            if (From is DateTime fd && To is DateTime td && fd.Date > td.Date) { From = td; To = fd; }
 
             var q = Tab switch
             {

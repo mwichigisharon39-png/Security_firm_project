@@ -1,0 +1,445 @@
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Security_firm_project.Data;
+using Security_firm_project.Models;
+
+namespace Security_firm_project.Services
+{
+    /// <summary>
+    /// Per-day shift roster: assign one or many guards to a site+shift without changing User.AssignedSite.
+    /// Hard-blocks double-booking (same date+shift) and back-to-back shifts without MinRestHours rest.
+    /// </summary>
+    public static class ShiftRoster
+    {
+        public const string NotifType = "ShiftRoster";
+        public const int DefaultMinRestHours = 8;
+        public const string ConfigKey = "Roster:MinRestHours";
+
+        public static int MinRestHours(IConfiguration? config)
+        {
+            var v = config?.GetValue<int?>(ConfigKey);
+            return v is int h && h >= 0 ? h : DefaultMinRestHours;
+        }
+
+        public sealed class GuardStatus
+        {
+            public int UserId { get; set; }
+            public string Id { get; set; } = "";
+            public string Name { get; set; } = "";
+            public string? HomeSite { get; set; }
+            /// <summary>Free | OnDuty | OnDutyElsewhere | Covering | AlreadyRostered | RestBlocked</summary>
+            public string Status { get; set; } = "Free";
+            public string StatusLabel { get; set; } = "Free";
+            public string? Detail { get; set; }
+            public bool Selectable { get; set; } = true;
+            public User User { get; set; } = null!;
+        }
+
+        public sealed class SlotInfo
+        {
+            public string Name { get; set; } = "";
+            public TimeSpan Start { get; set; }
+            public TimeSpan End { get; set; }
+            public string Display => $"{Name} ({Start:hh\\:mm}–{End:hh\\:mm}" + (End <= Start ? " next day)" : ")");
+        }
+
+        private static string ActorOf(ClaimsPrincipal u) =>
+            u.FindFirstValue(ClaimTypes.Name) ?? u.Identity?.Name ?? "Unknown";
+
+        /// <summary>Shift slots available on an EAT date (holiday / day-of-week / default Day+Night).</summary>
+        public static async Task<List<SlotInfo>> SlotsForDateAsync(Security_firm_projectContext db, int orgId, DateTime eatDate)
+        {
+            var day = eatDate.Date;
+            var schedule = orgId > 0
+                ? await db.ShiftSchedules.AsNoTracking().FirstOrDefaultAsync(s => s.OrganizationId == orgId)
+                : null;
+            schedule ??= new ShiftSchedule();
+
+            var holiday = orgId > 0
+                ? await db.Holidays.AsNoTracking().Include(h => h.Shifts)
+                    .FirstOrDefaultAsync(h => h.OrganizationId == orgId && h.Date == day)
+                : null;
+
+            var dayShifts = orgId > 0
+                ? await db.ShiftDefinitions.AsNoTracking()
+                    .Where(s => s.OrganizationId == orgId && s.DayOfWeek == day.DayOfWeek && s.HolidayId == null)
+                    .OrderBy(s => s.DisplayOrder).ThenBy(s => s.StartTime).ToListAsync()
+                : new List<ShiftDefinition>();
+
+            // Reuse ShiftResolver slot picking without needing "now".
+            var fakeNow = day.Add(schedule.DayStart.Add(TimeSpan.FromHours(1)));
+            var current = ShiftResolver.EvaluateAdvanced(schedule, holiday, dayShifts, fakeNow);
+            var slots = current.AvailableShifts?.ToList() ?? new List<ShiftResolver.ShiftSlotOption>
+            {
+                new("Day", schedule.DayStart, schedule.DayEnd),
+                new("Night", schedule.NightStart, schedule.NightEnd)
+            };
+            return slots.Select(s => new SlotInfo { Name = s.Name, Start = s.Start, End = s.End }).ToList();
+        }
+
+        public static SlotInfo? FindSlot(IEnumerable<SlotInfo> slots, string? name) =>
+            slots.FirstOrDefault(s => string.Equals(s.Name, (name ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>Absolute EAT interval for a roster row (handles overnight).</summary>
+        public static (DateTime Start, DateTime End) Interval(DateTime eatDate, TimeSpan start, TimeSpan end)
+        {
+            var day = eatDate.Date;
+            var s = day + start;
+            var e = end > start ? day + end : day.AddDays(1) + end;
+            return (s, e);
+        }
+
+        /// <summary>Hours of rest between two intervals; negative/zero means overlap or back-to-back.</summary>
+        public static double RestHoursBetween((DateTime Start, DateTime End) a, (DateTime Start, DateTime End) b)
+        {
+            // Order so a ends before b starts when possible.
+            if (a.Start > b.Start) (a, b) = (b, a);
+            if (b.Start < a.End) return (b.Start - a.End).TotalHours; // overlap → negative
+            return (b.Start - a.End).TotalHours;
+        }
+
+        public static string? RestConflictMessage(
+            IEnumerable<ShiftAssignment> existing,
+            DateTime eatDate,
+            string shiftName,
+            TimeSpan start,
+            TimeSpan end,
+            int minRestHours)
+        {
+            var neu = Interval(eatDate, start, end);
+            foreach (var row in existing)
+            {
+                if (string.Equals(row.ShiftName, shiftName, StringComparison.OrdinalIgnoreCase)
+                    && row.Date.Date == eatDate.Date)
+                    return $"Already rostered for {row.ShiftName} on {eatDate:yyyy-MM-dd} (site #{row.SiteId}).";
+
+                var old = Interval(row.Date, row.StartTime, row.EndTime);
+                var gap = RestHoursBetween(old, neu);
+                if (gap < minRestHours)
+                {
+                    var siteBit = row.Site != null ? $" at {row.Site.Name}" : "";
+                    return $"Needs at least {minRestHours}h rest after {row.ShiftName} on {row.Date:yyyy-MM-dd}{siteBit} "
+                         + $"(only {Math.Max(0, gap):0.#}h between shifts).";
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Guards expected on duty at a site for a date+shift: roster rows if any exist for that site/date/shift;
+        /// otherwise home AssignedSite guards (legacy behaviour).
+        /// </summary>
+        public static async Task<List<User>> ExpectedGuardsAsync(
+            Security_firm_projectContext db, Site site, DateTime eatDate, string shiftName)
+        {
+            var day = eatDate.Date;
+            var shift = (shiftName ?? "Day").Trim();
+            var rostered = await db.ShiftAssignments.AsNoTracking()
+                .Include(a => a.GuardUser)
+                .Where(a => a.SiteId == site.Id && a.Date == day
+                    && a.ShiftName.ToLower() == shift.ToLower()
+                    && a.GuardUser != null)
+                .Select(a => a.GuardUser!)
+                .ToListAsync();
+            if (rostered.Count > 0)
+                return rostered.GroupBy(g => g.Id).Select(g => g.First()).ToList();
+
+            var siteName = (site.Name ?? "").Trim().ToLower();
+            if (siteName.Length == 0) return new();
+            return await db.Users.AsNoTracking()
+                .Where(u => u.Role == "Guard" && u.OrganizationId == site.OrganizationId
+                    && u.AssignedSite != null && u.AssignedSite.Trim().ToLower() == siteName)
+                .ToListAsync();
+        }
+
+        public static async Task<List<ShiftAssignment>> ForSiteDateAsync(
+            Security_firm_projectContext db, int siteId, DateTime eatDate, string? shiftName = null)
+        {
+            var day = eatDate.Date;
+            var q = db.ShiftAssignments.AsNoTracking()
+                .Include(a => a.GuardUser).Include(a => a.Site)
+                .Where(a => a.SiteId == siteId && a.Date == day);
+            if (!string.IsNullOrWhiteSpace(shiftName))
+            {
+                var sn = shiftName.Trim().ToLower();
+                q = q.Where(a => a.ShiftName.ToLower() == sn);
+            }
+            return await q.OrderBy(a => a.ShiftName).ThenBy(a => a.GuardUser!.Username).ToListAsync();
+        }
+
+        public static async Task<List<ShiftAssignment>> UpcomingForGuardAsync(
+            Security_firm_projectContext db, int guardUserId, int take = 14)
+        {
+            var today = KenyaTime.Today();
+            return await db.ShiftAssignments.AsNoTracking()
+                .Include(a => a.Site)
+                .Where(a => a.GuardUserId == guardUserId && a.Date >= today)
+                .OrderBy(a => a.Date).ThenBy(a => a.StartTime)
+                .Take(take).ToListAsync();
+        }
+
+        /// <summary>Candidate list with status badges for the Roster page multi-select.</summary>
+        public static async Task<List<GuardStatus>> CandidatesAsync(
+            Security_firm_projectContext db,
+            int orgId,
+            Site site,
+            DateTime eatDate,
+            SlotInfo slot,
+            int minRestHours)
+        {
+            var day = eatDate.Date;
+            var guards = await db.Users.AsNoTracking()
+                .Where(u => u.Role == "Guard" && u.OrganizationId == orgId)
+                .OrderBy(u => u.Username).ToListAsync();
+
+            var open = await db.Attendance.AsNoTracking()
+                .Where(a => a.CheckOutTimestamp == null).ToListAsync();
+
+            var existing = await db.ShiftAssignments.AsNoTracking().Include(a => a.Site)
+                .Where(a => a.OrganizationId == orgId
+                    && a.Date >= day.AddDays(-1) && a.Date <= day.AddDays(1))
+                .ToListAsync();
+
+            var shiftStartUtc = DateTime.UtcNow.AddHours(-16);
+            var covers = await db.DigitalOB.AsNoTracking()
+                .Where(o => o.IncidentType == GuardCoverAssignment.Category
+                    && o.SiteId == site.Id && o.Timestamp >= shiftStartUtc
+                    && o.Shift.ToLower() == slot.Name.ToLower())
+                .Select(o => o.GuardId.ToLower()).ToListAsync();
+            var coveringIds = covers.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var result = new List<GuardStatus>();
+            foreach (var g in guards)
+            {
+                var cid = GuardIdentity.CanonicalId(g);
+                var name = g.Username ?? g.Email ?? cid;
+                var home = string.IsNullOrWhiteSpace(g.AssignedSite) ? null : g.AssignedSite.Trim();
+                var keys = EmergencyExitService.GuardKeys(g);
+                var gOpen = open.Where(a => keys.Contains(a.GuardId.ToLower()))
+                    .OrderByDescending(a => a.Timestamp).FirstOrDefault();
+
+                var mine = existing.Where(a => a.GuardUserId == g.Id).ToList();
+                var alreadySame = mine.Any(a => a.Date.Date == day
+                    && string.Equals(a.ShiftName, slot.Name, StringComparison.OrdinalIgnoreCase));
+                var restMsg = RestConflictMessage(mine, day, slot.Name, slot.Start, slot.End, minRestHours);
+
+                var st = new GuardStatus
+                {
+                    UserId = g.Id, Id = cid, Name = name, HomeSite = home, User = g
+                };
+
+                if (gOpen != null && gOpen.SiteId != site.Id)
+                {
+                    st.Status = "OnDutyElsewhere";
+                    st.StatusLabel = "On duty elsewhere";
+                    st.Detail = "Checked in at another site — cannot assign for this shift.";
+                    st.Selectable = false;
+                }
+                else if (gOpen != null && gOpen.SiteId == site.Id)
+                {
+                    st.Status = "OnDuty";
+                    st.StatusLabel = "On duty";
+                    st.Detail = "Already checked in at this site.";
+                    // Still selectable so they can be formally rostered; they are already covering the slot live.
+                    st.Selectable = !alreadySame && restMsg == null;
+                }
+                else if (alreadySame)
+                {
+                    st.Status = "AlreadyRostered";
+                    st.StatusLabel = "Already rostered";
+                    var row = mine.First(a => a.Date.Date == day
+                        && string.Equals(a.ShiftName, slot.Name, StringComparison.OrdinalIgnoreCase));
+                    st.Detail = row.SiteId == site.Id ? "On this site's roster for this shift." : $"Rostered at site #{row.SiteId} for this shift.";
+                    st.Selectable = false;
+                }
+                else if (restMsg != null)
+                {
+                    st.Status = "RestBlocked";
+                    st.StatusLabel = "Rest blocked";
+                    st.Detail = restMsg;
+                    st.Selectable = false;
+                }
+                else if (coveringIds.Contains(cid))
+                {
+                    st.Status = "Covering";
+                    st.StatusLabel = "Covering";
+                    st.Detail = "Temporary Guard Cover already recorded for this shift.";
+                    st.Selectable = true;
+                }
+                else
+                {
+                    st.Status = "Free";
+                    st.StatusLabel = "Free";
+                    st.Detail = home == null ? "No permanent site." : $"Home: {home}";
+                    st.Selectable = true;
+                }
+
+                result.Add(st);
+            }
+
+            return result;
+        }
+
+        /// <summary>Assign many guards in one save. Hard-blocks conflicts. Optionally records Guard Cover OB.</summary>
+        public static async Task<(bool Ok, string Message, int Added)> AssignAsync(
+            Security_firm_projectContext db,
+            ClaimsPrincipal principal,
+            IConfiguration? config,
+            int siteId,
+            DateTime eatDate,
+            string shiftName,
+            IReadOnlyList<int> guardUserIds,
+            bool asCover,
+            string? notes)
+        {
+            if (guardUserIds == null || guardUserIds.Count == 0)
+                return (false, "Select at least one guard.", 0);
+
+            if (!await SupervisorScope.CanSeeSiteAsync(db, principal, siteId))
+                return (false, "You do not have access to that site.", 0);
+
+            var site = await db.Site.FirstOrDefaultAsync(s => s.Id == siteId);
+            if (site == null || !db.IsInCurrentTenant(site))
+                return (false, "Site not found in your organisation.", 0);
+
+            var orgId = site.OrganizationId ?? await ShiftResolver.ResolveOrgIdAsync(db, principal);
+            if (orgId <= 0) return (false, "Organisation not resolved.", 0);
+
+            var day = eatDate.Date;
+            var slots = await SlotsForDateAsync(db, orgId, day);
+            var slot = FindSlot(slots, shiftName);
+            if (slot == null)
+                return (false, $"Shift \"{shiftName}\" is not configured for {day:yyyy-MM-dd}.", 0);
+
+            var minRest = MinRestHours(config);
+            var actor = ActorOf(principal);
+            var ids = guardUserIds.Distinct().ToList();
+            var guards = await db.Users.Where(u => ids.Contains(u.Id) && u.Role == "Guard" && u.OrganizationId == orgId).ToListAsync();
+            if (guards.Count != ids.Count)
+                return (false, "One or more selected guards were not found in your organisation.", 0);
+
+            var candidates = await CandidatesAsync(db, orgId, site, day, slot, minRest);
+            var byId = candidates.ToDictionary(c => c.UserId);
+            var blocked = new List<string>();
+            var toAdd = new List<User>();
+            foreach (var g in guards)
+            {
+                if (!byId.TryGetValue(g.Id, out var st) || !st.Selectable)
+                {
+                    blocked.Add($"{g.Username ?? g.Email}: {st?.Detail ?? "not available"}");
+                    continue;
+                }
+                // Re-check rest against in-memory adds in this batch.
+                var batchExisting = await db.ShiftAssignments.Include(a => a.Site)
+                    .Where(a => a.GuardUserId == g.Id && a.Date >= day.AddDays(-1) && a.Date <= day.AddDays(1))
+                    .ToListAsync();
+                // Plus rows we are about to insert for other guards? Only same guard matters for rest.
+                var pendingSameGuard = toAdd.Where(x => x.Id == g.Id).ToList(); // always empty
+                var msg = RestConflictMessage(batchExisting, day, slot.Name, slot.Start, slot.End, minRest);
+                if (msg != null) { blocked.Add($"{g.Username ?? g.Email}: {msg}"); continue; }
+                toAdd.Add(g);
+            }
+
+            if (toAdd.Count == 0)
+                return (false, "No guards could be assigned. " + string.Join(" ", blocked.Take(3)), 0);
+
+            var added = 0;
+            foreach (var g in toAdd)
+            {
+                var row = new ShiftAssignment
+                {
+                    OrganizationId = orgId,
+                    GuardUserId = g.Id,
+                    SiteId = site.Id,
+                    Date = day,
+                    ShiftName = slot.Name,
+                    StartTime = slot.Start,
+                    EndTime = slot.End,
+                    IsCover = asCover,
+                    CreatedBy = EmergencyExitService.Trunc(actor, 120),
+                    CreatedAt = DateTime.UtcNow,
+                    Notes = string.IsNullOrWhiteSpace(notes) ? null : EmergencyExitService.Trunc(notes.Trim(), 500)
+                };
+                db.ShiftAssignments.Add(row);
+
+                GuardNotifications.Add(db, g, NotifType,
+                    $"You've been rostered for {slot.Name} shift on {day:ddd dd MMM} at {site.Name} ({slot.Start:hh\\:mm}–{slot.End:hh\\:mm})."
+                    + (asCover ? " Marked as cover." : ""),
+                    "/Guard/Dashboard", urgent: asCover);
+
+                if (asCover)
+                {
+                    // Same category/audit trail as GuardCoverAssignment (Digital OB "Guard Cover") without
+                    // mid-batch SaveChanges. Never changes AssignedSite.
+                    var cid = GuardIdentity.CanonicalId(g);
+                    var gname = g.Username ?? g.Email ?? cid;
+                    var desc = $"Roster cover: {gname} ({cid}) planned for {slot.Name} at {site.Name} on {day:yyyy-MM-dd}. Assigned by {actor}."
+                             + (string.IsNullOrWhiteSpace(notes) ? "" : $" Note: {notes.Trim()}");
+                    db.DigitalOB.Add(new DigitalOB
+                    {
+                        GuardId = cid,
+                        SiteId = site.Id,
+                        IncidentType = GuardCoverAssignment.Category,
+                        EntryType = "Incident",
+                        Priority = "Low",
+                        Shift = slot.Name,
+                        Timestamp = DateTime.UtcNow,
+                        Status = "Resolved",
+                        ResolvedAt = DateTime.UtcNow,
+                        ResolvedBy = EmergencyExitService.Trunc(actor, 120),
+                        Description = EmergencyExitService.Trunc(desc, 1000),
+                        ResolutionNotes = EmergencyExitService.Trunc($"RosterCover:{cid}|Date:{day:yyyy-MM-dd}", 1000)
+                    });
+                    GuardNotifications.Add(db, g, GuardNotifications.CoverAssigned,
+                        $"Cover (via roster): {site.Name}, {slot.Name} on {day:ddd dd MMM}. Please check in at the site.",
+                        "/AttendancePages/CheckIn", urgent: true);
+                }
+
+                added++;
+            }
+
+            db.AuditLogs.Add(new AuditLog
+            {
+                Actor = EmergencyExitService.Trunc(actor, 256),
+                Category = "Supervision",
+                Action = "Shift Roster Assigned",
+                Detail = $"Site: {site.Name} | Date: {day:yyyy-MM-dd} | Shift: {slot.Name} | Guards: {added}"
+                    + (asCover ? " | Cover=yes" : "")
+                    + (blocked.Count > 0 ? $" | Skipped: {blocked.Count}" : "")
+                    + " | Permanent site unchanged"
+            });
+
+            await db.SaveChangesAsync();
+            var skip = blocked.Count > 0 ? $" Skipped {blocked.Count}: {string.Join("; ", blocked.Take(3))}." : "";
+            return (true, $"Rostered {added} guard(s) for {slot.Name} at {site.Name} on {day:yyyy-MM-dd}.{skip}", added);
+        }
+
+        public static async Task<(bool Ok, string Message)> RemoveAsync(
+            Security_firm_projectContext db, ClaimsPrincipal principal, int assignmentId)
+        {
+            var row = await db.ShiftAssignments.Include(a => a.Site).Include(a => a.GuardUser)
+                .FirstOrDefaultAsync(a => a.Id == assignmentId);
+            if (row == null) return (false, "Roster row not found.");
+            if (!await SupervisorScope.CanSeeSiteAsync(db, principal, row.SiteId))
+                return (false, "You do not have access to that site.");
+
+            var actor = ActorOf(principal);
+            var label = row.GuardUser != null ? (row.GuardUser.Username ?? row.GuardUser.Email) : $"#{row.GuardUserId}";
+            db.ShiftAssignments.Remove(row);
+            db.AuditLogs.Add(new AuditLog
+            {
+                Actor = EmergencyExitService.Trunc(actor, 256),
+                Category = "Supervision",
+                Action = "Shift Roster Removed",
+                Detail = $"Removed {label} from {row.Site?.Name} {row.ShiftName} on {row.Date:yyyy-MM-dd}"
+            });
+            if (row.GuardUser != null)
+                GuardNotifications.Add(db, row.GuardUser, NotifType,
+                    $"Your {row.ShiftName} roster at {row.Site?.Name} on {row.Date:ddd dd MMM} was removed by {actor}.",
+                    "/Guard/Dashboard");
+            await db.SaveChangesAsync();
+            return (true, $"Removed {label} from the roster.");
+        }
+    }
+}

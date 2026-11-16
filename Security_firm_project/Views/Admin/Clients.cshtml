@@ -6,70 +6,11 @@
     var orgId = ViewBag.CurrentOrgId as int? ?? -1;
     var pendingSc = ViewBag.PendingSiteChanges as List<SiteChangeRequest> ?? new();
     var pendingScBy = pendingSc.GroupBy(r => r.ClientUserId.ToLower()).ToDictionary(g => g.Key, g => g.Count());
+    var pendingGr = ViewBag.PendingGuardRequirements as List<GuardRequirementRequest> ?? new();
+    var pendingGrLabels = ViewBag.PendingGuardClientLabels as Dictionary<int, string> ?? new();
 }
 
-<!-- Tab navigation -->
-<ul class="nav nav-tabs mb-4">
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Dashboard">
-            <i class="bi bi-speedometer2 me-1"></i>Overview
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Index">
-            <i class="bi bi-people me-1"></i>Guards
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Supervisors">
-            <i class="bi bi-person-badge me-1"></i>Supervisors
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link active" asp-controller="Admin" asp-action="Clients">
-            <i class="bi bi-person-vcard me-1"></i>Clients<partial name="_SiteChangePendingBadge" />
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Zones"><i class="bi bi-geo-alt-fill me-1"></i>Zones
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Attendance">
-            <i class="bi bi-calendar-check me-1"></i>Attendance
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link @(ViewBag.ActiveTab == "Shifts" ? "active" : "")" asp-controller="Admin" asp-action="Shifts">
-            <i class="bi bi-clock-history me-1"></i>Shifts
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Visitors">
-            <i class="bi bi-person-lines-fill me-1"></i>Visitors
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="Staff">
-            <i class="bi bi-person-rolodex me-1"></i>Staff Directory
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="AddClient">
-            <i class="bi bi-person-plus me-1"></i>Add Client
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" asp-controller="Admin" asp-action="AuditLogs">
-            <i class="bi bi-journal-check me-1"></i>Audit Logs
-        </a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link @(ViewBag.ActiveTab == "DigitalOB" ? "active" : "")" asp-controller="Admin" asp-action="DigitalOB">
-            <i class="bi bi-journal-text me-1"></i>Digital OB
-        </a>
-    </li>
-</ul>
+<partial name="_AdminSectionNav" />
 
 @if (TempData["Success"] != null)
 {
@@ -93,7 +34,7 @@
             <h4 class="mb-1 text-white fw-bold"><i class="bi bi-person-vcard text-warning me-2"></i>Registered Clients</h4>
             <p class="mb-0 text-muted small">All clients registered under your organisation with their site assignments and complaint status.</p>
         </div>
-        <a asp-action="AddClient" class="btn btn-sm btn-primary">
+        <a href="/Admin/CreateUser?role=Client" class="btn btn-sm btn-primary">
             <i class="bi bi-person-plus me-1"></i>Add / Invite Client
         </a>
     </div>
@@ -104,7 +45,7 @@
     <div class="card">
         <div class="card-body text-center py-5">
             <i class="bi bi-people display-4 text-muted"></i>
-            <p class="mt-3 text-muted">No clients registered yet. Use <a asp-action="AddClient">Add Client</a> to invite or create one.</p>
+            <p class="mt-3 text-muted">No clients registered yet. Use <a href="/Admin/CreateUser?role=Client">Add Client</a> to invite or create one.</p>
         </div>
     </div>
 }
@@ -163,6 +104,43 @@ else
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+
+        <!-- Guard requirement requests (pending) -->
+    <div class="card mb-4" id="guard-requirement-requests">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-people me-2 text-warning"></i>Pending guard requests</span>
+            <span>
+                <span class="badge @(pendingGr.Any() ? "bg-warning text-dark" : "bg-secondary")">@pendingGr.Count pending</span>
+                <a class="btn btn-sm btn-link" href="/Admin/GuardRequirementRequests">Review all</a>
+            </span>
+        </div>
+        <div class="card-body p-0">
+            @if (!pendingGr.Any())
+            {
+                <p class="text-muted small p-3 mb-0">No pending guard requirement requests.</p>
+            }
+            else
+            {
+                <table class="table table-sm align-middle mb-0" style="font-size:0.85rem;" id="pendingGuardRequirements">
+                    <thead><tr><th class="ps-3">Client</th><th>Site</th><th>Requested</th><th>Source</th><th>When</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var r in pendingGr)
+                    {
+                        var clientLabel = pendingGrLabels.ContainsKey(r.Id) ? pendingGrLabels[r.Id] : r.ClientUserId;
+                        <tr>
+                            <td class="ps-3 text-break">@clientLabel</td>
+                            <td>@(r.Site?.Name ?? "—")</td>
+                            <td class="text-nowrap fw-semibold">Day @r.DayGuards / Night @r.NightGuards</td>
+                            <td>@r.Source</td>
+                            <td class="text-nowrap">@r.CreatedAt.ToLocalTime().ToString("dd MMM HH:mm")</td>
+                            <td><a class="btn btn-sm btn-outline-warning" href="/Admin/GuardRequirementRequests">Open</a></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
         </div>
     </div>
 

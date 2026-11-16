@@ -1,0 +1,137 @@
+@model Security_firm_project.Controllers.OpsPatrolHistoryVm
+@using Security_firm_project.Services
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Patrol history";
+    ViewData["PatrolTab"] = "history";
+    var L = Model.Lookups;
+    var statuses = new (string Value, string Label)[]
+    {
+        ("problems", "Any problem (missed, late, incomplete, abandoned)"),
+        (PatrolService.Completed, "Completed on time"),
+        (PatrolService.Late, "Late"),
+        (PatrolService.Missed, "Missed (not started)"),
+        (PatrolService.Incomplete, "Incomplete"),
+        (PatrolService.Abandoned, "Abandoned"),
+        (PatrolService.InProgress, "In progress")
+    };
+    string Q(string? status)
+    {
+        var parts = new List<string> { "from=" + Model.From.ToString("yyyy-MM-dd"), "to=" + Model.To.ToString("yyyy-MM-dd") };
+        if (Model.PropertyId != null) parts.Add("propertyId=" + Model.PropertyId);
+        if (Model.RegionId != null) parts.Add("regionId=" + Model.RegionId);
+        if (Model.ZoneId != null) parts.Add("zoneId=" + Model.ZoneId);
+        if (Model.SiteId != null) parts.Add("siteId=" + Model.SiteId);
+        if (Model.RouteId != null) parts.Add("routeId=" + Model.RouteId);
+        if (Model.Guard != null) parts.Add("guard=" + Uri.EscapeDataString(Model.Guard));
+        if (status != null) parts.Add("status=" + status);
+        return "/Ops/Patrols/History?" + string.Join("&", parts);
+    }
+}
+<h1>Patrol history</h1>
+<p class="ops-sub">Past and current rounds from @Model.From.ToString("dd MMM yyyy") to @Model.To.ToString("dd MMM yyyy"). Times are Kenya time (EAT). Open a round to see each checkpoint and when it was scanned.</p>
+<partial name="_OpsPatrolTabs" />
+
+<div class="ops-kpis">
+    <div class="ops-kpi"><a href="@Q(null)"><div class="lbl">Rounds</div><div class="val">@Model.Total</div></a></div>
+    <div class="ops-kpi ok"><a href="@Q(PatrolService.Completed)"><div class="lbl">Completed on time</div><div class="val">@Model.Completed</div></a></div>
+    <div class="ops-kpi @(Model.Late > 0 ? "warn" : "")"><a href="@Q(PatrolService.Late)"><div class="lbl">Late</div><div class="val">@Model.Late</div></a></div>
+    <div class="ops-kpi @(Model.Missed > 0 ? "bad" : "")"><a href="@Q(PatrolService.Missed)"><div class="lbl">Missed (not started)</div><div class="val">@Model.Missed</div></a></div>
+    <div class="ops-kpi @(Model.Incomplete > 0 ? "warn" : "")"><a href="@Q(PatrolService.Incomplete)"><div class="lbl">Incomplete / abandoned</div><div class="val">@Model.Incomplete</div></a></div>
+    <div class="ops-kpi"><a href="@Q(PatrolService.InProgress)"><div class="lbl">In progress</div><div class="val">@Model.Open</div></a></div>
+</div>
+
+<form method="get" class="ops-filters" action="/Ops/Patrols/History">
+    <div>
+        <label class="form-label" for="from">From</label>
+        <input class="form-control" type="date" name="from" id="from" value="@Model.From.ToString("yyyy-MM-dd")" />
+    </div>
+    <div>
+        <label class="form-label" for="to">To</label>
+        <input class="form-control" type="date" name="to" id="to" value="@Model.To.ToString("yyyy-MM-dd")" />
+    </div>
+    <div>
+        <label class="form-label" for="regionId">Region</label>
+        <select class="form-select" name="regionId" id="regionId">
+            <option value="">All</option>
+            @foreach (var r in L.Regions) { <option value="@r.Id" selected="@(Model.RegionId == r.Id ? "selected" : null)">@r.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="zoneId">Zone</label>
+        <select class="form-select" name="zoneId" id="zoneId">
+            <option value="">All</option>
+            @foreach (var z in L.Zones) { <option value="@z.Id" selected="@(Model.ZoneId == z.Id ? "selected" : null)">@z.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="propertyId">Property</label>
+        <select class="form-select" name="propertyId" id="propertyId">
+            <option value="">All</option>
+            @foreach (var p in L.Properties) { <option value="@p.Id" selected="@(Model.PropertyId == p.Id ? "selected" : null)">@p.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="siteId">Site</label>
+        <select class="form-select" name="siteId" id="siteId">
+            <option value="">All sites</option>
+            @foreach (var s in L.Sites) { <option value="@s.Id" selected="@(Model.SiteId == s.Id ? "selected" : null)">@s.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="routeId">Route</label>
+        <select class="form-select" name="routeId" id="routeId">
+            <option value="">All routes</option>
+            @foreach (var rt in Model.RouteOptions)
+            {
+                var siteName = L.Sites.FirstOrDefault(s => s.Id == rt.SiteId)?.Name;
+                <option value="@rt.Id" selected="@(Model.RouteId == rt.Id ? "selected" : null)">@rt.Name (@siteName)</option>
+            }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="guard">Guard</label>
+        <select class="form-select" name="guard" id="guard">
+            <option value="">All guards</option>
+            @foreach (var g in Model.Guards) { <option value="@g" selected="@(Model.Guard == g ? "selected" : null)">@g</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="status">Status</label>
+        <select class="form-select" name="status" id="status">
+            <option value="">All</option>
+            @foreach (var st in statuses) { <option value="@st.Value" selected="@(Model.Status == st.Value ? "selected" : null)">@st.Label</option> }
+        </select>
+    </div>
+    <button type="submit" class="ops-btn">Filter</button>
+    <a class="ops-btn-ghost" href="/Ops/Patrols/History">Clear</a>
+</form>
+
+<div class="ops-card">
+    <h2>Rounds <span class="ops-muted" style="font-size:.8rem;font-weight:500;">(@Model.Rounds.Count shown@(Model.Truncated ? $", newest {Security_firm_project.Controllers.OpsPatrolHistoryVm.MaxRows} only; narrow the filter to see more" : ""))</span></h2>
+    <table class="ops-table">
+        <thead><tr><th>#</th><th>When</th><th>Site / route</th><th>Property</th><th>Region / zone</th><th>Guard</th><th>Status</th><th>Checkpoints</th><th>Duration</th></tr></thead>
+        <tbody>
+        @if (Model.Rounds.Count == 0)
+        {
+            <tr><td colspan="9" class="ops-muted">No rounds match this filter.</td></tr>
+        }
+        @foreach (var r in Model.Rounds)
+        {
+            var when = r.StartedAt ?? r.ScheduledFor ?? r.FinishedAt;
+            var lateFinish = r.FinishedAt != null && r.DueAt != null && r.FinishedAt > r.DueAt && r.Status != PatrolService.Late;
+            <tr class="@(r.Status == PatrolService.Missed ? "pt-missed" : null)">
+                <td><a href="/Ops/Patrols/Rounds/@r.Id">@r.Id</a></td>
+                <td>@PatrolService.Eat(when, "dd MMM HH:mm")@if (r.ScheduledFor != null && r.StartedAt != null) { <div class="ops-muted pt-small">slot @PatrolService.Eat(r.ScheduledFor, "HH:mm")</div> }</td>
+                <td><a href="/Ops/Patrols/Rounds/@r.Id">@(r.Site?.Name ?? "Site " + r.SiteId)</a><div class="ops-muted pt-small">@(r.RouteName ?? "Ad-hoc")</div></td>
+                <td>@(r.Site?.Property?.Name ?? "-")</td>
+                <td>@(r.Site?.Zone?.Region?.Name ?? "-") / @(r.Site?.Zone?.Name ?? "-")</td>
+                <td>@(string.IsNullOrEmpty(r.GuardId) ? "-" : r.GuardId)</td>
+                <td><span class="ops-badge @r.Status.ToLowerInvariant()">@PatrolService.StatusLabel(r.Status)</span>@if (lateFinish) { <div class="ops-muted pt-small">finished late</div> }</td>
+                <td>@r.DonePoints / @r.TotalPoints</td>
+                <td>@(r.StartedAt.HasValue ? PatrolService.FormatDuration(r.Duration) : "-")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

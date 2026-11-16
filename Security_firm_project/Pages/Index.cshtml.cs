@@ -29,8 +29,14 @@ namespace Security_firm_project.Pages
         // Fix CS0305: Explicit generic type System.Collections.Generic.List
         public System.Collections.Generic.List<DigitalOB> RecentIncidents { get; set; } = new System.Collections.Generic.List<DigitalOB>();
 
-        public async Task OnGetAsync()
+        public async Task<Microsoft.AspNetCore.Mvc.IActionResult> OnGetAsync()
         {
+            // Guard-only users have their own summary at /Guard/Dashboard (keeps the check-in-first rule); admins/supervisors unchanged.
+            if (User.IsInRole("Guard") && !User.IsInRole("Admin") && !User.IsInRole("Supervisor") && !User.IsInRole("SuperAdmin"))
+            {
+                return RedirectToPage("/Guard/Dashboard");
+            }
+
             TotalSites = await _context.Site.CountAsync();
 
             // Fix CS1061: Matches Attendance model property (Timestamp)
@@ -53,6 +59,8 @@ namespace Security_firm_project.Pages
                 .OrderByDescending(d => d.Timestamp)
                 .Take(5)
                 .ToListAsync();
+
+            return Page();
         }
     }
 }

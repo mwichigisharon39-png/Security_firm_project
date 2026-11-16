@@ -1,0 +1,28 @@
+@model (IEnumerable<string>? Items, int Max)
+@{
+    var items = (Model.Items ?? Enumerable.Empty<string>())
+        .Where(s => !string.IsNullOrWhiteSpace(s))
+        .Select(s => s.Trim())
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    var max = Model.Max <= 0 ? 1 : Model.Max;
+}
+@if (items.Count == 0)
+{
+    <span class="ut-empty">&mdash;</span>
+}
+else
+{
+    var shown = items.Take(max).ToList();
+    var rest = items.Skip(max).ToList();
+    <span class="ut-chips">
+        @foreach (var n in shown)
+        {
+            <span class="ut-chip" title="@n">@n</span>
+        }
+        @if (rest.Count > 0)
+        {
+            <span class="ut-chip-more" title="@string.Join(", ", items)">+@rest.Count more</span>
+        }
+    </span>
+}

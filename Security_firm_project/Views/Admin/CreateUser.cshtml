@@ -1,0 +1,377 @@
+@using Security_firm_project.Models
+@using Security_firm_project.Controllers
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Create user";
+    var sites = ViewBag.AvailableSites as List<Site> ?? new();
+    var zones = ViewBag.AvailableZones as List<Zone> ?? new();
+    var regions = ViewBag.AvailableRegions as List<Region> ?? new();
+    var allowed = ViewBag.AllowedRoles as List<string> ?? new List<string> { "Guard" };
+    var selected = ViewBag.SelectedRole as string ?? allowed.FirstOrDefault() ?? "Guard";
+    var input = ViewBag.Input as CreateUserController.CreateUserInput;
+    var isSupervisor = ViewBag.IsSupervisor as bool? ?? false;
+    var flashError = TempData["Error"] as string;
+    var flashSuccess = TempData["Success"] as string;
+    var inviteLink = TempData["InviteLink"] as string;
+    var inviteEmail = TempData["InviteEmail"] as string;
+    var inviteEmailed = TempData["InviteEmailed"] is bool b && b;
+    var inviteEmailError = TempData["InviteEmailError"] as string;
+    var inviteKind = TempData["InviteKind"] as string ?? "invite";
+}
+<style>
+    .cu-card { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:8px; color:#e5e7eb; margin-bottom:16px; }
+    .cu-card-h { background:#252525; border-bottom:1px solid #2a2a2a; padding:10px 16px; font-weight:600; font-size:.92rem; }
+    .cu-card-b { padding:16px; }
+    .cu-req { color:#f87171; }
+    .cu-section { display:none; }
+    .cu-section.is-on { display:block; }
+    .cu-pills { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+    .cu-pill { border:1px solid #3a3a3a; background:#1a1a1a; color:#9ca3af; border-radius:16px; padding:6px 12px; font-size:.8rem; cursor:pointer; }
+    .cu-pill input { display:none; }
+    .cu-pill.is-on, .cu-pill:has(input:checked) { border-color:#60a5fa; background:rgba(96,165,250,.15); color:#93c5fd; font-weight:600; }
+    #role { max-width:320px; border-color:#f38b1c; }
+    .cu-hint { color:#86efac; font-size:.75rem; margin-top:4px; }
+</style>
+
+<h1 class="h3 mb-1"><i class="bi bi-person-plus me-2"></i>Create user</h1>
+<p class="text-muted mb-3">Pick the role first. Only the sections for that role stay visible.</p>
+
+@if (!string.IsNullOrEmpty(flashError))
+{
+    <div class="alert alert-danger py-2">@flashError</div>
+}
+@if (!string.IsNullOrEmpty(flashSuccess))
+{
+    <div class="alert alert-success py-2">@flashSuccess</div>
+}
+@if (inviteEmailed)
+{
+    <div class="alert alert-success py-2"><i class="bi bi-envelope-check-fill me-1"></i>@(inviteKind == "password" ? "Set-password e-mail sent" : "Invitation emailed") to @inviteEmail.</div>
+}
+@if (!string.IsNullOrEmpty(inviteLink))
+{
+    <div class="alert @(string.IsNullOrEmpty(inviteEmailError) ? "alert-info" : "alert-danger")">
+        @if (!string.IsNullOrEmpty(inviteEmailError))
+        {
+            <div><strong>Could not email @inviteEmail.</strong> @inviteEmailError Share the link manually:</div>
+        }
+        else
+        {
+            <div>Share this link with @inviteEmail (valid 72 hours):</div>
+        }
+        <div class="input-group mt-2">
+            <input id="inviteLink" type="text" class="form-control form-control-sm" value="@inviteLink" readonly />
+            <button class="btn btn-outline-secondary btn-sm" type="button" onclick="navigator.clipboard.writeText(document.getElementById('inviteLink').value)">Copy</button>
+        </div>
+    </div>
+}
+
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="alert alert-danger py-2">
+        @foreach (var err in ViewData.ModelState.Values.SelectMany(v => v.Errors))
+        {
+            <div><i class="bi bi-x-circle me-1"></i>@err.ErrorMessage</div>
+        }
+    </div>
+}
+
+<form asp-action="CreateUser" asp-controller="CreateUser" method="post" autocomplete="off" id="createUserForm">
+    @Html.AntiForgeryToken()
+
+    <div class="cu-card">
+        <div class="cu-card-b">
+            <label class="form-label" for="role">Role <span class="cu-req">*</span></label>
+            <select id="role" name="Role" class="form-select" required>
+                @foreach (var r in allowed)
+                {
+                    <option value="@r" selected="@(string.Equals(r, selected, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@r</option>
+                }
+            </select>
+            <div class="form-text">Changing this dropdown hides the sections that do not belong to that role.</div>
+        </div>
+    </div>
+
+    <div class="cu-card cu-section" data-roles="Supervisor,Client,Office" id="accountCard">
+        <div class="cu-card-h">Account details</div>
+        <div class="cu-card-b">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="FullName">Full name</label>
+                    <input class="form-control" id="FullName" name="FullName" value="@(input?.FullName)" autocomplete="off" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="Email">Email <span class="cu-req">*</span></label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+                        <input type="email" class="form-control" id="Email" name="Email" value="@(input?.Email)" autocomplete="off" />
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="Phone">Phone</label>
+                    <input class="form-control" id="Phone" name="Phone" value="@(input?.Phone)" autocomplete="off" />
+                </div>
+                <div class="col-md-6" data-roles="Supervisor,Client,Office">
+                    <label class="form-label" for="TemporaryPassword">Temporary password</label>
+                    <input type="password" class="form-control" id="TemporaryPassword" name="TemporaryPassword" autocomplete="new-password" placeholder="Leave blank to email a set-password link" />
+                    <div class="form-text">If you set a temporary password they must change it on first login. If blank, they get a set-password link (valid 72 hours).</div>
+                    <partial name="_PasswordChecklist" model='new PasswordChecklistModel("TemporaryPassword")' />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="cu-card cu-section" data-roles="Guard" id="guardCard">
+        <div class="cu-card-h" style="color:#86efac;"><i class="bi bi-shield-plus"></i>&nbsp; Guard</div>
+        <div class="cu-card-b">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="GuardName">Guard name <span class="cu-req">*</span></label>
+                    <input class="form-control" id="GuardName" name="GuardName" value="@(input?.GuardName)" placeholder="e.g. Ronoo" pattern="[A-Za-z0-9_\-]+" title="Letters, numbers, '-' or '_' (no spaces or dots)" autocomplete="off" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="WorkId">Work ID <span class="cu-req">*</span></label>
+                    <input class="form-control" id="WorkId" name="WorkId" value="@(input?.WorkId)" placeholder="e.g. 202" maxlength="30" pattern="[A-Za-z0-9_\-]+" autocomplete="off" />
+                </div>
+                <div class="col-12 mt-0">
+                    <div class="form-text">Login username: <strong id="loginPreview">Name.WorkId</strong> — built automatically and unique by Work ID in your organisation.</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="GuardPhone">Phone <span class="cu-req">*</span></label>
+                    <input type="tel" class="form-control" id="GuardPhone" name="Phone" value="@(input?.Phone)" placeholder="e.g. 0712345678" autocomplete="off" />
+                    <div class="form-text">Used by the guard to log in.</div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="GuardEmail">Email <span class="text-muted">(optional)</span></label>
+                    <input type="email" class="form-control" id="GuardEmail" name="GuardEmail" value="@(input?.GuardEmail)" autocomplete="off" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="password">Password <span class="text-muted">(optional fallback)</span></label>
+                    <input type="password" class="form-control" id="password" name="Password" placeholder="Defaults to phone number" autocomplete="new-password" />
+                    <div class="form-text">Leave blank to use the phone number. The guard must change it on first login.</div>
+                    <partial name="_PasswordChecklist" model='new PasswordChecklistModel("password")' />
+                </div>
+                <div class="col-12">
+                    <div class="section-title text-warning text-uppercase small fw-bold mb-2">Site (optional)</div>
+                    <div class="row g-3" data-cascade-group="cugua">
+                        <div class="col-md-4">
+                            <label class="form-label" for="guard-region">Region</label>
+                            <select id="guard-region" name="RegionId" data-cascade="region" data-cascade-group="cugua" class="form-select">
+                                <option value="">Select region</option>
+                                @foreach (var r in regions) { <option value="@r.Id">@r.Name</option> }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="guard-zone">Zone</label>
+                            <select id="guard-zone" name="ZoneId" data-cascade="zone" data-cascade-group="cugua" class="form-select">
+                                <option value="">Select zone</option>
+                                @foreach (var z in zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="guard-site">Site <span class="text-muted">(optional)</span></label>
+                            <select id="guard-site" name="SiteId" data-cascade="site" data-cascade-group="cugua" class="form-select">
+                                <option value="">Select site</option>
+                                @foreach (var s in sites)
+                                {
+                                    <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))">@s.Name</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-text">You can leave the site empty and assign the guard later.</div>
+                    <div class="form-text">The guard's region is taken from the region of the site you pick, not typed in.</div>
+                    <div class="form-text">A standing default shift is not stored here — assign the first shift on the Roster after the guard is created.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="cu-card cu-section" data-roles="Supervisor" id="supervisorCard">
+        <div class="cu-card-h" style="color:#93c5fd;"><i class="bi bi-geo-alt"></i>&nbsp; Supervisor scope — required at create</div>
+        <div class="cu-card-b">
+            <div class="text-warning text-uppercase small fw-bold mb-2">This supervisor heads</div>
+            <div class="cu-pills" id="scopePills">
+                <label class="cu-pill"><input type="radio" name="ScopeKind" value="region" checked /> <i class="bi bi-globe2"></i> A whole region</label>
+                <label class="cu-pill"><input type="radio" name="ScopeKind" value="zone" /> A zone</label>
+                <label class="cu-pill"><input type="radio" name="ScopeKind" value="site" /> A single site</label>
+            </div>
+            <div class="row g-3" id="scopeRegionRow">
+                <div class="col-md-6">
+                    <label class="form-label" for="ScopeRegionId">Region they head <span class="cu-req">*</span></label>
+                    <select class="form-select" id="ScopeRegionId" name="ScopeRegionId">
+                        <option value="">Select region</option>
+                        @foreach (var r in regions) { <option value="@r.Id">@r.Name</option> }
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Covered as a result</label>
+                    <input class="form-control" id="scopePreview" readonly value="" />
+                    <div class="cu-hint" id="scopeHint">All zones and sites under the region are covered automatically.</div>
+                </div>
+            </div>
+            <div class="row g-3 d-none" id="scopeZoneRow" data-cascade-group="cusupz">
+                <div class="col-md-4">
+                    <label class="form-label">Region (filter)</label>
+                    <select data-cascade="region" data-cascade-group="cusupz" class="form-select">
+                        <option value="">All regions</option>
+                        @foreach (var r in regions) { <option value="@r.Id">@r.Name</option> }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="ScopeZoneId">Zone they head <span class="cu-req">*</span></label>
+                    <select class="form-select" id="ScopeZoneId" name="ScopeZoneId" data-cascade="zone" data-cascade-group="cusupz">
+                        <option value="">Select zone</option>
+                        @foreach (var z in zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Covered as a result</label>
+                    <input class="form-control" id="scopePreviewZone" readonly />
+                </div>
+            </div>
+            <div class="row g-3 d-none" id="scopeSiteRow" data-cascade-group="cusups">
+                <div class="col-md-4">
+                    <label class="form-label">Region (filter)</label>
+                    <select data-cascade="region" data-cascade-group="cusups" class="form-select">
+                        <option value="">All regions</option>
+                        @foreach (var r in regions) { <option value="@r.Id">@r.Name</option> }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Zone (filter)</label>
+                    <select data-cascade="zone" data-cascade-group="cusups" class="form-select">
+                        <option value="">All zones</option>
+                        @foreach (var z in zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="ScopeSiteId">Site they head <span class="cu-req">*</span></label>
+                    <select class="form-select" id="ScopeSiteId" name="ScopeSiteId" data-cascade="site" data-cascade-group="cusups">
+                        <option value="">Select site</option>
+                        @foreach (var s in sites)
+                        {
+                            <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))">@s.Name</option>
+                        }
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="cu-card cu-section" data-roles="Client" id="clientCard">
+        <div class="cu-card-h" style="color:#c4b5fd;"><i class="bi bi-building"></i>&nbsp; Client</div>
+        <div class="cu-card-b">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="Company">Company</label>
+                    <input class="form-control" id="Company" name="Company" value="@(input?.Company)" autocomplete="off" />
+                </div>
+                <div class="col-12">
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" name="InviteClient" value="true" id="InviteClient" />
+                        <label class="form-check-label" for="InviteClient">Send a registration invitation instead of creating the account now (the client chooses their password when they register).</label>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Sites owned</label>
+                    <select class="form-select" name="SiteIds" id="SiteIds" multiple size="6">
+                        @foreach (var s in sites)
+                        {
+                            <option value="@s.Id">@s.Name</option>
+                        }
+                    </select>
+                    <div class="form-text">Required when creating the client manually. The client is set as the owner of each selected site. For an invitation, the first selected site is pre-selected on the registration form.</div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Day guards</label>
+                    <input type="number" class="form-control" name="DayGuardsRequired" min="0" max="50" value="1" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Night guards</label>
+                    <input type="number" class="form-control" name="NightGuardsRequired" min="0" max="50" value="1" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="cu-card cu-section" data-roles="Office" id="officeCard">
+        <div class="cu-card-h" style="color:#fdba74;"><i class="bi bi-briefcase"></i>&nbsp; Office</div>
+        <div class="cu-card-b">
+            <p class="text-muted mb-0">Office staff sign in at the Staff &amp; Admin login and land on the admin dashboard. What they can open is controlled by <a href="/Admin/RolePermissions">Roles &amp; permissions</a>.</p>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mt-3 mb-4">
+        <a class="btn btn-secondary" href="@(isSupervisor ? "/Supervisor/Dashboard" : "/Admin/Dashboard")">Cancel</a>
+        <button type="submit" class="btn btn-primary" id="createSubmit"><i class="bi bi-check-circle me-1"></i>Create user</button>
+    </div>
+</form>
+
+<script src="~/js/region-cascade.js" asp-append-version="true"></script>
+<script>
+(function () {
+    var role = document.getElementById('role');
+    var submit = document.getElementById('createSubmit');
+    function applyRole() {
+        var r = role.value;
+        document.querySelectorAll('.cu-section').forEach(function (sec) {
+            var roles = (sec.getAttribute('data-roles') || '').split(',');
+            sec.classList.toggle('is-on', roles.indexOf(r) !== -1);
+        });
+        var labels = { Guard: 'Create guard', Supervisor: 'Create supervisor', Client: 'Create client', Office: 'Create office user' };
+        submit.innerHTML = '<i class="bi bi-check-circle me-1"></i>' + (labels[r] || 'Create user');
+        // Guard posts Phone via GuardPhone; other roles use Phone in account details.
+        var accPhone = document.getElementById('Phone');
+        var guardPhone = document.getElementById('GuardPhone');
+        if (accPhone) accPhone.disabled = (r === 'Guard');
+        if (guardPhone) guardPhone.disabled = (r !== 'Guard');
+        var requiredEmail = document.getElementById('Email');
+        if (requiredEmail) requiredEmail.required = (r !== 'Guard');
+    }
+    role.addEventListener('change', applyRole);
+    applyRole();
+
+    var n = document.getElementById('GuardName'), w = document.getElementById('WorkId'), pv = document.getElementById('loginPreview');
+    function updLogin() { if (pv) pv.textContent = ((n && n.value) || 'Name').trim() + '.' + ((w && w.value) || 'WorkId').trim(); }
+    if (n) n.addEventListener('input', updLogin);
+    if (w) w.addEventListener('input', updLogin);
+    updLogin();
+
+    function setScope(kind) {
+        document.getElementById('scopeRegionRow').classList.toggle('d-none', kind !== 'region');
+        document.getElementById('scopeZoneRow').classList.toggle('d-none', kind !== 'zone');
+        document.getElementById('scopeSiteRow').classList.toggle('d-none', kind !== 'site');
+        document.querySelectorAll('#scopePills .cu-pill').forEach(function (p) {
+            var inp = p.querySelector('input');
+            p.classList.toggle('is-on', inp && inp.value === kind && inp.checked);
+        });
+        refreshPreview();
+    }
+    document.querySelectorAll('input[name="ScopeKind"]').forEach(function (r) {
+        r.addEventListener('change', function () { setScope(r.value); });
+    });
+    setScope((document.querySelector('input[name="ScopeKind"]:checked') || {}).value || 'region');
+
+    function refreshPreview() {
+        var kind = (document.querySelector('input[name="ScopeKind"]:checked') || {}).value || 'region';
+        var params = new URLSearchParams({ kind: kind });
+        if (kind === 'region') params.set('regionId', document.getElementById('ScopeRegionId').value || '');
+        if (kind === 'zone') params.set('zoneId', document.getElementById('ScopeZoneId').value || '');
+        if (kind === 'site') params.set('siteId', document.getElementById('ScopeSiteId').value || '');
+        fetch('/Admin/CreateUser/scope-preview?' + params.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) { return res.json(); })
+            .then(function (data) {
+                var text = (data && data.text) || '';
+                var el = kind === 'zone' ? document.getElementById('scopePreviewZone') : document.getElementById('scopePreview');
+                if (el) el.value = text;
+                var hint = document.getElementById('scopeHint');
+                if (hint && kind === 'region') hint.textContent = text || 'All zones and sites under the region are covered automatically.';
+            }).catch(function () {});
+    }
+    ['ScopeRegionId', 'ScopeZoneId', 'ScopeSiteId'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.addEventListener('change', refreshPreview);
+    });
+})();
+</script>

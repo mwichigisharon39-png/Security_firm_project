@@ -1,0 +1,47 @@
+﻿@model List<Security_firm_project.Controllers.OpsGuardRow>
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Guards";
+}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <div>
+        <h1>Guards</h1>
+        <p class="ops-sub mb-0">Status is based on an open check-in. Assign shifts on the roster.</p>
+    </div>
+    <a class="ops-btn" href="/Ops/Users/Create"><i class="bi bi-person-plus"></i> Add user</a>
+</div>
+<form method="get" class="ops-filters">
+    <div>
+        <label class="form-label" for="q">Search</label>
+        <input class="form-control" name="q" id="q" value="@ViewBag.Query" placeholder="Name, work ID, site, phone" />
+    </div>
+    <button type="submit" class="ops-btn">Search</button>
+</form>
+<div class="ops-card">
+    <table class="ops-table">
+        <thead><tr><th>Guard</th><th>Work ID</th><th>Assigned site</th><th>Status</th><th>On duty at</th></tr></thead>
+        <tbody>
+        @if (Model.Count == 0)
+        {
+            <tr><td colspan="5" class="ops-muted">No guards found.</td></tr>
+        }
+        @foreach (var g in Model)
+        {
+            <tr>
+                <td>
+                    <div>@(g.User.Username ?? g.User.Email)</div>
+                    <div class="ops-muted" style="font-size:.75rem;">@g.User.PhoneNumber</div>
+                </td>
+                <td>@(g.User.WorkId ?? "â€”")</td>
+                <td>@(g.User.AssignedSite ?? "â€”")</td>
+                <td>
+                    @if (g.OnDuty) { <span class="ops-badge on">On duty</span> }
+                    else { <span class="ops-badge off">Off duty</span> }
+                </td>
+                <td>@(g.OnDuty ? (g.DutySiteName ?? "â€”") : "â€”")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+

@@ -1,0 +1,55 @@
+@{
+    var path = (Context.Request.Path.Value ?? "").ToLowerInvariant();
+    var qs = Context.Request.Query;
+    var recording = string.Equals(qs["record"].ToString(), "true", StringComparison.OrdinalIgnoreCase)
+                 || string.Equals(qs["log"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var onDigitalObPages = path.StartsWith("/digitalobpages");
+    var onIncidents = path.StartsWith("/admin/incidents");
+    var onVerify = path.StartsWith("/incidents/verify");
+    var onComplaints = path.StartsWith("/admin/complaints");
+    var onAdminDigitalOb = path.StartsWith("/admin/digitalob");
+    var show = User.IsInRole("Admin") && (onDigitalObPages || onIncidents || onVerify || onComplaints || onAdminDigitalOb);
+    if (!show) { return; }
+
+    string Tab(string key)
+    {
+        return key switch
+        {
+            "overview" => onDigitalObPages && !recording ? "active" : "",
+            "incidents" => onIncidents || onAdminDigitalOb ? "active" : "",
+            "verify" => onVerify ? "active" : "",
+            "complaints" => onComplaints ? "active" : "",
+            "record" => onDigitalObPages && recording ? "active" : "",
+            _ => ""
+        };
+    }
+}
+<nav class="admin-digital-ob-nav mb-3" aria-label="Digital OB sections">
+    <ul class="nav nav-pills flex-wrap gap-1 admin-dob-tabs">
+        <li class="nav-item">
+            <a class="nav-link @Tab("overview")" href="/DigitalOBPages/Index">
+                <i class="bi bi-journal-text me-1"></i>Overview OB
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link @Tab("incidents")" href="/Admin/Incidents">
+                <i class="bi bi-exclamation-triangle me-1"></i>Incidents
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link @Tab("verify")" href="/Incidents/Verify">
+                <i class="bi bi-patch-check me-1"></i>Verify<partial name="_IncidentVerifyBadge" />
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link @Tab("complaints")" href="/Admin/Complaints">
+                <i class="bi bi-chat-left-dots me-1"></i>Complaints
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link @Tab("record")" href="/DigitalOBPages/Index?log=true&amp;record=true#newEntryForm">
+                <i class="bi bi-plus-circle me-1"></i>Record incident
+            </a>
+        </li>
+    </ul>
+</nav>

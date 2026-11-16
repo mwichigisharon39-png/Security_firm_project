@@ -1,0 +1,7 @@
+@inject Security_firm_project.Data.Security_firm_projectContext GmDb
+@{
+    var gmCount = Security_firm_project.Services.GuardMessaging.UnreadCount(GmDb, User);
+    var gmGuard = User.IsInRole("Guard");
+}
+@* Guard: my unread messages (live-updated by the pop-up poll). Supervisor: unread CC copies. *@
+<span class="badge rounded-pill @(gmGuard ? "bg-primary my-msg-badge" : "bg-secondary copy-msg-badge") ms-1 @(gmCount > 0 ? "" : "d-none")" title="@(gmGuard ? "Unread messages" : "Unread guard message copies")" data-guard-messages-unread="@gmCount">@gmCount</span>

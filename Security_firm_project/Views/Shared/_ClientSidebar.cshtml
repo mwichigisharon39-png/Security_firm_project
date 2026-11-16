@@ -1,0 +1,49 @@
+@{
+    if (!(User.IsInRole("Client")) || User.IsInRole("Admin") || User.IsInRole("Supervisor") || User.IsInRole("Guard")) { return; }
+
+    var path = (Context.Request.Path.Value ?? "").ToLowerInvariant();
+
+    var scAwait = 0;
+    try
+    {
+        var dbc = Context.RequestServices.GetService(typeof(Security_firm_project.Data.Security_firm_projectContext)) as Security_firm_project.Data.Security_firm_projectContext;
+        var cn = User.Identity?.Name ?? "";
+        if (dbc != null && cn.Length > 0)
+        {
+            scAwait = dbc.SiteChangeRequests.Count(r => r.ClientUserId == cn && r.Status == "Approved");
+        }
+    }
+    catch { }
+
+    string A(string key)
+    {
+        var on = key switch
+        {
+            "dashboard" => path.StartsWith("/client/dashboard") || path == "/client" || path == "/client/index",
+            "sitechange" => path.StartsWith("/client/sitechange"),
+            "requirements" => path.StartsWith("/client/guardrequirements"),
+            _ => false
+        };
+        return on ? "active" : "";
+    }
+}
+<aside class="offcanvas-lg offcanvas-start admin-sidebar" tabindex="-1" id="clientSidebar" aria-labelledby="clientSidebarLabel">
+    <div class="offcanvas-header border-bottom border-secondary d-lg-none">
+        <h2 class="offcanvas-title h6 mb-0" id="clientSidebarLabel">Client menu</h2>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#clientSidebar" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body admin-sidebar-body p-2">
+        <nav aria-label="Client sidebar">
+            <div class="admin-side-label">Portal</div>
+            <a class="admin-side-link @A("dashboard")" href="/Client/Dashboard">
+                <i class="bi bi-speedometer2"></i><span>Dashboard</span>
+            </a>
+            <a class="admin-side-link @A("sitechange")" href="/Client/SiteChange">
+                <i class="bi bi-arrow-left-right"></i><span>Site Change</span>@if (scAwait > 0) { <span class="badge bg-success">@scAwait</span> }
+            </a>
+            <a class="admin-side-link @A("requirements")" href="/Client/GuardRequirements">
+                <i class="bi bi-people"></i><span>Guard Requirements</span>
+            </a>
+        </nav>
+    </div>
+</aside>

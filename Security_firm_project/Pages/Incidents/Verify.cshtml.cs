@@ -29,7 +29,7 @@ namespace Security_firm_project.Pages.Incidents
         public async Task<IActionResult> OnGetAsync()
         {
             if (!IsStaff) return Forbid();
-            if (User.IsInRole("Admin")) return Redirect("/Admin/Incidents?tab=awaiting");
+            // Admins use Verify under Digital OB (no redirect to Incidents awaiting tab).
             var v = IncidentVerification.GetViewer(_db, User, HttpContext);
             await IncidentVerification.CheckOverdueAsync(_db, _email, _logger, v.OrgId);
             Awaiting = await IncidentVerification.AwaitingAsync(_db, v);

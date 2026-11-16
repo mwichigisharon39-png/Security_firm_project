@@ -25,7 +25,7 @@ else
             var target = Model.Targets.TryGetValue(r.Id, out var t) ? t : null;
             <tr>
                 <td>@r.Id</td>
-                <td>@r.ClientUserId</td>
+                <td class="text-break">@(Model.ClientLabels.ContainsKey(r.Id) ? Model.ClientLabels[r.Id] : r.ClientUserId)</td>
                 <td>@if (target != null) { @target.Name } else { <span class="text-danger small">No site yet - assign one first</span> }</td>
                 <td class="text-nowrap">@(target != null ? $"Day {target.DayGuardsRequired} / Night {target.NightGuardsRequired}" : "—")</td>
                 <td class="text-nowrap fw-semibold">Day @r.DayGuards / Night @r.NightGuards</td>
@@ -61,7 +61,7 @@ else
         @foreach (var r in Model.Recent)
         {
             <tr>
-                <td>@r.Id</td><td>@r.ClientUserId</td><td>@(r.Site?.Name ?? "—")</td>
+                <td>@r.Id</td><td class="text-break">@(Model.ClientLabels.ContainsKey(r.Id) ? Model.ClientLabels[r.Id] : r.ClientUserId)</td><td>@(r.Site?.Name ?? "—")</td>
                 <td>@(r.PreviousDayGuards.HasValue ? $"Day {r.PreviousDayGuards} / Night {r.PreviousNightGuards}" : "—")</td>
                 <td>Day @r.DayGuards / Night @r.NightGuards</td>
                 <td><span class="badge @(r.Status == "Approved" ? "bg-success" : "bg-danger")">@r.Status</span></td>

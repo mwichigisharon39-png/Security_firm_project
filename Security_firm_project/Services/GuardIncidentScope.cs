@@ -32,7 +32,9 @@ namespace Security_firm_project.Services
         }
 
         public static IQueryable<DigitalOB> Visible(IQueryable<DigitalOB> q, List<string> keys) =>
-            q.Where(d => keys.Contains(d.GuardId.ToLower()) || (d.AssignedGuardId != null && keys.Contains(d.AssignedGuardId.ToLower())));
+            // Resolved entries are only visible to the guard who reported them; entries assigned to the guard
+            // by someone else stay visible only while they are still open.
+            q.Where(d => keys.Contains(d.GuardId.ToLower()) || (d.AssignedGuardId != null && keys.Contains(d.AssignedGuardId.ToLower()) && d.Status != "Resolved"));
 
         /// <summary>Applies the guard filter only when the user is guard-only; otherwise returns q unchanged.</summary>
         public static bool IsClientOnly(ClaimsPrincipal user) =>

@@ -1,0 +1,57 @@
+@page
+@model Security_firm_project.Pages.Patrol.HistoryModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Patrol history";
+    var o = Model.Overall;
+}
+<partial name="_PatrolStyles" />
+<partial name="_PatrolNav" />
+<div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+    <h4 class="mb-0"><i class="bi bi-clock-history text-warning me-2"></i>Patrol history</h4>
+    <div class="ms-auto d-flex gap-2">
+        <a class="btn btn-outline-success btn-sm" href="/Patrol/History@(Model.F.Query("handler=Csv&kind=rounds"))"><i class="bi bi-filetype-csv me-1"></i>Rounds CSV</a>
+        <a class="btn btn-outline-success btn-sm" href="/Patrol/History@(Model.F.Query("handler=Csv&kind=summary"))"><i class="bi bi-filetype-csv me-1"></i>Completion CSV</a>
+    </div>
+</div>
+<partial name="_PatrolFilter" model="Model.F" />
+
+<div class="row g-2 mb-3">
+    <div class="col-6 col-md-2"><div class="pt-stat"><div class="n">@o.Rounds</div><div class="l">Finished rounds</div></div></div>
+    <div class="col-6 col-md-2"><div class="pt-stat"><div class="n text-success">@o.CompletionRate.ToString("0")%</div><div class="l">All points visited</div></div></div>
+    <div class="col-6 col-md-2"><div class="pt-stat"><div class="n">@o.OnTimeRate.ToString("0")%</div><div class="l">Complete &amp; on time</div></div></div>
+    <div class="col-6 col-md-2"><div class="pt-stat"><div class="n">@o.PointsRate.ToString("0")%</div><div class="l">Checkpoints visited (@o.PointsDone/@o.PointsTotal)</div></div></div>
+    <div class="col-6 col-md-2"><div class="pt-stat"><div class="n text-warning">@(o.Late + o.Incomplete)</div><div class="l">Late / incomplete</div></div></div>
+    <div class="col-6 col-md-2"><div class="pt-stat"><div class="n text-danger">@(o.Missed + o.Abandoned)</div><div class="l">Missed / abandoned</div></div></div>
+</div>
+
+<div class="row g-2 mb-3">
+    <div class="col-lg-4"><partial name="_StatTable" model='("Completion by site", Model.BySite)' /></div>
+    <div class="col-lg-4"><partial name="_StatTable" model='("Completion by guard", Model.ByGuard)' /></div>
+    <div class="col-lg-4"><partial name="_StatTable" model='("Completion by shift", Model.ByShift)' /></div>
+</div>
+
+<div class="card">
+    <div class="card-header d-flex">Rounds <span class="ms-auto small text-secondary">@(Model.TotalCount > Model.Rounds.Count ? $"showing {Model.Rounds.Count} of {Model.TotalCount} (CSV has all)" : $"{Model.TotalCount} round(s)")</span></div>
+    <div class="table-responsive"><table class="table table-sm table-hover mb-0 pt-table">
+        <thead><tr><th>When (EAT)</th><th>Site</th><th>Route</th><th>Guard</th><th>Shift</th><th class="text-end">Points</th><th class="text-end">Duration</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rounds)
+        {
+            <tr>
+                <td class="text-nowrap">@PatrolService.Eat(r.StartedAt ?? r.ScheduledFor, "ddd dd MMM HH:mm")</td>
+                <td>@Model.SiteNames.GetValueOrDefault(r.SiteId)</td>
+                <td>@r.RouteName</td>
+                <td>@(string.IsNullOrEmpty(r.GuardId) ? "—" : r.GuardId)</td>
+                <td>@r.Shift</td>
+                <td class="text-end">@r.DonePoints/@r.TotalPoints</td>
+                <td class="text-end text-nowrap">@(r.StartedAt.HasValue ? PatrolService.FormatDuration(r.Duration) : "—")</td>
+                <td><span class="badge @PatrolService.StatusBadge(r.Status)">@PatrolService.StatusText(r.Status)</span></td>
+                <td class="text-end"><a class="btn btn-outline-secondary btn-sm py-0" href="/Patrol/Round?id=@r.Id"><i class="bi bi-eye"></i></a></td>
+            </tr>
+        }
+        @if (!Model.Rounds.Any()) { <tr><td colspan="9" class="text-secondary">No patrol rounds for this filter.</td></tr> }
+        </tbody>
+    </table></div>
+</div>
+@section Scripts { <script src="~/js/region-cascade.js" asp-append-version="true"></script> }

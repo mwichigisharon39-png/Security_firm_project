@@ -25,25 +25,6 @@
         </div>
     </div>
     <div class="col-12 col-lg-6">
-        <div class="card h-100">
-            <div class="card-header"><i class="bi bi-people-fill me-1"></i>Next of kin</div>
-            <div class="card-body">
-                @if (k == null)
-                {
-                    <p class="text-muted fst-italic mb-0">No next of kin recorded. Ask an admin to add one.</p>
-                }
-                else
-                {
-                    <dl class="row mb-0">
-                        <dt class="col-sm-4">Name</dt><dd class="col-sm-8">@k.FullName</dd>
-                        <dt class="col-sm-4">Relationship</dt><dd class="col-sm-8">@(string.IsNullOrEmpty(k.RelationshipDisplay) ? "-" : k.RelationshipDisplay)</dd>
-                        <dt class="col-sm-4">Phone</dt><dd class="col-sm-8"><a href="tel:@k.PhoneNumber">@k.PhoneNumber</a></dd>
-                        <dt class="col-sm-4">National ID</dt><dd class="col-sm-8">@Security_firm_project.Services.IdMasking.Display(k.NationalIdNumber, "nok", k.Id, canReveal: false)</dd>
-                        <dt class="col-sm-4">Email</dt><dd class="col-sm-8">@(string.IsNullOrEmpty(k.Email) ? "-" : k.Email)</dd>
-                        <dt class="col-sm-4">Address</dt><dd class="col-sm-8">@(string.IsNullOrEmpty(k.PhysicalAddress) ? "-" : k.PhysicalAddress)</dd>
-                    </dl>
-                }
-            </div>
-        </div>
+        <partial name="_NextOfKinCard" model='new Security_firm_project.Services.NextOfKinCardModel { Kin = k, RevealUrl = Url.Page("/Supervisor/GuardDetails", "RevealNok"), RevealFields = new() { ["guard"] = Model.GuardKey }, Key = "sup", EmptyText = "No next of kin recorded. Ask an admin to add one." }' />
     </div>
 </div>

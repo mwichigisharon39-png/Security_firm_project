@@ -18,12 +18,14 @@ namespace Security_firm_project.Controllers
         private readonly Security_firm_projectContext _context;
         private readonly Security_firm_project.Services.ISecretProvider _secretProvider;
         private readonly Security_firm_project.Services.IEmailSender _emailSender;
+        private readonly Security_firm_project.Services.IPermissionService _permissions;
         
-        public SuperAdminController(Security_firm_projectContext context, Security_firm_project.Services.ISecretProvider secretProvider, Security_firm_project.Services.IEmailSender emailSender)
+        public SuperAdminController(Security_firm_projectContext context, Security_firm_project.Services.ISecretProvider secretProvider, Security_firm_project.Services.IEmailSender emailSender, Security_firm_project.Services.IPermissionService permissions)
         {
             _context = context;
             _secretProvider = secretProvider;
             _emailSender = emailSender;
+            _permissions = permissions;
         }
 
         public class OrgSummaryViewModel
@@ -190,6 +192,7 @@ namespace Security_firm_project.Controllers
 
             _context.Organizations.Add(org);
             await _context.SaveChangesAsync();
+            await _permissions.EnsureDefaultsAsync(org.Id);
 
             return RedirectToAction(nameof(Index));
         }
@@ -244,6 +247,17 @@ namespace Security_firm_project.Controllers
                 return RedirectToAction(nameof(Index));
 
             var email = adminEmail.Trim().ToLower();
+            var dbUser = await _context.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == email);
+            var memoryRole = AccountController.Users.TryGetValue(email, out var existingMem) ? existingMem.Role : null;
+            var currentRole = dbUser?.Role ?? memoryRole;
+            if (!string.IsNullOrEmpty(currentRole) && !string.Equals(currentRole, "Admin", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["Error"] = "Cannot assign '" + email + "' as a tenant admin because that email already belongs to a " + currentRole + " account. Choose a different email. Existing roles, including SuperAdmin, are not converted.";
+                if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+                    return Redirect(returnUrl);
+                return RedirectToAction(nameof(OrganizationDetails), new { id = organizationId });
+            }
+
             if (AccountController.Users.ContainsKey(email))
             {
                 var existing = AccountController.Users[email];
@@ -254,12 +268,10 @@ namespace Security_firm_project.Controllers
             // Persist in-memory map
             AccountController.UserOrganizations[email] = organizationId;
 
-            // Also persist to DB Users table so the mapping survives restarts
-            var dbUser = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email);
             var isNew = dbUser == null;
             if (dbUser != null)
             {
-                // Existing account: role/org updated, password untouched.
+                // Existing Admin: organisation updated, password and role untouched.
                 dbUser.OrganizationId = organizationId;
                 dbUser.Role = "Admin";
             }

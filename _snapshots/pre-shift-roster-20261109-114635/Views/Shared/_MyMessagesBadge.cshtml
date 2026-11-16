@@ -1,0 +1,4 @@
+@inject Security_firm_project.Data.Security_firm_projectContext MmDb
+@{ var mmCount = Security_firm_project.Services.GuardMessaging.SupervisorMyUnread(MmDb, User); }
+@* Supervisor: unread messages from admin (+ reply notifications); live-updated by the pop-up poll. *@
+<span class="badge rounded-pill bg-primary ms-1 my-msg-badge @(mmCount > 0 ? "" : "d-none")" title="Unread messages from admin" data-my-messages-unread="@mmCount">@mmCount</span>

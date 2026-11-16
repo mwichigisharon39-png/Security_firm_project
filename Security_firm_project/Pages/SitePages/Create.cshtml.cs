@@ -4,10 +4,12 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Security_firm_project.Models;
 using Security_firm_project.Data;
+using Security_firm_project.Services;
 
 namespace Security_firm_project.Pages.SitePages;
 
-[Authorize(Roles = "Admin,Supervisor")]
+[Authorize(Roles = "Admin,Supervisor,Office")]
+[HasPermission(PermissionKeys.SitesManage)]
 public class CreateModel : PageModel
 {
     private readonly Security_firm_projectContext _context;

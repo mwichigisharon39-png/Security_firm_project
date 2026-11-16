@@ -50,7 +50,8 @@
 
                     <div class="mb-3">
                         <label class="form-label">Client / Company Name <span class="text-danger">*</span></label>
-                        <input type="text" name="companyName" class="form-control" required placeholder="Acme Ltd or Your Name" />
+                        <input type="text" id="companyName" class="form-control bg-body-tertiary" value="@(orgName ?? "")" readonly aria-readonly="true" tabindex="-1" />
+                        <div class="form-text">Filled in automatically from the organization that invited you.</div>
                     </div>
 
                     <div class="mb-3">
@@ -81,7 +82,9 @@
                                     <option value="@so.Id" data-zone="@(so.Zone ?? "")" selected="@(selectedSiteId == so.Id)">@so.Name</option>
                                 }
                             </select>
-                            <div class="form-text" id="siteZone"></div>
+                            <label class="form-label mt-3" for="siteZoneDisplay">Zone</label>
+                            <input type="text" id="siteZoneDisplay" class="form-control bg-body-tertiary" value="" placeholder="Select a site first" readonly aria-readonly="true" tabindex="-1" />
+                            <div class="form-text" id="siteZone">Picked automatically from the site you choose.</div>
                             <div class="form-text">Don't see your site? Ask your security company; it may already be linked to another account.</div>
                         </div>
                     }
@@ -155,9 +158,10 @@
         if (!sel || !out) return;
         function showZone() {
             var o = sel.options[sel.selectedIndex];
-            if (!o || !o.value) { out.textContent = ''; return; }
+            var box = document.getElementById('siteZoneDisplay');
+            if (!o || !o.value) { if (box) box.value = ''; return; }
             var z = o.getAttribute('data-zone');
-            out.textContent = z ? 'Zone: ' + z : 'Standalone (no zone)';
+            if (box) box.value = z ? z : 'No zone';
         }
         sel.addEventListener('change', showZone); showZone();
     })();

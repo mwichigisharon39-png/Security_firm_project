@@ -1,0 +1,300 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
+using Security_firm_project.Data;
+using Security_firm_project.Models;
+using Security_firm_project.Services;
+
+public partial class Program
+{
+    private static async Task Main(string[] args)
+    {
+        var builder = WebApplication.CreateBuilder(args);
+
+        // 1. Register DbContext
+        // The context resolves the caller's tenant from HttpContext, so the accessor
+        // must be available for the per-organization Site query filter to work.
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddDbContext<Security_firm_projectContext>(options =>
+            options.UseSqlServer(builder.Configuration.GetConnectionString("Security_firm_projectContext")
+                ?? throw new InvalidOperationException("Connection string 'Security_firm_projectContext' not found.")));
+
+        // 2. Register Geofence, Auth, Secret, and Email services
+        builder.Services.AddScoped<IGeofenceService, GeofenceService>();
+        builder.Services.AddScoped<IUserAuthService, UserAuthService>();
+        builder.Services.AddScoped<ISecretProvider, SecretProvider>();
+        builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection(EmailSettings.SectionName));
+        builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+        builder.Services.AddSingleton<IUploadStorage, UploadStorage>();
+        // Patrol: missed / late round alerts (every Patrol:CheckMinutes, default 5).
+        builder.Services.AddHostedService<PatrolMonitor>();
+
+        // 3. Configure Cookie Authentication
+        builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+            .AddCookie(options =>
+            {
+                options.LoginPath = "/Account/Login";
+                options.LogoutPath = "/Account/Logout";
+                options.AccessDeniedPath = "/Account/AccessDenied";
+                options.ExpireTimeSpan = TimeSpan.FromHours(8);
+                options.SlidingExpiration = true;
+                // Signed-out visitors go to the matching role login (/guard/login, /supervisor/login, /client/login,
+                // /staff/login) by area, else to the /portal chooser. AJAX/API calls keep getting 401.
+                options.Events.OnRedirectToLogin = ctx =>
+                {
+                    var req = ctx.Request;
+                    if (string.Equals(req.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.Ordinal) || req.Path.StartsWithSegments("/api"))
+                    {
+                        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                        return Task.CompletedTask;
+                    }
+                    var target = LoginPortals.LoginPathFor(req.Path.Value);
+                    var back = req.PathBase + req.Path + req.QueryString;
+                    var url = back == "/" || string.IsNullOrEmpty(back) ? target : target + "?returnUrl=" + Uri.EscapeDataString(back);
+                    ctx.Response.Redirect(req.PathBase + url);
+                    return Task.CompletedTask;
+                };
+            });
+
+        // 4. Enable Controllers with Views and Razor Pages
+        builder.Services.AddControllersWithViews(o => o.Filters.Add<AntiforgeryFailureRedirectFilter>());
+        builder.Services.AddRazorPages();
+
+        var app = builder.Build();
+
+        // Warn at startup if Email is turned on but credentials are missing, instead of
+        // throwing InvalidOperationException on the first send attempt.
+        using (var scope = app.Services.CreateScope())
+        {
+            var emailSettings = scope.ServiceProvider.GetRequiredService<IOptions<EmailSettings>>().Value;
+            var emailSender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
+            if (emailSettings.Enabled && !emailSender.IsConfigured)
+            {
+                app.Logger.LogWarning(
+                    "Email is Enabled but not configured. Provide Email:FromAddress and Email:Username/Password " +
+                    "(via user-secrets or Email__* environment variables), or set Email:PickupDirectory for local testing.");
+            }
+        }
+
+        // 5. Seed demo data
+        await SeedDemoDataAsync(app);
+
+        // 6. Configure the HTTP request pipeline
+        if (!app.Environment.IsDevelopment())
+        {
+            app.UseExceptionHandler("/Error");
+            app.UseHsts();
+        }
+        app.UseHttpsRedirection();
+        // Voice notes are OB evidence: require sign-in, and a guard-only user may fetch only notes on entries
+        // they reported or are assigned to (same rule as GuardIncidentScope). Runs before static files.
+        // /uploads contains shift photos and OB voice notes. Require authentication for the whole tree.
+        // Audio keeps the tighter guard/client scope rules; attendance photos are Admin/Supervisor
+        // (or the owning guard, matched by filename prefix "guard_{username}_").
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Request.Path.StartsWithSegments("/uploads", StringComparison.OrdinalIgnoreCase))
+            {
+                var auth = await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.AuthenticateAsync(ctx);
+                if (!auth.Succeeded || auth.Principal == null) { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+                ctx.User = auth.Principal;
+
+                if (ctx.Request.Path.StartsWithSegments("/uploads/audio", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (GuardIncidentScope.IsClientOnly(ctx.User)) { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return; }
+                    if (GuardIncidentScope.IsGuardOnly(ctx.User))
+                    {
+                        var db = ctx.RequestServices.GetRequiredService<Security_firm_projectContext>();
+                        var rel = "uploads/audio/" + Path.GetFileName(ctx.Request.Path.Value ?? "");
+                        var keys = await GuardIncidentScope.KeysAsync(db, ctx.User);
+                        var ok = await GuardIncidentScope.Visible(db.DigitalOB, keys).AnyAsync(d => d.VoiceNotePath == rel || d.VoiceNotePath == "/" + rel);
+                        if (!ok) { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return; }
+                    }
+                }
+                else if (ctx.Request.Path.StartsWithSegments("/uploads/patrol", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Patrol checkpoint photos: admins and supervisors only.
+                    if (GuardIncidentScope.IsClientOnly(ctx.User) || GuardIncidentScope.IsGuardOnly(ctx.User)) { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return; }
+                }
+                else if (ctx.Request.Path.StartsWithSegments("/uploads/attendance", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Clients must not pull shift verification photos. Guards may only fetch their own.
+                    if (GuardIncidentScope.IsClientOnly(ctx.User)) { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return; }
+                    if (GuardIncidentScope.IsGuardOnly(ctx.User))
+                    {
+                        var file = Path.GetFileName(ctx.Request.Path.Value ?? "");
+                        var uname = ctx.User.FindFirst("Username")?.Value
+                            ?? ctx.User.Identity?.Name
+                            ?? string.Empty;
+                        var allowed = !string.IsNullOrEmpty(uname)
+                            && file.StartsWith("guard_" + uname + "_", StringComparison.OrdinalIgnoreCase);
+                        if (!allowed) { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return; }
+                    }
+                }
+            }
+            await next();
+        });
+        // Resolution proof photos are private: never served as static files, only via
+        // /Incidents/Verify?handler=Photo (checks the viewer can see the incident).
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Request.Path.StartsWithSegments(IncidentVerification.PhotoWebDir, StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+            await next();
+        });
+        app.UseStaticFiles();
+        // Canonical /uploads tree — always the project wwwroot/uploads, even when the
+        // process ContentRoot is bin/Debug/netX.0 (see UploadStorage).
+        var uploadsRoot = app.Services.GetRequiredService<IUploadStorage>().UploadsRoot;
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = new PhysicalFileProvider(uploadsRoot),
+            RequestPath = "/uploads"
+        });
+        app.Logger.LogInformation("Serving /uploads from {UploadsRoot}", uploadsRoot);
+        app.UseRouting();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        // Force password change: signed-in users with MustChangePassword claim may only hit ChangePassword / Logout.
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.User?.Identity?.IsAuthenticated == true &&
+                ctx.User.HasClaim("MustChangePassword", "true"))
+            {
+                var path = ctx.Request.Path.Value ?? "";
+                var ok =
+                    path.Equals("/Account/ChangePassword", StringComparison.OrdinalIgnoreCase) ||
+                    path.Equals("/Account/Logout", StringComparison.OrdinalIgnoreCase) ||
+                    path.Equals("/Logout", StringComparison.OrdinalIgnoreCase);
+                if (!ok)
+                {
+                    ctx.Response.Redirect("/Account/ChangePassword");
+                    return;
+                }
+            }
+            await next();
+        });
+
+        app.MapControllers();
+        app.MapRazorPages();
+        app.Run();
+        // Demo data seeder
+        static async Task SeedDemoDataAsync(WebApplication app)
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<Security_firm_projectContext>();
+
+            // Ensure DB schema is up-to-date with migrations before seeding.
+            try { await db.Database.MigrateAsync(); }
+            catch { return; }   // DB not accessible â€” skip seeding
+
+            // Keep UserOrganizations in sync with DB even when demo seed is disabled,
+            // so any remaining in-memory lookups see real tenant staff (Annex org, etc.).
+            try
+            {
+                var dbUsers = await db.Users.Where(u => u.OrganizationId.HasValue).ToListAsync();
+                foreach (var u in dbUsers)
+                {
+                    if (!string.IsNullOrEmpty(u.Email))
+                        Security_firm_project.Controllers.AccountController.UserOrganizations[u.Email] = u.OrganizationId!.Value;
+                    if (!string.IsNullOrEmpty(u.Username))
+                        Security_firm_project.Controllers.AccountController.UserOrganizations[u.Username] = u.OrganizationId!.Value;
+                }
+            }
+            catch { }
+
+            // SEED_DEMO_DATA_DISABLED: local wipe â€” do not refill sites/attendance/OB/audit on startup
+#if SEED_DEMO_DATA
+            try
+            {
+                var isacaAdmin = await db.Users.FirstOrDefaultAsync(u => u.Email == "adminisaca@gmail.com" || u.Username == "isacaadmin");
+                if (isacaAdmin != null)
+                {
+                    if (isacaAdmin.Username == null) isacaAdmin.Username = "isacaadmin";
+                    if (isacaAdmin.OrganizationId == null) isacaAdmin.OrganizationId = 1;
+                    await db.SaveChangesAsync();
+                }
+
+                var dbUsers = await db.Users.Where(u => u.OrganizationId.HasValue).ToListAsync();
+                foreach (var u in dbUsers)
+                {
+                    if (!string.IsNullOrEmpty(u.Email))
+                        Security_firm_project.Controllers.AccountController.UserOrganizations[u.Email] = u.OrganizationId!.Value;
+                    if (!string.IsNullOrEmpty(u.Username))
+                        Security_firm_project.Controllers.AccountController.UserOrganizations[u.Username] = u.OrganizationId!.Value;
+                }
+            }
+            catch { }
+            if (!await db.Site.AnyAsync())
+            {
+                db.Site.AddRange(
+                    new Site { Name = "Nairobi Annex", Address = "1 Security Plaza, Nairobi CBD", Latitude = -1.28610, Longitude = 36.81720, GeofenceRadiusMeters = 150, ClientUserId = 1 },
+                    new Site { Name = "Street Plaza", Address = "14 Industrial Rd, Ruaraka", Latitude = -1.24840, Longitude = 36.85870, GeofenceRadiusMeters = 200, ClientUserId = 2 },
+                    new Site { Name = "Business District", Address = "Outer Ring Rd, Eastleigh", Latitude = -1.26950, Longitude = 36.85670, GeofenceRadiusMeters = 100, ClientUserId = 3 },
+                    new Site { Name = "Industrial Zone", Address = "Lang'ata Rd, Nairobi South", Latitude = -1.31820, Longitude = 36.78940, GeofenceRadiusMeters = 120, ClientUserId = 4 },
+                    new Site { Name = "Commercial Center", Address = "Waiyaki Way, Westlands", Latitude = -1.26570, Longitude = 36.80100, GeofenceRadiusMeters = 180, ClientUserId = 4 }
+                );
+                await db.SaveChangesAsync();
+            }
+
+            var sites = await db.Site.IgnoreQueryFilters().ToListAsync();
+            var nairobiAnnex = sites.FirstOrDefault(s => s.Name == "Nairobi Annex");
+            var streetPlaza = sites.FirstOrDefault(s => s.Name == "Street Plaza");
+
+            //  2. Guard Attendance
+            if (!await db.Attendance.AnyAsync() && nairobiAnnex != null)
+            {
+                var now = DateTime.UtcNow;
+                db.Attendance.AddRange(
+                    new Attendance { GuardId = "guard@security.com", SiteId = nairobiAnnex.Id, Latitude = nairobiAnnex.Latitude + 0.0001, Longitude = nairobiAnnex.Longitude + 0.0001, Timestamp = now.AddHours(-1), IsWithinGeofence = true },
+                    new Attendance { GuardId = "guard1@security.com", SiteId = nairobiAnnex.Id, Latitude = nairobiAnnex.Latitude - 0.0001, Longitude = nairobiAnnex.Longitude - 0.0001, Timestamp = now.AddHours(-2), IsWithinGeofence = true }
+                );
+                await db.SaveChangesAsync();
+            }
+
+            //  3. Digital OB Entries 
+            if (!await db.DigitalOB.AnyAsync() && nairobiAnnex != null && streetPlaza != null)
+            {
+                var now = DateTime.UtcNow;
+                db.DigitalOB.AddRange(
+                    new DigitalOB { GuardId = "guard@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Security Breach", Priority = "High", Timestamp = now.AddHours(-2), Description = "Unknown vehicle near perimeter gate 3. Plate noted and reported to management." },
+                    new DigitalOB { GuardId = "guard1@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Routine Log", Priority = "Low", Timestamp = now.AddHours(-3), Description = "End of shift handover complete. All sections secured. No incidents." },
+                    new DigitalOB { GuardId = "guard2@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Visitor", Priority = "Low", Timestamp = now.AddHours(-4), Description = "Authorised client visit â€” ID verified. Visitor signed out at 14:30." },
+                    new DigitalOB { GuardId = "guard3@security.com", SiteId = streetPlaza.Id, IncidentType = "Maintenance", Priority = "Medium", Timestamp = now.AddHours(-1), Description = "CCTV at north entrance offline. IT notified. Manual patrol increased." },
+                    new DigitalOB { GuardId = "guard4@security.com", SiteId = streetPlaza.Id, IncidentType = "Security Breach", Priority = "Critical", Timestamp = now.AddMinutes(-90), Description = "Attempted forced entry at warehouse loading bay. Police notified. Area secured." },
+                    new DigitalOB { GuardId = "guard5@security.com", SiteId = streetPlaza.Id, IncidentType = "Routine Log", Priority = "Low", Timestamp = now.AddHours(-6), Description = "Perimeter check completed. All gates locked. Lights operational." },
+                    new DigitalOB { GuardId = "guard6@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Visitor", Priority = "Low", Timestamp = now.AddHours(-5), Description = "Delivery personnel escorted to receiving bay. Packages logged." },
+                    new DigitalOB { GuardId = "guard7@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Routine Log", Priority = "Low", Timestamp = now.AddHours(-2), Description = "South gate patrol completed. No suspicious activity observed." },
+                    new DigitalOB { GuardId = "guard8@security.com", SiteId = streetPlaza.Id, IncidentType = "Maintenance", Priority = "Medium", Timestamp = now.AddHours(-3), Description = "Faulty access card reader at west entrance reported to facilities team." },
+                    new DigitalOB { GuardId = "guard9@security.com", SiteId = streetPlaza.Id, IncidentType = "Security Breach", Priority = "High", Timestamp = now.AddHours(-1), Description = "Unauthorized person found in restricted zone. Escorted out. Incident report filed." }
+                );
+                await db.SaveChangesAsync();
+            }
+
+            //  4. Initial Security Authentication Logs 
+            if (!await db.AuditLogs.AnyAsync(a => a.Category == "Security"))
+            {
+                var now = DateTime.UtcNow;
+                db.AuditLogs.AddRange(
+                    new AuditLog { Timestamp = now.AddHours(-1), Actor = "admin@security.com", Category = "Security", Action = "User Login", Detail = "Credential: admin@security.com | Role: Admin | Login Type: Staff Credentials | IP: 192.168.1.10", Status = "Success" },
+                    new AuditLog { Timestamp = now.AddHours(-2), Actor = "guard@security.com", Category = "Security", Action = "Guard Login", Detail = "Credential: guard@security.com | Role: Guard | Phone: +254700000001 | IP: 197.232.14.8", Status = "Success" },
+                    new AuditLog { Timestamp = now.AddHours(-3), Actor = "supervisor@security.com", Category = "Security", Action = "User Login", Detail = "Credential: supervisor@security.com | Role: Supervisor | Login Type: Staff Credentials | IP: 192.168.1.25", Status = "Success" },
+                    new AuditLog { Timestamp = now.AddHours(-4), Actor = "admin_temp@unknown.net", Category = "Security", Action = "Failed Login Attempt", Detail = "Attempted Credential: 'admin_temp@unknown.net' | Method: Staff Login | IP: 45.33.32.156 | Reason: Invalid email or password", Status = "Failed" },
+                    new AuditLog { Timestamp = now.AddHours(-5), Actor = "unauthorized_guard", Category = "Security", Action = "Failed Guard Login", Detail = "Attempted Credential: 'unauthorized_guard' | Phone: '+254799999999' | Method: Guard Login | IP: 102.134.42.10 | Reason: Invalid guard username or phone number", Status = "Failed" },
+                    new AuditLog { Timestamp = now.AddHours(-6), Actor = "client@acme.com", Category = "Security", Action = "User Login", Detail = "Credential: client@acme.com | Role: Client | Login Type: Staff Credentials | IP: 196.201.214.5", Status = "Success" },
+                    new AuditLog { Timestamp = now.AddHours(-7), Actor = "admin@security.com", Category = "Security", Action = "User Logout", Detail = "Credential: admin@security.com | Role: Admin | IP: 192.168.1.10", Status = "Success" }
+                );
+                await db.SaveChangesAsync();
+            }
+#else
+            // Default build: demo seeding is not compiled in, so startup can never refill
+            // sites/attendance/OB/audit. Define SEED_DEMO_DATA to re-enable the restorer.
+            return;
+#endif
+        }
+    }
+}

@@ -4,10 +4,12 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Security_firm_project.Models;
 using Security_firm_project.Data;
+using Security_firm_project.Services;
 
 namespace Security_firm_project.Pages.SitePages;
 
-[Authorize(Roles = "Admin,Supervisor")]
+[Authorize(Roles = "Admin,Supervisor,Office")]
+[HasPermission(PermissionKeys.SitesManage)]
 public class EditModel : PageModel
 {
     private readonly Security_firm_projectContext _context;
@@ -32,6 +34,7 @@ public class EditModel : PageModel
         {
             return NotFound();
         }
+        if (!await Security_firm_project.Services.SupervisorScope.CanSeeSiteAsync(_context, User, site.Id)) return Forbid();
         Site = site;
         return Page();
     }
@@ -50,6 +53,7 @@ public class EditModel : PageModel
         {
             return NotFound();
         }
+        if (!await Security_firm_project.Services.SupervisorScope.CanSeeSiteAsync(_context, User, site.Id)) return Forbid();
 
         // Copy only the fields the form edits onto the tracked entity. Attaching the
         // posted Site would let a crafted OrganizationId hand the site to another company.

@@ -1,0 +1,531 @@
+﻿@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+        // Apply saved theme before first paint (no flash). Dark is the default.
+        (function () { try { var t = localStorage.getItem('nanosec-theme'); document.documentElement.setAttribute('data-bs-theme', t === 'light' ? 'light' : 'dark'); } catch (e) { } })();
+    </script>
+    <title>Login â€“ NanoSec</title>
+    <link rel="icon" type="image/png" href="/images/brand/favicon-shield.png" />
+    <link rel="apple-touch-icon" href="/images/brand/apple-touch-icon.png" />
+    <link href="/lib/bootstrap/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+    <style>
+        :root {
+            --bg-page: #0b1329;
+            --bg-card: #1e293b;
+            --text-heading: #f8fafc;
+            --text-body: #e2e8f0;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+            --input-bg: #ffffff;
+            --input-text: #0f172a;
+            --brand-primary: #4169E1;
+            --brand-hover: #3b82f6;
+            --btn-text: #ffffff;
+            --card-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.12);
+            --icon-bg: #eff6ff;
+            --icon-color: #2563eb;
+            --demo-bg: #f8fafc;
+            --demo-border: #e2e8f0;
+        }
+
+        body.dark-mode {
+            --bg-page: #0b1329;
+            --bg-card: #1e293b;
+            --text-heading: #f8fafc;
+            --text-body: #e2e8f0;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+            --input-bg: #0f172a;
+            --input-text: #f8fafc;
+            --brand-primary: #2563eb;
+            --brand-hover: #3b82f6;
+            --btn-text: #ffffff;
+            --card-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+            --icon-bg: #0f172a;
+            --icon-color: #60a5fa;
+            --demo-bg: #0f172a;
+            --demo-border: #334155;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            height: 100%;
+            margin: 0;
+        }
+
+        body {
+            background-color: var(--bg-page);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            min-height: 100vh;
+            color: var(--text-body);
+            transition: background-color 0.25s ease, color 0.25s ease;
+            padding: 1.5rem 1rem;
+        }
+
+        .login-wrapper {
+            width: 100%;
+            max-width: 520px;
+        }
+
+        .login-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 18px;
+            box-shadow: var(--card-shadow);
+            padding: 2.5rem 2.2rem;
+            position: relative;
+            transition: background 0.25s ease, border-color 0.25s ease;
+        }
+
+        .brand-header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .brand-header .brand-icon {
+            width: 68px;
+            height: 68px;
+            background: var(--icon-bg);
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 1rem;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.15);
+            transition: background 0.25s ease;
+        }
+
+        .brand-header .brand-icon i {
+            font-size: 2rem;
+            color: var(--icon-color);
+        }
+
+        .brand-header h1 {
+            font-size: 1.85rem;
+            font-weight: 700;
+            color: #4169E1;
+            margin: 0 0 0.35rem;
+            letter-spacing: 0.5px;
+        }
+
+        .brand-header p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin: 0;
+            letter-spacing: 0.2px;
+        }
+
+        .login-tabs {
+            display: flex;
+            background: var(--demo-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 4px;
+            margin-bottom: 1.5rem;
+            gap: 4px;
+        }
+
+        .login-tab-btn {
+            flex: 1;
+            background: transparent;
+            border: none;
+            padding: 0.65rem 0.8rem;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            transition: all 0.2s ease;
+        }
+
+        .login-tab-btn.active {
+            background: var(--brand-primary);
+            color: #ffffff;
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+        }
+
+        .login-tab-btn:hover:not(.active) {
+            color: var(--text-heading);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .form-label {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--text-heading);
+            margin-bottom: 0.4rem;
+        }
+
+        .input-group {
+            border: 1.5px solid var(--border-color);
+            border-radius: 10px;
+            overflow: hidden;
+            background: var(--input-bg);
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .input-group:focus-within {
+            border-color: var(--brand-primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+        }
+
+        .input-group .input-group-text {
+            background: transparent;
+            border: none;
+            color: var(--icon-color);
+            padding: 0 0.9rem;
+            font-size: 1.05rem;
+        }
+
+        .input-group .form-control {
+            border: none;
+            padding: 0.72rem 0.85rem;
+            font-size: 0.92rem;
+            color: var(--input-text);
+            background: transparent;
+            box-shadow: none !important;
+        }
+
+        .input-group .form-control::placeholder {
+            color: var(--text-muted);
+            opacity: 0.75;
+        }
+
+        .pwd-toggle-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 0 0.9rem;
+            cursor: pointer;
+            font-size: 1.1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: color 0.15s ease;
+        }
+
+        .pwd-toggle-btn:hover {
+            color: var(--brand-primary);
+        }
+
+        .form-check {
+            margin-top: 0.75rem;
+        }
+
+        .form-check-input {
+            cursor: pointer;
+            border-color: var(--border-color);
+            background-color: var(--input-bg);
+        }
+
+        .form-check-input:checked {
+            background-color: var(--brand-primary);
+            border-color: var(--brand-primary);
+        }
+
+        .form-check-label {
+            font-size: 0.84rem;
+            color: var(--text-body);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .btn-login {
+            background: var(--brand-primary);
+            border: none;
+            color: var(--btn-text);
+            font-weight: 600;
+            font-size: 0.95rem;
+            padding: 0.75rem 1.4rem;
+            border-radius: 10px;
+            transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+            width: 100%;
+            display: block;
+            text-align: center;
+            box-shadow: 0 4px 14px rgba(29, 78, 216, 0.25);
+        }
+
+        .btn-login:hover {
+            background: var(--brand-hover);
+            color: #ffffff;
+            box-shadow: 0 6px 18px rgba(29, 78, 216, 0.35);
+        }
+
+        .btn-login:active {
+            transform: scale(0.99);
+        }
+
+        .forgot-link {
+            text-align: center;
+            margin-top: 1.1rem;
+        }
+
+        .forgot-link a {
+            color: var(--icon-color);
+            text-decoration: none;
+            font-size: 0.85rem;
+            font-weight: 500;
+            transition: color 0.15s ease;
+        }
+
+        .forgot-link a:hover {
+            text-decoration: underline;
+            color: var(--brand-primary);
+        }
+
+
+        .current-user-banner {
+            background: rgba(37, 99, 235, 0.1);
+            border: 1px solid rgba(37, 99, 235, 0.25);
+            border-radius: 10px;
+            padding: 0.65rem 0.85rem;
+            font-size: 0.82rem;
+            color: var(--text-heading);
+            margin-bottom: 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+    </style>
+    <link rel="stylesheet" href="~/css/theme-light.css" asp-append-version="true" />
+</head>
+<body class="ns-auth">
+    <button type="button" class="theme-toggle theme-toggle-floating" data-theme-toggle title="Switch to light theme" aria-label="Switch to light theme"><i class="bi bi-sun"></i></button>
+    <div class="login-wrapper">
+        <div class="login-card">
+
+            <!-- Brand Header -->
+            <div class="brand-header">
+                <h1 class="ns-login-brand"><partial name="_BrandLogo" model='"lg"' /></h1>
+                <p>Security Operations Management System</p>
+            </div>
+
+            <!-- Active User Banner (if already logged in) -->
+            @if (ViewBag.CurrentUserName != null)
+            {
+                <div class="current-user-banner">
+                    <div>
+                        <i class="bi bi-person-check-fill text-primary me-1"></i>
+                        Signed in as <strong>@ViewBag.CurrentUserName</strong> <span class="badge bg-secondary ms-1">@ViewBag.CurrentUserRole</span>
+                    </div>
+                    <div class="d-flex gap-1">
+                        <a href="@ViewBag.CurrentRoleHome" class="btn btn-sm btn-primary py-0 px-2" style="font-size: 0.75rem;">Dashboard</a>
+                        <a href="/Account/Login?switchUser=true" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.75rem;">Sign Out</a>
+                    </div>
+                </div>
+            }
+
+            <!-- Error alert -->
+            @if (ViewBag.Error != null)
+            {
+                <div class="alert alert-danger d-flex align-items-center mb-3 py-2 px-3" role="alert" style="font-size: 0.85rem; border-radius: 8px;">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                    <div>@ViewBag.Error</div>
+                </div>
+            }
+
+            <!-- Login Navigation Tabs -->
+            <div class="login-tabs" role="tablist">
+                <button type="button" class="login-tab-btn @(ViewBag.ActiveTab == "guard" ? "active" : "")" id="tabBtnGuard" onclick="switchLoginTab('guard')">
+                    <i class="bi bi-shield-lock-fill"></i> Guard Portal
+                </button>
+                <button type="button" class="login-tab-btn @(ViewBag.ActiveTab != "guard" ? "active" : "")" id="tabBtnStaff" onclick="switchLoginTab('staff')">
+                    <i class="bi bi-person-fill-lock"></i> Staff / Admin
+                </button>
+            </div>
+
+            <!-- Guard Login Form (Username + Phone Number) -->
+            <form method="post" action="/Account/GuardLogin" autocomplete="off" id="guardLoginForm" style="@(ViewBag.ActiveTab == "guard" ? "display:block;" : "display:none;")" novalidate>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+
+                <!-- Username -->
+                <div class="mb-3">
+                    <label for="guardUsername" class="form-label">Guard Username</label>
+                    <div class="input-group">
+                        <span class="input-group-text" aria-hidden="true">
+                            <i class="bi bi-person-badge-fill"></i>
+                        </span>
+                        <input type="text"
+                               class="form-control"
+                               id="guardUsername"
+                               name="username"
+                               placeholder="e.g. guard or guard1"
+                               autocomplete="off"
+                               required />
+                    </div>
+                </div>
+
+                <!-- Phone Number -->
+                <div class="mb-3">
+                    <label for="guardPhoneNumber" class="form-label">Phone Number</label>
+                    <div class="input-group">
+                        <span class="input-group-text" aria-hidden="true">
+                            <i class="bi bi-telephone-fill"></i>
+                        </span>
+                        <input type="tel"
+                               class="form-control"
+                               id="guardPhoneNumber"
+                               name="phoneNumber"
+                               placeholder="e.g. 0712345678"
+                               autocomplete="off"
+                               required />
+                    </div>
+                </div>
+
+                <!-- Remember me -->
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" value="true" id="guardRememberMe" name="rememberMe" />
+                    <label class="form-check-label" for="guardRememberMe">Keep me signed in</label>
+                </div>
+
+                <!-- Action button -->
+                <div class="mt-2">
+                    <button type="submit" class="btn-login" id="btnGuardLogin">
+                        <i class="bi bi-shield-check me-1"></i> Log In as Guard
+                    </button>
+                </div>
+            </form>
+
+            <!-- Staff / Admin / Client Form (Email + Password) -->
+            <form method="post" action="/Account/Login" autocomplete="off" id="staffLoginForm" style="@(ViewBag.ActiveTab != "guard" ? "display:block;" : "display:none;")" novalidate>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+
+                <!-- Email / Username -->
+                <div class="mb-3">
+                    <label for="email" class="form-label">User Name / Email</label>
+                    <div class="input-group">
+                        <span class="input-group-text" aria-hidden="true">
+                            <i class="bi bi-person-fill"></i>
+                        </span>
+                        <input type="text"
+                               class="form-control"
+                               id="email"
+                               name="email"
+                               placeholder="Enter your email or username"
+                               autocomplete="off"
+                               required />
+                    </div>
+                </div>
+
+                <!-- Password -->
+                <div class="mb-3">
+                    <label for="password" class="form-label">Password</label>
+                    <div class="input-group">
+                        <span class="input-group-text" aria-hidden="true">
+                            <i class="bi bi-lock-fill"></i>
+                        </span>
+                        <input type="password"
+                               class="form-control"
+                               id="password"
+                               name="password"
+                               placeholder="Enter your password"
+                               autocomplete="new-password"
+                               required />
+                        <button type="button" class="pwd-toggle-btn" id="togglePassword" aria-label="Toggle password visibility" title="Show/Hide Password">
+                            <i class="bi bi-eye" id="pwdEyeIcon"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Remember me -->
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" value="true" id="rememberMe" name="rememberMe" />
+                    <label class="form-check-label" for="rememberMe">Keep me signed in</label>
+                </div>
+
+                <!-- Action button -->
+                <div class="mt-2">
+                    <button type="submit" class="btn-login" id="btnLogin">Log In</button>
+                </div>
+
+                <!-- Forgot password link -->
+                <div class="forgot-link">
+                    <a asp-action="ForgotPassword" asp-controller="Account">Forgot password?</a>
+                </div>
+            </form>
+
+
+        </div>
+    </div>
+
+    <script src="/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Tab switcher
+        function switchLoginTab(tab) {
+            const guardForm = document.getElementById('guardLoginForm');
+            const staffForm = document.getElementById('staffLoginForm');
+            const btnGuard = document.getElementById('tabBtnGuard');
+            const btnStaff = document.getElementById('tabBtnStaff');
+
+            if (tab === 'guard') {
+                guardForm.style.display = 'block';
+                staffForm.style.display = 'none';
+                btnGuard.classList.add('active');
+                btnStaff.classList.remove('active');
+                setTimeout(() => {
+                    const u = document.getElementById('guardUsername');
+                    if (u && !u.value) u.focus();
+                }, 50);
+            } else {
+                guardForm.style.display = 'none';
+                staffForm.style.display = 'block';
+                btnGuard.classList.remove('active');
+                btnStaff.classList.add('active');
+                setTimeout(() => {
+                    const e = document.getElementById('email');
+                    if (e && !e.value) e.focus();
+                }, 50);
+            }
+        }
+
+
+        // Password Show/Hide Toggle
+        (function() {
+            const pwdInput = document.getElementById('password');
+            const toggleBtn = document.getElementById('togglePassword');
+            const eyeIcon = document.getElementById('pwdEyeIcon');
+
+            if (toggleBtn && pwdInput) {
+                toggleBtn.addEventListener('click', function() {
+                    const isPassword = pwdInput.type === 'password';
+                    pwdInput.type = isPassword ? 'text' : 'password';
+                    eyeIcon.className = isPassword ? 'bi bi-eye-slash' : 'bi bi-eye';
+                });
+            }
+        })();
+
+
+        // Prevent browser aggressive autofill on clean load if requested
+        window.addEventListener('DOMContentLoaded', function() {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('switchUser') === 'true') {
+                const gU = document.getElementById('guardUsername'); if (gU) gU.value = '';
+                const gP = document.getElementById('guardPhoneNumber'); if (gP) gP.value = '';
+                const e = document.getElementById('email'); if (e) e.value = '';
+                const p = document.getElementById('password'); if (p) p.value = '';
+            }
+        });
+    </script>
+    <script src="~/js/theme.js" asp-append-version="true"></script>
+</body>
+</html>
