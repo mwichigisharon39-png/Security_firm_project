@@ -30,9 +30,9 @@
     "LanHttp": {
       "commandName": "Project",
       "launchBrowser": true,
-      "launchUrl": "Account/Login",
+      "launchUrl": "nanosec/demo-security/login",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Demo"
       },
       "dotnetRunMessages": true,
       "applicationUrl": "http://0.0.0.0:5089"
@@ -51,7 +51,7 @@
     "Demo": {
       "commandName": "Project",
       "launchBrowser": true,
-      "launchUrl": "ops/login",
+      "launchUrl": "nanosec/demo-security/login",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Demo"
       },

@@ -1,0 +1,89 @@
+@model Security_firm_project.Controllers.SuperAdminController.CompanyForm
+@using Security_firm_project.Models
+@{
+    ViewData["Title"] = "Edit " + Model.Name;
+}
+<div class="container-fluid px-0" style="max-width: 760px;">
+    <a asp-action="OrganizationDetails" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-secondary mb-3"><i class="bi bi-arrow-left me-1"></i>Back to company</a>
+    <h3 class="fw-bold text-white mb-1"><i class="bi bi-pencil-square me-2 text-warning"></i>Edit company</h3>
+    <p class="text-muted mb-4">Company ID <span class="badge bg-secondary font-monospace">@Model.CompanyCode</span> stays the same. Account status is changed from the company page.</p>
+
+    @if (ViewBag.Error is string err)
+    {
+        <div class="alert alert-danger">@err</div>
+    }
+
+    <form method="post" enctype="multipart/form-data" class="card bg-dark border-secondary">
+        @Html.AntiForgeryToken()
+        <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label text-muted">Company name <span class="text-danger">*</span></label>
+                <input name="Name" value="@Model.Name" class="form-control bg-black text-white border-secondary" required maxlength="160" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label text-muted">Logo</label>
+                @if (!string.IsNullOrEmpty(Model.LogoPath))
+                {
+                    <div class="d-flex align-items-center gap-3 mb-2">
+                        <img src="@Model.LogoPath" alt="" style="height:48px;width:48px;object-fit:contain;border-radius:8px;background:#111;" />
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="RemoveLogo" value="true" id="removeLogo" />
+                            <label class="form-check-label text-muted" for="removeLogo">Remove current logo</label>
+                        </div>
+                    </div>
+                }
+                <input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/gif" class="form-control bg-black text-white border-secondary" />
+                <small class="text-muted">PNG, JPG, WEBP, or GIF. 2 MB or smaller. A new file replaces the current logo.</small>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label text-muted">Email <span class="text-danger">*</span></label>
+                    <input name="ContactEmail" type="email" value="@Model.ContactEmail" class="form-control bg-black text-white border-secondary" required />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label text-muted">Phone number <span class="text-danger">*</span></label>
+                    <input name="Phone" value="@Model.Phone" class="form-control bg-black text-white border-secondary" required maxlength="40" />
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label text-muted">Address <span class="text-danger">*</span></label>
+                <textarea name="Address" class="form-control bg-black text-white border-secondary" rows="2" required maxlength="300">@Model.Address</textarea>
+            </div>
+            <div class="mb-3">
+                <label class="form-label text-muted">Company URL</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-black text-muted border-secondary">/nanosec/</span>
+                    <input name="Slug" value="@Model.Slug" class="form-control bg-black text-white border-secondary" required maxlength="60" autocapitalize="none" spellcheck="false" />
+                    <span class="input-group-text bg-black text-muted border-secondary">/</span>
+                </div>
+                <small class="text-muted">Changing this replaces the company address, for example <code>/nanosec/demo-security</code>. The old address stops working.</small>
+            </div>
+            <div class="mb-3">
+                <label class="form-label text-muted">Business registration number</label>
+                <input name="BusinessRegistrationNumber" value="@Model.BusinessRegistrationNumber" class="form-control bg-black text-white border-secondary" />
+            </div>
+            <hr class="border-secondary" />
+            <h6 class="text-white">Subscription</h6>
+            <p class="text-muted small">Recorded here so you can see the account standing. This does not charge a card.</p>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label text-muted">Subscription status</label>
+                    <select name="SubscriptionStatus" class="form-select bg-black text-white border-secondary">
+                        @foreach (var s in OrganizationSubscriptionStatus.All)
+                        {
+                            <option value="@s" selected="@(Model.SubscriptionStatus == s ? "selected" : null)">@OrganizationSubscriptionStatus.Label(s)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label text-muted">Renews on</label>
+                    <input type="date" name="SubscriptionRenewsOn" value="@(Model.SubscriptionRenewsOn?.ToString("yyyy-MM-dd"))" class="form-control bg-black text-white border-secondary" />
+                </div>
+            </div>
+        </div>
+        <div class="card-footer border-secondary d-flex justify-content-end gap-2">
+            <a asp-action="OrganizationDetails" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary">Save company</button>
+        </div>
+    </form>
+</div>

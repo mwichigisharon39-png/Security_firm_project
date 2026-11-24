@@ -49,7 +49,7 @@
             <div class="row g-2">
                 <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">@d.DateLabel from</label><input type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
                 <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">to</label><input type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
-                @if (d.HasZone || d.HasSite)
+                @if (d.HasZone || d.HasProperty)
                 {
                     <div class="col-sm-6 col-md-3" data-cascade-group="rpt"><label class="form-label small mb-0">Region</label>
                         <select name="regionId" data-cascade="region" data-cascade-group="rpt" class="form-select form-select-sm">
@@ -65,11 +65,11 @@
                             @foreach (var z in Model.Zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")" selected="@(Model.ZoneId == z.Id)">@z.Name</option> }
                         </select></div>
                 }
-                @if (d.HasSite)
+                @if (d.HasProperty)
                 {
-                    <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">Site</label>
-                        <select name="siteId" data-cascade="site" data-cascade-group="rpt" class="form-select form-select-sm"><option value="">All sites</option>
-                            @foreach (var s in Model.Sites) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))" selected="@(Model.SiteId == s.Id)">@s.Name</option> }
+                    <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">Property</label>
+                        <select name="propertyId" data-cascade="property" data-cascade-group="rpt" class="form-select form-select-sm"><option value="">All properties</option>
+                            @foreach (var s in Model.Properties) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))" selected="@(Model.PropertyId == s.Id)">@s.Name</option> }
                         </select></div>
                 }
                 @if (d.HasGuard)
@@ -120,7 +120,7 @@
                 <input type="hidden" name="type" value="@d.Key" />
                 <input type="hidden" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" />
                 <input type="hidden" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" />
-                <input type="hidden" name="siteId" value="@Model.SiteId" />
+                <input type="hidden" name="propertyId" value="@Model.PropertyId" />
                 <input type="hidden" name="zoneId" value="@Model.ZoneId" />
             <input type="hidden" name="regionId" value="@Model.RegionId" />
                 <input type="hidden" name="guard" value="@Model.Guard" />

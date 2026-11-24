@@ -1,0 +1,6 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{ var nav = ViewData["PortalNav"] as string; }
+<div class="pa-tabs">
+    <a class="@(nav == "users-guards" ? "on" : "")" href="@Model.Base/users/guards">Guards</a>
+    <a class="@(nav == "users-supervisors" ? "on" : "")" href="@Model.Base/users/supervisors">Supervisors</a>
+</div>

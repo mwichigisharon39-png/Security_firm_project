@@ -22,7 +22,8 @@
                 <span class="badge @(crit ? "bg-danger" : e.Priority == "High" ? "bg-danger-subtle text-danger" : e.Priority == "Medium" ? "bg-warning text-dark" : "bg-secondary")">@e.Priority</span>
                 <span class="badge @(e.Status == "Resolved" ? "bg-success" : e.Status == "Assigned" ? "bg-info text-dark" : "bg-warning text-dark")">@e.Status</span>
             </h4>
-            <div class="text-muted small">@e.EntryType / @e.IncidentType &middot; @e.Site?.Name &middot; reported @EmergencyExitService.Eat(e.Timestamp) by @e.GuardId</div>
+            <div class="text-muted small">@e.EntryType / @e.IncidentType &middot; reported @EmergencyExitService.Eat(e.Timestamp) by @e.GuardId</div>
+            <partial name="_ObPropertyLocation" model="ObPropertyLocation.For(e.Property)" />
         </div>
         <div class="no-print d-flex gap-2">
             <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print</button>
@@ -42,10 +43,11 @@
     <div class="card mb-3">
         <div class="card-body">
             <p class="mb-2">@e.Description</p>
-            @if (!string.IsNullOrEmpty(e.PhotoPath) || !string.IsNullOrEmpty(e.VoiceNotePath))
+            @if (!string.IsNullOrEmpty(e.PhotoPath) || e.PhotoRemoved || !string.IsNullOrEmpty(e.VoiceNotePath))
             {
                 <div class="d-flex flex-wrap gap-3 align-items-center mb-2">
                     @if (!string.IsNullOrEmpty(e.PhotoPath)) { <a href="/@e.PhotoPath.TrimStart('/')" target="_blank" rel="noopener"><img src="/@e.PhotoPath.TrimStart('/')" alt="Incident photo" class="rounded border" style="max-height:120px;" loading="lazy" /></a> }
+                    else if (e.PhotoRemoved) { <span class="text-muted small">Photo removed after the retention period.</span> }
                     @if (!string.IsNullOrEmpty(e.VoiceNotePath)) { <audio controls preload="none" src="/@e.VoiceNotePath.TrimStart('/')"></audio> }
                 </div>
             }
@@ -160,7 +162,7 @@
                         <partial name="_ResolutionPhotoInput" />
                         <button class="btn btn-sm btn-success align-self-start"><i class="bi bi-check2-circle me-1"></i>Mark resolved</button>
                     </form>
-                    <div class="small text-muted mt-1">Verification by a supervisor covering the site or a different admin follows.</div>
+                    <div class="small text-muted mt-1">Verification by a supervisor covering the property or a different admin follows.</div>
                 </div></div>
             </div>
         }

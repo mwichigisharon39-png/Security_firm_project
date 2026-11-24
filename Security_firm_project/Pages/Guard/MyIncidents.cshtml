@@ -3,7 +3,10 @@
 @{
     ViewData["Title"] = "My Assigned Incidents";
 }
-<h3 class="mb-1"><i class="bi bi-clipboard-check me-2"></i>My assigned incidents</h3>
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+    <h3 class="mb-0"><i class="bi bi-clipboard-check me-2"></i>Incidents</h3>
+    <a class="btn btn-sm btn-primary ms-auto" asp-page="/DigitalOBPages/Create">Record an incident</a>
+</div>
 <p class="text-muted small mb-3">Incidents your supervisor has asked you to handle. Mark them in progress, then resolved with a short note.</p>
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
@@ -29,9 +32,12 @@
     {
         <div class="col-12 col-lg-6" data-ob-id="@e.Id">
             <div class="card h-100">
-                <div class="card-header d-flex justify-content-between">
-                    <span>OB #@e.Id &middot; @e.Site?.Name &middot; <span class="badge bg-secondary">@e.Priority</span></span>
-                    <span class="badge @(e.GuardStatus == "Resolved" ? "bg-success" : e.GuardStatus == "InProgress" ? "bg-info text-dark" : "bg-primary")">@(e.GuardStatus == "InProgress" ? "In progress" : e.GuardStatus)</span>
+                <div class="card-header">
+                    <div class="d-flex justify-content-between">
+                        <span>OB #@e.Id &middot; <span class="badge bg-secondary">@e.Priority</span></span>
+                        <span class="badge @(e.GuardStatus == "Resolved" ? "bg-success" : e.GuardStatus == "InProgress" ? "bg-info text-dark" : "bg-primary")">@(e.GuardStatus == "InProgress" ? "In progress" : e.GuardStatus)</span>
+                    </div>
+                    <partial name="_ObPropertyLocation" model="ObPropertyLocation.For(e.Property)" />
                 </div>
                 <div class="card-body">
                     <div class="small text-muted mb-1">@e.EntryType / @e.IncidentType &middot; logged @e.Timestamp.ToLocalTime().ToString("dd MMM HH:mm") by @e.GuardId</div>

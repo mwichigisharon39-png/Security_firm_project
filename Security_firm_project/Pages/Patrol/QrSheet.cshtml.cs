@@ -8,7 +8,7 @@ using Security_firm_project.Services;
 
 namespace Security_firm_project.Pages.Patrol
 {
-    /// <summary>Printable QR sheet for a site's checkpoints (QR images generated server-side with QRCoder).</summary>
+    /// <summary>Printable QR sheet for a property's checkpoints (QR images generated server-side with QRCoder).</summary>
     [Authorize(Roles = "Admin,Supervisor,Office")]
 [HasPermission(PermissionKeys.PatrolConfigure)]
     public class QrSheetModel : PageModel
@@ -16,17 +16,19 @@ namespace Security_firm_project.Pages.Patrol
         private readonly Security_firm_projectContext _db;
         public QrSheetModel(Security_firm_projectContext db) { _db = db; }
 
-        public Site? Site { get; set; }
+        public Property? Property { get; set; }
         public List<(PatrolCheckpoint Cp, string Qr)> Items { get; set; } = new();
+        public Dictionary<int, SecurityPost> CheckpointPosts { get; set; } = new();
 
-        public async Task<IActionResult> OnGetAsync(int siteId, int? cp)
+        public async Task<IActionResult> OnGetAsync(int propertyId, int? cp)
         {
-            var site = await _db.Site.FirstOrDefaultAsync(s => s.Id == siteId);
-            if (!_db.IsInCurrentTenant(site) || !await SupervisorScope.CanSeeSiteAsync(_db, User, siteId)) return Forbid();
-            Site = site;
-            var q = _db.PatrolCheckpoints.AsNoTracking().Where(c => c.SiteId == siteId && (cp == null ? c.IsActive : c.Id == cp));
+            var property = await _db.Properties.FirstOrDefaultAsync(s => s.Id == propertyId);
+            if (!_db.IsInCurrentTenant(property) || !await SupervisorScope.CanSeePropertyAsync(_db, User, propertyId)) return Forbid();
+            Property = property;
+            var q = _db.PatrolCheckpoints.AsNoTracking().Where(c => c.PropertyId == propertyId && (cp == null ? c.IsActive : c.Id == cp));
             foreach (var c in await q.OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync())
                 Items.Add((c, PatrolService.QrDataUri(PatrolService.ScanUrl(Request, c.Token), 8)));
+            CheckpointPosts = await PatrolPostLinks.PostsByCheckpointAsync(_db, Items.Select(i => i.Cp.Id));
             return Page();
         }
     }

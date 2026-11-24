@@ -1,0 +1,52 @@
+@model Property
+@{
+    Layout = null;
+    var error = ViewBag.Error as string;
+    var baseUrl = PropertyPortal.Url(Model);
+}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <partial name="_PortalHead" />
+    <title>@Model.Name — Sign in</title>
+    <link rel="stylesheet" href="~/css/password-toggle.css" asp-append-version="true" />
+</head>
+<body class="ops-portal">
+    <main class="rl-wrap">
+        <div class="text-center pt-brand"><a href="@baseUrl"><partial name="_PortalBrandMark" model="Model" /></a></div>
+        <div class="text-center head-block">
+            <h2>@Model.Name</h2>
+            <p class="rl-muted subtitle">Sign in: owners, property admins, guards and supervisors</p>
+        </div>
+        @if (ViewBag.Notice is string notice && !string.IsNullOrEmpty(notice))
+        {
+            <div class="alert alert-info py-2 small" role="status"><i class="bi bi-info-circle me-1"></i>@notice</div>
+        }
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="alert alert-danger py-2 small" role="alert"><i class="bi bi-exclamation-triangle-fill me-1"></i>@error</div>
+        }
+        <div class="rl-card pp-hero">
+            <form method="post" action="@baseUrl/login" autocomplete="off">
+                @Html.AntiForgeryToken()
+                <label class="form-label" for="pp-user">Username, email or guard work ID</label>
+                <input id="pp-user" name="username" class="form-control mb-3" required value="" autocapitalize="none" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" data-no-autofill readonly onfocus="this.removeAttribute('readonly');" />
+                <label class="form-label" for="pp-pass">Password <span class="rl-muted small">(guards: your phone number)</span></label>
+                <input id="pp-pass" name="password" type="password" data-pw-toggle value="" class="form-control mb-3" required autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" data-no-autofill readonly onfocus="this.removeAttribute('readonly');" />
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" name="rememberMe" value="true" id="ppRemember" />
+                    <label class="form-check-label small rl-muted" for="ppRemember">Keep me signed in</label>
+                </div>
+                <button type="submit" class="btn rl-submit">Sign in <i class="bi bi-arrow-right"></i></button>
+            </form>
+            <div class="text-center mt-3 small"><a href="/Account/ForgotPassword" class="rl-muted">Forgot password?</a></div>
+        </div>
+        <div class="foot">
+            <div><i class="bi bi-lock-fill"></i> @Model.Name owner, admins, supervisors and guards only</div>
+            <div class="copyright">&copy; @DateTime.Now.Year @Model.Name · Secured by @(Model.Organization?.Name ?? "your security company")</div>
+        </div>
+    </main>
+    <script src="~/js/password-toggle.js" asp-append-version="true"></script>
+    <script src="~/js/no-autofill.js" asp-append-version="true"></script>
+</body>
+</html>

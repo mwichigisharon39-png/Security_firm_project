@@ -21,7 +21,7 @@ namespace Security_firm_project.Pages
             _context = context;
         }
 
-        public int TotalSites { get; set; }
+        public int TotalProperties { get; set; }
         public int TodayCheckIns { get; set; }
         public int HighPriorityIncidents { get; set; }
         public int TotalVisitsThisMonth { get; set; }
@@ -37,7 +37,7 @@ namespace Security_firm_project.Pages
                 return RedirectToPage("/Guard/Dashboard");
             }
 
-            TotalSites = await _context.Site.CountAsync();
+            TotalProperties = await _context.Properties.CountAsync();
 
             // Fix CS1061: Matches Attendance model property (Timestamp)
             TodayCheckIns = await _context.Attendance
@@ -55,7 +55,7 @@ namespace Security_firm_project.Pages
                 .CountAsync();
 
             RecentIncidents = await obScope
-                .Include(d => d.Site)
+                .Include(d => d.Property)
                 .OrderByDescending(d => d.Timestamp)
                 .Take(5)
                 .ToListAsync();

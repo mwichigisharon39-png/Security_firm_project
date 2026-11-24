@@ -1,0 +1,45 @@
+@using Security_firm_project.Services
+@model ShiftHandoverService.GuardContext
+@{
+    var cx = Model;
+    var mine = cx.Mine;
+    var take = cx.ToTakeOver;
+}
+@if (take != null)
+{
+    <div class="alert alert-primary d-flex flex-wrap align-items-center gap-2 py-2 mb-2" id="handover-takeover">
+        <i class="bi bi-box-arrow-in-right fs-5"></i>
+        <div class="me-auto small">
+            <b>Shift handover from @take.OutgoingGuardId</b> at @take.Property?.Name
+            @if (take.SubmittedAt == null) { <span> · not submitted (no relief was recorded)</span> }
+            else if (take.PropertyStatus == "Issues") { <span class="text-danger fw-semibold"> · issues reported</span> }
+            <div class="text-secondary">Check the keys and equipment, then accept.</div>
+        </div>
+        <a class="btn btn-primary btn-sm" href="/Handovers/TakeOver?id=@take.Id">Review &amp; accept</a>
+    </div>
+}
+@if (mine?.Status == ShiftHandoverService.NoRelief)
+{
+    <div class="alert alert-danger d-flex flex-wrap align-items-center gap-2 py-2 mb-2" id="handover-norelief">
+        <i class="bi bi-exclamation-triangle fs-5"></i>
+        <div class="me-auto small"><b>No relief yet.</b> Your supervisor has been alerted. Stay on site if you can; extra time so far: @ShiftHandoverService.Mins(mine.ExtraMinutes).</div>
+        @if (mine.SubmittedAt == null) { <a class="btn btn-light btn-sm" href="/Handovers/Submit">Hand over</a> }
+    </div>
+}
+else if (mine?.SubmittedAt != null)
+{
+    <div class="alert alert-success d-flex flex-wrap align-items-center gap-2 py-2 mb-2">
+        <i class="bi bi-check2-circle fs-5"></i>
+        <div class="me-auto small">Handover submitted @ShiftHandoverService.Eat(mine.SubmittedAt, "HH:mm"). @(mine.TakenOverAt != null ? $"{mine.IncomingGuardId} took over." : mine.IncomingGuardId != null ? $"{mine.IncomingGuardId} is checking it." : "Waiting for your relief.")</div>
+        <a class="btn btn-outline-danger btn-sm" href="/AttendancePages/CheckOut">Check out</a>
+    </div>
+}
+else if (cx.ShowHandOver && cx.Window != null)
+{
+    <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 py-2 mb-2" id="handover-banner">
+        <i class="bi bi-arrow-left-right fs-5"></i>
+        <div class="me-auto small"><b>Your @cx.Window.Name shift @(cx.MinutesToEnd >= 0 ? "ends at" : "ended at") @ShiftHandoverService.Eat(cx.Window.EndUtc, "HH:mm")</b>@(cx.MinutesToEnd >= 0 ? $" (in {ShiftHandoverService.Mins(Math.Max(cx.MinutesToEnd, 1))})" : "").
+            Hand over to the next guard before you check out.</div>
+        <a class="btn btn-warning btn-sm fw-semibold" href="/Handovers/Submit"><i class="bi bi-arrow-left-right me-1"></i>Hand over</a>
+    </div>
+}

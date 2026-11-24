@@ -17,7 +17,7 @@ namespace Security_firm_project.Pages.Patrol
         public RoundModel(Security_firm_projectContext db) { _db = db; }
 
         public PatrolRound Round { get; set; } = null!;
-        public Site? Site { get; set; }
+        public Property? Property { get; set; }
         public List<PatrolCheckpoint> Points { get; set; } = new();
         public List<PatrolScan> Scans { get; set; } = new();
 
@@ -25,10 +25,10 @@ namespace Security_firm_project.Pages.Patrol
         {
             var r = await _db.PatrolRounds.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
             if (r == null) return NotFound();
-            Site = await _db.Site.AsNoTracking().FirstOrDefaultAsync(s => s.Id == r.SiteId);
-            if (!_db.IsInCurrentTenant(Site) || !await SupervisorScope.CanSeeSiteAsync(_db, User, r.SiteId)) return Forbid();
+            Property = await _db.Properties.AsNoTracking().FirstOrDefaultAsync(s => s.Id == r.PropertyId);
+            if (!_db.IsInCurrentTenant(Property) || !await SupervisorScope.CanSeePropertyAsync(_db, User, r.PropertyId)) return Forbid();
             Round = r;
-            Points = await PatrolService.RoutePointsAsync(_db, r.PatrolRouteId, r.SiteId);
+            Points = await PatrolService.RoutePointsAsync(_db, r.PatrolRouteId, r.PropertyId);
             Scans = await _db.PatrolScans.AsNoTracking().Where(s => s.PatrolRoundId == id).OrderBy(s => s.ScannedAt).ToListAsync();
 
             // Opening an alert's link marks this round's patrol alerts read for the viewer.

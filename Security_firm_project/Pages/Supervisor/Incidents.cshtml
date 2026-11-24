@@ -6,8 +6,8 @@
 }
 <h3 class="mb-1"><i class="bi bi-person-gear me-2"></i>Incidents &amp; guard assignment</h3>
 <p class="text-muted small mb-3">
-    Incidents an admin assigned to you (any priority) and simple incidents (Low / Medium) at your site can be handed to <b>one</b> guard of the incident's site. Optionally tell the guard how to handle it.
-    Your site(s): @(Model.MySites.Count == 0 ? "none" : string.Join(", ", Model.MySites.Select(s => s.Name)))
+    Incidents an admin assigned to you (any priority) and simple incidents (Low / Medium) at your property can be handed to <b>one</b> guard of the incident's property. Optionally tell the guard how to handle it.
+    Your properties: @(Model.MyProperties.Count == 0 ? "none" : string.Join(", ", Model.MyProperties.Select(s => s.Name)))
 </p>
 
 @if (Model.AssignedToMeOpen > 0)
@@ -42,7 +42,7 @@
     foreach (var e in __sec.Items)
     {
         var mine = IncidentAssignment.IsAssignedTo(e, Model.Supervisor);
-        var guards = Model.GuardsBySite.TryGetValue(e.SiteId, out var gl) ? gl : new();
+        var guards = Model.GuardsByProperty.TryGetValue(e.PropertyId, out var gl) ? gl : new();
         Model.Loggers.TryGetValue(e.GuardId ?? "", out var logger);
         <div class="card mb-3 @(mine && e.Status != "Resolved" ? "border-warning" : "")" data-ob-id="@e.Id">
             <div class="card-header d-flex flex-wrap gap-2 align-items-center">
@@ -50,14 +50,14 @@
                 <span class="badge @(e.Priority is "High" or "Critical" ? "bg-danger" : e.Priority == "Medium" ? "bg-warning text-dark" : "bg-secondary")">@e.Priority</span>
                 <span class="badge bg-dark">@e.Status</span>
                 @if (mine) { <span class="badge bg-warning text-dark" data-assigned-to-me="@e.Id"><i class="bi bi-person-check me-1"></i>Assigned to you by admin</span> }
-                <span class="ms-auto small text-muted"><i class="bi bi-geo-alt me-1"></i>@e.Site?.Name</span>
+                <span class="ms-auto"><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(e.Property)" /></span>
             </div>
             <div class="card-body">
                 <div class="row g-3">
                     <div class="col-lg-5">
                         <div class="small text-muted">@e.EntryType / @e.IncidentType</div>
                         <div class="mb-2">@e.Description</div>
-                        @if (!string.IsNullOrEmpty(e.PhotoPath) || !string.IsNullOrEmpty(e.VoiceNotePath))
+                        @if (!string.IsNullOrEmpty(e.PhotoPath) || e.PhotoRemoved || !string.IsNullOrEmpty(e.VoiceNotePath))
                         {
                             <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
                                 @if (!string.IsNullOrEmpty(e.PhotoPath))
@@ -65,6 +65,10 @@
                                     <a href="/@e.PhotoPath" target="_blank" title="View incident photo">
                                         <img src="/@e.PhotoPath" alt="Incident Photo" style="width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid #4ade80;" />
                                     </a>
+                                }
+                                else if (e.PhotoRemoved)
+                                {
+                                    <span class="text-muted small">Photo removed after the retention period.</span>
                                 }
                                 @if (!string.IsNullOrEmpty(e.VoiceNotePath))
                                 {
@@ -102,10 +106,10 @@
                         @if (IncidentAssignment.IsAssignable(e))
                         {
                             <form method="post" asp-page-handler="Assign" asp-route-id="@e.Id" asp-route-Show="@Model.Show">
-                                <div class="small fw-semibold mb-1">Guards at @e.Site?.Name &mdash; pick one</div>
+                                <div class="small fw-semibold mb-1">Guards at @e.Property?.Name &mdash; pick one</div>
                                 @if (!guards.Any())
                                 {
-                                    <div class="small text-warning">No guards are assigned to this site.</div>
+                                    <div class="small text-warning">No guards are assigned to this property.</div>
                                 }
                                 else
                                 {

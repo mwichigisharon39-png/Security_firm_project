@@ -27,11 +27,11 @@ namespace Security_firm_project.Pages.DigitalOBPages
         [BindProperty]
         public DigitalOB DigitalOB { get; set; } = default!;
 
-        public SelectList SiteList { get; set; } = default!;
+        public SelectList PropertyList { get; set; } = default!;
 
         public async Task<IActionResult> OnGetAsync()
         {
-            SiteList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Site)).ToListAsync(), "Id", "SiteName");
+            PropertyList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Properties)).ToListAsync(), "Id", "PropertyName");
             return Page();
         }
 
@@ -39,11 +39,11 @@ namespace Security_firm_project.Pages.DigitalOBPages
         {
             if (!ModelState.IsValid)
             {
-                SiteList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Site)).ToListAsync(), "Id", "SiteName");
+                PropertyList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Properties)).ToListAsync(), "Id", "PropertyName");
                 return Page();
             }
 
-            if (!await Security_firm_project.Services.SupervisorScope.CanSeeSiteAsync(_context, User, DigitalOB.SiteId)) return Forbid();
+            if (!await Security_firm_project.Services.SupervisorScope.CanSeePropertyAsync(_context, User, DigitalOB.PropertyId)) return Forbid();
             DigitalOB.Timestamp = DateTime.UtcNow;
             IndexModel.SanitizeNewEntry(DigitalOB, User);
             _context.DigitalOB.Add(DigitalOB);

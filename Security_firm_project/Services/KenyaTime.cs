@@ -25,5 +25,21 @@ namespace Security_firm_project.Services
 
         /// <summary>Midnight of the current Kenya day; the visitor columns are stored in that same basis.</summary>
         public static DateTime Today() => Now().Date;
+
+        /// <summary>UTC instant shown as Kenya wall time. Unspecified values are treated as UTC, which is how AuditLog.Timestamp is stored.</summary>
+        public static DateTime ToEat(DateTime utc)
+        {
+            var u = utc.Kind switch
+            {
+                DateTimeKind.Local => utc.ToUniversalTime(),
+                DateTimeKind.Utc => utc,
+                _ => DateTime.SpecifyKind(utc, DateTimeKind.Utc)
+            };
+            return DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(u, Eat), DateTimeKind.Unspecified);
+        }
+
+        /// <summary>UTC instant of midnight at the start of a Kenya calendar day.</summary>
+        public static DateTime EatDateStartUtc(DateTime eatDate) =>
+            TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(eatDate.Date, DateTimeKind.Unspecified), Eat);
     }
 }

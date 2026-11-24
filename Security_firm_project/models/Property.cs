@@ -2,7 +2,7 @@
 
 namespace Security_firm_project.Models
 {
-    /// <summary>A client property (estate, building, compound). Sites are created under a property.</summary>
+    /// <summary>A client property (estate, building, compound, office). The property IS the guarded location: it carries the geofence, guards required and supervisor that used to live on a separate Site.</summary>
     public class Property
     {
         public int Id { get; set; }
@@ -43,7 +43,59 @@ namespace Security_firm_project.Models
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-        public ICollection<Site> Sites { get; set; } = new List<Site>();
+        /// <summary>Public portal key: the property's sign-in page is /nanosec/{company}/{Slug}. Unique across the system when set.</summary>
+        [StringLength(80)]
+        public string? Slug { get; set; }
+
+        /// <summary>Web path of the uploaded logo (/uploads/properties/...), shown on the property portal.</summary>
+        [StringLength(260)]
+        public string? LogoPath { get; set; }
+
+        /// <summary>Portal accent colour as #RRGGBB. Empty means the neutral default.</summary>
+        [StringLength(7)]
+        public string? BrandColor { get; set; }
+
+        /// <summary>When false, /nanosec/{company}/{Slug} shows "not available" and nobody can sign in there.</summary>
+        public bool IsLoginEnabled { get; set; } = true;
+
+        /// <summary>Region the property is in. Nullable in the DB so older properties still load; the Ops form requires it.</summary>
+        public int? RegionId { get; set; }
+        public Region? Region { get; set; }
+
+        /// <summary>Zone the property is in (must sit under <see cref="RegionId"/>; checked in the app). Used as the default zone for new properties.</summary>
+        public int? ZoneId { get; set; }
+        public Zone? Zone { get; set; }
+
+        // ---- Former Site fields: a property IS the site (geofence, guards required, supervisor) ----
+
+        /// <summary>Map location of the property. Required in the Ops form; 0/0 means "not set yet" for older properties.</summary>
+        public double Latitude { get; set; }
+        public double Longitude { get; set; }
+
+        /// <summary>Base geofence radius (hard boundary). Guards must be within this distance.</summary>
+        public double GeofenceRadiusMeters { get; set; } = 100.0;
+
+        /// <summary>Tolerance buffer added on top of the base radius. Check-ins within base+buffer are flagged as warnings rather than hard failures.</summary>
+        public double GeofenceBufferMeters { get; set; } = 50.0;
+
+        /// <summary>Total effective radius = base + buffer. Used for the outermost acceptance boundary.</summary>
+        public double EffectiveRadiusMeters => GeofenceRadiusMeters + GeofenceBufferMeters;
+
+        /// <summary>Guards the client requires on the property during the day shift (0-50).</summary>
+        [Range(0, 50)]
+        public int DayGuardsRequired { get; set; } = 1;
+
+        /// <summary>Guards the client requires on the property during the night shift (0-50).</summary>
+        [Range(0, 50)]
+        public int NightGuardsRequired { get; set; } = 1;
+
+        /// <summary>Optional direct supervisor (a Supervisor user in the same organisation). Zone supervisors cover the property as well.</summary>
+        public int? SupervisorUserId { get; set; }
+        public User? SupervisorUser { get; set; }
+
+        /// <summary>How many days check-in, incident, and resolution photos are kept for this property. 1 to 90. Default 14.</summary>
+        public int PhotoRetentionDays { get; set; } = 14;
+
         public ICollection<PropertyAdmin> Admins { get; set; } = new List<PropertyAdmin>();
     }
 }

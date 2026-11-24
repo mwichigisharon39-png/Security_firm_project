@@ -1,0 +1,70 @@
+﻿@page
+@model Security_firm_project.Pages.Guard.PatrolScheduleModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "My Patrol Schedule";
+}
+<div class="role-header mb-3" style="background:linear-gradient(135deg,#2e2a1a,#3d351f);border-radius:14px;padding:1.25rem 1.75rem;">
+    <h2 class="h4 mb-0" style="color:#fde68a;"><i class="bi bi-alarm me-2"></i>My Patrol Schedule</h2>
+    <p class="small text-secondary mb-0 mt-1">When you are due to patrol, from today through the next 24 hours. Times are EAT.</p>
+</div>
+@if (Model.Data.Me == null)
+{
+    <div class="alert alert-warning">Your guard account could not be found. Please sign in again.</div>
+}
+else if (Model.Data.Routes.Count == 0)
+{
+    <div class="alert alert-secondary">No patrol route is assigned to you yet, so you have no patrol times. Your property admin or supervisor assigns routes to your name.</div>
+}
+else
+{
+    <div class="card mb-3">
+        <div class="card-header fw-semibold">Your patrol start times</div>
+        <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Route</th><th>Property</th><th>Start times (EAT)</th><th>Days</th><th>Shift</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.Data.Routes)
+            {
+                var times = Model.Slots.Where(s => s.Route.Id == r.Id).Select(s => PatrolService.Eat(s.Utc, "HH:mm")).Distinct().OrderBy(x => x).ToList();
+                string startText = r.FrequencyMode == "Fixed"
+                    ? string.Join(", ", PatrolService.ParseTimes(r.FixedTimes).Select(t => t.ToString(@"hh\:mm")))
+                    : times.Count > 0 ? string.Join(", ", times) : $"every {r.IntervalHours ?? 2} h from {(r.AnchorTime ?? TimeSpan.Zero):hh\\:mm}";
+                var shift = r.ShiftDefinitionId != null ? "Property shift" : r.Shift == "Any" ? "Any shift" : r.Shift + " shift";
+                <tr>
+                    <td class="fw-semibold">@r.Name</td>
+                    <td>@r.Property?.Name</td>
+                    <td class="text-nowrap">@startText</td>
+                    <td>@PatrolService.DaysLabel(r.DaysOfWeek)</td>
+                    <td>@shift</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    </div>
+    @if (Model.Slots.Count == 0)
+    {
+        <div class="alert alert-secondary">No patrol is due in this window (it may be outside the route's days, shift or dates).</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th>Time (EAT)</th><th>Route</th><th>Property</th><th>Status</th></tr></thead>
+                <tbody>
+                @foreach (var s in Model.Slots)
+                {
+                    <tr>
+                        <td class="text-nowrap fw-semibold">@PatrolService.Eat(s.Utc, "ddd dd MMM HH:mm")</td>
+                        <td>@s.Route.Name</td>
+                        <td>@s.Route.Property?.Name</td>
+                        <td><span class="badge @s.Badge">@s.Label</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    <a href="/Patrol/Run" class="btn btn-outline-primary btn-sm"><i class="bi bi-signpost-split me-1"></i>Go to Patrol</a>
+}

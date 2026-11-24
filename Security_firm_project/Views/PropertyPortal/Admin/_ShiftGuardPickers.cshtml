@@ -1,0 +1,25 @@
+@model (Security_firm_project.Controllers.PropertyAdminVm Vm, string Shift, List<int> Day, List<int> Night, string? FormId, string Col)
+@using Security_firm_project.Services
+@{
+    var vm = Model.Vm;
+    string Nm(int id) => vm.GuardNames.GetValueOrDefault(id, "#" + id);
+    var lists = new[] { (Key: "Day", Field: "dayGuardIds", Title: "Day guards", Ids: Model.Day), (Key: "Night", Field: "nightGuardIds", Title: "Night guards", Ids: Model.Night) };
+}
+<input type="hidden" name="shiftGuards" value="1" form="@Model.FormId" />
+@foreach (var l in lists)
+{
+    <div class="@Model.Col gl-@l.Key.ToLowerInvariant()" hidden="@(!PatrolAllocation.Covers(Model.Shift, l.Key))">
+        <label class="mk-lbl">@l.Title</label>
+        <details class="mk-dd" data-ph="Choose @l.Title.ToLowerInvariant()">
+            <summary class="ph">Choose @l.Title.ToLowerInvariant()</summary>
+            <div class="mk-dd-panel">
+                @foreach (var g in vm.TiedGuards) { <label><input form="@Model.FormId" type="checkbox" class="form-check-input mt-0" name="@l.Field" value="@g.Id" data-name="@Nm(g.Id)" checked="@l.Ids.Contains(g.Id)" /> @Nm(g.Id)</label> }
+                @foreach (var gid in l.Ids.Where(x => vm.TiedGuards.All(t => t.Id != x)))
+                {
+                    <label><input form="@Model.FormId" type="checkbox" class="form-check-input mt-0" name="@l.Field" value="@gid" data-name="@Nm(gid)" checked="checked" /> @Nm(gid) <span class="mk-muted">(no longer tied)</span></label>
+                }
+                @if (vm.TiedGuards.Count == 0 && l.Ids.Count == 0) { <div class="mk-muted">No guards are tied to this property yet.</div> }
+            </div>
+        </details>
+    </div>
+}

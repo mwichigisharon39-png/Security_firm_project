@@ -11,8 +11,8 @@
     string L(IEnumerable<string>? xs) => xs == null || !xs.Any() ? "—" : string.Join(", ", xs);
     List<OpsUserRow> For(string[] roles) => Model.Where(r => roles.Contains(r.User.Role, StringComparer.OrdinalIgnoreCase)).ToList();
     List<string> One(string? s) => string.IsNullOrWhiteSpace(s) ? new List<string>() : new List<string> { s! };
-    string Search(OpsUserRow r) => string.Join(" ", new[] { r.User.Username, r.User.Email, r.User.PhoneNumber, r.User.WorkId, r.User.Role, r.SiteName, r.ZoneName, r.RegionName, r.PropertyName }
-        .Concat(r.Regions).Concat(r.Zones).Concat(r.Sites).Concat(r.Properties).Where(x => !string.IsNullOrWhiteSpace(x))).ToLowerInvariant();
+    string Search(OpsUserRow r) => string.Join(" ", new[] { r.User.Username, r.User.Email, r.User.PhoneNumber, r.User.WorkId, r.User.Role, r.PropertyName, r.ZoneName, r.RegionName, r.PropertyName }
+        .Concat(r.Regions).Concat(r.Zones).Concat(r.Properties).Concat(r.Properties).Where(x => !string.IsNullOrWhiteSpace(x))).ToLowerInvariant();
     bool HasAccess(OpsUserRow r) => PermissionKeys.OverridableKeysFor(r.User.Role).Count > 0;
 }
 <style>
@@ -40,7 +40,7 @@
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
     <div>
         <h1>Users</h1>
-        <p class="ops-sub mb-0">People in this organisation by role. Use <strong>More</strong> for full details and next of kin; add people with the step-by-step wizard.</p>
+        <p class="ops-sub mb-0">People in this organisation by role. The Clients tab also lists property admins; use <strong>Password</strong> there to reset to the system default or require a change. Use <strong>More</strong> for full details and next of kin; add people with the step-by-step wizard.</p>
     </div>
     <a class="ops-btn" href="/Ops/Users/Create" id="utAdd"><i class="bi bi-person-plus"></i> Add user</a>
 </div>
@@ -55,7 +55,7 @@
 @foreach (var t in tabs)
 {
     var rows = For(t.Roles);
-    var cols = t.Key switch { "guards" => 9, "supervisors" => 8, "clients" => 5, _ => 4 };
+    var cols = t.Key switch { "guards" => 8, "supervisors" => 7, "clients" => 6, _ => 5 };
     <section class="ut-pane @(t.Key == active ? "is-on" : null)" data-pane="@t.Key" role="tabpanel">
         <input type="search" class="form-control ut-search" data-search-for="@t.Key" value="@query" placeholder="Search @t.Title.ToLower()…" aria-label="Search @t.Title" />
         <div class="ops-card">
@@ -65,16 +65,16 @@
                     @switch (t.Key)
                     {
                         case "guards":
-                            <th>Guard</th><th>Work ID</th><th>Phone</th><th>Property</th><th>Region</th><th>Zone</th><th>Site</th><th>Status</th><th></th>
+                            <th>Guard</th><th>Work ID</th><th>Phone</th><th>Region</th><th>Zone</th><th>Property</th><th>Status</th><th></th>
                             break;
                         case "supervisors":
-                            <th>Supervisor</th><th>Phone</th><th>Email</th><th>Property</th><th>Region</th><th>Zone</th><th>Site</th><th></th>
+                            <th>Supervisor</th><th>Phone</th><th>Email</th><th>Region</th><th>Zone</th><th>Properties</th><th></th>
                             break;
                         case "clients":
-                            <th>Client</th><th>Contact phone</th><th>Contact email</th><th>Properties / sites owned</th><th></th>
+                            <th>Name</th><th>Type</th><th>Client / properties</th><th>Status</th><th>Password</th><th></th>
                             break;
                         default:
-                            <th>Name</th><th>Email</th><th>Role</th><th></th>
+                            <th>Name</th><th>Email</th><th>Role</th><th>Property</th><th></th>
                             break;
                     }
                     </tr>
@@ -95,34 +95,34 @@
                             <td><div>@r.DisplayName</div>@if (!string.IsNullOrWhiteSpace(u.Email)) { <div class="ut-sub">@u.Email</div> }</td>
                             <td>@D(u.WorkId)</td>
                             <td>@D(u.PhoneNumber)</td>
-                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.PropertyName), 1)" /></td>
                             <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.RegionName), 1)" /></td>
                             <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.ZoneName), 1)" /></td>
-                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.SiteName), 1)" /></td>
+                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.PropertyName), 1)" /></td>
                             <td>@if (r.OnDuty) { <span class="ops-badge on">On duty</span> } else { <span class="ops-badge off">Off duty</span> }</td>
                             break;
                         case "supervisors":
                             <td>@r.DisplayName</td>
                             <td>@D(u.PhoneNumber)</td>
                             <td>@D(u.Email)</td>
-                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Properties, 1)" /></td>
                             <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Regions, 1)" /></td>
                             <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Zones, 1)" /></td>
-                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Sites, 1)" /></td>
+                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Properties, 1)" /></td>
                             break;
                         case "clients":
-                            <td>@r.DisplayName</td>
-                            <td>@D(u.PhoneNumber)</td>
-                            <td>@D(u.Email)</td>
-                            <td>@if (r.Properties.Count > 0) { <div><span class="ut-sub">Properties:</span> @L(r.Properties)</div> }@if (r.Sites.Count > 0) { <div><span class="ut-sub">Sites:</span> @L(r.Sites)</div> }@if (r.Properties.Count == 0 && r.Sites.Count == 0) { <span>—</span> }</td>
+                            <td><div>@r.DisplayName</div>@if (!string.IsNullOrWhiteSpace(u.Email)) { <div class="ut-sub">@u.Email</div> }</td>
+                            <td>@(u.Role == "PropertyAdmin" ? "Property admin" : "Client")</td>
+                            <td>@if (r.Properties.Count > 0) { <div>@L(r.Properties)</div> } else { <span>—</span> }@if (u.Role == "Client" && r.Properties.Count > 0) { <div class="ut-sub">Property owner</div> }</td>
+                            <td>@if (r.PasswordState == "Not set") { <span class="ops-badge off">Invited</span> } else { <span class="ops-badge on">Active</span> }</td>
+                            <td>@if (r.PasswordState == "Not set") { <span class="ops-muted">Not set</span> } else if (r.PasswordState == "Default" || r.PasswordState == "Must change") { <span class="ops-badge off">@r.PasswordState</span> } else { <span class="ops-badge on">Own</span> }</td>
                             break;
                         default:
                             <td>@r.DisplayName</td>
                             <td>@D(u.Email)</td>
                             <td>@(u.Role == "OpsAdmin" ? "Operations Admin" : u.Role == "PropertyAdmin" ? "Property Admin" : u.Role)</td>
+                            <td>@if (OpsAccess.CanAssignProperty(u.Role)) { <partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Properties, 1)" /> } else { <span class="ops-muted">—</span> }</td>
                             break;
                     }
-                        <td class="text-end"><button type="button" class="ops-btn-ghost ut-more-btn" data-more="@u.Id" aria-expanded="false"><i class="bi bi-chevron-down"></i> More</button></td>
+                        <td class="text-end"><button type="button" class="ops-btn-ghost ut-more-btn" data-more="@u.Id" aria-expanded="false"><i class="bi bi-chevron-down"></i> More</button>@if (t.Key == "clients") { <div class="dropdown d-inline-block ms-1"><button type="button" class="ops-btn-ghost ut-more-btn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-key"></i> Password</button><ul class="dropdown-menu dropdown-menu-end"><li><form method="post" action="/Ops/Users/@u.Id/ResetToDefaultPassword" onsubmit="return confirm('Reset this user to the system default password? They will have to set a new one at next login.');">@Html.AntiForgeryToken()<button class="dropdown-item" type="submit"><i class="bi bi-arrow-counterclockwise"></i> Reset to default password</button></form></li><li><form method="post" action="/Ops/Users/@u.Id/RequirePasswordChange">@Html.AntiForgeryToken()<button class="dropdown-item" type="submit"><i class="bi bi-flag"></i> Require change at next login</button></form></li></ul></div> }</td>
                     </tr>
                     <tr class="ut-more-row" data-more-row="@u.Id" hidden>
                         <td colspan="@cols">
@@ -135,18 +135,20 @@
                                 @if (u.Role == "Guard")
                                 {
                                     <div><div class="k">Work ID</div><div class="v">@D(u.WorkId)</div></div>
-                                    <div><div class="k">Property</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.PropertyName), 99)" /></div></div>
                                     <div><div class="k">Region</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.RegionName), 99)" /></div></div>
                                     <div><div class="k">Zone</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.ZoneName), 99)" /></div></div>
-                                    <div><div class="k">Site</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.SiteName), 99)" /></div></div>
-                                    <div><div class="k">On duty at</div><div class="v">@(r.OnDuty ? D(r.DutySiteName) : "Not checked in")</div></div>
+                                    <div><div class="k">Property</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.PropertyName), 99)" /></div></div>
+                                    <div><div class="k">On duty at</div><div class="v">@(r.OnDuty ? D(r.DutyPropertyName) : "Not checked in")</div></div>
                                 }
                                 @if (u.Role == "Supervisor")
                                 {
-                                    <div><div class="k">Property</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Properties, 99)" /></div></div>
                                     <div><div class="k">Region</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Regions, 99)" /></div></div>
                                     <div><div class="k">Zone</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Zones, 99)" /></div></div>
-                                    <div><div class="k">Site</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Sites, 99)" /></div></div>
+                                    <div><div class="k">Property</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Properties, 99)" /></div></div>
+                                }
+                                @if (OpsAccess.CanAssignProperty(u.Role))
+                                {
+                                    <div><div class="k">Property</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Properties, 99)" /></div></div>
                                 }
                                 <div><div class="k">Password</div><div class="v">@(u.MustChangePassword ? "Must change on next sign-in" : "Set")</div></div>
                             </div>

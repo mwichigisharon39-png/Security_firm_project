@@ -3,8 +3,8 @@ using System.ComponentModel.DataAnnotations;
 namespace Security_firm_project.Models
 {
     /// <summary>
-    /// One guard assigned to one site for one calendar day (EAT) and one named shift.
-    /// Does not change User.AssignedSite — permanent home stays put; this is the duty plan for expected-on-duty math.
+    /// One guard assigned to one property for one calendar day (EAT) and one named shift.
+    /// Does not change User.AssignedProperty — permanent home stays put; this is the duty plan for expected-on-duty math.
     /// </summary>
     public class ShiftAssignment
     {
@@ -18,8 +18,8 @@ namespace Security_firm_project.Models
         public User? GuardUser { get; set; }
 
         [Required]
-        public int SiteId { get; set; }
-        public Site? Site { get; set; }
+        public int PropertyId { get; set; }
+        public Property? Property { get; set; }
 
         /// <summary>EAT calendar date (time portion ignored / stored as midnight).</summary>
         [Required]

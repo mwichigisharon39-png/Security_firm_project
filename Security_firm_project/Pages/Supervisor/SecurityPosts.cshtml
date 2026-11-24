@@ -1,0 +1,129 @@
+@page
+@model Security_firm_project.Pages.Supervisor.SecurityPostsModel
+@{
+    ViewData["Title"] = "Security Posts";
+}
+<h3 class="mb-1"><i class="bi bi-geo-alt me-2"></i>Security Posts</h3>
+<p class="text-muted small mb-3">Posts on your properties, the guards stationed at each post, and the guards checked in at that property now. A post marked "QR checkpoint" is also a patrol checkpoint.</p>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>
+}
+@if (User.IsInRole("Admin") && Model.Properties.Count > 0)
+{
+    <form method="post" class="card mb-3"><div class="card-body">
+        <h2 class="h6">Add a post</h2>
+        <div class="row g-2">
+            <div class="col-md-4">
+                <label class="form-label small">Property</label>
+                <select class="form-select" name="PropertyId" required>
+                    @foreach (var p in Model.Properties) { <option value="@p.Id">@p.Name</option> }
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small">Post name</label>
+                <input class="form-control" name="Name" maxlength="120" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small">Shift</label>
+                <select class="form-select" name="Shift"><option>Any</option><option>Day</option><option>Night</option></select>
+            </div>
+            <div class="col-12">
+                <label class="form-label small">Instructions</label>
+                <textarea class="form-control" name="Instructions" rows="2" maxlength="1000"></textarea>
+            </div>
+        </div>
+        <button class="btn btn-warning mt-2" type="submit">Save post</button>
+    </div></form>
+}
+@if (Model.Posts.Count == 0)
+{
+    <div class="alert alert-secondary">No security posts on your properties yet.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Post</th><th>Property</th><th>Shift</th><th>Instructions</th><th>Guards at this post</th><th>On duty now</th>@if (User.IsInRole("Admin")) { <th></th> }</tr></thead>
+            <tbody>
+            @foreach (var p in Model.Posts)
+            {
+                var who = Model.OnDuty.TryGetValue(p.PropertyId, out var names) ? names : new List<string>();
+                <tr>
+                    <td>@p.Name@if (p.PatrolCheckpointId is int lc && Model.LinkedCheckpoint.ContainsKey(lc)) { <div class="small text-secondary"><i class="bi bi-qr-code"></i> QR checkpoint: @Model.LinkedCheckpoint[lc]</div> }</td>
+                    <td>@(p.Property?.Name ?? "—")</td>
+                    <td>@p.Shift</td>
+                    <td class="small">@(string.IsNullOrWhiteSpace(p.Instructions) ? "—" : p.Instructions)</td>
+                    <td class="small" style="min-width:14rem">
+                        @{
+                            var tied = Model.TiedGuards.GetValueOrDefault(p.PropertyId) ?? new List<Security_firm_project.Models.User>();
+                            var mine = Model.PostGuards.GetValueOrDefault(p.Id) ?? new List<int>();
+                        }
+                        @{
+                            var sg = Model.PostShifts.GetValueOrDefault(p.Id) ?? new Security_firm_project.Services.PatrolAllocation.ShiftGuards(new List<int>(), new List<int>());
+                            string Nm(int gid) => Model.GuardNames.GetValueOrDefault(gid) ?? tied.Where(t => t.Id == gid).Select(t => Security_firm_project.Services.GuardIdentity.CanonicalId(t)).FirstOrDefault() ?? ("#" + gid);
+                            string Cur(int gid) => sg.Day.Contains(gid) && sg.Night.Contains(gid) ? "Both" : sg.Day.Contains(gid) ? "Day" : sg.Night.Contains(gid) ? "Night" : "";
+                            var opts = p.Shift == "Day" ? new[] { "Day" } : p.Shift == "Night" ? new[] { "Night" } : new[] { "Day", "Night", "Both" };
+                            var mineIds = mine.Distinct().ToList();
+                            var addable = tied.Where(t => !mineIds.Contains(t.Id)).ToList();
+                        }
+                        <details>
+                            <summary>@(mineIds.Count == 0 ? "No guard assigned" : $"{mineIds.Count} guard(s) · {sg.Day.Count} day, {sg.Night.Count} night")</summary>
+                            <form method="post" asp-page-handler="Guards" class="mt-1">
+                                <input type="hidden" name="id" value="@p.Id" />
+                                <table class="table table-sm table-borderless mb-1 small">
+                                    <thead><tr><th class="py-0">Guard</th><th class="py-0">Shift</th></tr></thead>
+                                    <tbody>
+                                    @foreach (var gid in mineIds)
+                                    {
+                                        var cur = Cur(gid);
+                                        <tr>
+                                            <td class="py-1">@Nm(gid)</td>
+                                            <td class="py-1">
+                                                <input type="hidden" name="guardIds" value="@gid" />
+                                                <select name="shifts" class="form-select form-select-sm" aria-label="Shift for @Nm(gid)">
+                                                    @foreach (var o in opts) { <option value="@o" selected="@(cur == o)">@(o == "Both" ? "Day & night" : o)</option> }
+                                                    <option value="">Remove from post</option>
+                                                </select>
+                                            </td>
+                                        </tr>
+                                    }
+                                    @if (addable.Count > 0)
+                                    {
+                                        <tr>
+                                            <td class="py-1">
+                                                <select name="guardIds" class="form-select form-select-sm" aria-label="Add guard">
+                                                    <option value="0">+ Add guard…</option>
+                                                    @foreach (var g in addable) { <option value="@g.Id">@Security_firm_project.Services.GuardIdentity.CanonicalId(g)</option> }
+                                                </select>
+                                            </td>
+                                            <td class="py-1">
+                                                <select name="shifts" class="form-select form-select-sm" aria-label="Shift for the added guard">
+                                                    @foreach (var o in opts) { <option value="@o">@(o == "Both" ? "Day & night" : o)</option> }
+                                                </select>
+                                            </td>
+                                        </tr>
+                                    }
+                                    </tbody>
+                                </table>
+                                @if (tied.Count == 0 && mineIds.Count == 0) { <div class="text-secondary">No guards are tied to this property yet.</div> }
+                                <button class="btn btn-sm btn-primary mt-1" type="submit">Save guards</button>
+                            </form>
+                        </details>
+                    </td>
+                    <td class="small">@(who.Count == 0 ? "Nobody checked in" : string.Join(", ", who))</td>
+                    @if (User.IsInRole("Admin"))
+                    {
+                    <td>
+                        <form method="post" asp-page-handler="Remove" class="m-0">
+                            <input type="hidden" name="id" value="@p.Id" />
+                            <button class="btn btn-sm btn-outline-danger" type="submit">Remove</button>
+                        </form>
+                    </td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

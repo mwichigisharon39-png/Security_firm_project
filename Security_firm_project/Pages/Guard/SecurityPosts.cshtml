@@ -1,0 +1,64 @@
+@page
+@model Security_firm_project.Pages.Guard.SecurityPostsModel
+@{
+    ViewData["Title"] = "Security Posts";
+}
+<div class="role-header mb-3" style="background:linear-gradient(135deg,#1a2433,#1e293b);border-radius:14px;padding:1.25rem 1.75rem;">
+    <h2 class="h4 mb-0" style="color:#93c5fd;"><i class="bi bi-geo-alt me-2"></i>Security Posts</h2>
+    <p class="small text-secondary mb-0 mt-1">The security post(s) you are stationed at (for example the gate), and what to do at each one. Your property admin or supervisor assigns guards to posts.</p>
+</div>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>
+}
+@if (Model.CanManage)
+{
+    <form method="post" class="card mb-3"><div class="card-body">
+        <h2 class="h6">Add a post</h2>
+        <div class="row g-2">
+            <div class="col-md-4">
+                <label class="form-label small">Property</label>
+                <select class="form-select" name="PropertyId" required>
+                    @foreach (var p in Model.Properties) { <option value="@p.Id">@p.Name</option> }
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small">Post name</label>
+                <input class="form-control" name="Name" maxlength="120" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small">Shift</label>
+                <select class="form-select" name="Shift"><option>Any</option><option>Day</option><option>Night</option></select>
+            </div>
+            <div class="col-12">
+                <label class="form-label small">Instructions</label>
+                <textarea class="form-control" name="Instructions" rows="2" maxlength="1000"></textarea>
+            </div>
+        </div>
+        <button class="btn btn-primary mt-2" type="submit">Save post</button>
+    </div></form>
+}
+@if (Model.Posts.Count == 0)
+{
+    <div class="alert alert-secondary">@(Model.OwnPostsOnly ? "You have not been assigned to a security post yet. Your property admin or supervisor assigns guards to posts." : "No security posts are set for your property yet.")</div>
+}
+else
+{
+    @foreach (var p in Model.Posts)
+    {
+        <div class="card mb-2"><div class="card-body">
+            <div class="d-flex justify-content-between gap-2">
+                <div>
+                    <b>@p.Name</b>
+                    <span class="badge bg-secondary ms-1">@(Model.MyShift.GetValueOrDefault(p.Id) ?? p.Shift)</span>
+                    @if (Model.CanManage) { <span class="small text-secondary ms-1">@p.Property?.Name</span> }
+                </div>
+                @if (Model.CanManage)
+                {
+                    <form method="post" asp-page-handler="Remove"><input type="hidden" name="id" value="@p.Id" /><button class="btn btn-sm btn-outline-danger" type="submit">Remove</button></form>
+                }
+            </div>
+            @if (!string.IsNullOrEmpty(p.Instructions)) { <div class="small mt-1">@p.Instructions</div> }
+        </div></div>
+    }
+}

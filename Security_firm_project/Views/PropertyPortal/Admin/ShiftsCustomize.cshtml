@@ -1,0 +1,81 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{
+    Layout = "_PortalLayout";
+    string T(TimeSpan t) => t.ToString(@"hh\:mm");
+}
+<h1>Shifts</h1>
+<p class="ops-sub">Set this property's own shift times. Guards on its properties check in against them, and patrol rounds can follow them. With no shifts here, the company's shift times apply.</p>
+<partial name="Admin/_ShiftTabs" model="Model" />
+<partial name="Admin/_PaFlash" model="Model" />
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <section class="ops-card">
+            <h2>This property's shifts</h2>
+            @if (Model.PropertyShifts.Count == 0)
+            {
+                <p class="ops-muted">No property shifts yet: the company's shift times below are used.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="ops-table">
+                        <thead><tr><th>Order</th><th>Shift</th><th>Start</th><th>End</th><th>Patrol routes</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var s in Model.PropertyShifts)
+                            {
+                                var fid = "ps-" + s.Id;
+                                <tr>
+                                    <td><input form="@fid" type="number" name="displayOrder" class="form-control form-control-sm" style="width:4.5rem" min="0" max="99" value="@s.DisplayOrder" /></td>
+                                    <td><input form="@fid" name="shiftName" class="form-control form-control-sm" maxlength="60" value="@s.ShiftName" required /></td>
+                                    <td><input form="@fid" type="time" name="startTime" class="form-control form-control-sm" value="@T(s.StartTime)" required /></td>
+                                    <td><input form="@fid" type="time" name="endTime" class="form-control form-control-sm" value="@T(s.EndTime)" required />
+                                        @if (s.EndTime <= s.StartTime) { <span class="ops-muted small">next day</span> }</td>
+                                    <td>@(Model.RoutesUsingShift.TryGetValue(s.Id, out var n) ? n : 0)</td>
+                                    <td class="text-nowrap">
+                                        <form id="@fid" method="post" action="@Model.Base/shifts/customize" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@s.Id" />
+                                            <button type="submit" class="ops-btn">Save</button>
+                                        </form>
+                                        <form method="post" action="@Model.Base/shifts/customize/@s.Id/delete" class="d-inline" onsubmit="return confirm('Remove this shift?');">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="ops-btn-ghost">Remove</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            @if (Model.PropertyShifts.Count < 6)
+            {
+                <h3 class="h6 mt-3">Add a shift</h3>
+                <form method="post" action="@Model.Base/shifts/customize" class="row g-2 align-items-end">
+                    @Html.AntiForgeryToken()
+                    <div class="col-sm-4"><label class="form-label small">Name</label><input name="shiftName" class="form-control form-control-sm" maxlength="60" placeholder="e.g. Day" required /></div>
+                    <div class="col-sm-3"><label class="form-label small">Start</label><input type="time" name="startTime" class="form-control form-control-sm" required /></div>
+                    <div class="col-sm-3"><label class="form-label small">End</label><input type="time" name="endTime" class="form-control form-control-sm" required /></div>
+                    <div class="col-sm-2"><input type="hidden" name="displayOrder" value="@(Model.PropertyShifts.Count + 1)" /><button type="submit" class="ops-btn w-100">Add</button></div>
+                </form>
+            }
+        </section>
+    </div>
+    <div class="col-lg-5">
+        <section class="ops-card">
+            <h2>Company shift times (today)</h2>
+            @if (Model.CompanyShifts.Count == 0) { <p class="ops-muted mb-0">None.</p> }
+            else
+            {
+                <table class="ops-table">
+                    <thead><tr><th>Shift</th><th>Times</th></tr></thead>
+                    <tbody>
+                        @foreach (var s in Model.CompanyShifts) { <tr><td>@s.Name</td><td>@s.Window</td></tr> }
+                    </tbody>
+                </table>
+            }
+            <p class="ops-muted small mt-2 mb-0">Company holiday hours still take priority on public holidays. Property shifts apply every day of the week.</p>
+        </section>
+    </div>
+</div>

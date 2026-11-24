@@ -34,14 +34,14 @@ namespace Security_firm_project.Services
         public static bool IsAssignedTo(DigitalOB e, User? sup) =>
             !string.IsNullOrWhiteSpace(e.AssignedSupervisor) && SupervisorKeys(sup).Contains(e.AssignedSupervisor.Trim().ToLower());
 
-        /// <summary>Incidents a supervisor may see/act on: at their site(s), or assigned to them by an admin (same org only).</summary>
-        public static IQueryable<DigitalOB> ScopedIncidents(Security_firm_projectContext db, User? sup, List<Site> sites)
+        /// <summary>Incidents a supervisor may see/act on: at their properties, or assigned to them by an admin (same org only).</summary>
+        public static IQueryable<DigitalOB> ScopedIncidents(Security_firm_projectContext db, User? sup, List<Property> properties)
         {
-            var ids = sites.Select(s => s.Id).ToList();
+            var ids = properties.Select(s => s.Id).ToList();
             var keys = SupervisorKeys(sup);
             var org = sup?.OrganizationId ?? -1;
-            return db.DigitalOB.Include(o => o.Site).Where(o => o.Site != null && o.Site.OrganizationId == org &&
-                (ids.Contains(o.SiteId) || (o.AssignedSupervisor != null && keys.Contains(o.AssignedSupervisor.Trim().ToLower()))));
+            return ObPropertyLocation.WithPlace(db.DigitalOB).Where(o => o.Property != null && o.Property.OrganizationId == org &&
+                (ids.Contains(o.PropertyId) || (o.AssignedSupervisor != null && keys.Contains(o.AssignedSupervisor.Trim().ToLower()))));
         }
 
         /// <summary>Resolve the person who logged an incident (GuardId may be an email, username or alias).</summary>
@@ -63,8 +63,8 @@ namespace Security_firm_project.Services
 
         public sealed record GuardOption(User User, string GuardId, bool OnShift);
 
-        /// <summary>The supervisor's DB user and the sites they head (see SupervisorScope; empty when none).</summary>
-        public static async Task<(User? Supervisor, List<Site> Sites)> SupervisorScopeAsync(Security_firm_projectContext db, string? name)
+        /// <summary>The supervisor's DB user and the properties they head (see SupervisorScope; empty when none).</summary>
+        public static async Task<(User? Supervisor, List<Property> Properties)> SupervisorScopeAsync(Security_firm_projectContext db, string? name)
         {
             var key = (name ?? "").Trim().ToLower();
             if (key.Length == 0) return (null, new());
@@ -73,18 +73,18 @@ namespace Security_firm_project.Services
                 ((u.Email != null && u.Email.ToLower() == key) || (u.Username != null && u.Username.ToLower() == key)
                  || (u.Email != null && u.Email.ToLower() == local + "@security.com")));
             if (sup?.OrganizationId == null) return (sup, new());
-            // Only the sites this supervisor heads (direct site supervisor + sites in zones they head); never all org sites.
-            return (sup, await SupervisorScope.SitesAsync(db, sup));
+            // Only the properties this supervisor heads (direct property supervisor + properties in zones they head); never all org properties.
+            return (sup, await SupervisorScope.PropertiesAsync(db, sup));
         }
 
-        /// <summary>Guards of the site's org whose assigned site is this site; on-shift guards first.</summary>
-        public static async Task<List<GuardOption>> EligibleGuardsAsync(Security_firm_projectContext db, Site site)
+        /// <summary>Guards of the property's org allocated to this property (by id); on-shift guards first.</summary>
+        public static async Task<List<GuardOption>> EligibleGuardsAsync(Security_firm_projectContext db, Property property)
         {
-            var guards = await db.Users.Where(u => u.Role == "Guard" && u.OrganizationId == site.OrganizationId
-                                                && u.AssignedSite != null && u.AssignedSite.ToLower() == site.Name.ToLower())
+            var guards = await db.Users.Where(u => u.Role == "Guard" && u.OrganizationId == property.OrganizationId
+                                                && u.AssignedPropertyId == property.Id)
                                        .ToListAsync();
             var since = DateTime.UtcNow.AddHours(-24);
-            var open = await db.Attendance.Where(a => a.SiteId == site.Id && a.CheckOutTimestamp == null && a.Timestamp >= since)
+            var open = await db.Attendance.Where(a => a.PropertyId == property.Id && a.CheckOutTimestamp == null && a.Timestamp >= since)
                                           .Select(a => a.GuardId).ToListAsync();
             var openSet = new HashSet<string>(open, StringComparer.OrdinalIgnoreCase);
             return guards.Select(g =>
@@ -96,7 +96,7 @@ namespace Security_firm_project.Services
                 .OrderByDescending(o => o.OnShift).ThenBy(o => o.GuardId).ToList();
         }
 
-        public static void Audit(Security_firm_projectContext db, string actor, string action, string detail, string status = "Success") =>
-            db.AuditLogs.Add(new AuditLog { Actor = actor, Category = "Incident", Action = action, Detail = detail, Status = status, Timestamp = DateTime.UtcNow });
+        public static void Audit(Security_firm_projectContext db, string actor, string action, string detail, string status = "Success", int? organizationId = null, int? propertyId = null) =>
+            AuditTrail.Add(db, "Incident", action, actor, detail, status, organizationId, propertyId);
     }
 }

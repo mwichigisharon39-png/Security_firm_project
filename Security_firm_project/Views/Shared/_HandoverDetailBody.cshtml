@@ -1,0 +1,74 @@
+@using Security_firm_project.Services
+@model Security_firm_project.Models.ShiftHandover
+@{
+    var h = Model;
+    var sum = ShiftHandoverService.SummaryOf(h.SummaryJson);
+    var outA = ShiftHandoverService.Answers(h.OutgoingChecklistJson);
+    var inA = ShiftHandoverService.Answers(h.IncomingChecklistJson);
+    var items = outA.Select(a => a.Item).Concat(inA.Select(a => a.Item)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    string Cls(ShiftHandoverService.ChecklistAnswer? a) => a == null ? "" : a.Status == ShiftHandoverService.Present ? "text-success" : "text-danger fw-semibold";
+}
+<style>
+    .ho-text { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+</style>
+<div class="row g-3 ho-detail">
+    <div class="col-lg-5">
+        <div class="card h-100"><div class="card-body">
+            <h3 class="h6">Shift</h3>
+            <table class="table table-sm mb-0">
+                <tr><th>Property</th><td>@(h.Property?.Name ?? "-")</td></tr>
+                <tr><th>Shift</th><td>@h.ShiftName, @h.ShiftDate.ToString("ddd dd MMM yyyy") (@ShiftHandoverService.Eat(h.ShiftStartUtc, "HH:mm")–@ShiftHandoverService.Eat(h.ShiftEndUtc, "HH:mm") EAT)</td></tr>
+                <tr><th>Status</th><td><span class="badge @ShiftHandoverService.StatusBadge(h.Status)">@ShiftHandoverService.StatusText(h)</span>
+                    @if (h.UrgentAlertedAt != null) { <span class="badge bg-danger ms-1">Escalated @ShiftHandoverService.Eat(h.UrgentAlertedAt, "HH:mm")</span> }</td></tr>
+                <tr><th>Outgoing guard</th><td>@h.OutgoingGuardId</td></tr>
+                <tr><th>Submitted</th><td>@(h.SubmittedAt != null ? ShiftHandoverService.Eat(h.SubmittedAt) + " EAT" : "Not submitted")</td></tr>
+                <tr><th>Property status</th><td>@(h.PropertyStatus == "Issues" ? "Issues" : h.PropertyStatus == "Normal" ? "All normal" : "-")</td></tr>
+                <tr><th>Outgoing note</th><td>@(h.OutgoingNotes ?? "-")</td></tr>
+                <tr><th>Incoming guard</th><td>@(h.IncomingGuardId ?? "None yet")@if (h.IncomingCheckedInAt != null) { <span class="text-secondary small"> · checked in @ShiftHandoverService.Eat(h.IncomingCheckedInAt, "HH:mm") EAT</span> }</td></tr>
+                <tr><th>Taken over</th><td>@(h.TakenOverAt != null ? ShiftHandoverService.Eat(h.TakenOverAt) + " EAT" : "-")</td></tr>
+                <tr><th>Incoming issues</th><td>@(h.IncomingNotes ?? "-")@if (h.IssueOBId != null) { <span class="small"> · OB #@h.IssueOBId</span> }</td></tr>
+                <tr><th>No relief</th><td>@(h.NoReliefAt != null ? "Alerted " + ShiftHandoverService.Eat(h.NoReliefAt, "HH:mm") + " EAT" : "-")</td></tr>
+                <tr><th>Time to cover</th><td>@ShiftHandoverService.Mins(h.TimeToCoverMinutes)</td></tr>
+                <tr><th>Extra time (outgoing)</th><td>@ShiftHandoverService.Mins(h.ExtraMinutes)@if (h.OutgoingCheckedOutAt != null) { <span class="text-secondary small"> · checked out @ShiftHandoverService.Eat(h.OutgoingCheckedOutAt, "HH:mm") EAT</span> }</td></tr>
+                <tr><th>Signed off</th><td>@(h.ReviewedAt != null ? $"{h.ReviewedBy} ({h.ReviewedRole}), {ShiftHandoverService.Eat(h.ReviewedAt)} EAT" : "Not yet")@if (!string.IsNullOrEmpty(h.ReviewNote)) { <div class="small text-secondary">@h.ReviewNote</div> }</td></tr>
+            </table>
+        </div></div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card mb-3"><div class="card-body">
+            <h3 class="h6">Keys and equipment</h3>
+            @if (items.Count == 0) { <p class="text-secondary small mb-0">No checklist recorded.</p> }
+            else
+            {
+                <div class="d-flex flex-column gap-2">
+                @foreach (var it in items)
+                {
+                    var o = outA.FirstOrDefault(a => string.Equals(a.Item, it, StringComparison.OrdinalIgnoreCase));
+                    var n = inA.FirstOrDefault(a => string.Equals(a.Item, it, StringComparison.OrdinalIgnoreCase));
+                    <article class="border rounded p-2 ho-text">
+                        <div class="fw-semibold ho-text">@it</div>
+                        <div class="small mt-1 @Cls(o) ho-text">Outgoing: @(o == null ? "-" : o.Status)</div>
+                        @if (o != null && !string.IsNullOrEmpty(o.Note)) { <div class="small ho-text">@o.Note</div> }
+                        <div class="small mt-1 @Cls(n) ho-text">Incoming: @(n == null ? "-" : n.Status)</div>
+                        @if (n != null && !string.IsNullOrEmpty(n.Note)) { <div class="small ho-text">@n.Note</div> }
+                    </article>
+                }
+                </div>
+            }
+        </div></div>
+        <div class="card"><div class="card-body">
+            <h3 class="h6">Shift summary <span class="text-secondary small fw-normal">(auto, @(sum != null ? "as at " + ShiftHandoverService.Eat(sum.GeneratedAtUtc, "dd MMM HH:mm") + " EAT" : "not available"))</span></h3>
+            @if (sum != null)
+            {
+                <div class="small mb-2">
+                    <span class="badge bg-secondary">OB entries @sum.ObEntries.Count</span>
+                    <span class="badge @(sum.OpenIncidents.Count > 0 ? "bg-warning text-dark" : "bg-secondary")">Open incidents @sum.OpenIncidents.Count</span>
+                    <span class="badge bg-success">Patrols done @sum.PatrolsDone</span>
+                    <span class="badge @(sum.PatrolsMissed > 0 ? "bg-danger" : "bg-secondary")">Missed / incomplete @sum.PatrolsMissed</span>
+                    <span class="badge bg-info text-dark">Visitors on site @sum.VisitorsOnProperty.Count</span>
+                </div>
+                <partial name="_HandoverSummaryLists" model="sum" />
+            }
+        </div></div>
+    </div>
+</div>

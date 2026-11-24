@@ -21,7 +21,7 @@ namespace Security_firm_project.Pages.Messages
         /// <summary>"guards" (default) or "supervisors".</summary>
         [BindProperty(SupportsGet = true)] public string? Tab { get; set; }
         public bool SupTab => string.Equals(Tab, "supervisors", StringComparison.OrdinalIgnoreCase);
-        public List<Site> Sites { get; set; } = new();
+        public List<Property> Properties { get; set; } = new();
         public List<Zone> Zones { get; set; } = new();
         public List<GuardMessage> Sent { get; set; } = new();
         public Dictionary<int, int> ReplyCounts { get; set; } = new();
@@ -41,7 +41,7 @@ namespace Security_firm_project.Pages.Messages
         {
             var org = Org;
             Guards = await _db.Users.Where(u => u.Role == "Guard" && u.OrganizationId == org).OrderBy(u => u.Username ?? u.Email).ToListAsync();
-            Sites = await _db.Site.Where(s => s.OrganizationId == org).OrderBy(s => s.Name).ToListAsync();
+            Properties = await _db.Properties.Where(s => s.OrganizationId == org).OrderBy(s => s.Name).ToListAsync();
             Supervisors = await _db.Users.Where(u => u.Role == "Supervisor" && u.OrganizationId == org).OrderBy(u => u.Username ?? u.Email).ToListAsync();
             Zones = await _db.Zones.Where(z => z.OrganizationId == org).OrderBy(z => z.Name).ToListAsync();
             var role = SupTab ? GuardMessaging.ToSupervisor : GuardMessaging.ToGuard;
@@ -67,7 +67,7 @@ namespace Security_firm_project.Pages.Messages
             if (type == null) return Done(false, "Pick a message type.");
             if (subject.Length < 3 || subject.Length > 200) return Done(false, "Subject must be 3-200 characters.");
             if (body.Length < 5 || body.Length > 4000) return Done(false, "Message must be 5-4000 characters.");
-            if (digitalOBId.HasValue && !await _db.DigitalOB.AnyAsync(o => o.Id == digitalOBId && o.Site != null && o.Site.OrganizationId == org))
+            if (digitalOBId.HasValue && !await _db.DigitalOB.AnyAsync(o => o.Id == digitalOBId && o.Property != null && o.Property.OrganizationId == org))
                 return Done(false, $"OB #{digitalOBId} was not found in your organization.");
             var sender = await GuardMessaging.CurrentUserAsync(_db, User);
             List<User> targets; string? bulkKey = null;
@@ -86,8 +86,10 @@ namespace Security_firm_project.Pages.Messages
                     var z = await _db.Zones.FirstOrDefaultAsync(x => x.Id == zoneId && x.OrganizationId == org);
                     if (z == null) return Done(false, "Pick a zone.");
                     var ids = await _db.SupervisorZones.Where(sz => sz.ZoneId == z.Id).Select(sz => sz.UserId).ToListAsync();
-                    var siteSups = await _db.Site.Where(s => s.OrganizationId == org && s.ZoneId == z.Id && s.SupervisorUserId != null).Select(s => s.SupervisorUserId!.Value).ToListAsync();
-                    ids.AddRange(siteSups);
+                    var propertySups = await _db.Properties.Where(s => s.OrganizationId == org && s.ZoneId == z.Id && s.SupervisorUserId != null).Select(s => s.SupervisorUserId!.Value).ToListAsync();
+                    ids.AddRange(propertySups);
+                    var zoneProps = await _db.Properties.Where(s => s.OrganizationId == org && s.ZoneId == z.Id).Select(s => s.Id).ToListAsync();
+                    ids.AddRange(await Security_firm_project.Services.PropertySupervisorLinks.SupervisorIdsAsync(_db, zoneProps)); // covering too
                     q = q.Where(u => ids.Contains(u.Id));
                 }
                 targets = await q.ToListAsync();
@@ -105,7 +107,7 @@ namespace Security_firm_project.Pages.Messages
             return Done(true, targets.Count == 1 ? $"{type} sent to supervisor {GuardMessaging.DisplayName(targets[0])}." : $"General notice sent to {targets.Count} supervisors.");
         }
 
-        public async Task<IActionResult> OnPostSendAsync(string? mode, int? guardUserId, int? siteId, int? zoneId, string? type, string? subject, string? body, int? digitalOBId, DateTime? attendanceDate)
+        public async Task<IActionResult> OnPostSendAsync(string? mode, int? guardUserId, int? propertyId, int? zoneId, string? type, string? subject, string? body, int? digitalOBId, DateTime? attendanceDate)
         {
             var org = Org;
             type = GuardMessaging.Types.FirstOrDefault(t => t == type);
@@ -113,7 +115,7 @@ namespace Security_firm_project.Pages.Messages
             if (type == null) return Done(false, "Pick a message type.");
             if (subject.Length < 3 || subject.Length > 200) return Done(false, "Subject must be 3-200 characters.");
             if (body.Length < 5 || body.Length > 4000) return Done(false, "Message must be 5-4000 characters.");
-            if (digitalOBId.HasValue && !await _db.DigitalOB.AnyAsync(o => o.Id == digitalOBId && o.Site != null && o.Site.OrganizationId == org))
+            if (digitalOBId.HasValue && !await _db.DigitalOB.AnyAsync(o => o.Id == digitalOBId && o.Property != null && o.Property.OrganizationId == org))
                 return Done(false, $"OB #{digitalOBId} was not found in your organization.");
             if (attendanceDate.HasValue && (attendanceDate.Value.Date > DateTime.UtcNow.AddHours(3).Date || attendanceDate.Value.Year < 2000))
                 return Done(false, "Attendance date can't be in the future.");
@@ -121,29 +123,29 @@ namespace Security_firm_project.Pages.Messages
             var sender = await GuardMessaging.CurrentUserAsync(_db, User);
             List<User> targets;
             string? bulkKey = null;
-            if (mode == "site" || mode == "zone")
+            if (mode == "property" || mode == "zone")
             {
                 if (type != GuardMessaging.General)
                 {
                     GuardMessaging.Audit(_db, Me, "Send guard message", $"Denied: bulk {type} (bulk is for General notice only)", "Failed");
                     await _db.SaveChangesAsync();
-                    return Done(false, "Bulk sending (site/zone) is only allowed for General notices. Warnings and commendations go to one guard.");
+                    return Done(false, "Bulk sending (property/zone) is only allowed for General notices. Warnings and commendations go to one guard.");
                 }
-                List<string> siteNames;
-                if (mode == "site")
+                List<int> propertyIds;
+                if (mode == "property")
                 {
-                    var s = await _db.Site.FirstOrDefaultAsync(x => x.Id == siteId && x.OrganizationId == org);
-                    if (s == null) return Done(false, "Pick a site.");
-                    siteNames = new() { s.Name.ToLower() };
+                    var s = await _db.Properties.FirstOrDefaultAsync(x => x.Id == propertyId && x.OrganizationId == org);
+                    if (s == null) return Done(false, "Pick a property.");
+                    propertyIds = new() { s.Id };
                 }
                 else
                 {
                     var z = await _db.Zones.FirstOrDefaultAsync(x => x.Id == zoneId && x.OrganizationId == org);
                     if (z == null) return Done(false, "Pick a zone.");
-                    siteNames = await _db.Site.Where(s => s.OrganizationId == org && s.ZoneId == z.Id).Select(s => s.Name.ToLower()).ToListAsync();
+                    propertyIds = await _db.Properties.Where(s => s.OrganizationId == org && s.ZoneId == z.Id).Select(s => s.Id).ToListAsync();
                 }
-                targets = await _db.Users.Where(u => u.Role == "Guard" && u.OrganizationId == org && u.AssignedSite != null && siteNames.Contains(u.AssignedSite.ToLower())).ToListAsync();
-                if (targets.Count == 0) return Done(false, "No guards are assigned to that site/zone.");
+                targets = await _db.Users.Where(u => u.Role == "Guard" && u.OrganizationId == org && u.AssignedPropertyId != null && propertyIds.Contains(u.AssignedPropertyId.Value)).ToListAsync();
+                if (targets.Count == 0) return Done(false, "No guards are assigned to that property/zone.");
                 if (digitalOBId.HasValue || attendanceDate.HasValue) return Done(false, "Linked incident / attendance date apply to single-guard messages only.");
                 bulkKey = Guid.NewGuid().ToString("N")[..12];
             }
@@ -161,7 +163,7 @@ namespace Security_firm_project.Pages.Messages
                 if (m.CcNote != null) noCc++;
             }
             var msg = targets.Count == 1 ? $"{type} sent to {GuardIdentity.CanonicalId(targets[0])}." : $"General notice sent to {targets.Count} guards.";
-            if (noCc > 0) msg += targets.Count == 1 ? " No supervisor copied (no covering supervisor for the guard's site)." : $" {noCc} had no supervisor to copy.";
+            if (noCc > 0) msg += targets.Count == 1 ? " No supervisor copied (no covering supervisor for the guard's property)." : $" {noCc} had no supervisor to copy.";
             return Done(true, msg);
         }
     }

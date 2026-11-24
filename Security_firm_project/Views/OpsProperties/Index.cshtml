@@ -11,9 +11,12 @@
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
     <div>
         <h1>Properties</h1>
-        <p class="ops-sub">Client properties, their owner and contact, and the sites under each one.</p>
+        <p class="ops-sub">Client properties, their owner and contact, and the properties under each one.</p>
     </div>
-    <a class="ops-btn" href="/Ops/Properties/Create"><i class="bi bi-plus-lg"></i> New property</a>
+    @if (User.IsInRole("Admin"))
+    {
+        <a class="ops-btn" href="/Ops/Properties/Create"><i class="bi bi-plus-lg"></i> New property</a>
+    }
 </div>
 
 <form method="get" class="ops-filters">
@@ -59,13 +62,13 @@
 <div class="ops-card">
     @if (Model.Count == 0)
     {
-        <p class="ops-muted mb-0">@(typeId is > 0 || subTypeId is > 0 || status != "" ? "No properties match these filters." : "No properties yet. Use New property to add the first one, then add its sites.")</p>
+        <p class="ops-muted mb-0">@(typeId is > 0 || subTypeId is > 0 || status != "" ? "No properties match these filters." : "No properties yet. Use New property to add the first one.")</p>
     }
     else
     {
         <table class="ops-table">
             <thead>
-                <tr><th>Property</th><th>Type</th><th>Sub type</th><th>Owner</th><th>Contact</th><th>Sites</th><th>Status</th></tr>
+                <tr><th>Property</th><th>Type</th><th>Sub type</th><th>Region</th><th>Zone</th><th>Owner</th><th>Contact</th><th>Map &amp; coverage</th><th>Sign-in page</th><th>Status</th></tr>
             </thead>
             <tbody>
             @foreach (var r in Model)
@@ -78,6 +81,8 @@
                     </td>
                     <td>@r.TypeName</td>
                     <td>@(string.IsNullOrEmpty(r.SubTypeName) ? "-" : r.SubTypeName)</td>
+                    <td>@if (string.IsNullOrEmpty(r.RegionName)) { <span class="ops-muted">Not set</span> } else { @r.RegionName }</td>
+                    <td>@if (string.IsNullOrEmpty(r.ZoneName)) { <span class="ops-muted">Not set</span> } else { @r.ZoneName }</td>
                     <td>@(r.OwnerName ?? "-")</td>
                     <td>
                         @if (string.IsNullOrEmpty(p.ContactName) && string.IsNullOrEmpty(p.ContactPhone) && string.IsNullOrEmpty(p.ContactEmail))
@@ -88,7 +93,21 @@
                             <div class="ops-muted" style="font-size:.75rem;">@p.ContactPhone @(string.IsNullOrEmpty(p.ContactPhone) || string.IsNullOrEmpty(p.ContactEmail) ? "" : "|") @p.ContactEmail</div>
                         }
                     </td>
-                    <td>@r.SiteCount</td>
+                    <td>
+                        <div style="font-size:.75rem;">@p.Latitude.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture), @p.Longitude.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture) &middot; @p.GeofenceRadiusMeters.ToString("0")m</div>
+                        <div class="ops-muted" style="font-size:.75rem;">Day @p.DayGuardsRequired &middot; Night @p.NightGuardsRequired guards</div>
+                    </td>
+                    <td>
+                        @if (p.IsLoginEnabled && !string.IsNullOrEmpty(p.Slug))
+                        {
+                            <span class="ops-badge on">On</span>
+                            <div style="font-size:.75rem;"><a href="@PropertyPortal.Url(p)" target="_blank" rel="noopener">@PropertyPortal.Url(p)</a></div>
+                        }
+                        else
+                        {
+                            <a href="/Ops/Properties/@p.Id/PortalPage" title="Set up the sign-in page"><span class="ops-badge off">Off</span></a>
+                        }
+                    </td>
                     <td><span class="ops-badge @(p.IsActive ? "covered" : "")">@(p.IsActive ? "Active" : "Inactive")</span></td>
                 </tr>
             }

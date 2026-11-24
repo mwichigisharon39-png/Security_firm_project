@@ -11,9 +11,9 @@
 <partial name="_PatrolNav" />
 <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
     <h4 class="mb-0"><i class="bi bi-signpost-split text-warning me-2"></i>Routes &amp; checkpoints</h4>
-    @if (Model.Site != null)
+    @if (Model.Property != null)
     {
-        <a class="btn btn-outline-info btn-sm ms-auto" href="/Patrol/QrSheet?siteId=@Model.Site.Id" target="_blank"><i class="bi bi-qr-code me-1"></i>Print QR sheet</a>
+        <a class="btn btn-outline-info btn-sm ms-auto" href="/Patrol/QrSheet?propertyId=@Model.Property.Id" target="_blank"><i class="bi bi-qr-code me-1"></i>Print QR sheet</a>
     }
 </div>
 @if (!string.IsNullOrEmpty(Model.Msg))
@@ -25,44 +25,44 @@
     <div class="col-6 col-md-3"><label class="form-label small mb-0">Region</label>
         <select data-cascade="region" data-cascade-group="rs" class="form-select form-select-sm">
             <option value="">All regions</option><option value="0">Unassigned</option>
-            @foreach (var r in F.Regions) { <option value="@r.Id" selected="@(Model.Site?.Zone?.RegionId == r.Id)">@r.Name</option> }
+            @foreach (var r in F.Regions) { <option value="@r.Id" selected="@(Model.Property?.Zone?.RegionId == r.Id)">@r.Name</option> }
         </select></div>
     <div class="col-6 col-md-3"><label class="form-label small mb-0">Zone</label>
         <select data-cascade="zone" data-cascade-group="rs" class="form-select form-select-sm">
-            <option value="">All zones</option><option value="0" data-region="0">Standalone sites</option>
-            @foreach (var z in F.Zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")" selected="@(Model.Site?.ZoneId == z.Id)">@z.Name</option> }
+            <option value="">All zones</option><option value="0" data-region="0">Standalone properties</option>
+            @foreach (var z in F.Zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")" selected="@(Model.Property?.ZoneId == z.Id)">@z.Name</option> }
         </select></div>
-    <div class="col-8 col-md-4"><label class="form-label small mb-0">Site</label>
-        <select name="siteId" data-cascade="site" data-cascade-group="rs" class="form-select form-select-sm" onchange="this.form.submit()">
-            <option value="">Choose a site…</option>
-            @foreach (var s in F.Sites) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@F.ZoneRegionAttr(s)" selected="@(Model.Site?.Id == s.Id)">@s.Name</option> }
+    <div class="col-8 col-md-4"><label class="form-label small mb-0">Property</label>
+        <select name="propertyId" data-cascade="property" data-cascade-group="rs" class="form-select form-select-sm" onchange="this.form.submit()">
+            <option value="">Choose a property…</option>
+            @foreach (var s in F.Properties) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@F.ZoneRegionAttr(s)" selected="@(Model.Property?.Id == s.Id)">@s.Name</option> }
         </select></div>
     <div class="col-4 col-md-2"><button class="btn btn-primary btn-sm w-100">Open</button></div>
 </div></div></form>
 
-@if (Model.Site == null)
+@if (Model.Property == null)
 {
-    <div class="card"><div class="card-header">Sites in your scope</div>
+    <div class="card"><div class="card-header">Properties in your scope</div>
         <div class="table-responsive"><table class="table table-sm mb-0 pt-table">
-            <thead><tr><th>Site</th><th>Zone</th><th class="text-center">Checkpoints</th><th class="text-center">Routes</th><th></th></tr></thead>
+            <thead><tr><th>Property</th><th>Zone</th><th class="text-center">Checkpoints</th><th class="text-center">Routes</th><th></th></tr></thead>
             <tbody>
-            @foreach (var s in F.Sites)
+            @foreach (var s in F.Properties)
             {
                 var c = Model.Counts.GetValueOrDefault(s.Id);
                 <tr><td>@s.Name</td><td class="text-secondary">@(s.Zone?.Name ?? "Standalone")</td><td class="text-center">@c.Cp</td><td class="text-center">@c.Routes</td>
-                    <td class="text-end"><a class="btn btn-outline-info btn-sm py-0" href="/Patrol/Routes?siteId=@s.Id">Manage</a></td></tr>
+                    <td class="text-end"><a class="btn btn-outline-info btn-sm py-0" href="/Patrol/Routes?propertyId=@s.Id">Manage</a></td></tr>
             }
-            @if (!F.Sites.Any()) { <tr><td colspan="5" class="text-secondary">No sites in your scope.</td></tr> }
+            @if (!F.Properties.Any()) { <tr><td colspan="5" class="text-secondary">No properties in your scope.</td></tr> }
             </tbody>
         </table></div>
     </div>
 }
 else
 {
-    var site = Model.Site;
+    var property = Model.Property;
     <!-- Checkpoints -->
     <div class="card mb-3" id="checkpoints">
-        <div class="card-header d-flex align-items-center"><i class="bi bi-geo me-2 text-warning"></i>Checkpoints at @site.Name <span class="badge bg-secondary ms-2">@Model.Checkpoints.Count</span></div>
+        <div class="card-header d-flex align-items-center"><i class="bi bi-geo me-2 text-warning"></i>Checkpoints at @property.Name <span class="badge bg-secondary ms-2">@Model.Checkpoints.Count</span></div>
         <div class="table-responsive"><table class="table table-sm mb-0 pt-table">
             <thead><tr><th style="width:50px">#</th><th>Name</th><th>QR code</th><th>GPS fallback</th><th>Status</th><th></th></tr></thead>
             <tbody>
@@ -70,28 +70,39 @@ else
             {
                 <tr class="@(cp.IsActive ? "" : "opacity-50")">
                     <td>@cp.SortOrder</td>
-                    <td><div class="fw-semibold">@cp.Name</div>@if (!string.IsNullOrEmpty(cp.Description)) { <div class="small text-secondary">@cp.Description</div> }</td>
-                    <td><code>@cp.Token</code> <a class="small ms-1" href="/Patrol/QrSheet?siteId=@site.Id&amp;cp=@cp.Id" target="_blank" title="Print this QR"><i class="bi bi-printer"></i></a></td>
+                    <td><div class="fw-semibold">@cp.Name</div>@if (!string.IsNullOrEmpty(cp.Description)) { <div class="small text-secondary">@cp.Description</div> }
+
+                        <div class="mt-1"><partial name="_CheckpointRouteChips" model="@(Model.CheckpointRoutes.GetValueOrDefault(cp.Id) ?? new List<Security_firm_project.Services.PatrolPostLinks.RouteChip>())" /></div>@if (Model.CheckpointPosts.GetValueOrDefault(cp.Id) is { } lp) { <div class="small text-info"><i class="bi bi-geo-alt me-1"></i>Post here: @lp.Name (legacy link)</div> }</td>
+                    <td><code>@cp.Token</code> <a class="small ms-1" href="/Patrol/QrSheet?propertyId=@property.Id&amp;cp=@cp.Id" target="_blank" title="Print this QR"><i class="bi bi-printer"></i></a></td>
                     <td>@(cp.HasGps ? $"Yes · {cp.RadiusMeters} m" : "No")</td>
                     <td>@if (cp.IsActive) { <span class="badge bg-success">Active</span> } else { <span class="badge bg-secondary">Off</span> }</td>
                     <td class="text-end text-nowrap">
                         <button class="btn btn-outline-secondary btn-sm py-0" type="button" data-bs-toggle="collapse" data-bs-target="#cpEdit@(cp.Id)"><i class="bi bi-pencil"></i></button>
                         <form method="post" asp-page-handler="NewCode" class="d-inline" onsubmit="return confirm('Make a new QR code? The printed sticker for this point stops working.');"><input type="hidden" name="id" value="@cp.Id" /><button class="btn btn-outline-info btn-sm py-0" title="New QR code"><i class="bi bi-arrow-repeat"></i></button></form>
+                        @if (User.IsInRole("Admin") || !cp.HasGps)
+                        {
                         <form method="post" asp-page-handler="DeleteCheckpoint" class="d-inline" onsubmit="return confirm('Delete this checkpoint? (It is switched off instead if it has patrol history.)');"><input type="hidden" name="id" value="@cp.Id" /><button class="btn btn-outline-danger btn-sm py-0"><i class="bi bi-trash"></i></button></form>
+                        }
                     </td>
                 </tr>
                 <tr class="collapse" id="cpEdit@(cp.Id)"><td colspan="6">
                     <form method="post" asp-page-handler="SaveCheckpoint" class="row g-2 align-items-end cp-form">
-                        <input type="hidden" name="id" value="@cp.Id" /><input type="hidden" name="siteId" value="@site.Id" />
+                        <input type="hidden" name="id" value="@cp.Id" /><input type="hidden" name="propertyId" value="@property.Id" />
                         <div class="col-md-3"><label class="form-label small mb-0">Name</label><input name="name" value="@cp.Name" class="form-control form-control-sm" required maxlength="150" /></div>
                         <div class="col-md-1"><label class="form-label small mb-0">Order</label><input type="number" name="sortOrder" value="@cp.SortOrder" class="form-control form-control-sm" /></div>
                         <div class="col-md-3"><label class="form-label small mb-0">Description</label><input name="description" value="@cp.Description" class="form-control form-control-sm" maxlength="500" /></div>
+                        @if (User.IsInRole("Admin"))
+                        {
                         <div class="col-md-2"><label class="form-label small mb-0">Latitude</label><input name="latitude" value="@cp.Latitude?.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm cp-lat" inputmode="decimal" /></div>
                         <div class="col-md-2"><label class="form-label small mb-0">Longitude</label><input name="longitude" value="@cp.Longitude?.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm cp-lng" inputmode="decimal" /></div>
                         <div class="col-md-1"><label class="form-label small mb-0">Radius m</label><input type="number" name="radiusMeters" value="@cp.RadiusMeters" min="5" max="1000" class="form-control form-control-sm" /></div>
-                        <div class="col-md-12 d-flex flex-wrap gap-3 align-items-center">
+                        }
+                                                <div class="col-md-12 d-flex flex-wrap gap-3 align-items-center">
+                            @if (User.IsInRole("Admin"))
+                            {
                             <button type="button" class="btn btn-outline-secondary btn-sm cp-here"><i class="bi bi-crosshair me-1"></i>Use my current location</button>
                             <span class="small text-secondary cp-here-msg"></span>
+                            }
                             <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="isActive" value="true" id="cpa@(cp.Id)" checked="@cp.IsActive" /><label class="form-check-label small" for="cpa@(cp.Id)">Active</label></div>
                             <button class="btn btn-primary btn-sm ms-auto"><i class="bi bi-check2 me-1"></i>Save</button>
                         </div>
@@ -104,16 +115,23 @@ else
         <div class="card-body border-top">
             <div class="fw-semibold small mb-2"><i class="bi bi-plus-circle me-1"></i>Add checkpoint</div>
             <form method="post" asp-page-handler="SaveCheckpoint" class="row g-2 align-items-end cp-form">
-                <input type="hidden" name="siteId" value="@site.Id" />
+                <input type="hidden" name="propertyId" value="@property.Id" />
                 <div class="col-md-3"><label class="form-label small mb-0">Name</label><input name="name" class="form-control form-control-sm" placeholder="e.g. Main Gate" required maxlength="150" /></div>
                 <div class="col-md-1"><label class="form-label small mb-0">Order</label><input type="number" name="sortOrder" value="@(Model.Checkpoints.Count == 0 ? 1 : Model.Checkpoints.Max(c => c.SortOrder) + 1)" class="form-control form-control-sm" /></div>
                 <div class="col-md-3"><label class="form-label small mb-0">Description (optional)</label><input name="description" class="form-control form-control-sm" maxlength="500" /></div>
+                @if (User.IsInRole("Admin"))
+                {
                 <div class="col-md-2"><label class="form-label small mb-0">Latitude (optional)</label><input name="latitude" class="form-control form-control-sm cp-lat" inputmode="decimal" /></div>
                 <div class="col-md-2"><label class="form-label small mb-0">Longitude (optional)</label><input name="longitude" class="form-control form-control-sm cp-lng" inputmode="decimal" /></div>
                 <div class="col-md-1"><label class="form-label small mb-0">Radius m</label><input type="number" name="radiusMeters" value="30" min="5" max="1000" class="form-control form-control-sm" /></div>
+                }
+                <div class="col-md-12"><label class="form-label small mb-0">Add to route(s) (optional)</label><partial name="_CheckpointRoutePicker" model="Model.Routes" /></div>
                 <div class="col-md-12 d-flex flex-wrap gap-2 align-items-center">
+                    @if (User.IsInRole("Admin"))
+                    {
                     <button type="button" class="btn btn-outline-secondary btn-sm cp-here"><i class="bi bi-crosshair me-1"></i>Use my current location</button>
                     <span class="small text-secondary cp-here-msg">GPS position is optional: guards can check this point by GPS when within the radius (fallback if the QR can't be scanned).</span>
+                    }
                     <button class="btn btn-primary btn-sm ms-auto"><i class="bi bi-plus-lg me-1"></i>Add checkpoint</button>
                 </div>
             </form>
@@ -124,18 +142,25 @@ else
     <div class="card mb-3" id="routes">
         <div class="card-header d-flex align-items-center"><i class="bi bi-signpost-split me-2 text-warning"></i>Routes &amp; schedules <span class="badge bg-secondary ms-2">@Model.Routes.Count</span></div>
         <div class="card-body">
-            @foreach (var r in Model.Routes.Cast<PatrolRoute?>().Append(null))
+            @* New route first, then the routes already created. *@
+            @{ var listHeadingShown = false; }
+            @foreach (var r in Model.Routes.Cast<PatrolRoute?>().Prepend(null))
             {
                 var isNew = r == null;
                 var key = isNew ? "new" : r!.Id.ToString();
+                if (!isNew && !listHeadingShown)
+                {
+                    listHeadingShown = true;
+                    <div class="fw-semibold mt-3 mb-2"><i class="bi bi-list-ul me-1 text-warning"></i>Routes already created <span class="badge bg-secondary">@Model.Routes.Count</span></div>
+                }
                 <div class="border rounded p-2 mb-2 @(isNew ? "border-info" : "") @(r != null && !r.IsActive ? "opacity-75" : "")">
                     <div class="d-flex align-items-center flex-wrap gap-2">
-                        @if (isNew) { <span class="fw-semibold"><i class="bi bi-plus-circle me-1"></i>Add route</span> }
+                        @if (isNew) { <span class="fw-semibold"><i class="bi bi-plus-circle me-1"></i>Create a new route</span> }
                         else
                         {
                             <span class="fw-semibold">@r!.Name</span>
                             @if (!r.IsActive) { <span class="badge bg-secondary">Off</span> }
-                            <span class="small text-secondary">@PatrolService.ScheduleLabel(r) · @r.Checkpoints.Count point(s)</span>
+                            <span class="small text-secondary">@PatrolService.ScheduleLabel(r) · @r.Checkpoints.Count point(s) · @(Model.RouteGuardIds.GetValueOrDefault(r.Id)?.Count is int gc and > 0 ? gc + " guard(s)" : "any guard on duty")</span>
                         }
                         <button class="btn btn-outline-secondary btn-sm py-0 ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#rt@(key)"><i class="bi @(isNew ? "bi-chevron-down" : "bi-pencil")"></i></button>
                         @if (!isNew)
@@ -143,10 +168,11 @@ else
                             <form method="post" asp-page-handler="DeleteRoute" class="d-inline" onsubmit="return confirm('Delete this route? Patrol history is kept.');"><input type="hidden" name="id" value="@r!.Id" /><button class="btn btn-outline-danger btn-sm py-0"><i class="bi bi-trash"></i></button></form>
                         }
                     </div>
-                    <div class="collapse @(isNew && !Model.Routes.Any() ? "show" : "")" id="rt@(key)">
+                    <div class="collapse @(isNew ? "show" : "")" id="rt@(key)">
                         <form method="post" asp-page-handler="SaveRoute" class="row g-2 mt-1 rt-form">
                             @if (!isNew) { <input type="hidden" name="id" value="@r!.Id" /> }
-                            <input type="hidden" name="siteId" value="@site.Id" />
+                            <input type="hidden" name="propertyId" value="@property.Id" /><input type="hidden" name="guardForm" value="true" />
+                            @{ var chosenGuards = r == null ? new List<int>() : (Model.RouteGuardIds.GetValueOrDefault(r.Id) ?? new List<int>()); }
                             <div class="col-md-4"><label class="form-label small mb-0">Route name</label><input name="name" value="@r?.Name" class="form-control form-control-sm" placeholder="e.g. Night perimeter" required maxlength="150" /></div>
                             <div class="col-6 col-md-2"><label class="form-label small mb-0">Shift</label>
                                 <select name="shift" class="form-select form-select-sm">
@@ -164,6 +190,20 @@ else
                             <div class="col-6 col-md-2 rt-interval"><label class="form-label small mb-0">Every (hours)</label><input type="number" name="intervalHours" value="@(r?.IntervalHours ?? 2)" min="1" max="24" class="form-control form-control-sm" /></div>
                             <div class="col-6 col-md-2 rt-interval"><label class="form-label small mb-0">First round at (EAT)</label><input type="time" name="anchorTime" value="@((r?.AnchorTime ?? TimeSpan.Zero).ToString(@"hh\:mm"))" class="form-control form-control-sm" /></div>
                             <div class="col-md-8 rt-fixed"><label class="form-label small mb-0">Fixed times (EAT, comma separated)</label><input name="fixedTimes" value="@r?.FixedTimes" class="form-control form-control-sm" placeholder="08:00, 12:00, 16:00, 22:00, 02:00" /></div>
+                            <div class="col-12">
+                                <label class="form-label small mb-1">Guards on this route <span class="text-secondary">(one or several; none ticked = any guard on duty at this property can run it)</span></label>
+                                <div class="d-flex flex-wrap gap-3 small">
+                                    @foreach (var g in Model.TiedGuards)
+                                    {
+                                        <label><input class="form-check-input" type="checkbox" name="guardIds" value="@g.Id" checked="@chosenGuards.Contains(g.Id)" /> @GuardIdentity.CanonicalId(g)</label>
+                                    }
+                                    @foreach (var gid in chosenGuards.Where(x => Model.TiedGuards.All(t => t.Id != x)))
+                                    {
+                                        <label><input class="form-check-input" type="checkbox" name="guardIds" value="@gid" checked="checked" /> #@gid (no longer tied here)</label>
+                                    }
+                                    @if (Model.TiedGuards.Count == 0) { <span class="text-secondary">No guards are tied to this property yet.</span> }
+                                </div>
+                            </div>
                             <div class="col-12">
                                 <label class="form-label small mb-1">Checkpoints on this route (tick and set the order)</label>
                                 @if (!Model.Checkpoints.Any(c => c.IsActive)) { <div class="small text-warning">Add checkpoints above first.</div> }
@@ -184,7 +224,7 @@ else
                     </div>
                 </div>
             }
-            <div class="small text-secondary">Rounds can start up to 30 min before a scheduled time. If nobody starts a scheduled round within its minutes per round, it is logged as missed and the guard on duty, the site's supervisors and admins are alerted.</div>
+            <div class="small text-secondary">Rounds can start up to 30 min before a scheduled time. If nobody starts a scheduled round within its minutes per round, it is logged as missed and the guard on duty, the property's supervisors and admins are alerted.</div>
         </div>
     </div>
 }

@@ -1,0 +1,92 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{
+    Layout = "_PortalLayout";
+    var dayNames = new[] { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+    var order = new[] { 1, 2, 3, 4, 5, 6, 0 };
+}
+<h1>Security management</h1>
+<p class="ops-sub">When each patrol route runs: shift, days, times, the guards allocated to the route (one or several) and dates. The patrol monitor starts and checks rounds from this.</p>
+<partial name="Admin/_SecTabs" model="Model" />
+<partial name="Admin/_PaFlash" model="Model" />
+
+@if (Model.Routes.Count == 0)
+{
+    <section class="ops-card"><p class="ops-muted mb-0">No patrol routes yet. <a href="@Model.Base/security/routes">Add a route</a> first.</p></section>
+}
+else
+{
+    <section class="ops-card">
+        <h2>Schedule</h2>
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Property</th><th>Route</th><th>Runs</th><th>Guards</th><th>Next round</th><th>Today</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var r in Model.Routes)
+                    {
+                        var (done, missed) = Model.RoundsToday.GetValueOrDefault(r.Id);
+                        var next = Model.NextRound.GetValueOrDefault(r.Id);
+                        <tr>
+                            <td>@r.Property?.Name</td>
+                            <td>@r.Name @if (!r.IsActive) { <span class="ops-badge idle">Off</span> }</td>
+                            <td class="small">@PatrolService.ScheduleLabel(r)</td>
+                            <td>@{ var rg = Model.RouteGuardIds.GetValueOrDefault(r.Id) ?? new List<int>(); } @(rg.Count == 0 ? "Any guard on duty" : string.Join(", ", rg.Select(g => Model.GuardNames.GetValueOrDefault(g, "#" + g))))</td>
+                            <td>@(next.HasValue ? PatrolService.Eat(next) : "-")</td>
+                            <td>@done done @if (missed > 0) { <span class="ops-badge missed">@missed missed</span> }</td>
+                            <td><a class="ops-btn-ghost small" href="#route-@r.Id">Edit</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @foreach (var r in Model.Routes)
+    {
+        var sel = r.ShiftDefinitionId is int sd ? "ps:" + sd : r.Shift;
+        <section class="ops-card" id="route-@r.Id">
+            <h2>@r.Name <span class="ops-muted small">@r.Property?.Name · @r.Checkpoints.Count checkpoint(s) · @r.AllowedMinutes min</span></h2>
+            <form method="post" action="@Model.Base/security/schedule/@r.Id">
+                @Html.AntiForgeryToken()
+                <div class="row g-2">
+                    <div class="col-md-3"><label class="form-label small">Shift</label>
+                        <select name="shift" class="form-select form-select-sm">
+                            <option value="Any" selected="@(sel == "Any")">Any shift</option>
+                            <option value="Day" selected="@(sel == "Day")">Day shift (company)</option>
+                            <option value="Night" selected="@(sel == "Night")">Night shift (company)</option>
+                            @foreach (var s in Model.PropertyShifts)
+                            {
+                                <option value="ps:@s.Id" selected="@(sel == "ps:" + s.Id)">@s.ShiftName (@s.StartTime.ToString(@"hh\:mm")–@s.EndTime.ToString(@"hh\:mm"))</option>
+                            }
+                        </select></div>
+                    <div class="col-md-5"><label class="form-label small d-block">Days</label>
+                        @foreach (var d in order)
+                        {
+                            <label class="me-2 small"><input type="checkbox" class="form-check-input" name="days" value="@d" checked="@PatrolService.DayAllowed(r.DaysOfWeek, (DayOfWeek)d)" /> @dayNames[d]</label>
+                        }</div>
+                    <div class="col-md-4"><label class="form-label small d-block">Guards on this route</label>
+                        @{ var chosenGuards = Model.RouteGuardIds.GetValueOrDefault(r.Id) ?? new List<int>(); }
+                        @foreach (var g in Model.TiedGuards)
+                        {
+                            <label class="d-block small"><input type="checkbox" class="form-check-input" name="guardIds" value="@g.Id" checked="@chosenGuards.Contains(g.Id)" /> @Model.GuardNames[g.Id]@(Security_firm_project.Services.PropertyAllocation.HomeName(g) is string hp4 ? " · " + hp4 : "")</label>
+                        }
+                        @foreach (var gid in chosenGuards.Where(x => Model.TiedGuards.All(t => t.Id != x)))
+                        {
+                            <label class="d-block small"><input type="checkbox" class="form-check-input" name="guardIds" value="@gid" checked="checked" /> @Model.GuardNames.GetValueOrDefault(gid, "#" + gid) (no longer tied to this property)</label>
+                        }
+                        <div class="ops-muted small">None ticked: any guard on duty here can run it. Several guards: the first to start a round covers it.</div></div>
+                    <div class="col-md-2"><label class="form-label small">Frequency</label>
+                        <select name="frequencyMode" class="form-select form-select-sm">
+                            <option value="Interval" selected="@(r.FrequencyMode != "Fixed")">Every N hours</option>
+                            <option value="Fixed" selected="@(r.FrequencyMode == "Fixed")">Fixed times</option>
+                        </select></div>
+                    <div class="col-md-2"><label class="form-label small">Every (hours)</label><input type="number" name="intervalHours" min="1" max="24" value="@(r.IntervalHours ?? 2)" class="form-control form-control-sm" /></div>
+                    <div class="col-md-2"><label class="form-label small">Starting at</label><input type="time" name="anchorTime" value="@((r.AnchorTime ?? TimeSpan.Zero).ToString(@"hh\:mm"))" class="form-control form-control-sm" /></div>
+                    <div class="col-md-2"><label class="form-label small">Fixed times</label><input name="fixedTimes" value="@r.FixedTimes" placeholder="08:00, 14:00" class="form-control form-control-sm" /></div>
+                    <div class="col-md-2"><label class="form-label small">From date</label><input type="date" name="startDate" value="@r.StartDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+                    <div class="col-md-2"><label class="form-label small">To date</label><input type="date" name="endDate" value="@r.EndDate?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" /></div>
+                </div>
+                <button type="submit" class="ops-btn mt-2">Save schedule</button>
+            </form>
+        </section>
+    }
+}

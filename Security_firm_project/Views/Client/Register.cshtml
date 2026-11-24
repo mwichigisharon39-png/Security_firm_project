@@ -8,8 +8,8 @@
     string setPwAction  = ViewBag.SetPasswordAction as string ?? "/Client/SetPassword";
     string accountKind  = ViewBag.AccountKind as string ?? "client account";
     string? orgName     = ViewBag.OrgName as string;
-    var siteOptions     = ViewBag.SiteOptions as List<Security_firm_project.Controllers.ClientController.RegisterSiteOption> ?? new();
-    int? selectedSiteId = ViewBag.SelectedSiteId as int?;
+    var propertyOptions     = ViewBag.PropertyOptions as List<Security_firm_project.Controllers.ClientController.RegisterPropertyOption> ?? new();
+    int? selectedPropertyId = ViewBag.SelectedPropertyId as int?;
     if (setPwOnly) { ViewData["Title"] = "Set your password"; }
 }
 
@@ -71,32 +71,32 @@
                         <div class="form-control bg-body-tertiary" aria-readonly="true"><i class="bi bi-building me-1"></i>@(orgName ?? "Your security company")</div>
                     </div>
 
-                    @if (siteOptions.Count > 0)
+                    @if (propertyOptions.Count > 0)
                     {
                         <div class="mb-3">
-                            <label class="form-label" for="siteId">Your site <span class="text-danger">*</span></label>
-                            <select id="siteId" name="siteId" class="form-select" required>
-                                <option value="">-- Select your site --</option>
-                                @foreach (var so in siteOptions)
+                            <label class="form-label" for="propertyId">Your property <span class="text-danger">*</span></label>
+                            <select id="propertyId" name="propertyId" class="form-select" required>
+                                <option value="">-- Select your property --</option>
+                                @foreach (var so in propertyOptions)
                                 {
-                                    <option value="@so.Id" data-zone="@(so.Zone ?? "")" selected="@(selectedSiteId == so.Id)">@so.Name</option>
+                                    <option value="@so.Id" data-zone="@(so.Zone ?? "")" selected="@(selectedPropertyId == so.Id)">@so.Name</option>
                                 }
                             </select>
-                            <label class="form-label mt-3" for="siteZoneDisplay">Zone</label>
-                            <input type="text" id="siteZoneDisplay" class="form-control bg-body-tertiary" value="" placeholder="Select a site first" readonly aria-readonly="true" tabindex="-1" />
-                            <div class="form-text" id="siteZone">Picked automatically from the site you choose.</div>
-                            <div class="form-text">Don't see your site? Ask your security company; it may already be linked to another account.</div>
+                            <label class="form-label mt-3" for="propertyZoneDisplay">Zone</label>
+                            <input type="text" id="propertyZoneDisplay" class="form-control bg-body-tertiary" value="" placeholder="Select a property first" readonly aria-readonly="true" tabindex="-1" />
+                            <div class="form-text" id="propertyZone">Picked automatically from the property you choose.</div>
+                            <div class="form-text">Don't see your property? Ask your security company; it may already be linked to another account.</div>
                         </div>
                     }
                     else
                     {
-                        <div class="alert alert-info py-2 small">No site is available to choose yet. You can still register; your security company will assign your site.</div>
+                        <div class="alert alert-info py-2 small">No property is available to choose yet. You can still register; your security company will assign your property.</div>
                     }
 
                     <hr />
 
                     <label class="form-label fw-semibold mb-1">Guards on site <span class="text-danger">*</span></label>
-                    <div class="form-text mt-0 mb-2">How many guards you want at your site during each shift (0-50). Your security company confirms the numbers.</div>
+                    <div class="form-text mt-0 mb-2">How many guards you want at your property during each shift (0-50). Your security company confirms the numbers.</div>
                     <div class="row g-3 mb-3">
                         <div class="col-sm-6">
                             <label class="form-label small" for="dayGuards"><i class="bi bi-sun me-1"></i>Day shift</label>
@@ -154,11 +154,11 @@
 
 <script>
     (function () {
-        var sel = document.getElementById('siteId'), out = document.getElementById('siteZone');
+        var sel = document.getElementById('propertyId'), out = document.getElementById('propertyZone');
         if (!sel || !out) return;
         function showZone() {
             var o = sel.options[sel.selectedIndex];
-            var box = document.getElementById('siteZoneDisplay');
+            var box = document.getElementById('propertyZoneDisplay');
             if (!o || !o.value) { if (box) box.value = ''; return; }
             var z = o.getAttribute('data-zone');
             if (box) box.value = z ? z : 'No zone';

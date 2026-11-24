@@ -2,9 +2,9 @@
 @{
     @* Set page title *@
 ViewData["Title"] = "Admin - Digital OB";
-    var allSites = ViewBag.Sites as List<Security_firm_project.Models.Site> ?? new();
+    var allProperties = ViewBag.Properties as List<Security_firm_project.Models.Property> ?? new();
     string guardFilter = ViewBag.GuardFilter ?? "";
-    int? siteFilter = ViewBag.SiteFilter as int?;
+    int? propertyFilter = ViewBag.PropertyFilter as int?;
     string priorityFilter = ViewBag.PriorityFilter ?? "";
     string categoryFilter = ViewBag.CategoryFilter ?? "";
     string typeFilter = ViewBag.TypeFilter ?? "";
@@ -94,12 +94,12 @@ ViewData["Title"] = "Admin - Digital OB";
                     <input type="text" name="guardFilter" class="form-control" value="@guardFilter" placeholder="guard@email.com" />
                 </div>
                 <div class="col-md-2">
-                    <label class="form-label">Site</label>
-                    <select name="siteFilter" class="form-select">
-                        <option value="">All Sites</option>
-                        @foreach (var s in allSites)
+                    <label class="form-label">Property</label>
+                    <select name="propertyFilter" class="form-select">
+                        <option value="">All Properties</option>
+                        @foreach (var s in allProperties)
                         {
-                            if (siteFilter == s.Id)
+                            if (propertyFilter == s.Id)
                             {
                                 <option value="@s.Id" selected>@s.Name</option>
                             }
@@ -189,7 +189,7 @@ ViewData["Title"] = "Admin - Digital OB";
             <a class="nav-link @(statusFilter == "Unresolved" ? "active bg-warning text-dark fw-bold" : "btn btn-sm btn-outline-secondary")"
                asp-action="DigitalOB" asp-route-statusFilter="Unresolved"
                asp-route-typeFilter="@typeFilter" asp-route-priorityFilter="@priorityFilter"
-               asp-route-siteFilter="@siteFilter" asp-route-categoryFilter="@categoryFilter"
+               asp-route-siteFilter="@propertyFilter" asp-route-categoryFilter="@categoryFilter"
                asp-route-guardFilter="@guardFilter" asp-route-dateFrom="@dateFrom" asp-route-dateTo="@dateTo">
                 <i class="bi bi-hourglass-split me-1"></i>Unresolved Incidents
                 <span class="badge @(statusFilter == "Unresolved" ? "bg-dark text-warning" : "bg-warning text-dark") ms-1">@ViewBag.UnresolvedCount</span>
@@ -199,7 +199,7 @@ ViewData["Title"] = "Admin - Digital OB";
             <a class="nav-link @(statusFilter == "Resolved" ? "active bg-success text-white fw-bold" : "btn btn-sm btn-outline-secondary")"
                asp-action="DigitalOB" asp-route-statusFilter="Resolved"
                asp-route-typeFilter="@typeFilter" asp-route-priorityFilter="@priorityFilter"
-               asp-route-siteFilter="@siteFilter" asp-route-categoryFilter="@categoryFilter"
+               asp-route-siteFilter="@propertyFilter" asp-route-categoryFilter="@categoryFilter"
                asp-route-guardFilter="@guardFilter" asp-route-dateFrom="@dateFrom" asp-route-dateTo="@dateTo">
                 <i class="bi bi-check2-circle me-1"></i>Resolved
                 <span class="badge @(statusFilter == "Resolved" ? "bg-white text-success" : "bg-success text-white") ms-1">@ViewBag.ResolvedCount</span>
@@ -209,7 +209,7 @@ ViewData["Title"] = "Admin - Digital OB";
             <a class="nav-link @(statusFilter == "All" ? "active bg-primary text-white fw-bold" : "btn btn-sm btn-outline-secondary")"
                asp-action="DigitalOB" asp-route-statusFilter="All"
                asp-route-typeFilter="@typeFilter" asp-route-priorityFilter="@priorityFilter"
-               asp-route-siteFilter="@siteFilter" asp-route-categoryFilter="@categoryFilter"
+               asp-route-siteFilter="@propertyFilter" asp-route-categoryFilter="@categoryFilter"
                asp-route-guardFilter="@guardFilter" asp-route-dateFrom="@dateFrom" asp-route-dateTo="@dateTo">
                 <i class="bi bi-collection me-1"></i>All Records
                 <span class="badge @(statusFilter == "All" ? "bg-white text-primary" : "bg-secondary") ms-1">@ViewBag.TotalEntries</span>
@@ -222,7 +222,7 @@ ViewData["Title"] = "Admin - Digital OB";
             <a class="nav-link py-1 px-3 @(string.IsNullOrEmpty(typeFilter) ? "active" : "")"
                asp-action="DigitalOB" asp-route-typeFilter=""
                asp-route-statusFilter="@statusFilter" asp-route-priorityFilter="@priorityFilter"
-               asp-route-siteFilter="@siteFilter" asp-route-categoryFilter="@categoryFilter"
+               asp-route-siteFilter="@propertyFilter" asp-route-categoryFilter="@categoryFilter"
                asp-route-guardFilter="@guardFilter" asp-route-dateFrom="@dateFrom" asp-route-dateTo="@dateTo">
                 All Types
             </a>
@@ -231,7 +231,7 @@ ViewData["Title"] = "Admin - Digital OB";
             <a class="nav-link py-1 px-3 @(typeFilter == "Incident" ? "active" : "")"
                asp-action="DigitalOB" asp-route-typeFilter="Incident"
                asp-route-statusFilter="@statusFilter" asp-route-priorityFilter="@priorityFilter"
-               asp-route-siteFilter="@siteFilter" asp-route-categoryFilter="@categoryFilter"
+               asp-route-siteFilter="@propertyFilter" asp-route-categoryFilter="@categoryFilter"
                asp-route-guardFilter="@guardFilter" asp-route-dateFrom="@dateFrom" asp-route-dateTo="@dateTo">
                 <i class="bi bi-exclamation-octagon me-1"></i>Incidents
             </a>
@@ -240,7 +240,7 @@ ViewData["Title"] = "Admin - Digital OB";
             <a class="nav-link py-1 px-3 @(typeFilter == "Complaint" ? "active" : "")"
                asp-action="DigitalOB" asp-route-typeFilter="Complaint"
                asp-route-statusFilter="@statusFilter" asp-route-priorityFilter="@priorityFilter"
-               asp-route-siteFilter="@siteFilter" asp-route-categoryFilter="@categoryFilter"
+               asp-route-siteFilter="@propertyFilter" asp-route-categoryFilter="@categoryFilter"
                asp-route-guardFilter="@guardFilter" asp-route-dateFrom="@dateFrom" asp-route-dateTo="@dateTo">
                 <i class="bi bi-chat-left-dots me-1"></i>Complaints
             </a>
@@ -337,7 +337,7 @@ ViewData["Title"] = "Admin - Digital OB";
                                 <th>Shift</th>
                                 <th>Category</th>
                                 <th>Guard</th>
-                                <th>Site</th>
+                                <th>Property</th>
                                 <th>Description</th>
                                 <th><i class="bi bi-camera-fill text-info me-1"></i>Photo</th>
                                 <th><i class="bi bi-mic-fill text-danger me-1"></i>Voice</th>
@@ -388,7 +388,7 @@ ViewData["Title"] = "Admin - Digital OB";
                                         <i class="bi @categoryIcon me-1"></i><strong>@entry.IncidentType</strong>
                                     </td>
                                     <td><i class="bi bi-person me-1 text-muted"></i>@entry.GuardId</td>
-                                    <td>@(entry.Site?.Name ?? $"Site #{entry.SiteId}")</td>
+                                    <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(entry.Property)" /></td>
                                     <td class="text-truncate" style="max-width: 280px;">@entry.Description</td>
                                     <td class="text-center" style="width:50px;">
                                         @if (!string.IsNullOrEmpty(entry.PhotoPath))
@@ -396,6 +396,10 @@ ViewData["Title"] = "Admin - Digital OB";
                                             <a href="/@entry.PhotoPath" target="_blank" title="View incident photo">
                                                 <img src="/@entry.PhotoPath" alt="Incident Photo" style="width:36px;height:36px;object-fit:cover;border-radius:4px;border:1px solid #444;" />
                                             </a>
+                                        }
+                                        else if (entry.PhotoRemoved)
+                                        {
+                                            <span class="text-muted small">Photo removed after the retention period.</span>
                                         }
                                         else
                                         {

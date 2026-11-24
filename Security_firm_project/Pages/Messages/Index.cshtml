@@ -6,7 +6,7 @@
 }
 <div class="container-fluid py-3">
     <h4 class="mb-1"><i class="bi bi-envelope-paper me-2"></i>Messages &amp; Warnings</h4>
-    <p class="text-muted small">Sent directly to the guard; supervisors covering the guard's assigned site (zone or direct site assignment) automatically get a copy. Messages cannot be edited or deleted after sending - add a follow-up in the thread.</p>
+    <p class="text-muted small">Sent directly to the guard; supervisors covering the guard's assigned property (zone or direct property assignment) automatically get a copy. Messages cannot be edited or deleted after sending - add a follow-up in the thread.</p>
     @if (!string.IsNullOrEmpty(Model.StatusMessage))
     {
         <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2">@Model.StatusMessage</div>
@@ -36,7 +36,7 @@
                         <option value="">-- pick --</option>
                         @foreach (var s in Model.Supervisors)
                         {
-                            <option value="@s.Id" selected="@(Model.To == s.Id)">@GuardMessaging.DisplayName(s)@(string.IsNullOrEmpty(s.AssignedSite) ? "" : " - " + s.AssignedSite)</option>
+                            <option value="@s.Id" selected="@(Model.To == s.Id)">@GuardMessaging.DisplayName(s)@(Security_firm_project.Services.PropertyAllocation.HomeName(s) is string hp1 ? " - " + hp1 : "")</option>
                         }
                     </select>
                 </div>
@@ -81,7 +81,7 @@
                     <label class="form-label small">Send to</label>
                     <select name="mode" class="form-select form-select-sm" id="msgMode" onchange="msgModeChanged()">
                         <option value="guard">One guard</option>
-                        <option value="site">All guards at a site (General notice only)</option>
+                        <option value="property">All guards at a property (General notice only)</option>
                         <option value="zone">All guards in a zone (General notice only)</option>
                     </select>
                 </div>
@@ -91,14 +91,14 @@
                         <option value="">-- pick --</option>
                         @foreach (var g in Model.Guards)
                         {
-                            <option value="@g.Id" selected="@(Model.To == g.Id)">@GuardIdentity.CanonicalId(g)@(string.IsNullOrEmpty(g.AssignedSite) ? "" : " - " + g.AssignedSite)</option>
+                            <option value="@g.Id" selected="@(Model.To == g.Id)">@GuardIdentity.CanonicalId(g)@(Security_firm_project.Services.PropertyAllocation.HomeName(g) is string hp2 ? " - " + hp2 : "")</option>
                         }
                     </select>
                 </div>
-                <div class="col-md-3 d-none" data-mode="site">
-                    <label class="form-label small">Site</label>
-                    <select name="siteId" class="form-select form-select-sm">
-                        @foreach (var s in Model.Sites) { <option value="@s.Id">@s.Name</option> }
+                <div class="col-md-3 d-none" data-mode="property">
+                    <label class="form-label small">Property</label>
+                    <select name="propertyId" class="form-select form-select-sm">
+                        @foreach (var s in Model.Properties) { <option value="@s.Id">@s.Name</option> }
                     </select>
                 </div>
                 <div class="col-md-3 d-none" data-mode="zone">

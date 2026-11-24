@@ -34,10 +34,10 @@ namespace Security_firm_project.Controllers
             { "Client", "/Client/Dashboard" },
             { "Office", "/Admin/Dashboard" },
             { "OpsAdmin", "/Ops/Home" },
-            { "PropertyAdmin", "/Ops/ComingSoon" }
+            { "PropertyAdmin", "/Ops/Properties" }
         };
 
-        public static Dictionary<string, (string Password, string Role, string AssignedSite, string Region)> Users = new(System.StringComparer.OrdinalIgnoreCase)
+        public static Dictionary<string, (string Password, string Role, string AssignedProperty, string Region)> Users = new(System.StringComparer.OrdinalIgnoreCase)
         {
             { "admin@security.com", ("Admin@123", "Admin", "", "") },
             { "supervisor@security.com", ("Super@123", "Supervisor", "", "Nairobi North") },
@@ -148,11 +148,15 @@ namespace Security_firm_project.Controllers
         public async Task<IActionResult> Login(string email, string password, bool rememberMe, [FromServices] IUserAuthService authService, string? returnUrl = null)
         {
             var trimmedEmail = email?.Trim() ?? string.Empty;
+            // Look the account up as anonymous: a still-signed-in user's OrganizationId would otherwise
+            // filter the Users query and hide accounts of other companies. A failed attempt keeps the old cookie.
+            if (User.Identity?.IsAuthenticated == true)
+                HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
             var user = await authService.ValidateAsync(trimmedEmail, password);
             if (user != null)
             {
-                await LogSecurityEventAsync(trimmedEmail, "User Login", $"Credential: {trimmedEmail} | Role: {user.Role} | Login Type: Staff Credentials | IP: {GetClientIp()}", "Success");
-                return await SignInAndRedirectUser(user, rememberMe, returnUrl);
+                await LogSecurityEventAsync(trimmedEmail, "User Login", $"Credential: {trimmedEmail} | Role: {user.Role} | Login Type: Staff Credentials | IP: {GetClientIp()}", "Success", user.OrganizationId);
+                return await SignInAndRedirectUser(user, rememberMe, returnUrl, password);
             }
 
             await LogSecurityEventAsync(string.IsNullOrEmpty(trimmedEmail) ? "Unknown" : trimmedEmail, "Failed Login Attempt", $"Attempted Credential: '{trimmedEmail}' | Method: Staff Login | IP: {GetClientIp()} | Reason: Invalid email or password", "Failed");
@@ -169,10 +173,14 @@ namespace Security_firm_project.Controllers
         {
             var trimmedUser = username?.Trim() ?? string.Empty;
             var trimmedPhone = phoneNumber?.Trim() ?? string.Empty;
+            // Look the account up as anonymous: a still-signed-in user's OrganizationId would otherwise
+            // filter the Users query and hide accounts of other companies. A failed attempt keeps the old cookie.
+            if (User.Identity?.IsAuthenticated == true)
+                HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
             var user = await authService.ValidateGuardAsync(trimmedUser, trimmedPhone);
             if (user != null)
             {
-                await LogSecurityEventAsync(user.Username ?? trimmedUser, "Guard Login", $"Credential: {trimmedUser} | Role: Guard | Phone: {trimmedPhone} | Site: {user.AssignedSite ?? "N/A"} | IP: {GetClientIp()}", "Success");
+                await LogSecurityEventAsync(user.Username ?? trimmedUser, "Guard Login", $"Credential: {trimmedUser} | Role: Guard | Property: {user.AssignedProperty ?? "N/A"} | IP: {GetClientIp()}", "Success", user.OrganizationId, user.AssignedPropertyId);
                 return await SignInAndRedirectUser(user, rememberMe, returnUrl);
             }
 
@@ -221,7 +229,8 @@ namespace Security_firm_project.Controllers
         /// <summary>
         /// Role portal sign-in. Uses the same credential check as the staff form (IUserAuthService.ValidateAsync: password
         /// hash, or a guard's username + phone) and the same SignInAndRedirectUser. A valid account whose role belongs
-        /// to another portal is NOT signed in; it is told which portal to use.
+        /// to another portal is NOT signed in; it is told which portal to use. A guard who signs in on the supervisor
+        /// page is the exception: they are signed in and sent to the guard workspace.
         /// </summary>
         [HttpPost("/{portal:regex(^(guard|supervisor|client|staff|ops)$)}/login")]
         [ValidateAntiForgeryToken]
@@ -241,7 +250,12 @@ namespace Security_firm_project.Controllers
             }
             // Any sign-in attempt ends an existing session first; a failed or wrong-portal attempt leaves nobody signed in.
             if (User.Identity?.IsAuthenticated == true)
+            {
                 await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                // SignOutAsync leaves HttpContext.User as the old principal for this request; drop it so the
+                // Users tenant filter does not use the previous session's OrganizationId during the lookup.
+                HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+            }
             var cred = username?.Trim() ?? string.Empty;
             var safeReturn = !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
             var user = await authService.ValidateAsync(cred, password ?? string.Empty);
@@ -255,17 +269,29 @@ namespace Security_firm_project.Controllers
             var right = LoginPortals.ForRole(user.Role);
             if (!string.Equals(right.Key, p.Key, StringComparison.Ordinal))
             {
-                await LogSecurityEventAsync(cred, "Wrong Portal Login", $"Credential: {cred} | Role: {user.Role} | Tried: {p.Title} | Correct: {right.Title} | IP: {GetClientIp()}", "Failed");
+                // A guard who types their credentials on the supervisor page is signed in and sent to the guard workspace.
+                if (string.Equals(p.Key, LoginPortals.Supervisor.Key, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(user.Role, "Guard", StringComparison.OrdinalIgnoreCase))
+                {
+                    await LogSecurityEventAsync(user.Username ?? cred, "Guard Login", $"Credential: {cred} | Entered on supervisor login | Sent to guard workspace | IP: {GetClientIp()}", "Success", user.OrganizationId, user.AssignedPropertyId);
+                    return await SignInAndRedirectUser(user, rememberMe, null, password);
+                }
+
+                await LogSecurityEventAsync(cred, "Wrong Portal Login", $"Credential: {cred} | Role: {user.Role} | Tried: {p.Title} | Correct portal: {right.Title} | IP: {GetClientIp()}", "Failed", user.OrganizationId);
                 TempData["RoleLoginError"] = $"This account is not a {p.Short} account. Use the {right.Title} login.";
                 TempData["RoleLoginCorrect"] = right.Key;
                 return Redirect(PortalUrl(p.Path, safeReturn));
             }
 
-            await LogSecurityEventAsync(user.Username ?? cred, user.Role == "Guard" ? "Guard Login" : "User Login", $"Credential: {cred} | Role: {user.Role} | Login Type: {p.Title} | IP: {GetClientIp()}", "Success");
-            return await SignInAndRedirectUser(user, rememberMe, safeReturn);
+            await LogSecurityEventAsync(user.Username ?? cred, user.Role == "Guard" ? "Guard Login" : "User Login", $"Credential: {cred} | Role: {user.Role} | Login Type: {p.Title} | IP: {GetClientIp()}", "Success", user.OrganizationId, user.AssignedPropertyId);
+            return await SignInAndRedirectUser(user, rememberMe, safeReturn, password);
         }
 
-        private async Task<IActionResult> SignInAndRedirectUser(User user, bool rememberMe, string? returnUrl)
+        /// <summary>
+        /// The claims of a normal (main login) session for this user. Shared by the main, role and company logins and by
+        /// the guard / supervisor sign-in on a property page (/nanosec/{company}/{property}), so every route signs in with the same session.
+        /// </summary>
+        internal static async Task<List<Claim>> BuildUserClaimsAsync(Security_firm_projectContext context, User user, bool? sessionMustChange = null)
         {
             // Stable identity: Username (preferred) so email/username/phone login all share one GuardId.
             var displayName = user.Role == "Guard"
@@ -310,24 +336,33 @@ namespace Security_firm_project.Controllers
 
             claims.Add(new Claim("OrganizationId", resolvedOrgId.ToString()));
 
-            string? orgName = null;
             if (resolvedOrgId > 0)
             {
-                var org = await _context.Organizations.FindAsync(resolvedOrgId);
-                orgName = org?.Name;
-            }
-            if (!string.IsNullOrEmpty(orgName))
-            {
-                claims.Add(new Claim("OrganizationName", orgName));
+                var orgBrand = await context.Organizations.AsNoTracking()
+                    .Where(o => o.Id == resolvedOrgId)
+                    .Select(o => new { o.Name, o.LogoPath })
+                    .FirstOrDefaultAsync();
+                if (!string.IsNullOrEmpty(orgBrand?.Name))
+                    claims.Add(new Claim("OrganizationName", orgBrand.Name));
+                if (!string.IsNullOrEmpty(orgBrand?.LogoPath))
+                    claims.Add(new Claim("OrganizationLogo", orgBrand.LogoPath));
             }
 
-            if (!string.IsNullOrEmpty(user.AssignedSite))
-                claims.Add(new Claim("AssignedSite", user.AssignedSite));
+            if (!string.IsNullOrEmpty(user.AssignedProperty))
+                claims.Add(new Claim("AssignedProperty", user.AssignedProperty));
             if (!string.IsNullOrEmpty(user.Region))
                 claims.Add(new Claim("Region", user.Region));
 
-            if (user.MustChangePassword)
+            var mustChange = !PasswordPolicy.IsGuardRole(user.Role) && (sessionMustChange ?? user.MustChangePassword);
+            if (mustChange)
                 claims.Add(new Claim("MustChangePassword", "true"));
+            return claims;
+        }
+
+        private async Task<IActionResult> SignInAndRedirectUser(User user, bool rememberMe, string? returnUrl, string? passwordUsed = null)
+        {
+            var mustChange = PasswordPolicy.MustChangeOnSignIn(user.Role, user.MustChangePassword, passwordUsed);
+            var claims = await BuildUserClaimsAsync(_context, user, mustChange);
 
             var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
             var principal = new ClaimsPrincipal(identity);
@@ -338,7 +373,7 @@ namespace Security_firm_project.Controllers
             };
 
             await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, authProps);
-            if (user.MustChangePassword)
+            if (mustChange)
             {
                 return RedirectToAction(nameof(ChangePassword));
             }
@@ -348,7 +383,7 @@ namespace Security_firm_project.Controllers
                 return Redirect(returnUrl);
             }
 
-            // Guards: first landing after login goes through the dashboard's check-in-first rule (may forward to Check-in).
+            // Guards: always land on the dashboard (no check-in-first redirect); Check-in is under Attendance in the menu.
             if (string.Equals(user.Role, "Guard", StringComparison.OrdinalIgnoreCase))
             {
                 return Redirect("/Guard/Dashboard");
@@ -368,9 +403,28 @@ namespace Security_firm_project.Controllers
         {
             var userName = User.Identity?.Name ?? "User";
             var userRole = User.FindFirst(ClaimTypes.Role)?.Value ?? "User";
-            await LogSecurityEventAsync(userName, "User Logout", $"Credential: {userName} | Role: {userRole} | IP: {GetClientIp()}", "Success");
+            int.TryParse(User.FindFirst("OrganizationId")?.Value, out var logoutOrgId);
+            await LogSecurityEventAsync(userName, "User Logout", $"Credential: {userName} | Role: {userRole} | IP: {GetClientIp()}", "Success", logoutOrgId);
 
+            var portalSlug = PropertyPortal.PortalSessionSlug(User);
+            // Guards and supervisors who signed in on a property page go back to that page when they sign out.
+            var signedInViaSlug = User.FindFirst(PropertyPortal.LoginViaSlugClaim)?.Value;
+            var portalCompany = User.FindFirst(PropertyPortal.CompanySlugClaim)?.Value;
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            // The company slug is stored with the session; a session from before the 3-level addresses has none and
+            // gets the old /p/{slug} address, which redirects (301) to the right page.
+            if (portalSlug != null)
+                return Redirect(PropertyPortal.LoginUrl(portalCompany, portalSlug));
+            if (!string.IsNullOrEmpty(signedInViaSlug))
+                return Redirect(PropertyPortal.LoginUrl(portalCompany, signedInViaSlug));
+            // Super admin signs back in at /nanosec; an Operations Admin at their company page.
+            if (string.Equals(userRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+                return Redirect(CompanyUrls.SuperAdminLogin);
+            if (string.Equals(userRole, "OpsAdmin", StringComparison.OrdinalIgnoreCase) && logoutOrgId > 0)
+            {
+                var opsSlug = await _context.Organizations.AsNoTracking().Where(o => o.Id == logoutOrgId).Select(o => o.Slug).FirstOrDefaultAsync();
+                if (!string.IsNullOrEmpty(opsSlug)) return Redirect(CompanyUrls.Login(opsSlug));
+            }
             var homePortal = LoginPortals.ForRole(userRole);
             return Redirect(homePortal.Key == LoginPortals.Ops.Key ? homePortal.Path : LoginPortals.ChooserPath);
         }
@@ -383,19 +437,11 @@ namespace Security_firm_project.Controllers
             return HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
         }
 
-        private async Task LogSecurityEventAsync(string actor, string action, string detail, string status)
+        private async Task LogSecurityEventAsync(string actor, string action, string detail, string status, int? organizationId = null, int? propertyId = null)
         {
             try
             {
-                _context.AuditLogs.Add(new AuditLog
-                {
-                    Timestamp = DateTime.UtcNow,
-                    Actor = actor,
-                    Category = "Security",
-                    Action = action,
-                    Detail = detail,
-                    Status = status
-                });
+                AuditTrail.Add(_context, AuditTrail.Security, action, actor, detail, status, organizationId, propertyId);
                 await _context.SaveChangesAsync();
             }
             catch { }
@@ -410,7 +456,7 @@ namespace Security_firm_project.Controllers
             if (User.IsInRole("Client")) return "/Client/Dashboard";
             if (User.IsInRole("Office")) return "/Admin/Dashboard";
             if (User.IsInRole("OpsAdmin")) return "/Ops/Home";
-            if (User.IsInRole("PropertyAdmin")) return "/Ops/ComingSoon";
+            if (User.IsInRole("PropertyAdmin")) return "/Ops/Properties";
             return "/";
         }
 
@@ -421,10 +467,17 @@ namespace Security_firm_project.Controllers
         /// Unauthenticated callers are sent to Login instead.
         /// </summary>
         [HttpGet("AccessDenied")]
-        public IActionResult AccessDenied()
+        public async Task<IActionResult> AccessDenied()
         {
             if (User?.Identity?.IsAuthenticated != true)
                 return Redirect(LoginPortals.ChooserPath);
+
+            int.TryParse(User.FindFirst("OrganizationId")?.Value, out var orgId);
+            var where = Request.Query["ReturnUrl"].ToString();
+            if (string.IsNullOrWhiteSpace(where)) where = Request.Path.Value ?? "/Account/AccessDenied";
+            var role = User.FindFirst(ClaimTypes.Role)?.Value ?? "User";
+            await LogSecurityEventAsync(User.Identity?.Name ?? "User", "Access Denied",
+                $"Denied {where} | Role: {role} | IP: {GetClientIp()}", "Failed", orgId);
 
             ViewData["Title"] = "Access Denied";
             ViewBag.HomeUrl = GetHomeUrlForCurrentUser();
@@ -440,15 +493,47 @@ namespace Security_firm_project.Controllers
             return "/Account/Login";
         }
 
+        /// <summary>Picks the signed-in role's shell (staff, operations, or property portal) for the change-password page.</summary>
+        private async Task PrepareChangePasswordChromeAsync()
+        {
+            ViewBag.MustChange = User.HasClaim("MustChangePassword", "true");
+            ViewBag.HomeUrl = GetRoleHome();
+            var slug = PropertyPortal.PortalSessionSlug(User);
+            var company = PropertyPortal.PortalSessionCompany(User);
+            if (!string.IsNullOrEmpty(slug))
+            {
+                var property = await _context.Properties.IgnoreQueryFilters()
+                    .Include(p => p.Organization)
+                    .FirstOrDefaultAsync(p => p.Slug == slug && (company == null || p.Organization!.Slug == company));
+                if (property != null)
+                {
+                    ViewData["PortalProperty"] = property;
+                    ViewData["PortalNav"] = "";
+                    ViewBag.ChangeLayout = "portal";
+                    return;
+                }
+            }
+            if (User.IsInRole("OpsAdmin") || User.IsInRole("PropertyAdmin"))
+            {
+                ViewBag.OpsOrgName = User.FindFirst("OrganizationName")?.Value ?? "Organisation";
+                ViewBag.OpsUserName = User.Identity?.Name ?? "User";
+                ViewBag.OpsRole = User.IsInRole("OpsAdmin") ? "Operations Admin" : "Property admin";
+                ViewBag.OpsNav = "";
+                ViewBag.ChangeLayout = "ops";
+                return;
+            }
+            ViewBag.ChangeLayout = "app";
+        }
+
         
         // ---- Forced / voluntary password change (authenticated) ----
         [Authorize]
         [HttpGet("ChangePassword")]
-        public IActionResult ChangePassword()
+        public async Task<IActionResult> ChangePassword()
         {
             if (User?.Identity?.IsAuthenticated != true)
                 return Redirect(LoginPortals.ChooserPath);
-            ViewBag.MustChange = User.HasClaim("MustChangePassword", "true");
+            await PrepareChangePasswordChromeAsync();
             return View();
         }
 
@@ -459,7 +544,7 @@ namespace Security_firm_project.Controllers
         {
             if (User?.Identity?.IsAuthenticated != true)
                 return Redirect(LoginPortals.ChooserPath);
-            ViewBag.MustChange = User.HasClaim("MustChangePassword", "true");
+            await PrepareChangePasswordChromeAsync();
             var idClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (!int.TryParse(idClaim, out var userId))
             {
@@ -495,12 +580,29 @@ namespace Security_firm_project.Controllers
                 return View();
             }
 
+            if (!PasswordPolicy.IsGuardRole(user.Role) && PasswordPolicy.IsSharedDefault(newPassword))
+            {
+                ViewBag.Error = PasswordPolicy.NotTemporaryMessage;
+                return View();
+            }
+
             user.PasswordHash = hasher.HashPassword(user, newPassword);
             user.MustChangePassword = false;
             await _context.SaveChangesAsync();
 
             await LogSecurityEventAsync(user.Email ?? user.Username ?? user.Id.ToString(), "Password Changed",
-                $"{user.Role} changed their password | IP: {GetClientIp()}", "Success");
+                $"{user.Role} changed their password | IP: {GetClientIp()}", "Success", user.OrganizationId);
+
+            // Property portal session: keep its portal claims (minus MustChangePassword) and go back to that property.
+            var portalSlug = PropertyPortal.PortalSessionSlug(User);
+            if (portalSlug != null)
+            {
+                var keep = User.Claims.Where(c => c.Type != "MustChangePassword").Select(c => new Claim(c.Type, c.Value)).ToList();
+                var portalIdentity = new ClaimsIdentity(keep, CookieAuthenticationDefaults.AuthenticationScheme);
+                await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(portalIdentity),
+                    new AuthenticationProperties { IsPersistent = false, ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8) });
+                return Redirect(PropertyPortal.DashboardUrl(User.FindFirst(PropertyPortal.CompanySlugClaim)?.Value, portalSlug));
+            }
 
             // Re-sign in without the MustChangePassword claim so the gate lifts immediately.
             return await SignInAndRedirectUser(user, rememberMe: false, returnUrl: null);
@@ -625,6 +727,8 @@ namespace Security_firm_project.Controllers
             }
 
             var pwError = Security_firm_project.Services.PasswordPolicy.Validate(newPassword, confirmPassword, checkConfirm: true);
+            if (pwError == null && PasswordPolicy.IsSharedDefault(newPassword))
+                pwError = PasswordPolicy.NotTemporaryMessage;
             if (pwError != null)
             {
                 ViewBag.Error = pwError;
@@ -655,8 +759,8 @@ namespace Security_firm_project.Controllers
             // Also update in-memory demo credentials if present
             if (Users.TryGetValue(resetToken.Email, out var demoUser))
             {
-                // Persist role/site metadata only — never mirror the new password into the in-memory map.
-                Users[resetToken.Email] = (string.Empty, demoUser.Role, demoUser.AssignedSite, demoUser.Region);
+                // Persist role/property metadata only — never mirror the new password into the in-memory map.
+                Users[resetToken.Email] = (string.Empty, demoUser.Role, demoUser.AssignedProperty, demoUser.Region);
             }
 
             // Mark the token as used
@@ -668,6 +772,296 @@ namespace Security_firm_project.Controllers
 
             ViewBag.Success = "Your password has been reset successfully. You can now log in with your new password.";
             return View();
+        }
+
+        // ── 3-level sign-in ──
+        //   /nanosec                       super admin only
+        //   /nanosec/{company}             that company's Operations Admin only; any other valid account is sent to its own sign-in page
+        //   /nanosec/{company}/guard       that company's guards
+        //   /nanosec/{company}/{property}  the property sign-in (PropertyPortalController)
+
+        private const string WrongAddressText = "Please sign in here. This is the sign-in page for your account.";
+        private const string GenericCompanyError = "Invalid email or password.";
+
+        [HttpGet("/nanosec")]
+        public IActionResult SuperAdminLogin(string? returnUrl = null)
+        {
+            if (User.Identity?.IsAuthenticated == true && PropertyPortal.PortalSessionSlug(User) == null && User.IsInRole("SuperAdmin"))
+                return Redirect("/SuperAdmin/Index");
+            ViewBag.Error = TempData["SuperAdminLoginError"] as string;
+            ViewBag.Notice = TempData["SuperAdminLoginNotice"] as string;
+            ViewBag.ReturnUrl = returnUrl;
+            return View("SuperAdminLogin");
+        }
+
+        [HttpPost("/nanosec")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SuperAdminLogin(bool rememberMe, [FromServices] IUserAuthService authService, string? returnUrl = null, string? username = null, string? password = null)
+        {
+            var cred = username?.Trim() ?? string.Empty;
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+            }
+
+            var user = await authService.ValidatePasswordAsync(cred, password ?? string.Empty);
+            if (user == null)
+            {
+                await LogSecurityEventAsync(string.IsNullOrEmpty(cred) ? "Unknown" : cred, "Failed Login Attempt", $"Attempted Credential: '{cred}' | Method: super admin login /nanosec | IP: {GetClientIp()} | Reason: Invalid credentials", "Failed");
+                TempData["SuperAdminLoginError"] = GenericCompanyError;
+                return Redirect(CompanyUrls.SuperAdminLogin);
+            }
+
+            if (!string.Equals(user.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+            {
+                // Valid account, wrong door: nobody is signed in; send them to their own sign-in page.
+                await LogSecurityEventAsync(user.Username ?? cred, "Wrong Portal Login", $"Credential: {cred} | Role: {user.Role} | Tried: super admin login | IP: {GetClientIp()}", "Failed", user.OrganizationId);
+                return await RedirectToCorrectSignInAsync(user);
+            }
+
+            await LogSecurityEventAsync(user.Username ?? cred, "User Login", $"Credential: {cred} | Role: {user.Role} | Login Type: super admin /nanosec | IP: {GetClientIp()}", "Success");
+            return await SignInAndRedirectUser(user, rememberMe, returnUrl, password);
+        }
+
+        /// <summary>Old company sign-in address: moved permanently to /nanosec/{company}. (/org/{slug}/login also lands here.)</summary>
+        [HttpGet("/nanosec/{slug}/login")]
+        [HttpGet("/org/{slug}/login")]
+        public async Task<IActionResult> CompanyLoginMoved(string slug)
+        {
+            var org = await FindCompanyBySlugAsync(slug);
+            if (org == null) return NotFound();
+            return RedirectPermanent(CompanyUrls.Login(org.Slug));
+        }
+
+        /// <summary>
+        /// The company page is the Operations Admin sign-in. A signed-in user who is not that company's Operations Admin is
+        /// sent to their own place (their dashboard) instead of seeing this page.
+        /// </summary>
+        [HttpGet("/nanosec/{slug}")]
+        public async Task<IActionResult> CompanyLogin(string slug)
+        {
+            var org = await FindCompanyBySlugAsync(slug);
+            if (org == null) return NotFound();
+            if (!string.Equals(slug, org.Slug, StringComparison.Ordinal))
+                return Redirect(CompanyUrls.Login(org.Slug));
+
+            if (User.Identity?.IsAuthenticated == true && PropertyPortal.PortalSessionSlug(User) == null)
+            {
+                var isOps = User.IsInRole("OpsAdmin");
+                var sameCompany = int.TryParse(User.FindFirst("OrganizationId")?.Value, out var oid) && oid == org.Id;
+                if (isOps && sameCompany) return Redirect("/Ops/Home");
+                if (!isOps) return Redirect(GetRoleHome());
+                // An Operations Admin of another company sees the form; signing in again replaces that session.
+            }
+
+            ViewBag.Org = org;
+            ViewBag.Door = "staff";
+            ViewBag.Error = TempData["CompanyLoginError"] as string;
+            ViewBag.Success = TempData["SuccessMessage"] as string;
+            ViewBag.Notice = TempData["CompanyLoginNotice"] as string;
+            return View("CompanyLogin");
+        }
+
+        [HttpPost("/nanosec/{slug}")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CompanyLogin(string slug, bool rememberMe, [FromServices] IUserAuthService authService, string? username = null, string? password = null)
+        {
+            var org = await FindCompanyBySlugAsync(slug);
+            if (org == null) return NotFound();
+
+            if (!org.CanSignIn)
+            {
+                var word = org.AccountStatus == OrganizationAccountStatus.Deactivated ? "deactivated" : "suspended";
+                var attempt = username?.Trim();
+                await LogSecurityEventAsync(string.IsNullOrEmpty(attempt) ? "Unknown" : attempt, "Access Denied",
+                    $"Sign-in closed because the company is {word} | IP: {GetClientIp()}", "Failed", org.Id);
+                TempData["CompanyLoginError"] = $"{org.Name} is {word}. Sign-in is closed until the platform activates the company.";
+                return Redirect(CompanyUrls.Login(org.Slug));
+            }
+
+            var cred = username?.Trim() ?? string.Empty;
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                // SignOutAsync leaves HttpContext.User as the old principal for this request; drop it so the
+                // Users tenant filter does not use the previous session's OrganizationId during the lookup.
+                HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+            }
+
+            var user = await authService.ValidatePasswordAsync(cred, password ?? string.Empty);
+
+            // Unknown credentials, and valid credentials of another company, get the same generic message.
+            if (user == null || (user.OrganizationId != org.Id && !string.Equals(user.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase)))
+            {
+                await LogSecurityEventAsync(string.IsNullOrEmpty(cred) ? "Unknown" : cred, "Failed Login Attempt",
+                    $"Attempted Credential: '{cred}' | Method: company staff login | IP: {GetClientIp()} | Reason: Invalid email or password", "Failed", org.Id);
+                TempData["CompanyLoginError"] = GenericCompanyError;
+                return Redirect(CompanyUrls.Login(org.Slug));
+            }
+
+            if (!string.Equals(user.Role, "OpsAdmin", StringComparison.OrdinalIgnoreCase))
+            {
+                // Valid account of this company (or the super admin), but not an Operations Admin: nobody is signed in here.
+                await LogSecurityEventAsync(user.Username ?? cred, "Wrong Portal Login", $"Credential: {cred} | Role: {user.Role} | Tried: company staff login | IP: {GetClientIp()}", "Failed", org.Id);
+                return await RedirectToCorrectSignInAsync(user, org);
+            }
+
+            await LogSecurityEventAsync(user.Username ?? cred, "User Login", $"Credential: {cred} | Role: {user.Role} | Company: {org.CompanyCode} | IP: {GetClientIp()}", "Success", org.Id);
+            return await SignInAndRedirectUser(user, rememberMe, null, password);
+        }
+
+        /// <summary>
+        /// Sends a valid account that used the wrong door to its own sign-in page, without signing it in:
+        /// SuperAdmin -> /nanosec; Admin/Office -> /staff/login; guard -> its allocated property page, else the company guard page;
+        /// supervisor, client, property admin -> their one property page when it is determinable, else their role portal.
+        /// </summary>
+        private async Task<IActionResult> RedirectToCorrectSignInAsync(User user, Organization? org = null)
+        {
+            var role = user.Role ?? string.Empty;
+            bool Is(string r) => string.Equals(role, r, StringComparison.OrdinalIgnoreCase);
+
+            if (Is("SuperAdmin"))
+            {
+                TempData["SuperAdminLoginNotice"] = WrongAddressText;
+                return Redirect(CompanyUrls.SuperAdminLogin);
+            }
+
+            org ??= user.OrganizationId is int oid ? await _context.Organizations.AsNoTracking().FirstOrDefaultAsync(o => o.Id == oid) : null;
+
+            if (Is("OpsAdmin"))   // reached from /nanosec: its own company page
+            {
+                if (org != null && !string.IsNullOrEmpty(org.Slug))
+                {
+                    TempData["CompanyLoginNotice"] = WrongAddressText;
+                    return Redirect(CompanyUrls.Login(org.Slug));
+                }
+                TempData["RoleLoginError"] = WrongAddressText;
+                return Redirect(LoginPortals.Ops.Path);
+            }
+
+            string? propertyUrl = null;
+            if (org != null && !string.IsNullOrEmpty(org.Slug) && !Is("Admin") && !Is("Office"))
+            {
+                var open = _context.Properties.IgnoreQueryFilters()
+                    .Where(p => p.OrganizationId == org.Id && p.IsActive && p.IsLoginEnabled && p.Slug != null);
+                List<string> slugs;
+                if (Is("Guard"))
+                    slugs = await open.Where(p => p.Id == user.AssignedPropertyId).Select(p => p.Slug!).Take(2).ToListAsync();
+                else if (Is("Supervisor"))
+                {
+                    // Same cover rules as the property sign-in (ignores tenant filters; nobody is signed in here).
+                    slugs = new List<string>();
+                    foreach (var p in await open.AsNoTracking().ToListAsync())
+                    {
+                        if (await SupervisorScope.CoversPropertyAsync(_context, user, p)) slugs.Add(p.Slug!);
+                        if (slugs.Count > 1) break;
+                    }
+                }
+                else if (Is("Client"))
+                    slugs = await open.Where(p => p.ClientUserId == user.Id).Select(p => p.Slug!).Take(2).ToListAsync();
+                else
+                    slugs = await open.Where(p => _context.PropertyAdmins.IgnoreQueryFilters().Any(a => a.PropertyId == p.Id && a.UserId == user.Id))
+                        .Select(p => p.Slug!).Take(2).ToListAsync();
+                if (slugs.Count == 1) propertyUrl = PropertyPortal.Url(org.Slug, slugs[0]);
+            }
+
+            if (propertyUrl != null)
+            {
+                TempData["PropertyLoginNotice"] = WrongAddressText;
+                return Redirect(propertyUrl);
+            }
+
+            if (Is("Guard") && org != null && !string.IsNullOrEmpty(org.Slug))
+            {
+                TempData["GuardNote"] = "Guards sign in here with their work ID and phone number.";
+                return Redirect(CompanyUrls.GuardLogin(org.Slug));
+            }
+
+            var portal = LoginPortals.ForRole(role);
+            TempData["RoleLoginError"] = WrongAddressText;
+            return Redirect(portal.Path);
+        }
+        [HttpGet("/nanosec/guard")]
+        public IActionResult GuardFinder()
+        {
+            ViewBag.Error = TempData["GuardFinderError"] as string;
+            return View("GuardFinder", Array.Empty<GuardCompanyMatch>());
+        }
+
+        [HttpPost("/nanosec/guard")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> GuardFinder([FromServices] IUserAuthService authService, string? workId = null, string? phone = null)
+        {
+            var matches = await authService.FindGuardCompaniesAsync(workId ?? string.Empty, phone ?? string.Empty);
+            if (matches.Count != 1)
+            {
+                var reason = matches.Count == 0 ? "No match" : "More than one match; company names withheld";
+                await LogSecurityEventAsync(string.IsNullOrWhiteSpace(workId) ? "Unknown Guard" : workId.Trim(), "Failed Guard Lookup", $"Work ID lookup at /nanosec/guard | IP: {GetClientIp()} | Reason: {reason}", "Failed");
+                TempData["GuardFinderError"] = "No sign-in was found for that work ID and phone number.";
+                return Redirect(CompanyUrls.GuardFinder);
+            }
+
+            var company = matches[0];
+            TempData["GuardNote"] = $"This is {company.CompanyName}. Sign in with the same work ID and phone.";
+            return Redirect(CompanyUrls.GuardLogin(company.Slug));
+        }
+
+        [HttpGet("/nanosec/{slug}/guard")]
+        public async Task<IActionResult> CompanyGuardLogin(string slug)
+        {
+            var org = await FindCompanyBySlugAsync(slug);
+            if (org == null) return NotFound();
+            ViewBag.Org = org;
+            ViewBag.Door = "guard";
+            ViewBag.Error = TempData["CompanyLoginError"] as string;
+            ViewBag.Success = TempData["SuccessMessage"] as string;
+            ViewBag.GuardNote = TempData["GuardNote"] as string;
+            return View("CompanyLogin");
+        }
+
+        [HttpPost("/nanosec/{slug}/guard")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CompanyGuardLogin(string slug, bool rememberMe, [FromServices] IUserAuthService authService, string? workId = null, string? phone = null)
+        {
+            var org = await FindCompanyBySlugAsync(slug);
+            if (org == null) return NotFound();
+
+            if (!org.CanSignIn)
+            {
+                var word = org.AccountStatus == OrganizationAccountStatus.Deactivated ? "deactivated" : "suspended";
+                var attempt = workId?.Trim();
+                await LogSecurityEventAsync(string.IsNullOrEmpty(attempt) ? "Unknown Guard" : attempt, "Access Denied",
+                    $"Guard sign-in closed because the company is {word} | IP: {GetClientIp()}", "Failed", org.Id);
+                TempData["CompanyLoginError"] = $"{org.Name} is {word}. Sign-in is closed until the platform activates the company.";
+                return Redirect(CompanyUrls.GuardLogin(org.Slug));
+            }
+
+            var wid = workId?.Trim() ?? string.Empty;
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                // SignOutAsync leaves HttpContext.User as the old principal for this request; drop it so the
+                // Users tenant filter does not use the previous session's OrganizationId during the lookup.
+                HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+            }
+
+            var user = await authService.ValidateCompanyGuardAsync(org.Id, wid, phone ?? string.Empty);
+            if (user == null)
+            {
+                await LogSecurityEventAsync(string.IsNullOrEmpty(wid) ? "Unknown Guard" : wid, "Failed Guard Login", $"Work ID: '{wid}' | Method: company guard login | IP: {GetClientIp()} | Reason: Invalid work ID or phone", "Failed", org.Id);
+                TempData["CompanyLoginError"] = "Invalid work ID or phone number.";
+                return Redirect(CompanyUrls.GuardLogin(org.Slug));
+            }
+
+            await LogSecurityEventAsync(user.Username ?? wid, "Guard Login", $"Work ID: {wid} | Company: {org.CompanyCode} | IP: {GetClientIp()}", "Success", org.Id, user.AssignedPropertyId);
+            return await SignInAndRedirectUser(user, rememberMe, null);
+        }
+
+        private Task<Organization?> FindCompanyBySlugAsync(string? slug)
+        {
+            var key = (slug ?? string.Empty).Trim().ToLowerInvariant();
+            return _context.Organizations.FirstOrDefaultAsync(o => o.Slug == key);
         }
 
         // ── Generic set-password (any role; e.g. new company admins created by the super admin) ──
@@ -688,6 +1082,8 @@ namespace Security_firm_project.Controllers
             var t = await ValidSetPasswordTokenAsync(token);
             if (t == null) return View("~/Views/Client/InvalidToken.cshtml");
             var pwError = PasswordPolicy.Validate(password, confirmPassword, checkConfirm: true);
+            if (pwError == null && !PasswordPolicy.IsGuardRole(t.Value.User.Role) && PasswordPolicy.IsSharedDefault(password))
+                pwError = PasswordPolicy.NotTemporaryMessage;
             if (pwError != null)
             {
                 ModelState.AddModelError("", pwError);
@@ -698,8 +1094,14 @@ namespace Security_firm_project.Controllers
             user.MustChangePassword = false;
             row.IsUsed = true;
             await _context.SaveChangesAsync();
-            await LogSecurityEventAsync(row.Email, "Password Set", $"{user.Role} {row.Email} set their own password via the emailed link | IP: {GetClientIp()}", "Success");
+            await LogSecurityEventAsync(row.Email, "Password Set", $"{user.Role} {row.Email} set their own password via the emailed link | IP: {GetClientIp()}", "Success", user.OrganizationId);
             TempData["SuccessMessage"] = "Your password is set. You can now log in.";
+            if (user.OrganizationId is int orgId)
+            {
+                var companySlug = await _context.Organizations.Where(o => o.Id == orgId).Select(o => o.Slug).FirstOrDefaultAsync();
+                if (!string.IsNullOrEmpty(companySlug) && user.Role == "OpsAdmin")   // the company page is the Operations Admin sign-in
+                    return Redirect(CompanyUrls.Login(companySlug));
+            }
             return RedirectToAction("Login");
         }
 
@@ -709,7 +1111,7 @@ namespace Security_firm_project.Controllers
             ViewBag.InvitedEmail = email;
             ViewBag.SetPasswordOnly = true;
             ViewBag.SetPasswordAction = "/Account/SetPassword";
-            ViewBag.AccountKind = role == "Admin" ? "company admin account" : "account";
+            ViewBag.AccountKind = role == "OpsAdmin" ? "operations admin account" : role == "Admin" ? "company admin account" : "account";
             return View("~/Views/Client/Register.cshtml");
         }
 

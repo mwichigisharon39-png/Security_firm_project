@@ -1,0 +1,41 @@
+@page
+@model Security_firm_project.Pages.Guard.OccurrencesModel
+@{
+    ViewData["Title"] = "Daily Occurrences";
+}
+<div class="role-header mb-3" style="background:linear-gradient(135deg,#1a2433,#1e293b);border-radius:14px;padding:1.25rem 1.75rem;">
+    <h2 class="h4 mb-0" style="color:#93c5fd;"><i class="bi bi-journal-text me-2"></i>Daily Occurrences</h2>
+    <p class="small text-secondary mb-0 mt-1">Routine notes for the shift. These are stored as their own occurrence type, separate from incidents and complaints.</p>
+</div>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>
+}
+@if (Model.Property == null)
+{
+    <div class="alert alert-secondary">You have no property assigned yet.</div>
+}
+else
+{
+    <form method="post" class="card mb-3"><div class="card-body">
+        <label class="form-label small fw-semibold" for="Description">What happened?</label>
+        <textarea class="form-control mb-3" id="Description" name="Description" rows="3" maxlength="1000" required placeholder="e.g. Generator tested at 18:00, ran normally"></textarea>
+        <button class="btn btn-primary" type="submit">Record occurrence</button>
+    </div></form>
+}
+@if (Model.Rows.Count == 0)
+{
+    <p class="text-secondary small">No daily occurrences recorded by you yet.</p>
+}
+else
+{
+    <div class="list-group">
+    @foreach (var d in Model.Rows)
+    {
+        <div class="list-group-item">
+            <div class="d-flex justify-content-between gap-2"><b>@d.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</b><span class="small text-secondary">@d.Shift shift</span></div>
+            <div class="small">@d.Description</div>
+        </div>
+    }
+    </div>
+}

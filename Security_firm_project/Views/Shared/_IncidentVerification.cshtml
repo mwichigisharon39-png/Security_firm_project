@@ -8,6 +8,7 @@
     var awaiting = IncidentVerification.IsAwaiting(o);
     var overdue = IncidentVerification.IsOverdue(o);
     var showPhoto = !string.IsNullOrEmpty(o.ResolutionPhotoPath) && IncidentVerification.CanSeeIncident(v, o);
+    var showPhotoRemoved = !showPhoto && o.ResolutionPhotoRemoved && IncidentVerification.CanSeeIncident(v, o);
     var canVerify = awaiting && IncidentVerification.CannotVerifyReason(v, o) == null;
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
 }
@@ -37,7 +38,7 @@
     }
     <a href="@CriticalIncidents.DetailLink(o.Id)" class="link-secondary"><i class="bi bi-clock-history me-1"></i>Timeline</a>
 </div>
-@if (text.Length > 0 || showPhoto)
+@if (text.Length > 0 || showPhoto || showPhotoRemoved)
 {
     <div class="incident-verification small mt-1" data-ob-verify="@o.Id">
         @if (text.Length > 0)
@@ -53,6 +54,10 @@
         @if (showPhoto)
         {
             <div class="mt-1"><a href="@IncidentVerification.PhotoUrl(o)" target="_blank" rel="noopener" title="Open proof photo"><img src="@IncidentVerification.PhotoUrl(o)" alt="Resolution proof" class="rounded border" style="max-height:60px;max-width:90px;object-fit:cover;" loading="lazy" /></a></div>
+        }
+        else if (showPhotoRemoved)
+        {
+            <div class="mt-1 text-muted">Photo removed after the retention period.</div>
         }
         @if (canVerify)
         {

@@ -1,0 +1,10 @@
+@model Property
+@{ var initial = Model.Name.Length > 0 ? Model.Name[..1].ToUpperInvariant() : "P"; }
+@if (!string.IsNullOrEmpty(Model.LogoPath))
+{
+    <img src="@Model.LogoPath" alt="@Model.Name logo" class="pp-logo" />
+}
+else
+{
+    <span class="wordmark" title="@Model.Name"><span class="wordmark-mark" style="width:56px;height:56px;font-size:1.3rem;border-radius:14px;">@initial</span></span>
+}

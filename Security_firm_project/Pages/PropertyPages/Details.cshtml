@@ -1,0 +1,114 @@
+@page "{id:int?}"
+@model Security_firm_project.Pages.PropertyPages.DetailsModel
+
+@{
+    ViewData["Title"] = "Details";
+}
+
+<h1>Details</h1>
+
+<div>
+    <h4>Property</h4>
+    <hr />
+    <dl class="row">
+        <dt class = "col-sm-2">
+            @Html.DisplayNameFor(model => model.Property.Name)
+        </dt>
+        <dd class = "col-sm-10">
+            @Html.DisplayFor(model => model.Property.Name)
+        </dd>
+        <dt class = "col-sm-2">
+            @Html.DisplayNameFor(model => model.Property.Address)
+        </dt>
+        <dd class = "col-sm-10">
+            @Html.DisplayFor(model => model.Property.Address)
+        </dd>
+        <dt class = "col-sm-2">
+            @Html.DisplayNameFor(model => model.Property.Latitude)
+        </dt>
+        <dd class = "col-sm-10">
+            @Html.DisplayFor(model => model.Property.Latitude)
+        </dd>
+        <dt class = "col-sm-2">
+            @Html.DisplayNameFor(model => model.Property.Longitude)
+        </dt>
+        <dd class = "col-sm-10">
+            @Html.DisplayFor(model => model.Property.Longitude)
+        </dd>
+        <dt class = "col-sm-2">
+            @Html.DisplayNameFor(model => model.Property.GeofenceRadiusMeters)
+        </dt>
+        <dd class = "col-sm-10">
+            @Html.DisplayFor(model => model.Property.GeofenceRadiusMeters)
+        </dd>
+        <dt class = "col-sm-2">
+            Buffer Margin (m)
+        </dt>
+        <dd class = "col-sm-10">
+            @Html.DisplayFor(model => model.Property.GeofenceBufferMeters)
+        </dd>
+        <dt class = "col-sm-2">
+            @Html.DisplayNameFor(model => model.Property.ClientUserId)
+        </dt>
+        <dd class = "col-sm-10">
+            @Html.DisplayFor(model => model.Property.ClientUserId)
+        </dd>
+        <dt class = "col-sm-2">
+            Guards required
+        </dt>
+        <dd class = "col-sm-10">
+            Day @Model.Property.DayGuardsRequired / Night @Model.Property.NightGuardsRequired
+        </dd>
+    </dl>
+</div>
+<div class="mt-4">
+    <h4>Property Credentials / Secrets</h4>
+    <hr />
+    @if (!string.IsNullOrEmpty(Model.StatusMessage))
+    {
+        <div class="alert alert-info">@Model.StatusMessage</div>
+    }
+    @if (!Model.PropertySecrets.Any())
+    {
+        <p class="text-muted">No credentials stored for this property yet.</p>
+    }
+    else
+    {
+        <table class="table table-sm table-bordered" id="site-credentials">
+            <thead><tr><th>Label</th><th>Value</th></tr></thead>
+            <tbody>
+            @foreach (var s in Model.PropertySecrets)
+            {
+                <tr>
+                    <td>@s.Label</td>
+                    <td><code style="user-select:all;">@s.Value</code></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+
+    <form method="post" asp-page-handler="AddSecret" class="row g-2 align-items-end mt-2">
+        <input type="hidden" name="id" value="@Model.Property.Id" />
+        <div class="col-md-4">
+            <label class="form-label">Label</label>
+            <input name="NewSecretLabel" class="form-control" placeholder="e.g. WiFi Password" required />
+        </div>
+        <div class="col-md-5">
+            <label class="form-label">Value</label>
+            <input name="NewSecretValue" class="form-control" placeholder="secret value" required />
+        </div>
+        <div class="col-md-3">
+            <button type="submit" class="btn btn-primary">Add Credential</button>
+        </div>
+    </form>
+</div>
+
+<div class="mt-3">
+    @if (User.IsInRole("Admin"))
+    {
+        <a asp-page="./Edit" asp-route-id="@Model.Property.Id">Edit</a>
+        <text> | </text>
+    }
+    <a asp-page="./Index">Back to List</a>
+</div>

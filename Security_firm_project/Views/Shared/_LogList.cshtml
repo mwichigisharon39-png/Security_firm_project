@@ -1,0 +1,98 @@
+@model Security_firm_project.Services.LogListVm
+@{
+    string Eat(DateTime utc) => Security_firm_project.Services.KenyaTime.ToEat(utc).ToString("dd MMM yyyy HH:mm");
+    string PageUrl(int p)
+    {
+        var parts = new List<string>();
+        if (Model.From.HasValue) parts.Add("from=" + Model.From.Value.ToString("yyyy-MM-dd"));
+        if (Model.To.HasValue) parts.Add("to=" + Model.To.Value.ToString("yyyy-MM-dd"));
+        if (!string.IsNullOrEmpty(Model.Search)) parts.Add("q=" + Uri.EscapeDataString(Model.Search));
+        if (p > 1) parts.Add("page=" + p);
+        return Model.ActionUrl + (parts.Count == 0 ? "" : "?" + string.Join("&", parts));
+    }
+    string StatusClass(string status) => status switch
+    {
+        "Failed" => "log-status log-status-failed",
+        "Warning" => "log-status log-status-warning",
+        _ => "log-status log-status-ok"
+    };
+}
+<style>
+    .log-page h1 { font-size: 1.45rem; font-weight: 700; margin-bottom: .25rem; }
+    .log-page .log-sub { color: #9ca3af; font-size: .88rem; margin-bottom: 1rem; }
+    .log-filters { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; margin-bottom: 1rem; }
+    .log-filters label { display: block; font-size: .75rem; color: #9ca3af; margin-bottom: .2rem; }
+    .log-filters input { background: #1e1e1e; color: #e5e7eb; border: 1px solid #3a3a3a; border-radius: 6px; padding: .4rem .6rem; min-width: 11rem; }
+    .log-filters button, .log-page .log-pager a { background: #f38b1c; color: #111; border: 0; border-radius: 6px; padding: .42rem .85rem; font-weight: 600; text-decoration: none; }
+    .log-card { background: #161616; border: 1px solid #2a2a2a; border-radius: 10px; overflow: auto; }
+    .log-table { width: 100%; border-collapse: collapse; }
+    .log-table th, .log-table td { padding: .6rem .75rem; text-align: left; vertical-align: top; border-bottom: 1px solid #2a2a2a; font-size: .86rem; }
+    .log-table th { font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: #9ca3af; }
+    .log-table td.detail { color: #d1d5db; max-width: 36rem; white-space: pre-wrap; word-break: break-word; }
+    .log-status { display: inline-block; font-size: .72rem; font-weight: 700; padding: .1rem .45rem; border-radius: 999px; }
+    .log-status-ok { background: rgba(25,135,84,.25); color: #86efac; }
+    .log-status-failed { background: rgba(220,38,38,.25); color: #fca5a5; }
+    .log-status-warning { background: rgba(243,139,28,.25); color: #fdba74; }
+    .log-empty { padding: 2.5rem 1rem; text-align: center; color: #9ca3af; }
+    .log-pager { display: flex; gap: .5rem; align-items: center; margin-top: .85rem; color: #9ca3af; font-size: .85rem; }
+    .log-pager a.disabled { opacity: .4; pointer-events: none; }
+</style>
+<div class="log-page">
+    <h1>@Model.Title</h1>
+    <p class="log-sub">Newest first. Times are Kenya time (EAT, UTC+3). @Model.Total row@(Model.Total == 1 ? "" : "s").</p>
+    <form method="get" action="@Model.ActionUrl" class="log-filters">
+        <div>
+            <label for="log-from">From</label>
+            <input id="log-from" type="date" name="from" value="@(Model.From?.ToString("yyyy-MM-dd"))" />
+        </div>
+        <div>
+            <label for="log-to">To</label>
+            <input id="log-to" type="date" name="to" value="@(Model.To?.ToString("yyyy-MM-dd"))" />
+        </div>
+        <div>
+            <label for="log-q">Search actor, action or detail</label>
+            <input id="log-q" type="search" name="q" value="@Model.Search" maxlength="200" />
+        </div>
+        <button type="submit">Filter</button>
+    </form>
+    <div class="log-card">
+        @if (Model.Rows.Count == 0)
+        {
+            <div class="log-empty">No rows match this filter.</div>
+        }
+        else
+        {
+            <table class="log-table">
+                <thead>
+                    <tr>
+                        <th>Time (EAT)</th>
+                        <th>Actor</th>
+                        <th>Action</th>
+                        <th>Detail</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr>
+                        <td>@Eat(row.Timestamp)</td>
+                        <td>@row.Actor</td>
+                        <td>@row.Action</td>
+                        <td class="detail">@row.Detail</td>
+                        <td><span class="@StatusClass(row.Status)">@row.Status</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+    @if (Model.PageCount > 1)
+    {
+        <div class="log-pager">
+            <a class="@(Model.Page <= 1 ? "disabled" : "")" href="@PageUrl(Model.Page - 1)">Previous</a>
+            <span>Page @Model.Page of @Model.PageCount</span>
+            <a class="@(Model.Page >= Model.PageCount ? "disabled" : "")" href="@PageUrl(Model.Page + 1)">Next</a>
+        </div>
+    }
+</div>

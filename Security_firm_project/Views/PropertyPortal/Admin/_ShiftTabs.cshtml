@@ -1,0 +1,8 @@
+﻿@model Security_firm_project.Controllers.PropertyAdminVm
+@{ var nav = ViewData["PortalNav"] as string; }
+<div class="pa-tabs">
+    <a class="@(nav == "shifts-customize" ? "on" : "")" href="@Model.Base/shifts/customize">Customize</a>
+    <a class="@(nav == "shifts-allocation" ? "on" : "")" href="@Model.Base/shifts/allocation">Allocation</a>
+    <a class="@(nav == "shifts-guards" ? "on" : "")" href="@Model.Base/shifts/guard-allocation">Guard allocation</a>
+    <a class="@(nav == "shifts-handover" ? "on" : "")" href="@Model.Base/shifts/handover">Handover</a>
+</div>

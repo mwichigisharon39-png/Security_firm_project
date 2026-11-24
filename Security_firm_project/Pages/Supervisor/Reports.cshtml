@@ -1,0 +1,64 @@
+@page
+@model Security_firm_project.Pages.Supervisor.ReportsModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Reports";
+}
+<h3 class="mb-1"><i class="bi bi-bar-chart-line me-2"></i>Reports</h3>
+<p class="text-muted small mb-3">Figures for your properties only. Dates are East Africa Time.</p>
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-auto">
+        <label class="form-label small mb-0">From</label>
+        <input class="form-control" type="date" name="From" value="@Model.From?.ToString("yyyy-MM-dd")" />
+    </div>
+    <div class="col-auto">
+        <label class="form-label small mb-0">To</label>
+        <input class="form-control" type="date" name="To" value="@Model.To?.ToString("yyyy-MM-dd")" />
+    </div>
+    <div class="col-auto"><button class="btn btn-warning" type="submit">Show</button></div>
+</form>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-secondary small">Check-ins</div><div class="fs-4">@Model.CheckIns</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-secondary small">Checked out</div><div class="fs-4">@Model.CheckedOut</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-secondary small">Still on duty</div><div class="fs-4">@Model.StillIn</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-secondary small">Late check-ins</div><div class="fs-4">@Model.Late</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-secondary small">Rostered, no check-in</div><div class="fs-4">@Model.Absences</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-secondary small">Patrols done</div><div class="fs-4">@Model.PatrolsDone</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-secondary small">Patrols missed</div><div class="fs-4">@Model.PatrolsMissed</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card"><div class="card-body"><div class="text-secondary small">Patrols incomplete</div><div class="fs-4">@Model.PatrolsIncomplete</div></div></div></div>
+</div>
+
+<h2 class="h6">Incidents by priority</h2>
+@if (Model.Incidents.Count == 0) { <p class="text-secondary small">No incidents in this range.</p> }
+else
+{
+    <table class="table table-sm w-auto mb-3">
+        <thead><tr><th>Priority</th><th>Count</th></tr></thead>
+        <tbody>
+        @foreach (var p in Model.Incidents) { <tr><td>@p.Priority</td><td>@p.Count</td></tr> }
+        </tbody>
+    </table>
+}
+
+<h2 class="h6">Handovers with issues</h2>
+@if (Model.HandoverIssues.Count == 0) { <p class="text-secondary small">None in this range.</p> }
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Property</th><th>Shift</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var h in Model.HandoverIssues)
+            {
+                <tr>
+                    <td>@(h.Property?.Name ?? "—")</td>
+                    <td>@h.ShiftDate.ToString("dd MMM") @h.ShiftName</td>
+                    <td><span class="badge @ShiftHandoverService.StatusBadge(h.Status)">@ShiftHandoverService.StatusText(h)</span></td>
+                    <td><a href="/Handovers/Detail?id=@h.Id">Open</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

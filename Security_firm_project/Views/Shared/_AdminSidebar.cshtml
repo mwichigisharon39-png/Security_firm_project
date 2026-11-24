@@ -17,18 +17,20 @@
             "verify" => path.StartsWith("/incidents/verify"),
             "complaints" => path.StartsWith("/admin/complaints"),
             "record" => path.StartsWith("/digitalobpages") && recording,
-            "sites" => path.StartsWith("/sitepages") || path.StartsWith("/admin/sites"),
+            "properties" => path.StartsWith("/propertypages") || path.StartsWith("/admin/properties"),
             "regions" => path.StartsWith("/admin/regions"),
             "zones" => path.StartsWith("/admin/zones"),
+            "posts" => path.StartsWith("/supervisor/securityposts"),
             "roster" => path.StartsWith("/roster"),
             "visits" => path.StartsWith("/supervisorvisitpages"),
             "emergency" => path.StartsWith("/emergencyexits"),
             "messages" => path.StartsWith("/messages"),
             "patrol" => path.StartsWith("/patrol"),
+            "handovers" => path.StartsWith("/handovers"),
             "guards" => path == "/admin" || path == "/admin/index" || path.StartsWith("/admin/addguard") || path.StartsWith("/admin/index/"),
             "nok" => path.StartsWith("/admin/nextofkin") || path.StartsWith("/admin/guardnextofkin"),
             "supervisors" => path.StartsWith("/admin/supervisors") || path.StartsWith("/admin/addsupervisor"),
-            "clients" => path.StartsWith("/admin/clients") || path.StartsWith("/admin/sitechangerequests"),
+            "clients" => path.StartsWith("/admin/clients") || path.StartsWith("/admin/propertychangerequests"),
             "addclient" => path.StartsWith("/admin/addclient"),
             "createuser" => path.StartsWith("/admin/createuser"),
             "roles" => path.StartsWith("/admin/rolepermissions"),
@@ -36,6 +38,8 @@
             "attendance" => path.StartsWith("/admin/attendance"),
             "shifts" => path.StartsWith("/admin/shifts"),
             "audit" => path.StartsWith("/admin/auditlogs"),
+            "securitylog" => path.StartsWith("/admin/securitylogs"),
+            "activitylog" => path.StartsWith("/admin/activitylogs"),
             _ => false
         };
         return on ? "active" : "";
@@ -73,16 +77,22 @@
 
             <div class="admin-side-group">
                 <div class="admin-side-label">Operations</div>
-                @if (Can(PermissionKeys.SitesManage))
+                @if (Can(PermissionKeys.PropertiesManage))
                 {
-                <a class="admin-side-link @A("sites")" href="/SitePages/Index">
-                    <i class="bi bi-building"></i><span>Sites</span>
+                <a class="admin-side-link @A("properties")" href="/PropertyPages/Index">
+                    <i class="bi bi-building"></i><span>Properties</span>
                 </a>
                 <a class="admin-side-link @A("regions")" href="/Admin/Regions">
                     <i class="bi bi-globe2"></i><span>Regions</span>
                 </a>
                 <a class="admin-side-link @A("zones")" href="/Admin/Zones">
                     <i class="bi bi-geo-alt-fill"></i><span>Zones</span>
+                </a>
+                }
+                @if (isAdmin)
+                {
+                <a class="admin-side-link @A("posts")" href="/Supervisor/SecurityPosts">
+                    <i class="bi bi-geo-alt"></i><span>Security posts</span>
                 </a>
                 }
                 @if (Can(PermissionKeys.RosterAssign))
@@ -107,6 +117,12 @@
                 {
                 <a class="admin-side-link @A("patrol")" href="/Patrol">
                     <i class="bi bi-signpost-split"></i><span>Patrol</span>
+                </a>
+                }
+                @if (isAdmin)
+                {
+                <a class="admin-side-link @A("handovers")" href="/Handovers">
+                    <i class="bi bi-arrow-left-right"></i><span>Shift handovers</span>
                 </a>
                 }
             </div>
@@ -137,7 +153,7 @@
                 @if (Can(PermissionKeys.ClientsManage))
                 {
                 <a class="admin-side-link @A("clients")" href="/Admin/Clients">
-                    <i class="bi bi-person-vcard"></i><span>Clients</span><partial name="_SiteChangePendingBadge" />
+                    <i class="bi bi-person-vcard"></i><span>Clients</span><partial name="_PropertyChangePendingBadge" />
                 </a>
                 <a class="admin-side-link @(A("addclient") == "active" || (A("createuser") == "active" && Context.Request.Query["role"].ToString() == "Client") ? "active" : "")" href="/Admin/CreateUser?role=Client">
                     <i class="bi bi-person-plus"></i><span>Add Client</span>
@@ -166,6 +182,12 @@
                 {
                 <a class="admin-side-link @A("roles")" href="/Admin/RolePermissions">
                     <i class="bi bi-sliders"></i><span>Roles &amp; permissions</span>
+                </a>
+                <a class="admin-side-link @A("securitylog")" href="/Admin/SecurityLogs">
+                    <i class="bi bi-shield-lock"></i><span>Security log</span>
+                </a>
+                <a class="admin-side-link @A("activitylog")" href="/Admin/ActivityLogs">
+                    <i class="bi bi-list-check"></i><span>Activity log</span>
                 </a>
                 <a class="admin-side-link @A("audit")" href="/Admin/AuditLogs">
                     <i class="bi bi-journal-check"></i><span>Logs &amp; Audit</span>

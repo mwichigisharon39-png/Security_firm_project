@@ -1,0 +1,45 @@
+@model Security_firm_project.Controllers.OpsHandoverChecklistVm
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Handover settings";
+    var st = Model.Settings;
+}
+<style>
+    .ho-text { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+</style>
+<p class="mb-1"><a href="/Ops/Handovers" class="ops-muted">&larr; Shift handovers</a></p>
+<h1>Handover checklist &amp; alerts</h1>
+<p class="ops-sub">The default keys / equipment checklist for every property that has no list of its own. Set a property's own list from its row below (or the Properties settings page).</p>
+<div class="ops-grid-2">
+    <form method="post" action="/Ops/Handovers/Settings" class="ops-card">
+        @Html.AntiForgeryToken()
+        <h2>Default checklist</h2>
+        <p class="ops-muted" style="font-size:.8rem;">One item per line; add "x2" for a count. Guards mark each item Present, Missing or Damaged.</p>
+        <textarea class="form-control font-monospace ho-text" name="itemsText" rows="10">@Model.ItemsText</textarea>
+        <button class="ops-btn mt-2" type="submit">Save default checklist</button>
+    </form>
+    <div class="ops-card">
+        <h2>Alert timings</h2>
+        <table class="ops-table">
+            <tr><td>"Hand over" button appears</td><td>@st.ShowBeforeEndMinutes min before shift end</td></tr>
+            <tr><td>No-relief alert</td><td>@st.NoReliefMinutes min after shift end</td></tr>
+            <tr><td>Urgent escalation</td><td>@st.UrgentMinutes min after shift end</td></tr>
+            <tr><td>Check runs every</td><td>@st.CheckMinutes min</td></tr>
+            <tr><td>Handover required before guard check-out</td><td>@(st.RequiredBeforeCheckOut ? "Yes" : "No")</td></tr>
+            <tr><td>Early relief window</td><td>check-ins up to @st.EarlyReliefMinutes min before the shift end count as the relief</td></tr>
+        </table>
+        <p class="ops-muted mt-2" style="font-size:.8rem;">These are set in the server's appsettings.json ("Handover" section) and apply to the whole system.</p>
+    </div>
+</div>
+<div class="ops-card mt-3">
+    <h2>Property checklists</h2>
+    <table class="ops-table">
+        <thead><tr><th>Property</th><th>Checklist</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var s in Model.Properties)
+        {
+            <tr><td>@s.Name</td><td>@(Model.PropertyCounts.TryGetValue(s.Id, out var c) ? c + " own items" : "Company default")</td><td><a href="/Ops/Properties/@s.Id/Handover">Edit</a></td></tr>
+        }
+        </tbody>
+    </table>
+</div>

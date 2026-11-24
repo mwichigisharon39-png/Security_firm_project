@@ -1,0 +1,78 @@
+@page
+@model Security_firm_project.Pages.PropertyPages.EditModel
+
+@{
+    ViewData["Title"] = "Edit";
+}
+
+<h1>Edit</h1>
+
+<h4>Property</h4>
+<hr />
+<div class="row">
+    <div class="col-md-4">
+        <form method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <input type="hidden" asp-for="Property.Id" />
+            <div class="form-group">
+                <label asp-for="Property.Name" class="control-label"></label>
+                <input asp-for="Property.Name" class="form-control" />
+                <span asp-validation-for="Property.Name" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="Property.Address" class="control-label"></label>
+                <input asp-for="Property.Address" class="form-control" />
+                <span asp-validation-for="Property.Address" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="Property.Latitude" class="control-label"></label>
+                <input asp-for="Property.Latitude" class="form-control" required />
+                <span asp-validation-for="Property.Latitude" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="Property.Longitude" class="control-label"></label>
+                <input asp-for="Property.Longitude" class="form-control" required />
+                <span asp-validation-for="Property.Longitude" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="Property.GeofenceRadiusMeters" class="control-label"></label>
+                <input asp-for="Property.GeofenceRadiusMeters" class="form-control" />
+                <span asp-validation-for="Property.GeofenceRadiusMeters" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="Property.GeofenceBufferMeters" class="control-label">Buffer Margin (m)</label>
+                <input asp-for="Property.GeofenceBufferMeters" class="form-control" />
+                <span asp-validation-for="Property.GeofenceBufferMeters" class="text-danger"></span>
+            </div>
+            <div class="form-group">
+                <label asp-for="Property.ClientUserId" class="control-label"></label>
+                <input asp-for="Property.ClientUserId" class="form-control" />
+                <span asp-validation-for="Property.ClientUserId" class="text-danger"></span>
+            </div>
+            @if (User.IsInRole("Admin"))
+            {
+                <div class="form-group">
+                    <label asp-for="Property.DayGuardsRequired" class="control-label">Day guards required</label>
+                    <input asp-for="Property.DayGuardsRequired" type="number" min="0" max="50" class="form-control" />
+                    <span asp-validation-for="Property.DayGuardsRequired" class="text-danger"></span>
+                </div>
+                <div class="form-group">
+                    <label asp-for="Property.NightGuardsRequired" class="control-label">Night guards required</label>
+                    <input asp-for="Property.NightGuardsRequired" type="number" min="0" max="50" class="form-control" />
+                    <span asp-validation-for="Property.NightGuardsRequired" class="text-danger"></span>
+                </div>
+            }
+            <div class="form-group">
+                <input type="submit" value="Save" class="btn btn-primary" />
+            </div>
+        </form>
+    </div>
+</div>
+
+<div>
+    <a asp-page="./Index">Back to List</a>
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}

@@ -46,7 +46,7 @@
         <div class="panel-body">
             @foreach (var c in Model.CoverDuties)
             {
-                <div class="mb-3">Cover for <b>@c.GuardId</b> at <b>@(c.Site?.Name ?? "site")</b>@if (!string.IsNullOrEmpty(c.Site?.Address)) { <span> (@c.Site!.Address)</span> } for the rest of the shift.
+                <div class="mb-3">Cover for <b>@c.GuardId</b> at <b>@(c.Property?.Name ?? "property")</b>@if (!string.IsNullOrEmpty(c.Property?.Address)) { <span> (@c.Property!.Address)</span> } for the rest of the shift.
                     <div class="small text-muted">Assigned at @EmergencyExitService.Eat(c.ReliefAssignedAt, "HH:mm") by @c.ReliefAssignedBy</div>
                     @if (c.ReliefCheckedInAt.HasValue)
                     {
@@ -72,7 +72,7 @@
         }
         else
         {
-            <div class="small text-muted mb-2">@(Model.OpenCheckIn != null ? $"Current check-in: {Model.OpenCheckIn.Site?.Name ?? "site"} since {EmergencyExitService.Eat(Model.OpenCheckIn.Timestamp)}" : "You are not checked in; your assigned site will be used.")</div>
+            <div class="small text-muted mb-2">@(Model.OpenCheckIn != null ? $"Current check-in: {Model.OpenCheckIn.Property?.Name ?? "property"} since {EmergencyExitService.Eat(Model.OpenCheckIn.Timestamp)}" : "You are not checked in; your assigned property will be used.")</div>
             <form method="post" asp-page-handler="Submit" id="eeForm">
                 <div class="row g-2 mb-3 ee-type">
                     @{ var icons = new Dictionary<string, string> { ["Injury"] = "bi-bandaid", ["Medical"] = "bi-heart-pulse", ["Family/personal emergency"] = "bi-house-exclamation", ["Other"] = "bi-three-dots" }; var i = 0; }
@@ -102,14 +102,14 @@
     <div class="panel-hdr"><i class="bi bi-clock-history me-1"></i>My requests</div>
     <div class="table-responsive">
         <table class="table table-dark table-hover mb-0 align-middle" id="eeMyTable">
-            <thead><tr><th>Requested</th><th>Site</th><th>Type</th><th>Status</th><th>Decision</th><th>Replacement</th><th></th></tr></thead>
+            <thead><tr><th>Requested</th><th>Property</th><th>Type</th><th>Status</th><th>Decision</th><th>Replacement</th><th></th></tr></thead>
             <tbody>
             @if (!Model.MyRequests.Any()) { <tr><td colspan="7" class="text-center text-muted py-3">No requests yet.</td></tr> }
             @foreach (var r in Model.MyRequests)
             {
                 <tr>
                     <td class="text-nowrap">@EmergencyExitService.Eat(r.RequestedAt)</td>
-                    <td>@(r.Site?.Name ?? "-")</td>
+                    <td>@(r.Property?.Name ?? "-")</td>
                     <td>@r.Type @if (r.NeedsMedicalHelp) { <span class="badge bg-danger ms-1">Medical</span> }<div class="small text-muted">@r.Description</div></td>
                     <td><span class="st st-@r.Status">@r.Status</span></td>
                     <td class="small">@if (r.ReviewedAt.HasValue) { <span>@r.ReviewedBy, @EmergencyExitService.Eat(r.ReviewedAt)</span> @if (!string.IsNullOrEmpty(r.ReviewerNote)) { <div class="text-muted">"@r.ReviewerNote"</div> } }

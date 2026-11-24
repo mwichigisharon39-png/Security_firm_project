@@ -7,7 +7,7 @@
 }
 <div class="d-flex align-items-center justify-content-between mb-3">
     <h2 class="mb-0"><i class="bi bi-person-badge me-2"></i>@(g.Username ?? g.Email)</h2>
-    <a asp-page="/Supervisor/DigitalOB" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Back</a>
+    <a asp-page="/Supervisor/Guards" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Back</a>
 </div>
 <div class="row g-3">
     <div class="col-12 col-lg-6">
@@ -18,7 +18,7 @@
                     <dt class="col-sm-4">Username</dt><dd class="col-sm-8">@(g.Username ?? "-")</dd>
                     <dt class="col-sm-4">Phone</dt><dd class="col-sm-8">@if (string.IsNullOrEmpty(g.PhoneNumber)) { <span>-</span> } else { <a href="tel:@g.PhoneNumber">@g.PhoneNumber</a> }</dd>
                     <dt class="col-sm-4">Email</dt><dd class="col-sm-8">@(string.IsNullOrEmpty(g.Email) ? "-" : g.Email)</dd>
-                    <dt class="col-sm-4">Assigned site</dt><dd class="col-sm-8">@(string.IsNullOrEmpty(g.AssignedSite) ? "-" : g.AssignedSite)</dd>
+                    <dt class="col-sm-4">Assigned property</dt><dd class="col-sm-8">@(Security_firm_project.Services.PropertyAllocation.HomeName(g) ?? "-")</dd>
                     <dt class="col-sm-4">Region</dt><dd class="col-sm-8">@(string.IsNullOrEmpty(g.Region) ? "-" : g.Region)</dd>
                 </dl>
             </div>

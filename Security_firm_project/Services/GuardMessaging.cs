@@ -7,7 +7,7 @@ using Security_firm_project.Models;
 namespace Security_firm_project.Services
 {
     /// <summary>
-    /// Messages & Warnings: admin sends to a guard; supervisors covering the guard's assigned site (zone or direct site
+    /// Messages & Warnings: admin sends to a guard; supervisors covering the guard's assigned property (zone or direct property
     /// assignment) automatically get a copy. Messages are immutable; follow-ups go in the thread.
     /// </summary>
     public static class GuardMessaging
@@ -46,10 +46,9 @@ namespace Security_firm_project.Services
 
         public static string DisplayName(User u) => !string.IsNullOrWhiteSpace(u.Username) ? u.Username! : (u.Email ?? $"user #{u.Id}");
 
-        /// <summary>Site the guard is assigned to (by name, same org).</summary>
-        public static Task<Site?> GuardSiteAsync(Security_firm_projectContext db, User guard) =>
-            string.IsNullOrWhiteSpace(guard.AssignedSite) ? Task.FromResult<Site?>(null)
-                : db.Site.FirstOrDefaultAsync(s => s.OrganizationId == guard.OrganizationId && s.Name.ToLower() == guard.AssignedSite.Trim().ToLower());
+        /// <summary>Property the guard is allocated to (by id, same org).</summary>
+        public static Task<Property?> GuardPropertyAsync(Security_firm_projectContext db, User guard) =>
+            PropertyAllocation.PropertyOfAsync(db, guard);
 
         /// <summary>Who can open a message: admins of the org, the guard, CC'd supervisors.</summary>
         public static async Task<(bool Ok, string Role, User? Me)> AccessAsync(Security_firm_projectContext db, ClaimsPrincipal u, GuardMessage m)
@@ -78,15 +77,15 @@ namespace Security_firm_project.Services
             User guard, string type, string subject, string body, int? obId, DateTime? attendanceDate, string? bulkKey)
         {
             var org = guard.OrganizationId ?? 0;
-            var site = await GuardSiteAsync(db, guard);
-            var sups = site == null ? new List<User>() : EmergencyExitService.SupervisorsForSite(db, site);
+            var property = await GuardPropertyAsync(db, guard);
+            var sups = property == null ? new List<User>() : EmergencyExitService.SupervisorsForProperty(db, property);
             var m = new GuardMessage
             {
                 OrganizationId = org, GuardUserId = guard.Id, GuardName = EmergencyExitService.Trunc(GuardIdentity.CanonicalId(guard), 120),
                 SenderUserId = sender?.Id, SenderName = EmergencyExitService.Trunc(senderName, 120), Type = type,
                 Subject = EmergencyExitService.Trunc(subject, 200), Body = EmergencyExitService.Trunc(body, 4000),
                 DigitalOBId = obId, AttendanceDate = attendanceDate?.Date, BulkKey = bulkKey, SentAt = DateTime.UtcNow,
-                CcNote = sups.Count == 0 ? (site == null ? $"{NoSupervisor} (guard has no assigned site)" : $"{NoSupervisor} ({site.Name} has no covering supervisor)") : null
+                CcNote = sups.Count == 0 ? (property == null ? $"{NoSupervisor} (guard has no assigned property)" : $"{NoSupervisor} ({property.Name} has no covering supervisor)") : null
             };
             foreach (var s in sups)
                 m.Copies.Add(new GuardMessageCopy { OrganizationId = org, SupervisorUserId = s.Id, SupervisorName = EmergencyExitService.Trunc(DisplayName(s), 120) });

@@ -1,6 +1,6 @@
 namespace Security_firm_project.Services;
 
-/// <summary>Result of a geofence check against a site with two zones.</summary>
+/// <summary>Result of a geofence check against a property with two zones.</summary>
 public enum GeofenceZone
 {
     /// <summary>Within the base radius — fully compliant.</summary>
@@ -31,9 +31,9 @@ public class GeofenceService : IGeofenceService
         return EarthRadiusMeters * c;
     }
 
-    public bool IsWithinGeofence(double siteLat, double siteLon, double guardLat, double guardLon, double maxDistanceMeters)
+    public bool IsWithinGeofence(double propertyLat, double propertyLon, double guardLat, double guardLon, double maxDistanceMeters)
     {
-        double distance = CalculateDistanceMeters(siteLat, siteLon, guardLat, guardLon);
+        double distance = CalculateDistanceMeters(propertyLat, propertyLon, guardLat, guardLon);
         return distance <= maxDistanceMeters;
     }
 
@@ -41,11 +41,11 @@ public class GeofenceService : IGeofenceService
     /// Classifies a guard's position against a two-zone geofence.
     /// </summary>
     public GeofenceZone ClassifyZone(
-        double siteLat, double siteLon,
+        double propertyLat, double propertyLon,
         double guardLat, double guardLon,
         double baseRadiusMeters, double bufferMeters)
     {
-        double distance = CalculateDistanceMeters(siteLat, siteLon, guardLat, guardLon);
+        double distance = CalculateDistanceMeters(propertyLat, propertyLon, guardLat, guardLon);
         if (distance <= baseRadiusMeters) return GeofenceZone.WithinBase;
         if (distance <= baseRadiusMeters + bufferMeters) return GeofenceZone.WithinBuffer;
         return GeofenceZone.Outside;

@@ -8,13 +8,16 @@ namespace Security_firm_project.Data
     public class Security_firm_projectContext : DbContext
     {
         private readonly IHttpContextAccessor? _httpContextAccessor;
+        private readonly IWebPushSender? _push;
 
         public Security_firm_projectContext(
             DbContextOptions<Security_firm_projectContext> options,
-            IHttpContextAccessor? httpContextAccessor = null)
+            IHttpContextAccessor? httpContextAccessor = null,
+            IWebPushSender? push = null)
             : base(options)
         {
             _httpContextAccessor = httpContextAccessor;
+            _push = push;
         }
 
         /// <summary>
@@ -39,9 +42,6 @@ namespace Security_firm_project.Data
         /// Guards single-entity mutations, which can bypass the query filter below
         /// (FindAsync, or a client-supplied entity attached straight to the change tracker).
         /// </summary>
-        public bool IsInCurrentTenant(Site? site) =>
-            site is not null && (TenantOrganizationId is null || site.OrganizationId == TenantOrganizationId);
-
         public bool IsInCurrentTenant(Zone? zone) =>
             zone is not null && (TenantOrganizationId is null || zone.OrganizationId == TenantOrganizationId);
 
@@ -59,9 +59,9 @@ namespace Security_firm_project.Data
         public bool IsInCurrentTenant(StaffMember? staff) =>
             staff is not null && (TenantOrganizationId is null || staff.OrganizationId == TenantOrganizationId);
 
-        public DbSet<Site> Site { get; set; } = default!;
         public DbSet<Zone> Zones { get; set; } = null!;
         public DbSet<SupervisorZone> SupervisorZones { get; set; } = null!;
+        public DbSet<PropertySupervisor> PropertySupervisors { get; set; } = null!;
         public DbSet<Region> Regions { get; set; } = null!;
         public DbSet<SupervisorRegion> SupervisorRegions { get; set; } = null!;
         public DbSet<Organization> Organizations { get; set; } = default!;
@@ -70,8 +70,11 @@ namespace Security_firm_project.Data
         public DbSet<SupervisorVisit> Supervisorvisits { get; set; } = default!;
         public DbSet<Visitor> Visitors { get; set; } = default!;
         public DbSet<ClientComplaints> ClientComplaints { get; set; } = default!;
-        public DbSet<SiteChangeRequest> SiteChangeRequests { get; set; } = null!;
+        public DbSet<PropertyChangeRequest> PropertyChangeRequests { get; set; } = null!;
         public DbSet<GuardRequirementRequest> GuardRequirementRequests { get; set; } = null!;
+        public DbSet<PropertyShiftRequirement> PropertyShiftRequirements { get; set; } = null!;
+        public DbSet<GuardShiftRequest> GuardShiftRequests { get; set; } = null!;
+        public DbSet<GuardShiftRequestGuard> GuardShiftRequestGuards { get; set; } = null!;
         public DbSet<User> Users { get; set; } = null!;
 
         public DbSet<Secret> Secrets { get; set; } = null!;
@@ -87,6 +90,7 @@ namespace Security_firm_project.Data
         public DbSet<StaffMember> StaffMembers { get; set; } = null!;
         public DbSet<EmergencyExitRequest> EmergencyExitRequests { get; set; } = null!;
         public DbSet<UserNotification> UserNotifications { get; set; } = null!;
+        public DbSet<PushSubscription> PushSubscriptions { get; set; } = null!;
         public DbSet<IncidentUpdate> IncidentUpdates { get; set; } = null!;
         public DbSet<GuardMessage> GuardMessages { get; set; } = null!;
         public DbSet<GuardMessageCopy> GuardMessageCopies { get; set; } = null!;
@@ -104,19 +108,29 @@ namespace Security_firm_project.Data
         public DbSet<Property> Properties { get; set; } = null!;
         public DbSet<PropertyAdmin> PropertyAdmins { get; set; } = null!;
         public DbSet<UserPermission> UserPermissions { get; set; } = null!;
+        public DbSet<ShiftHandover> ShiftHandovers { get; set; } = null!;
+        public DbSet<PropertyHandoverItem> PropertyHandoverItems { get; set; } = null!;
+        public DbSet<SecurityPost> SecurityPosts { get; set; } = null!;
+        public DbSet<SecurityPostGuard> SecurityPostGuards { get; set; } = null!;
+        public DbSet<PatrolRouteGuard> PatrolRouteGuards { get; set; } = null!;
+        public DbSet<Announcement> Announcements { get; set; } = null!;
+        public DbSet<AnnouncementRead> AnnouncementReads { get; set; } = null!;
+        public DbSet<HandoverTask> HandoverTasks { get; set; } = null!;
+        public DbSet<HandoverIncidentAck> HandoverIncidentAcks { get; set; } = null!;
+        public DbSet<PropertyInspectionItem> PropertyInspectionItems { get; set; } = null!;
 
-        // ---- Admin notifications: raised centrally for every path that creates a site or a client ----
+        // ---- Admin notifications: raised centrally for every path that creates a property or a client ----
         private bool _raisingNotifications;
 
         private List<(int OrgId, string Type, Func<string> Message, Func<string> Link)> CollectNotifications()
         {
             var list = new List<(int, string, Func<string>, Func<string>)>();
             if (_raisingNotifications) return list;
-            foreach (var e in ChangeTracker.Entries<Site>().Where(e => e.State == EntityState.Added))
+            foreach (var e in ChangeTracker.Entries<Property>().Where(e => e.State == EntityState.Added))
             {
                 var s = e.Entity;
                 if (s.OrganizationId is int org && org > 0)
-                    list.Add((org, "SiteCreated", () => $"New site {s.Name} created by {Actor()}", () => $"/Admin/Sites#site-{s.Id}"));
+                    list.Add((org, "PropertyCreated", () => $"New property {s.Name} created by {Actor()}", () => $"/Admin/Properties#site-{s.Id}"));
             }
             foreach (var e in ChangeTracker.Entries<User>())
             {
@@ -130,14 +144,14 @@ namespace Security_firm_project.Data
                     list.Add((org, "ClientAdded", () => $"New client {name} added by {Actor()}", () => "/Admin/Clients"));
                 }
             }
-            // Site-change and guard-requirement requests no longer raise admin bell notifications (pending badges/pages remain).
+            // Property-change and guard-requirement requests no longer raise admin bell notifications (pending badges/pages remain).
 
             return list;
         }
 
         /// <summary>Admin bell/dashboard list shows only these: emergency exits (+ cover events), late guard check-ins and client self-registration.</summary>
         public static readonly System.Linq.Expressions.Expression<Func<AdminNotification, bool>> AdminBellAllowed = n =>
-            n.Type == "EmergencyExit" || n.Type == "EmergencyExitUrgent" || n.Type == "EmergencyCover" || n.Type == "LateCheckIn" || n.Type == "PatrolAlert"
+            n.Type == "EmergencyExit" || n.Type == "GuardShiftRequested" || n.Type == "EmergencyExitUrgent" || n.Type == "EmergencyCover" || n.Type == "LateCheckIn" || n.Type == "PatrolAlert"
             || (n.Type == "ClientAdded" && n.CreatedBy == "self-registration");
 
         /// <summary>Notification text for a guard-requirement request (also used to mark it read once reviewed).</summary>
@@ -162,34 +176,148 @@ namespace Security_firm_project.Data
                 });
         }
 
+        /// <summary>When a property is renamed, refresh the display-mirror text (User.AssignedProperty) of everyone allocated to it (by id), in the same save.</summary>
+        private async Task SyncRenamedPropertyMirrorsAsync(CancellationToken ct)
+        {
+            if (_raisingNotifications) return;
+            var renamed = ChangeTracker.Entries<Property>()
+                .Where(e => e.State == EntityState.Modified && e.Property(x => x.Name).IsModified
+                    && !string.Equals((string?)e.Property(x => x.Name).OriginalValue, e.Entity.Name, StringComparison.Ordinal))
+                .Select(e => (e.Entity.Id, e.Entity.Name)).ToList();
+            foreach (var (id, name) in renamed)
+            {
+                if (id <= 0) continue;
+                var users = await Users.IgnoreQueryFilters().Where(u => u.AssignedPropertyId == id && u.AssignedProperty != name).ToListAsync(ct);
+                foreach (var u in users) { u.AssignedProperty = name; Security_firm_project.Services.PropertyAllocation.RefreshCache(u); }
+            }
+        }
         private static string Truncate(string s, int max) => s.Length <= max ? s : s.Substring(0, max);
+
+        /// <summary>
+        /// Keeps PropertySupervisors in step with the two legacy columns, in the same save, whoever writes them (property forms, the
+        /// provisioning wizard, ...): setting/changing Properties.SupervisorUserId makes that supervisor the property's MAIN (replacing the old
+        /// main link; a covering link of the same supervisor is promoted), and a supervisor user given Users.AssignedPropertyId gets at least a
+        /// covering link there. Idempotent when SupervisorManagement already wrote the rows (it does the same thing explicitly).
+        /// </summary>
+        private async Task SyncPropertySupervisorsAsync(CancellationToken ct)
+        {
+            if (_raisingNotifications) return;
+            ChangeTracker.DetectChanges();
+
+            var propEntries = ChangeTracker.Entries<Property>().Where(e => e.State == EntityState.Added
+                    || (e.State == EntityState.Modified && e.Property(x => x.SupervisorUserId).IsModified
+                        && !Equals(e.Property(x => x.SupervisorUserId).OriginalValue, e.Entity.SupervisorUserId)))
+                .Where(e => e.State != EntityState.Added || e.Entity.SupervisorUserId != null).ToList();
+            foreach (var e in propEntries)
+            {
+                var prop = e.Entity;
+                var desired = prop.SupervisorUserId;
+                var rows = new List<PropertySupervisor>();
+                if (e.State != EntityState.Added && prop.Id > 0)
+                    rows.AddRange(await PropertySupervisors.IgnoreQueryFilters().Where(x => x.PropertyId == prop.Id).ToListAsync(ct));
+                foreach (var l in PropertySupervisors.Local.Where(x => ReferenceEquals(x.Property, prop) || (prop.Id > 0 && x.PropertyId == prop.Id)))
+                    if (!rows.Contains(l)) rows.Add(l);
+                rows = rows.Where(x => Entry(x).State != EntityState.Deleted).ToList();
+                foreach (var old in rows.Where(x => x.IsMain && (desired == null || x.SupervisorUserId != desired)).ToList())
+                    PropertySupervisors.Remove(old);
+                if (desired != null)
+                {
+                    var mine = rows.FirstOrDefault(x => x.SupervisorUserId == desired && Entry(x).State != EntityState.Deleted);
+                    if (mine == null)
+                    {
+                        var link = new PropertySupervisor { SupervisorUserId = desired.Value, IsMain = true };
+                        if (prop.Id > 0) link.PropertyId = prop.Id; else link.Property = prop;
+                        PropertySupervisors.Add(link);
+                    }
+                    else if (!mine.IsMain) mine.IsMain = true;
+                }
+            }
+
+            var userEntries = ChangeTracker.Entries<User>().Where(e => (e.State == EntityState.Added
+                    || (e.State == EntityState.Modified && e.Property(x => x.AssignedPropertyId).IsModified
+                        && !Equals(e.Property(x => x.AssignedPropertyId).OriginalValue, e.Entity.AssignedPropertyId)))
+                && e.Entity.AssignedPropertyId != null && string.Equals(e.Entity.Role, "Supervisor", StringComparison.OrdinalIgnoreCase)).ToList();
+            foreach (var e in userEntries)
+            {
+                var u = e.Entity;
+                var pid = u.AssignedPropertyId!.Value;
+                if (u.Id <= 0)
+                {
+                    PropertySupervisors.Add(new PropertySupervisor { PropertyId = pid, SupervisorUser = u, IsMain = false });
+                    continue;
+                }
+                var existing = await PropertySupervisors.IgnoreQueryFilters().Where(x => x.PropertyId == pid && x.SupervisorUserId == u.Id).ToListAsync(ct);
+                foreach (var l in PropertySupervisors.Local.Where(x => x.PropertyId == pid && x.SupervisorUserId == u.Id)) if (!existing.Contains(l)) existing.Add(l);
+                var exists = existing.Any(x => Entry(x).State != EntityState.Deleted);
+                if (!exists) PropertySupervisors.Add(new PropertySupervisor { PropertyId = pid, SupervisorUserId = u.Id, IsMain = false });
+            }
+        }
 
         public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
         {
             var pending = CollectNotifications();
+            var userNotes = Added<UserNotification>();
+            var adminNotes = Added<AdminNotification>();
+            var announcements = Added<Announcement>();
+            await SyncRenamedPropertyMirrorsAsync(cancellationToken);
+            await SyncPropertySupervisorsAsync(cancellationToken);
+            if (!_raisingNotifications) await Security_firm_project.Services.PropertyPortal.AssignSlugsToNewPropertiesAsync(this, cancellationToken);
             var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
             if (pending.Count > 0)
             {
                 _raisingNotifications = true;
-                try { AddNotifications(pending); await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken); }
+                try
+                {
+                    AddNotifications(pending);
+                    var extraAdmin = Added<AdminNotification>();
+                    await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+                    adminNotes.AddRange(extraAdmin);
+                }
                 catch { /* a notification must never break the create itself */ }
                 finally { _raisingNotifications = false; }
             }
+            await DispatchPushesAsync(userNotes, adminNotes, announcements, cancellationToken);
             return result;
         }
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
             var pending = CollectNotifications();
+            var userNotes = Added<UserNotification>();
+            var adminNotes = Added<AdminNotification>();
+            var announcements = Added<Announcement>();
+            SyncRenamedPropertyMirrorsAsync(default).GetAwaiter().GetResult();
+            SyncPropertySupervisorsAsync(default).GetAwaiter().GetResult();
+            if (!_raisingNotifications) Security_firm_project.Services.PropertyPortal.AssignSlugsToNewPropertiesAsync(this).GetAwaiter().GetResult();
             var result = base.SaveChanges(acceptAllChangesOnSuccess);
             if (pending.Count > 0)
             {
                 _raisingNotifications = true;
-                try { AddNotifications(pending); base.SaveChanges(acceptAllChangesOnSuccess); }
+                try
+                {
+                    AddNotifications(pending);
+                    var extraAdmin = Added<AdminNotification>();
+                    base.SaveChanges(acceptAllChangesOnSuccess);
+                    adminNotes.AddRange(extraAdmin);
+                }
                 catch { }
                 finally { _raisingNotifications = false; }
             }
+            try { DispatchPushesAsync(userNotes, adminNotes, announcements, default).GetAwaiter().GetResult(); }
+            catch { /* a push must never roll back the save */ }
             return result;
+        }
+
+        private List<T> Added<T>() where T : class =>
+            ChangeTracker.Entries<T>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToList();
+
+        /// <summary>Browser push after the notification row is stored. A failure is logged inside the sender and does not roll back the save.</summary>
+        private async Task DispatchPushesAsync(List<UserNotification> userNotes, List<AdminNotification> adminNotes, List<Announcement> announcements, CancellationToken cancellationToken)
+        {
+            if (_push == null || _raisingNotifications) return;
+            if (userNotes.Count == 0 && adminNotes.Count == 0 && announcements.Count == 0) return;
+            try { await WebPushDispatch.SendNewAsync(this, _push, userNotes, adminNotes, announcements, cancellationToken); }
+            catch { /* a push must never roll back the save */ }
         }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -198,6 +326,9 @@ namespace Security_firm_project.Data
 
             modelBuilder.Entity<AdminNotification>().HasIndex(n => new { n.OrganizationId, n.ReadAt });
             modelBuilder.Entity<User>().HasIndex(u => new { u.OrganizationId, u.WorkId }).IsUnique().HasFilter("[WorkId] IS NOT NULL");
+            // A user (guard/supervisor/client) is allocated to at most one property; deleting the property unallocates them.
+            modelBuilder.Entity<User>().HasIndex(u => u.AssignedPropertyId);
+            modelBuilder.Entity<User>().HasOne<Property>().WithMany().HasForeignKey(u => u.AssignedPropertyId).OnDelete(DeleteBehavior.SetNull);
 
             // Next of kin: one per guard for now (unique). Drop the unique flag later to allow several contacts.
             modelBuilder.Entity<GuardNextOfKin>().HasIndex(k => k.UserId).IsUnique();
@@ -205,6 +336,9 @@ namespace Security_firm_project.Data
 
             modelBuilder.Entity<Organization>()
                 .HasIndex(o => o.Slug)
+                .IsUnique();
+            modelBuilder.Entity<Organization>()
+                .HasIndex(o => o.CompanyCode)
                 .IsUnique();
 
             modelBuilder.Entity<Zone>()
@@ -251,18 +385,27 @@ namespace Security_firm_project.Data
                     || (sr.Region != null && sr.Region.OrganizationId == TenantOrganizationId));
 
 
-            modelBuilder.Entity<Site>()
+            modelBuilder.Entity<Property>()
                 .HasOne(s => s.Zone)
-                .WithMany(z => z.Sites)
+                .WithMany(z => z.Properties)
                 .HasForeignKey(s => s.ZoneId)
                 .OnDelete(DeleteBehavior.SetNull);
 
-            modelBuilder.Entity<Site>()
+            modelBuilder.Entity<Property>()
                 .HasOne(s => s.SupervisorUser)
                 .WithMany()
                 .HasForeignKey(s => s.SupervisorUserId)
                 .OnDelete(DeleteBehavior.SetNull);
 
+            modelBuilder.Entity<PropertySupervisor>(b =>
+            {
+                b.HasOne(x => x.Property).WithMany().HasForeignKey(x => x.PropertyId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(x => x.SupervisorUser).WithMany().HasForeignKey(x => x.SupervisorUserId).OnDelete(DeleteBehavior.Cascade);
+                b.HasIndex(x => new { x.PropertyId, x.SupervisorUserId }).IsUnique();
+                // One MAIN supervisor per property.
+                b.HasIndex(x => x.PropertyId).IsUnique().HasFilter("[IsMain] = 1").HasDatabaseName("IX_PropertySupervisors_PropertyId_Main");
+                b.HasQueryFilter(x => TenantOrganizationId == null || (x.Property != null && x.Property.OrganizationId == TenantOrganizationId));
+            });
             modelBuilder.Entity<SupervisorZone>()
                 .HasIndex(sz => new { sz.UserId, sz.ZoneId })
                 .IsUnique();
@@ -283,31 +426,23 @@ namespace Security_firm_project.Data
                 .HasQueryFilter(sz => TenantOrganizationId == null
                     || (sz.Zone != null && sz.Zone.OrganizationId == TenantOrganizationId));
 
-            modelBuilder.Entity<Site>()
-                .HasOne(s => s.Organization)
-                .WithMany(o => o.Sites)
-                .HasForeignKey(s => s.OrganizationId)
-                .OnDelete(DeleteBehavior.SetNull);
-
-            // Tenant isolation: every Site read is scoped to the caller's organization.
+            // Tenant isolation: every Property read is scoped to the caller's organization (query filter below).
             // Callers that legitimately need all tenants (SuperAdmin, startup seeding)
             // resolve to a null tenant and are unrestricted; use IgnoreQueryFilters()
             // only where cross-tenant access is intentional.
-            modelBuilder.Entity<Site>()
-                .HasQueryFilter(s => TenantOrganizationId == null || s.OrganizationId == TenantOrganizationId);
 
-            // DigitalOB.SiteId is required, so EF warns (and can mis-materialize the
-            // navigation) when Site is filtered but DigitalOB is not. Filter them in step.
+            // DigitalOB.PropertyId is required, so EF warns (and can mis-materialize the
+            // navigation) when Property is filtered but DigitalOB is not. Filter them in step.
             modelBuilder.Entity<DigitalOB>()
                 .HasQueryFilter(d => TenantOrganizationId == null
-                    || (d.Site != null && d.Site.OrganizationId == TenantOrganizationId));
+                    || (d.Property != null && d.Property.OrganizationId == TenantOrganizationId));
 
             modelBuilder.Entity<Visitor>()
                 .HasQueryFilter(v => TenantOrganizationId == null
-                    || (v.Site != null && v.Site.OrganizationId == TenantOrganizationId));
+                    || (v.Property != null && v.Property.OrganizationId == TenantOrganizationId));
 
             // Staff directory (visitor hosts). NoAction FKs avoid multiple cascade paths on SQL Server;
-            // the app nulls references itself when a staff member or site is deleted.
+            // the app nulls references itself when a staff member or property is deleted.
             // Emergency exit requests and per-user notifications: tenant-scoped by OrganizationId.
             modelBuilder.Entity<EmergencyExitRequest>()
                 .HasQueryFilter(r => TenantOrganizationId == null || r.OrganizationId == TenantOrganizationId);
@@ -315,11 +450,17 @@ namespace Security_firm_project.Data
             // At most one pending request per guard (backs up the duplicate check in the guard page).
             modelBuilder.Entity<EmergencyExitRequest>().HasIndex(r => r.GuardId).IsUnique().HasFilter("[Status] = 'Pending'")
                 .HasDatabaseName("IX_EmergencyExitRequests_GuardId_Pending");
-            modelBuilder.Entity<EmergencyExitRequest>().HasOne(r => r.Site).WithMany().HasForeignKey(r => r.SiteId).OnDelete(DeleteBehavior.ClientSetNull);
+            modelBuilder.Entity<EmergencyExitRequest>().HasOne(r => r.Property).WithMany().HasForeignKey(r => r.PropertyId).OnDelete(DeleteBehavior.ClientSetNull);
             modelBuilder.Entity<UserNotification>()
                 .HasQueryFilter(n => TenantOrganizationId == null || n.OrganizationId == TenantOrganizationId);
             modelBuilder.Entity<UserNotification>().HasIndex(n => new { n.UserId, n.ReadAt });
             modelBuilder.Entity<UserNotification>().HasOne(n => n.User).WithMany().HasForeignKey(n => n.UserId).OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<PushSubscription>()
+                .HasQueryFilter(s => TenantOrganizationId == null || s.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<PushSubscription>().HasIndex(s => s.Endpoint).IsUnique();
+            modelBuilder.Entity<PushSubscription>().HasIndex(s => new { s.UserId, s.OrganizationId });
+            modelBuilder.Entity<PushSubscription>().HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<IncidentUpdate>()
                 .HasQueryFilter(u => TenantOrganizationId == null || u.OrganizationId == TenantOrganizationId);
@@ -350,7 +491,7 @@ namespace Security_firm_project.Data
             modelBuilder.Entity<StaffMember>().HasIndex(s => new { s.OrganizationId, s.IsActive, s.Name });
             modelBuilder.Entity<StaffMember>().HasOne(s => s.Organization).WithMany().HasForeignKey(s => s.OrganizationId).OnDelete(DeleteBehavior.NoAction);
             modelBuilder.Entity<StaffMember>().HasOne(s => s.Zone).WithMany().HasForeignKey(s => s.ZoneId).OnDelete(DeleteBehavior.ClientSetNull);
-            modelBuilder.Entity<StaffMember>().HasOne(s => s.Site).WithMany().HasForeignKey(s => s.SiteId).OnDelete(DeleteBehavior.ClientSetNull);
+            modelBuilder.Entity<StaffMember>().HasOne(s => s.Property).WithMany().HasForeignKey(s => s.PropertyId).OnDelete(DeleteBehavior.ClientSetNull);
             modelBuilder.Entity<Visitor>().HasOne(v => v.HostStaff).WithMany().HasForeignKey(v => v.HostStaffId).OnDelete(DeleteBehavior.ClientSetNull);
 
             // Shift clock: one row per organization, holidays one row per date.
@@ -378,22 +519,40 @@ namespace Security_firm_project.Data
             modelBuilder.Entity<GuardRequirementRequest>()
                 .HasQueryFilter(r => TenantOrganizationId == null || r.OrganizationId == TenantOrganizationId);
             modelBuilder.Entity<GuardRequirementRequest>().HasIndex(r => new { r.OrganizationId, r.Status, r.CreatedAt });
-            modelBuilder.Entity<GuardRequirementRequest>().HasOne(r => r.Site).WithMany().HasForeignKey(r => r.SiteId).OnDelete(DeleteBehavior.ClientSetNull);
-            modelBuilder.Entity<SiteChangeRequest>().HasOne(r => r.FromSite).WithMany().HasForeignKey(r => r.FromSiteId).OnDelete(DeleteBehavior.NoAction);
-            modelBuilder.Entity<SiteChangeRequest>().HasOne(r => r.ToSite).WithMany().HasForeignKey(r => r.ToSiteId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<GuardRequirementRequest>().HasOne(r => r.Property).WithMany().HasForeignKey(r => r.PropertyId).OnDelete(DeleteBehavior.ClientSetNull);
+            // Guard allocation: per shift / day type headcount (ops edited) and "request more guards" requests.
+            modelBuilder.Entity<PropertyShiftRequirement>().HasQueryFilter(r => TenantOrganizationId == null || r.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<PropertyShiftRequirement>().HasOne(r => r.Property).WithMany().HasForeignKey(r => r.PropertyId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PropertyShiftRequirement>().HasOne(r => r.Post).WithMany().HasForeignKey(r => r.PostId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<PropertyShiftRequirement>().HasIndex(r => new { r.PropertyId, r.ShiftName, r.DayType, r.PostId, r.EffectiveFrom }).IsUnique().HasFilter(null);
+            modelBuilder.Entity<PropertyShiftRequirement>().Property(r => r.EffectiveFrom).HasColumnType("date");
+            modelBuilder.Entity<PropertyShiftRequirement>().Property(r => r.EffectiveTo).HasColumnType("date");
+            modelBuilder.Entity<GuardShiftRequest>().Property(r => r.DateFrom).HasColumnType("date");
+            modelBuilder.Entity<GuardShiftRequest>().Property(r => r.DateTo).HasColumnType("date");
+            modelBuilder.Entity<GuardShiftRequest>().HasQueryFilter(r => TenantOrganizationId == null || r.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<GuardShiftRequest>().HasOne(r => r.Property).WithMany().HasForeignKey(r => r.PropertyId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<GuardShiftRequest>().HasOne(r => r.Post).WithMany().HasForeignKey(r => r.PostId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<GuardShiftRequest>().HasIndex(r => new { r.OrganizationId, r.Status, r.DateFrom });
+            modelBuilder.Entity<GuardShiftRequest>().Property(r => r.EndDate).HasColumnType("date");
+            modelBuilder.Entity<GuardShiftRequestGuard>().HasOne(x => x.Request).WithMany().HasForeignKey(x => x.RequestId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<GuardShiftRequestGuard>().HasQueryFilter(x => TenantOrganizationId == null || (x.Request != null && x.Request.OrganizationId == TenantOrganizationId));
+            modelBuilder.Entity<GuardShiftRequestGuard>().HasIndex(x => new { x.RequestId, x.GuardUserId });
+            modelBuilder.Entity<GuardShiftRequestGuard>().HasIndex(x => new { x.GuardUserId, x.Decision });
+            modelBuilder.Entity<PropertyChangeRequest>().HasOne(r => r.FromProperty).WithMany().HasForeignKey(r => r.FromPropertyId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<PropertyChangeRequest>().HasOne(r => r.ToProperty).WithMany().HasForeignKey(r => r.ToPropertyId).OnDelete(DeleteBehavior.NoAction);
 
 
-            // Patrols (org-scoped). Site -> checkpoints/routes/rounds cascade; links to checkpoints and routes are
-            // NoAction to avoid multiple cascade paths (PatrolService.RemoveForSiteAsync clears them before a site delete).
+            // Patrols (org-scoped). Property -> checkpoints/routes/rounds cascade; links to checkpoints and routes are
+            // NoAction to avoid multiple cascade paths (PatrolService.RemoveForPropertyAsync clears them before a property delete).
             modelBuilder.Entity<PatrolCheckpoint>()
                 .HasQueryFilter(c => TenantOrganizationId == null || c.OrganizationId == TenantOrganizationId);
             modelBuilder.Entity<PatrolCheckpoint>().HasIndex(c => c.Token).IsUnique();
-            modelBuilder.Entity<PatrolCheckpoint>().HasIndex(c => new { c.SiteId, c.IsActive, c.SortOrder });
-            modelBuilder.Entity<PatrolCheckpoint>().HasOne(c => c.Site).WithMany().HasForeignKey(c => c.SiteId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PatrolCheckpoint>().HasIndex(c => new { c.PropertyId, c.IsActive, c.SortOrder });
+            modelBuilder.Entity<PatrolCheckpoint>().HasOne(c => c.Property).WithMany().HasForeignKey(c => c.PropertyId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<PatrolRoute>()
                 .HasQueryFilter(r => TenantOrganizationId == null || r.OrganizationId == TenantOrganizationId);
-            modelBuilder.Entity<PatrolRoute>().HasIndex(r => new { r.SiteId, r.IsActive });
-            modelBuilder.Entity<PatrolRoute>().HasOne(r => r.Site).WithMany().HasForeignKey(r => r.SiteId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PatrolRoute>().HasIndex(r => new { r.PropertyId, r.IsActive });
+            modelBuilder.Entity<PatrolRoute>().HasOne(r => r.Property).WithMany().HasForeignKey(r => r.PropertyId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<PatrolRouteCheckpoint>().HasIndex(l => new { l.PatrolRouteId, l.PatrolCheckpointId }).IsUnique();
             modelBuilder.Entity<PatrolRouteCheckpoint>().HasOne(l => l.PatrolRoute).WithMany(r => r.Checkpoints).HasForeignKey(l => l.PatrolRouteId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<PatrolRouteCheckpoint>().HasOne(l => l.PatrolCheckpoint).WithMany().HasForeignKey(l => l.PatrolCheckpointId).OnDelete(DeleteBehavior.NoAction);
@@ -403,8 +562,8 @@ namespace Security_firm_project.Data
                 .HasQueryFilter(r => TenantOrganizationId == null || r.OrganizationId == TenantOrganizationId);
             modelBuilder.Entity<PatrolRound>().HasIndex(r => new { r.OrganizationId, r.Status, r.StartedAt });
             modelBuilder.Entity<PatrolRound>().HasIndex(r => new { r.PatrolRouteId, r.ScheduledFor });
-            modelBuilder.Entity<PatrolRound>().HasIndex(r => new { r.SiteId, r.StartedAt });
-            modelBuilder.Entity<PatrolRound>().HasOne(r => r.Site).WithMany().HasForeignKey(r => r.SiteId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PatrolRound>().HasIndex(r => new { r.PropertyId, r.StartedAt });
+            modelBuilder.Entity<PatrolRound>().HasOne(r => r.Property).WithMany().HasForeignKey(r => r.PropertyId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<PatrolRound>().HasOne(r => r.PatrolRoute).WithMany().HasForeignKey(r => r.PatrolRouteId).OnDelete(DeleteBehavior.ClientSetNull);
             modelBuilder.Entity<PatrolScan>()
                 .HasQueryFilter(s => TenantOrganizationId == null || s.OrganizationId == TenantOrganizationId);
@@ -413,14 +572,14 @@ namespace Security_firm_project.Data
             modelBuilder.Entity<PatrolScan>().HasOne(s => s.PatrolCheckpoint).WithMany().HasForeignKey(s => s.PatrolCheckpointId).OnDelete(DeleteBehavior.ClientSetNull);
 
 
-            // Shift roster (per guard / site / EAT date / shift). Unique prevents double-booking.
+            // Shift roster (per guard / property / EAT date / shift). Unique prevents double-booking.
             modelBuilder.Entity<ShiftAssignment>()
                 .HasQueryFilter(a => TenantOrganizationId == null || a.OrganizationId == TenantOrganizationId);
             modelBuilder.Entity<ShiftAssignment>()
                 .HasIndex(a => new { a.GuardUserId, a.Date, a.ShiftName }).IsUnique();
             modelBuilder.Entity<ShiftAssignment>()
-                .HasIndex(a => new { a.OrganizationId, a.SiteId, a.Date, a.ShiftName });
-            modelBuilder.Entity<ShiftAssignment>().HasOne(a => a.Site).WithMany().HasForeignKey(a => a.SiteId).OnDelete(DeleteBehavior.Cascade);
+                .HasIndex(a => new { a.OrganizationId, a.PropertyId, a.Date, a.ShiftName });
+            modelBuilder.Entity<ShiftAssignment>().HasOne(a => a.Property).WithMany().HasForeignKey(a => a.PropertyId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<ShiftAssignment>().HasOne(a => a.GuardUser).WithMany().HasForeignKey(a => a.GuardUserId).OnDelete(DeleteBehavior.NoAction);
 
             modelBuilder.Entity<RolePermission>()
@@ -433,7 +592,7 @@ namespace Security_firm_project.Data
                 .WithMany()
                 .HasForeignKey(p => p.OrganizationId)
                 .OnDelete(DeleteBehavior.Cascade);
-            // Properties (org-scoped). Sites sit under a property. FKs to Properties/PropertyTypes are NoAction
+            // Properties (org-scoped); a property is the guarded location. FKs to Properties/PropertyTypes are NoAction
             // to avoid multiple cascade paths from Organizations; properties are deactivated rather than deleted.
             modelBuilder.Entity<PropertyType>()
                 .HasQueryFilter(t => TenantOrganizationId == null || t.OrganizationId == TenantOrganizationId);
@@ -443,10 +602,17 @@ namespace Security_firm_project.Data
             modelBuilder.Entity<Property>()
                 .HasQueryFilter(p => TenantOrganizationId == null || p.OrganizationId == TenantOrganizationId);
             modelBuilder.Entity<Property>().HasIndex(p => new { p.OrganizationId, p.Name });
+            modelBuilder.Entity<Property>().Property(p => p.PhotoRetentionDays).HasDefaultValue(14);
             modelBuilder.Entity<Property>().HasIndex(p => p.ClientUserId);
-            modelBuilder.Entity<Property>().HasOne(p => p.Organization).WithMany().HasForeignKey(p => p.OrganizationId).OnDelete(DeleteBehavior.NoAction);
+            // Property portal (/p/{slug}): slug is unique across all organisations when set.
+            modelBuilder.Entity<Property>().HasIndex(p => p.Slug).IsUnique().HasFilter("[Slug] IS NOT NULL");
+            modelBuilder.Entity<Property>().HasOne(p => p.Organization).WithMany(o => o.Properties).HasForeignKey(p => p.OrganizationId).OnDelete(DeleteBehavior.NoAction);
             modelBuilder.Entity<Property>().HasOne(p => p.PropertyType).WithMany().HasForeignKey(p => p.PropertyTypeId).OnDelete(DeleteBehavior.NoAction);
             modelBuilder.Entity<Property>().HasOne(p => p.PropertySubType).WithMany().HasForeignKey(p => p.PropertySubTypeId).OnDelete(DeleteBehavior.Restrict);
+            // Region / zone of a property (both nullable; cleared if the region or zone is deleted).
+            modelBuilder.Entity<Property>().HasIndex(p => p.RegionId);
+            modelBuilder.Entity<Property>().HasIndex(p => p.ZoneId);
+            modelBuilder.Entity<Property>().HasOne(p => p.Region).WithMany().HasForeignKey(p => p.RegionId).OnDelete(DeleteBehavior.SetNull);
 
             // Property sub types: org-scoped, unique name per (org, type). Removed with their type (a type in use cannot be deleted);
             // the Organizations FK is NoAction to avoid a second cascade path (Organizations -> PropertyTypes -> PropertySubTypes).
@@ -456,7 +622,6 @@ namespace Security_firm_project.Data
             modelBuilder.Entity<PropertySubType>().HasOne(s => s.Organization).WithMany().HasForeignKey(s => s.OrganizationId).OnDelete(DeleteBehavior.NoAction);
             modelBuilder.Entity<PropertySubType>().HasOne(s => s.PropertyType).WithMany().HasForeignKey(s => s.PropertyTypeId).OnDelete(DeleteBehavior.Cascade);
 
-            modelBuilder.Entity<Site>().HasOne(s => s.Property).WithMany(p => p.Sites).HasForeignKey(s => s.PropertyId).OnDelete(DeleteBehavior.ClientSetNull);
 
             modelBuilder.Entity<PropertyAdmin>().HasKey(pa => new { pa.UserId, pa.PropertyId });
             modelBuilder.Entity<PropertyAdmin>().HasIndex(pa => pa.PropertyId);
@@ -469,6 +634,74 @@ namespace Security_firm_project.Data
             // already resolved inside the caller's organisation, so no separate tenant filter is needed.
             modelBuilder.Entity<UserPermission>().HasKey(up => new { up.UserId, up.PermissionKey });
             modelBuilder.Entity<UserPermission>().HasOne(up => up.User).WithMany().HasForeignKey(up => up.UserId).OnDelete(DeleteBehavior.Cascade);
+            // Shift handovers (guard-to-guard, per property) and each property's handover checklist (PropertyId null = org default list).
+            modelBuilder.Entity<ShiftHandover>()
+                .HasQueryFilter(h => TenantOrganizationId == null || h.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<ShiftHandover>().HasIndex(h => new { h.OrganizationId, h.Status, h.ShiftEndUtc });
+            modelBuilder.Entity<ShiftHandover>().HasIndex(h => new { h.PropertyId, h.ShiftEndUtc });
+            modelBuilder.Entity<ShiftHandover>().HasIndex(h => h.OutgoingAttendanceId);
+            modelBuilder.Entity<ShiftHandover>().HasOne(h => h.Property).WithMany().HasForeignKey(h => h.PropertyId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<PropertyHandoverItem>()
+                .HasQueryFilter(i => TenantOrganizationId == null || i.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<PropertyHandoverItem>().HasIndex(i => new { i.OrganizationId, i.PropertyId, i.SortOrder });
+            modelBuilder.Entity<PropertyHandoverItem>().HasOne(i => i.Property).WithMany().HasForeignKey(i => i.PropertyId).OnDelete(DeleteBehavior.Cascade);
+            // Post-level handovers: a security post can own handovers and its own equipment list. SQL Server rejects SET NULL / CASCADE here
+            // (multiple cascade paths via Property), so both are NO ACTION. Posts are never hard-deleted (they are switched off with IsActive).
+            modelBuilder.Entity<ShiftHandover>().HasOne(h => h.SecurityPost).WithMany().HasForeignKey(h => h.SecurityPostId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<ShiftHandover>().HasIndex(h => h.SecurityPostId);
+            modelBuilder.Entity<PropertyHandoverItem>().HasOne(i => i.SecurityPost).WithMany().HasForeignKey(i => i.SecurityPostId).OnDelete(DeleteBehavior.NoAction);
+            // Property admin dashboard: property shifts, property inspection checklist items, patrol scheduling dates.
+            modelBuilder.Entity<ShiftDefinition>().HasIndex(s => new { s.OrganizationId, s.PropertyId });
+            modelBuilder.Entity<PropertyInspectionItem>()
+                .HasQueryFilter(i => TenantOrganizationId == null || i.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<PropertyInspectionItem>().HasIndex(i => new { i.OrganizationId, i.PropertyId, i.SortOrder });
+            modelBuilder.Entity<SecurityPost>()
+                .HasQueryFilter(p => TenantOrganizationId == null || p.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<SecurityPost>().HasIndex(p => new { p.PropertyId, p.IsActive, p.SortOrder });
+            modelBuilder.Entity<SecurityPost>().HasOne(p => p.Property).WithMany().HasForeignKey(p => p.PropertyId).OnDelete(DeleteBehavior.Cascade);
+            // A post can also be a patrol checkpoint: one post per checkpoint. NoAction avoids multiple cascade paths
+            // (PatrolService.RemoveForPropertyAsync and the checkpoint delete handlers unlink posts first).
+            modelBuilder.Entity<SecurityPost>().HasOne(p => p.PatrolCheckpoint).WithMany().HasForeignKey(p => p.PatrolCheckpointId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<SecurityPost>().HasIndex(p => p.PatrolCheckpointId).IsUnique().HasFilter("[PatrolCheckpointId] IS NOT NULL")
+                .HasDatabaseName("IX_SecurityPosts_PatrolCheckpointId_Linked");
+            // Guards stationed at a post.
+            modelBuilder.Entity<SecurityPostGuard>(b =>
+            {
+                b.HasOne(x => x.SecurityPost).WithMany().HasForeignKey(x => x.SecurityPostId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(x => x.GuardUser).WithMany().HasForeignKey(x => x.GuardUserId).OnDelete(DeleteBehavior.Cascade);
+                b.HasIndex(x => new { x.SecurityPostId, x.GuardUserId, x.Shift }).IsUnique().HasFilter(null);
+                b.HasQueryFilter(x => TenantOrganizationId == null || (x.SecurityPost != null && x.SecurityPost.OrganizationId == TenantOrganizationId));
+            });
+            // Guards allocated to a patrol route.
+            modelBuilder.Entity<PatrolRouteGuard>(b =>
+            {
+                b.HasOne(x => x.PatrolRoute).WithMany(r => r.Guards).HasForeignKey(x => x.PatrolRouteId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(x => x.GuardUser).WithMany().HasForeignKey(x => x.GuardUserId).OnDelete(DeleteBehavior.Cascade);
+                b.HasIndex(x => new { x.PatrolRouteId, x.GuardUserId }).IsUnique();
+                b.HasQueryFilter(x => TenantOrganizationId == null || (x.PatrolRoute != null && x.PatrolRoute.OrganizationId == TenantOrganizationId));
+            });
+            modelBuilder.Entity<Announcement>()
+                .HasQueryFilter(a => TenantOrganizationId == null || a.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<Announcement>().HasIndex(a => new { a.OrganizationId, a.CreatedAt });
+            modelBuilder.Entity<Announcement>().HasOne(a => a.Property).WithMany().HasForeignKey(a => a.PropertyId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<AnnouncementRead>()
+                .HasQueryFilter(r => TenantOrganizationId == null || (r.Announcement != null && r.Announcement.OrganizationId == TenantOrganizationId));
+            modelBuilder.Entity<AnnouncementRead>().HasKey(r => new { r.AnnouncementId, r.UserId });
+            modelBuilder.Entity<AnnouncementRead>().HasOne(r => r.Announcement).WithMany(a => a.Reads).HasForeignKey(r => r.AnnouncementId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<AnnouncementRead>().HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<HandoverTask>()
+                .HasQueryFilter(t => TenantOrganizationId == null || t.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<HandoverTask>().HasOne(t => t.ShiftHandover).WithMany().HasForeignKey(t => t.ShiftHandoverId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<HandoverIncidentAck>()
+                .HasQueryFilter(a => TenantOrganizationId == null || a.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<HandoverIncidentAck>().HasIndex(a => new { a.ShiftHandoverId, a.DigitalOBId }).IsUnique();
+            modelBuilder.Entity<HandoverIncidentAck>().HasOne(a => a.ShiftHandover).WithMany().HasForeignKey(a => a.ShiftHandoverId).OnDelete(DeleteBehavior.Cascade);
+            modelBuilder.Entity<HandoverIncidentAck>().HasOne(a => a.DigitalOB).WithMany().HasForeignKey(a => a.DigitalOBId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<AuditLog>().HasIndex(a => new { a.OrganizationId, a.Timestamp });
+            modelBuilder.Entity<AuditLog>().HasIndex(a => new { a.PropertyId, a.Timestamp });
+
+            modelBuilder.Entity<PatrolRoute>().Property(r => r.StartDate).HasColumnType("date");
+            modelBuilder.Entity<PatrolRoute>().Property(r => r.EndDate).HasColumnType("date");
             // Configure db-level encryption for Secrets via ValueConverter
             modelBuilder.Entity<Secret>()
                 .Property(s => s.Value)

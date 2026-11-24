@@ -24,8 +24,8 @@ namespace Security_firm_project.Models
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-        // A zone can contain many sites; a site belongs to only one zone
-        public ICollection<Site> Sites { get; set; } = new List<Site>();
+        // A zone can contain many properties; a property belongs to only one zone
+        public ICollection<Property> Properties { get; set; } = new List<Property>();
 
         // Many-to-many relationship: One supervisor covers several zones, and a zone can have multiple supervisors
         public ICollection<SupervisorZone> SupervisorZones { get; set; } = new List<SupervisorZone>();

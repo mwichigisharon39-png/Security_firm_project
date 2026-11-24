@@ -72,7 +72,7 @@
 <div class="page-hdr d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div>
         <h2><i class="bi bi-journal-text me-2"></i>Digital Occurrence Book</h2>
-        <p>All incident and routine log entries across sites</p>
+        <p>All incident and routine log entries across properties</p>
     </div>
     <button class="btn btn-danger btn-sm" data-bs-toggle="collapse" data-bs-target="#newEntryForm" id="recordIncidentBtn" aria-controls="newEntryForm">
         <i class="bi bi-plus-circle me-1"></i>Record incident
@@ -100,6 +100,8 @@
                             <label class="btn btn-outline-info btn-sm" for="typeIncident"><i class="bi bi-exclamation-octagon me-1"></i>Incident</label>
                             <input type="radio" class="btn-check" asp-for="NewEntry.EntryType" value="Complaint" id="typeComplaint" autocomplete="off" />
                             <label class="btn btn-outline-warning btn-sm" for="typeComplaint"><i class="bi bi-chat-left-text me-1"></i>Complaint</label>
+                            <input type="radio" class="btn-check" asp-for="NewEntry.EntryType" value="Occurrence" id="typeOccurrence" autocomplete="off" />
+                            <label class="btn btn-outline-secondary btn-sm" for="typeOccurrence"><i class="bi bi-journal-text me-1"></i>Occurrence</label>
                         </div>
                     </div>
                     <div class="col-12 col-md-5">
@@ -132,10 +134,15 @@
                         }
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label lbl">Site</label>
-                        <select asp-for="NewEntry.SiteId" asp-items="Model.SiteList" class="form-select form-select-sm" required>
-                            <option value="">-- Select site --</option>
+                        <label class="form-label lbl">Property</label>
+                        <select asp-for="NewEntry.PropertyId" class="form-select form-select-sm" required id="obPropertyPick">
+                            <option value="">-- Select property --</option>
+                            @foreach (var p in Model.FilterProperties)
+                            {
+                                <option value="@p.Id" data-loc="@ObPropertyLocation.Describe(p).Summary">@p.Name</option>
+                            }
                         </select>
+                        <div class="small text-muted mt-1" id="obPropertyLoc" hidden></div>
                     </div>
                     <div class="col-md-2">
                         <label class="form-label lbl">Category</label>
@@ -260,10 +267,10 @@
                             <option value="0">Standalone</option>
                             @foreach (var z in Model.Zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
                         </select>
-                        <label class="form-label small mb-0">Site</label>
-                        <select name="FilterSiteId" data-cascade="site" data-cascade-group="ob" class="form-select form-select-sm" >
-                            <option value="">All sites</option>
-                            @foreach (var s in Model.FilterSites) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))" selected="@(Model.FilterSiteId == s.Id)">@s.Name</option> }
+                        <label class="form-label small mb-0">Property</label>
+                        <select name="FilterPropertyId" data-cascade="property" data-cascade-group="ob" class="form-select form-select-sm" >
+                            <option value="">All properties</option>
+                            @foreach (var s in Model.FilterProperties) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))" selected="@(Model.FilterPropertyId == s.Id)">@s.Name</option> }
                         </select>
                         </div>
     <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-funnel me-1"></i>Filter</button>
@@ -276,14 +283,17 @@
         string TabClass(string t) => (Model.FilterEntryType ?? "") == t ? "nav-link active" : "nav-link";
     }
     <li class="nav-item"><a class="@TabClass("")" asp-page="./Index" asp-route-FilterEntryType=""
-        asp-route-FilterPriority="@Model.FilterPriority" asp-route-FilterSiteId="@Model.FilterSiteId"
+        asp-route-FilterPriority="@Model.FilterPriority" asp-route-FilterPropertyId="@Model.FilterPropertyId"
         style="background:@((Model.FilterEntryType ?? "") == "" ? "#2563eb" : "#2a2a2a");color:#e5e7eb;">All</a></li>
     <li class="nav-item"><a class="@TabClass("Incident")" asp-page="./Index" asp-route-FilterEntryType="Incident"
-        asp-route-FilterPriority="@Model.FilterPriority" asp-route-FilterSiteId="@Model.FilterSiteId"
+        asp-route-FilterPriority="@Model.FilterPriority" asp-route-FilterPropertyId="@Model.FilterPropertyId"
         style="background:@(Model.FilterEntryType == "Incident" ? "#0ea5e9" : "#2a2a2a");color:#e5e7eb;"><i class="bi bi-exclamation-octagon me-1"></i>Incidents</a></li>
     <li class="nav-item"><a class="@TabClass("Complaint")" asp-page="./Index" asp-route-FilterEntryType="Complaint"
-        asp-route-FilterPriority="@Model.FilterPriority" asp-route-FilterSiteId="@Model.FilterSiteId"
+        asp-route-FilterPriority="@Model.FilterPriority" asp-route-FilterPropertyId="@Model.FilterPropertyId"
         style="background:@(Model.FilterEntryType == "Complaint" ? "#d97706" : "#2a2a2a");color:#e5e7eb;"><i class="bi bi-chat-left-text me-1"></i>Complaints</a></li>
+    <li class="nav-item"><a class="@TabClass("Occurrence")" asp-page="./Index" asp-route-FilterEntryType="Occurrence"
+        asp-route-FilterPriority="@Model.FilterPriority" asp-route-FilterPropertyId="@Model.FilterPropertyId"
+        style="background:@(Model.FilterEntryType == "Occurrence" ? "#64748b" : "#2a2a2a");color:#e5e7eb;"><i class="bi bi-journal-text me-1"></i>Occurrences</a></li>
 </ul>
 
 <!-- Entries table -->
@@ -312,7 +322,7 @@
             <div class="table-responsive">
                 <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
                     <thead>
-                        <tr><th>Guard</th><th>Type</th><th>Site</th><th>Category</th><th>Description</th><th>Priority</th><th>Status</th><th>Photo</th><th>Voice</th><th>Time</th><th></th></tr>
+                        <tr><th>Guard</th><th>Type</th><th>Property</th><th>Category</th><th>Description</th><th>Priority</th><th>Status</th><th>Photo</th><th>Voice</th><th>Time</th><th></th></tr>
                     </thead>
                     <tbody>
                         @foreach (var e in __sec.Items)
@@ -329,7 +339,7 @@
                             <tr>
                                 <td>@e.GuardId</td>
                                 <td><span class="@typeCls">@e.EntryType</span><span class="text-muted d-block" style="font-size:.68rem;"><i class="bi @(e.Shift == "Night" ? "bi-moon-stars" : "bi-sun") me-1"></i>@(string.IsNullOrEmpty(e.Shift) ? "Day" : e.Shift)</span></td>
-                                <td>@(e.Site?.Name ?? "â€”")</td>
+                                <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(e.Property)" /></td>
                                 <td>@e.IncidentType</td>
                                 <td class="text-truncate" style="max-width:200px;">@e.Description</td>
                                 <td><span class="@pc">@e.Priority</span></td>
@@ -340,6 +350,10 @@
                                         <a href="/@e.PhotoPath" target="_blank" title="View incident photo">
                                             <img src="/@e.PhotoPath" alt="photo" style="width:36px;height:36px;object-fit:cover;border-radius:4px;border:1px solid #444;" />
                                         </a>
+                                    }
+                                    else if (e.PhotoRemoved)
+                                    {
+                                        <span class="text-muted" style="font-size:.7rem;">Photo removed after the retention period.</span>
                                     }
                                     else
                                     {
@@ -451,6 +465,20 @@
 </div>
 
 @section Scripts {
+<script>
+(function () {
+    const sel = document.getElementById('obPropertyPick');
+    const out = document.getElementById('obPropertyLoc');
+    if (!sel || !out) return;
+    function show() {
+        const loc = sel.selectedOptions[0] && sel.selectedOptions[0].getAttribute('data-loc') || '';
+        out.hidden = !loc;
+        out.textContent = loc ? ('Reporting from ' + loc) : '';
+    }
+    sel.addEventListener('change', show);
+    show();
+})();
+</script>
 <script>
 (function () {
     'use strict';

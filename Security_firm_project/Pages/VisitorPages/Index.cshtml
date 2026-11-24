@@ -47,24 +47,24 @@
             </div>
             <div class="row g-2 mb-2">
                 <div class="col-12 col-md-6"><label class="lbl">Company <span class="text-muted">(optional)</span></label><input asp-for="NewEntry.Company" class="form-control form-control-sm" maxlength="120" /><span asp-validation-for="NewEntry.Company" class="text-danger small"></span></div>
-                <div class="col-12 col-md-6"><label class="lbl">Site *</label>
+                <div class="col-12 col-md-6"><label class="lbl">Property *</label>
                     @if (Model.IsGuard)
                     {
-                        <input type="hidden" asp-for="NewEntry.SiteId" />
-                        if (Model.GuardSite != null)
+                        <input type="hidden" asp-for="NewEntry.PropertyId" />
+                        if (Model.GuardProperty != null)
                         {
-                            <div class="form-control form-control-sm bg-light" aria-readonly="true"><strong>@Model.GuardSite.Name</strong>@(string.IsNullOrWhiteSpace(Model.GuardSite.Address) ? "" : " - " + Model.GuardSite.Address)</div>
+                            <div class="form-control form-control-sm bg-light" aria-readonly="true"><strong>@Model.GuardProperty.Name</strong>@(string.IsNullOrWhiteSpace(Model.GuardProperty.Address) ? "" : " - " + Model.GuardProperty.Address)</div>
                         }
                         else
                         {
-                            <div class="alert alert-warning py-1 px-2 small mb-0">@IndexModel.NoGuardSiteMessage</div>
+                            <div class="alert alert-warning py-1 px-2 small mb-0">@IndexModel.NoGuardPropertyMessage</div>
                         }
                     }
                     else
                     {
-                        <select asp-for="NewEntry.SiteId" class="form-select form-select-sm" asp-items="Model.SiteList" required><option value="">-- Select site --</option></select>
+                        <select asp-for="NewEntry.PropertyId" class="form-select form-select-sm" asp-items="Model.PropertyList" required><option value="">-- Select property --</option></select>
                     }
-                    <span asp-validation-for="NewEntry.SiteId" class="text-danger small"></span></div>
+                    <span asp-validation-for="NewEntry.PropertyId" class="text-danger small"></span></div>
             </div>
             @* Host / person visited: two linked dropdowns (by name or by position) fed from the admin Staff Directory, plus "Other". *@
             <div class="row g-2 mb-2" id="hostPicker">
@@ -78,7 +78,7 @@
                     <div class="small text-warning mt-1 d-none" id="hostPosHint"></div></div>
                 <div class="col-12 col-md-4">
                     <div class="host-office d-none" id="hostOfficeBox"><div class="lbl" style="color:#93c5fd">Direct visitor to</div><div class="office" id="hostOfficeText"></div><div class="who" id="hostWhoText"></div></div>
-                    @if (Model.Hosts.Count == 0) { <div class="small text-muted mt-3">No staff directory entries for your site yet; use Other. Admins add hosts under Admin &gt; Staff Directory.</div> }
+                    @if (Model.Hosts.Count == 0) { <div class="small text-muted mt-3">No staff directory entries for your property yet; use Other. Admins add hosts under Admin &gt; Staff Directory.</div> }
                 </div>
             </div>
             <div class="row g-2 mb-2 d-none" id="hostManual">
@@ -92,13 +92,13 @@
                     <input asp-for="NewEntry.HostEmail" id="HostEmailInput" type="email" class="form-control form-control-sm" maxlength="256" placeholder="name@example.com" />
                     <span asp-validation-for="NewEntry.HostEmail" class="text-danger small"></span></div>
                 <div class="col-12 col-md-8">
-                    <button type="button" id="sendHostEmailBtn" class="btn btn-sm btn-info" disabled title="Fill in visitor name, site and host first"><i class="bi bi-envelope me-1"></i>Send email to host</button>
+                    <button type="button" id="sendHostEmailBtn" class="btn btn-sm btn-info" disabled title="Fill in visitor name, property and host first"><i class="bi bi-envelope me-1"></i>Send email to host</button>
                     <span id="hostEmailStatus" class="small ms-2 text-muted">The host must be emailed before the visitor can be logged.</span>
                     <input type="hidden" name="NotifyToken" id="NotifyTokenInput" value="@Model.NotifyToken" />
                 </div>
             </div>
             <div class="row g-2 mb-2">
-                <div class="col-12 col-md-8"><label class="lbl">Purpose of visit *</label><input asp-for="NewEntry.Purpose" class="form-control form-control-sm" maxlength="300" placeholder="e.g. Meeting, Delivery, Site Inspection" required /><span asp-validation-for="NewEntry.Purpose" class="text-danger small"></span></div>
+                <div class="col-12 col-md-8"><label class="lbl">Purpose of visit *</label><input asp-for="NewEntry.Purpose" class="form-control form-control-sm" maxlength="300" placeholder="e.g. Meeting, Delivery, Property Inspection" required /><span asp-validation-for="NewEntry.Purpose" class="text-danger small"></span></div>
                 <div class="col-12 col-md-4"><label class="lbl">Vehicle reg <span class="text-muted">(optional)</span></label><input asp-for="NewEntry.VehicleReg" class="form-control form-control-sm" maxlength="20" placeholder="e.g. KDA 123X" /><span asp-validation-for="NewEntry.VehicleReg" class="text-danger small"></span></div>
             </div>
             <div class="row g-2 mb-2">
@@ -119,7 +119,7 @@
 
 <div class="panel">
     <div class="panel-hdr d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <span><i class="bi bi-people me-1"></i>@(User.IsInRole("Guard") ? "Active Visitors On Site" : "Visitor Records") <span class="text-muted">(@Model.Entries.Count)</span></span>
+        <span><i class="bi bi-people me-1"></i>@(User.IsInRole("Guard") ? "Active Visitors On Property" : "Visitor Records") <span class="text-muted">(@Model.Entries.Count)</span></span>
         @if (User.IsInRole("Guard"))
         {
             <form method="get" class="d-flex gap-1 flex-wrap">
@@ -150,7 +150,7 @@
                     <th>ID / Passport</th>
                     <th>Phone</th>
                     <th>Host</th>
-                    <th>Site</th>
+                    <th>Property</th>
                     <th>Purpose</th>
                     <th>Vehicle</th>
                     <th>Time In (EAT)</th>
@@ -186,11 +186,11 @@
                                 </form>
                             }
                         </td>
-                        <td>@(v.Site?.Name ?? "-")</td>
+                        <td>@(v.Property?.Name ?? "-")</td>
                         <td>@v.Purpose</td>
                         <td>@(v.VehicleReg ?? "-")</td>
                         <td>@v.TimeIn.ToString("dd MMM yyyy HH:mm")</td>
-                        <td>@if (v.TimeOut.HasValue) { <span class="badge-out">Out @v.TimeOut.Value.ToString("dd MMM HH:mm")</span> } else { <span class="badge-in">On Site</span> }</td>
+                        <td>@if (v.TimeOut.HasValue) { <span class="badge-out">Out @v.TimeOut.Value.ToString("dd MMM HH:mm")</span> } else { <span class="badge-in">On Property</span> }</td>
                         <td class="text-end">
                             @if (!v.TimeOut.HasValue)
                             {
@@ -220,20 +220,20 @@
         (function () {
             const hosts = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Hosts, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
             const nameSel = document.getElementById('hostNameSel'), posSel = document.getElementById('hostPosSel');
-            const idInput = document.getElementById('HostStaffIdInput'), siteSel = document.getElementById('NewEntry_SiteId');
+            const idInput = document.getElementById('HostStaffIdInput'), propertySel = document.getElementById('NewEntry_PropertyId');
             const manual = document.getElementById('hostManual'), manualName = document.getElementById('HostNameInput');
             const box = document.getElementById('hostOfficeBox'), officeText = document.getElementById('hostOfficeText'), whoText = document.getElementById('hostWhoText');
             const hint = document.getElementById('hostPosHint');
             if (!nameSel) return;
             const OTHER = 'other';
             const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
-            const siteZones = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.SiteZones.ToDictionary(k => k.Key.ToString(), k => k.Value)));
-            // At a site: staff linked to that site, staff linked to the site's zone (no site), and org-wide staff.
-            const forSite = () => {
-                const s = parseInt(siteSel && siteSel.value);
+            const propertyZones = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PropertyZones.ToDictionary(k => k.Key.ToString(), k => k.Value)));
+            // At a property: staff linked to that property, staff linked to the property's zone (no property), and org-wide staff.
+            const forProperty = () => {
+                const s = parseInt(propertySel && propertySel.value);
                 if (!s) return hosts;
-                const z = siteZones[String(s)] ?? null;
-                return hosts.filter(h => h.siteId != null ? h.siteId === s : (h.zoneId == null || h.zoneId === z));
+                const z = propertyZones[String(s)] ?? null;
+                return hosts.filter(h => h.propertyId != null ? h.propertyId === s : (h.zoneId == null || h.zoneId === z));
             };
 
             function fillNames(list, selectedId) {
@@ -244,7 +244,7 @@
                 nameSel.value = selectedId != null ? String(selectedId) : '';
             }
             function fillPositions(selected) {
-                const ps = [...new Set(forSite().map(h => h.position))].sort((a, b) => a.localeCompare(b));
+                const ps = [...new Set(forProperty().map(h => h.position))].sort((a, b) => a.localeCompare(b));
                 posSel.innerHTML = '';
                 posSel.appendChild(opt('', '-- Any position --'));
                 ps.forEach(p => posSel.appendChild(opt(p, p)));
@@ -275,18 +275,18 @@
             posSel.addEventListener('change', () => {
                 setManual(false);
                 const p = posSel.value;
-                const list = p ? forSite().filter(h => h.position === p) : forSite();
+                const list = p ? forProperty().filter(h => h.position === p) : forProperty();
                 fillNames(list, list.length === 1 && p ? list[0].id : null);
                 show(list.length === 1 && p ? list[0] : null);
                 if (p && list.length > 1) { hint.textContent = list.length + ' people are ' + p + ' - choose the right name.'; hint.classList.remove('d-none'); }
                 else hint.classList.add('d-none');
             });
-            if (siteSel) siteSel.addEventListener('change', () => { fillPositions(''); fillNames(forSite(), null); show(null); hint.classList.add('d-none'); });
+            if (propertySel) propertySel.addEventListener('change', () => { fillPositions(''); fillNames(forProperty(), null); show(null); hint.classList.add('d-none'); });
 
             // Initial state (also restores the selection after a validation error).
             const pre = hosts.find(x => String(x.id) === idInput.value);
             fillPositions(pre ? pre.position : '');
-            fillNames(forSite(), pre ? pre.id : null);
+            fillNames(forProperty(), pre ? pre.id : null);
             if (pre) show(pre);
             else if ((manualName && manualName.value) || hosts.length === 0) { nameSel.value = OTHER; setManual(true); }
 
@@ -310,16 +310,16 @@
                 if (emailInput) emailInput.required = ne;
                 const hostOk = nameSel.value === OTHER ? !!(manualName && manualName.value.trim()) : !!currentHost();
                 const emailOk = !ne || (emailInput && emailInput.value.trim() && emailInput.checkValidity());
-                const ready = !!(visitorName && visitorName.value.trim()) && !!(siteSel && siteSel.value) && hostOk && emailOk;
+                const ready = !!(visitorName && visitorName.value.trim()) && !!(propertySel && propertySel.value) && hostOk && emailOk;
                 sendBtn.disabled = !ready;
-                sendBtn.title = ready ? 'Email the host about this visitor' : 'Fill in visitor name, site and host' + (ne ? ' (and host email)' : '') + ' first';
+                sendBtn.title = ready ? 'Email the host about this visitor' : 'Fill in visitor name, property and host' + (ne ? ' (and host email)' : '') + ' first';
                 logBtn.disabled = !tokenInput.value;
             }
             function invalidate() {
                 if (tokenInput.value) { tokenInput.value = ''; setStatus('Details changed after the email was sent - send the email to the host again.', 'text-warning'); }
                 refresh();
             }
-            [visitorName, siteSel, nameSel, posSel, manualName, emailInput,
+            [visitorName, propertySel, nameSel, posSel, manualName, emailInput,
              document.getElementById('NewEntry_Company'), document.getElementById('NewEntry_Purpose')]
                 .filter(Boolean).forEach(el => { el.addEventListener('input', invalidate); el.addEventListener('change', invalidate); });
 

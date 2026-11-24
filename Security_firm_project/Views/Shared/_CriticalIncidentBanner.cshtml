@@ -12,8 +12,8 @@
         try
         {
             await IncidentVerification.CheckOverdueAsync(CbDb, CbEmail, CbLog.CreateLogger("CriticalIncidents"), cbOrg);
-            cbList = await CbDb.DigitalOB.Include(o => o.Site)
-                .Where(o => o.Site != null && o.Site.OrganizationId == cbOrg && o.Priority == CriticalIncidents.Critical && o.Status != "Resolved"
+            cbList = await CbDb.DigitalOB.Include(o => o.Property)
+                .Where(o => o.Property != null && o.Property.OrganizationId == cbOrg && o.Priority == CriticalIncidents.Critical && o.Status != "Resolved"
                          && (o.AcknowledgedAt == null || o.CriticalEscalatedAt != null))
                 .OrderByDescending(o => o.CriticalEscalatedAt != null).ThenBy(o => o.Timestamp).Take(20).ToListAsync();
         }
@@ -29,7 +29,7 @@
             @foreach (var c in cbList)
             {
                 <li class="mb-1">
-                    <a class="alert-link" href="@CriticalIncidents.DetailLink(c.Id)">OB #@c.Id</a> &middot; @c.Site?.Name &middot; @EmergencyExitService.Eat(c.Timestamp) &middot; @EmergencyExitService.Trunc(c.Description ?? "", 90)
+                    <a class="alert-link" href="@CriticalIncidents.DetailLink(c.Id)">OB #@c.Id</a> &middot; @c.Property?.Name &middot; @EmergencyExitService.Eat(c.Timestamp) &middot; @EmergencyExitService.Trunc(c.Description ?? "", 90)
                     @if (c.CriticalEscalatedAt != null) { <span class="badge bg-dark ms-1">ESCALATED @EmergencyExitService.Eat(c.CriticalEscalatedAt, "HH:mm")</span> }
                     @if (c.AcknowledgedAt == null)
                     {

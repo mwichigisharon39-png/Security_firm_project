@@ -6,7 +6,7 @@
 }
 <div class="container-fluid py-3">
     <h4 class="mb-1"><i class="bi bi-patch-check me-2"></i>Verify resolved incidents</h4>
-    <p class="text-muted small mb-3">Resolved incidents must be checked by a supervisor covering the site or an admin (not the person who resolved them) within 24 hours. Overdue items are red.</p>
+    <p class="text-muted small mb-3">Resolved incidents must be checked by a supervisor covering the property or an admin (not the person who resolved them) within 24 hours. Overdue items are red.</p>
     @if (!string.IsNullOrEmpty(Model.StatusMessage))
     {
         <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2">@Model.StatusMessage</div>
@@ -22,14 +22,14 @@
         {
             <div class="table-responsive">
                 <table class="table table-sm align-middle">
-                    <thead><tr><th>OB</th><th>Site</th><th>Incident</th><th>Resolved</th><th>Resolution</th><th>Verification</th></tr></thead>
+                    <thead><tr><th>OB</th><th>Property</th><th>Incident</th><th>Resolved</th><th>Resolution</th><th>Verification</th></tr></thead>
                     <tbody>
                         @foreach (var e in Model.Awaiting)
                         {
                             var overdue = IncidentVerification.IsOverdue(e);
                             <tr id="ob-@e.Id" class="@(overdue ? "table-danger" : "")">
                                 <td><b>#@e.Id</b><div><span class="badge @(e.Priority is "High" or "Critical" ? "bg-danger" : e.Priority == "Medium" ? "bg-warning text-dark" : "bg-secondary")">@e.Priority</span></div></td>
-                                <td>@e.Site?.Name</td>
+                                <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(e.Property)" /></td>
                                 <td style="max-width:320px;"><div class="small text-muted">@e.EntryType / @e.IncidentType</div>@e.Description</td>
                                 <td class="small" style="white-space:nowrap;">@EmergencyExitService.Eat(e.ResolvedAt)<div>by @e.ResolvedBy</div><div class="@(overdue ? "text-danger fw-semibold" : "text-muted")">due @EmergencyExitService.Eat(e.FollowUpDueAt)</div></td>
                                 <td class="small" style="max-width:260px;">@(e.ResolutionNotes ?? e.GuardResolutionNote)</td>
@@ -52,13 +52,13 @@
         {
             <div class="table-responsive">
                 <table class="table table-sm align-middle">
-                    <thead><tr><th>OB</th><th>Site</th><th>Incident</th><th>Resolved by</th><th>Result</th></tr></thead>
+                    <thead><tr><th>OB</th><th>Property</th><th>Incident</th><th>Resolved by</th><th>Result</th></tr></thead>
                     <tbody>
                         @foreach (var e in Model.Recent)
                         {
                             <tr id="ob-@e.Id">
                                 <td><b>#@e.Id</b></td>
-                                <td>@e.Site?.Name</td>
+                                <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(e.Property)" /></td>
                                 <td style="max-width:320px;" class="small">@e.Description</td>
                                 <td class="small">@e.ResolvedBy</td>
                                 <td><partial name="_IncidentVerification" model="e" /></td>

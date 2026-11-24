@@ -1,0 +1,10 @@
+@model Security_firm_project.Services.SupervisorEditVm
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Edit supervisor";
+}
+<p class="mb-1" style="font-size:.8rem;"><a href="/Ops/Supervisors" class="ops-muted">Supervisors</a> <span class="ops-muted">›</span> @Model.DisplayName</p>
+<h1 class="mb-3">Edit @Model.DisplayName</h1>
+<div class="ops-card" style="max-width:820px;">
+    <partial name="~/Views/Shared/_SupervisorEditForm.cshtml" model="Model" />
+</div>

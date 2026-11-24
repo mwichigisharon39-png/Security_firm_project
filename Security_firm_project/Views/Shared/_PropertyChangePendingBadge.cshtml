@@ -1,0 +1,6 @@
+@inject Security_firm_project.Data.Security_firm_projectContext ScDb
+@{ var scPending = Security_firm_project.Services.PropertyChangePending.Count(ScDb, User); }
+@if (scPending > 0)
+{
+    <span class="badge rounded-pill bg-warning text-dark ms-1" title="Pending property change requests" data-site-change-pending="@scPending">@scPending</span>
+}

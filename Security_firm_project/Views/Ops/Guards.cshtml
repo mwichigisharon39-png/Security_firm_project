@@ -1,47 +1,134 @@
-﻿@model List<Security_firm_project.Controllers.OpsGuardRow>
+@model List<Security_firm_project.Controllers.OpsGuardRow>
+@using Security_firm_project.Services
 @{
     Layout = "_OpsLayout";
     ViewData["Title"] = "Guards";
+    var props = (List<(int Id, string Name)>)ViewBag.Properties;
+    var filter = (string?)ViewBag.PropertyFilter;
 }
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
     <div>
         <h1>Guards</h1>
-        <p class="ops-sub mb-0">Status is based on an open check-in. Assign shifts on the roster.</p>
+        <p class="ops-sub mb-0">Status is based on an open check-in. Allocate guards to a property here; assign shifts on the roster.</p>
     </div>
     <a class="ops-btn" href="/Ops/Users/Create"><i class="bi bi-person-plus"></i> Add user</a>
 </div>
 <form method="get" class="ops-filters">
     <div>
         <label class="form-label" for="q">Search</label>
-        <input class="form-control" name="q" id="q" value="@ViewBag.Query" placeholder="Name, work ID, site, phone" />
+        <input class="form-control" name="q" id="q" value="@ViewBag.Query" placeholder="Name, work ID, property, phone" />
     </div>
-    <button type="submit" class="ops-btn">Search</button>
+    <div>
+        <label class="form-label" for="propertyId">Property</label>
+        <select class="form-select" name="propertyId" id="propertyId">
+            <option value="">All properties</option>
+            <option value="0" selected="@(filter == "0")">Unallocated</option>
+            @foreach (var p in props) { <option value="@p.Id" selected="@(filter == p.Id.ToString())">@p.Name</option> }
+        </select>
+    </div>
+    <button type="submit" class="ops-btn">Filter</button>
 </form>
+
+<form method="post" action="/Ops/Guards/Allocate" id="bulkForm" class="d-flex flex-wrap align-items-end gap-2 mb-2">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="q" value="@ViewBag.Query" />
+    <input type="hidden" name="filter" value="@filter" />
+    <div>
+        <label class="form-label mb-1" for="bulkProperty">Allocate selected guards to</label>
+        <select class="form-select" name="propertyId" id="bulkProperty" required>
+            <option value="">-- Choose property --</option>
+            <option value="0">Unallocated (remove allocation)</option>
+            @foreach (var p in props) { <option value="@p.Id">@p.Name</option> }
+        </select>
+    </div>
+    <button type="submit" class="ops-btn" id="bulkBtn" disabled><i class="bi bi-building-check"></i> Allocate selected</button>
+    <span class="ops-muted small" id="bulkCount"></span>
+</form>
+
 <div class="ops-card">
     <table class="ops-table">
-        <thead><tr><th>Guard</th><th>Work ID</th><th>Assigned site</th><th>Status</th><th>On duty at</th></tr></thead>
+        <thead><tr><th style="width:32px;"><input type="checkbox" id="selAll" aria-label="Select all" /></th><th>Guard</th><th>Work ID</th><th>Property</th><th>Status</th><th>On duty at</th></tr></thead>
         <tbody>
         @if (Model.Count == 0)
         {
-            <tr><td colspan="5" class="ops-muted">No guards found.</td></tr>
+            <tr><td colspan="6" class="ops-muted">No guards found.</td></tr>
         }
         @foreach (var g in Model)
         {
+            var gname = g.User.Username ?? g.User.Email ?? ("#" + g.User.Id);
+            var home = PropertyAllocation.HomeName(g.User);
             <tr>
+                <td><input type="checkbox" class="guard-sel" form="bulkForm" name="guardUserIds" value="@g.User.Id" aria-label="Select @gname" /></td>
                 <td>
-                    <div>@(g.User.Username ?? g.User.Email)</div>
+                    <div>@gname</div>
                     <div class="ops-muted" style="font-size:.75rem;">@g.User.PhoneNumber</div>
                 </td>
-                <td>@(g.User.WorkId ?? "â€”")</td>
-                <td>@(g.User.AssignedSite ?? "â€”")</td>
+                <td>@(g.User.WorkId ?? "—")</td>
+                <td class="text-nowrap">
+                    @if (home != null) { <span>@home</span> } else { <span class="ops-badge off">Unallocated</span> }
+                    <button type="button" class="ops-btn-ghost small ms-1 alloc-btn" data-bs-toggle="modal" data-bs-target="#allocModal"
+                            data-guard-id="@g.User.Id" data-guard-name="@gname" data-property-id="@(g.User.AssignedPropertyId?.ToString() ?? "0")">Allocate</button>
+                </td>
                 <td>
                     @if (g.OnDuty) { <span class="ops-badge on">On duty</span> }
                     else { <span class="ops-badge off">Off duty</span> }
                 </td>
-                <td>@(g.OnDuty ? (g.DutySiteName ?? "â€”") : "â€”")</td>
+                <td>@(g.OnDuty ? (g.DutyPropertyName ?? "—") : "—")</td>
             </tr>
         }
         </tbody>
     </table>
 </div>
 
+<div class="modal fade" id="allocModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="post" action="/Ops/Guards/Allocate">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="q" value="@ViewBag.Query" />
+                <input type="hidden" name="filter" value="@filter" />
+                <input type="hidden" name="guardUserIds" id="allocGuardId" value="" />
+                <div class="modal-header">
+                    <h5 class="modal-title">Allocate <span id="allocGuardName"></span> to a property</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label" for="allocProperty">Property</label>
+                    <select class="form-select" name="propertyId" id="allocProperty">
+                        <option value="0">Unallocated (remove allocation)</option>
+                        @foreach (var p in props) { <option value="@p.Id">@p.Name</option> }
+                    </select>
+                    <div class="form-text">The guard is notified. Check-in, roster expectations, patrols and incident assignment use this property.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    (function () {
+        var sels = Array.prototype.slice.call(document.querySelectorAll('.guard-sel'));
+        var all = document.getElementById('selAll'), btn = document.getElementById('bulkBtn'), cnt = document.getElementById('bulkCount');
+        function refresh() {
+            var n = sels.filter(function (c) { return c.checked; }).length;
+            btn.disabled = n === 0; cnt.textContent = n ? n + ' selected' : '';
+            if (all) all.checked = n > 0 && n === sels.length;
+        }
+        sels.forEach(function (c) { c.addEventListener('change', refresh); });
+        if (all) all.addEventListener('change', function () { sels.forEach(function (c) { c.checked = all.checked; }); refresh(); });
+        var modal = document.getElementById('allocModal');
+        modal.addEventListener('show.bs.modal', function (ev) {
+            var b = ev.relatedTarget; if (!b) return;
+            document.getElementById('allocGuardId').value = b.getAttribute('data-guard-id');
+            document.getElementById('allocGuardName').textContent = b.getAttribute('data-guard-name');
+            document.getElementById('allocProperty').value = b.getAttribute('data-property-id') || '0';
+        });
+        refresh();
+    })();
+</script>
+}

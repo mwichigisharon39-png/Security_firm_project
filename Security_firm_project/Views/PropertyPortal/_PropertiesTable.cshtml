@@ -1,0 +1,27 @@
+@model List<Security_firm_project.Controllers.PropertyPropertyCoverage>
+@if (Model.Count == 0)
+{
+    
+}
+else
+{
+    <div class="table-responsive">
+        <table class="ops-table">
+            <thead><tr><th>Property</th><th>Address</th><th>Guards needed (day / night)</th><th>On duty now</th><th>Check-ins today</th><th>Open incidents</th></tr></thead>
+            <tbody>
+                @foreach (var c in Model)
+                {
+                    var need = PropertyPortal.IsDayNow() ? c.Property.DayGuardsRequired : c.Property.NightGuardsRequired;
+                    <tr>
+                        <td>@c.Property.Name</td>
+                        <td>@c.Property.Address</td>
+                        <td>@c.Property.DayGuardsRequired / @c.Property.NightGuardsRequired</td>
+                        <td><span class="ops-badge @(c.OnDutyNow >= need && need > 0 ? "covered" : c.OnDutyNow > 0 ? "short" : need > 0 ? "uncovered" : "resolved")">@c.OnDutyNow</span></td>
+                        <td>@c.CheckInsToday</td>
+                        <td>@c.OpenIncidents</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

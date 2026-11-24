@@ -1,8 +1,9 @@
 ﻿@using Security_firm_project.Models
 @using Security_firm_project.Controllers
+@using Security_firm_project.Services
 @{
     ViewData["Title"] = "Admin - Add Client";
-    var sites = ViewBag.AvailableSites as List<Security_firm_project.Models.Site> ?? new();
+    var properties = ViewBag.AvailableProperties as List<Security_firm_project.Models.Property> ?? new();
     var zones = ViewBag.AvailableZones as List<Security_firm_project.Models.Zone> ?? new();
     var regions = ViewBag.AvailableRegions as List<Security_firm_project.Models.Region> ?? new();
     var pending = ViewBag.PendingInvitations as List<ClientInvitation> ?? new();
@@ -122,16 +123,16 @@
                             <option value="0">Standalone (no zone)</option>
                             @foreach (var z in zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
                         </select>
-                        <label class="form-label">Pre-select site <span class="text-muted">(optional)</span></label>
-                        <select name="siteId" data-cascade="site" data-cascade-group="ac-invite" class="form-select">
+                        <label class="form-label">Pre-select property <span class="text-muted">(optional)</span></label>
+                        <select name="propertyId" data-cascade="property" data-cascade-group="ac-invite" class="form-select">
                             <option value="">— Let client choose —</option>
-                            @foreach (var s in sites)
+                            @foreach (var s in properties)
                             {
                                 <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))">@s.Name</option>
                             }
                         </select>
                         </div>
-                        <div class="form-text">The client confirms it (or picks another free site of your company) when registering.</div>
+                        <div class="form-text">The client confirms it (or picks another free property of your company) when registering.</div>
                     </div>
                     <button type="submit" class="btn btn-primary w-100">
                         <i class="bi bi-envelope-plus me-1"></i>Send Invitation
@@ -155,8 +156,8 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Temporary password <span class="text-muted fw-normal">(optional)</span></label>
-                        <input type="password" name="temporaryPassword" class="form-control" autocomplete="new-password" placeholder="Leave blank to email a set-password link" />
-                        <p class="text-muted small mb-0 mt-1"><i class="bi bi-shield-lock me-1"></i>If you set a temporary password, the client must change it on first login. If blank, they get a "Set your password" e-mail (link valid 72 hours) and choose their own.</p>
+                        <input type="password" name="temporaryPassword" class="form-control" value="@PasswordPolicy.SharedDefault" autocomplete="new-password" />
+                        <p class="text-muted small mb-0 mt-1"><i class="bi bi-shield-lock me-1"></i>Filled in for every new client. They must change it the first time they sign in. You can type a different password before saving.</p>
                     </div>
                     <div class="mb-3">
                         <div data-cascade-group="ac-manual">
@@ -172,10 +173,10 @@
                             <option value="0">Standalone (no zone)</option>
                             @foreach (var z in zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
                         </select>
-                        <label class="form-label">Assign Site (Optional)</label>
-                        <select name="assignedSite" data-cascade="site" data-cascade-group="ac-manual" class="form-select">
-                            <option value="">— No site —</option>
-                            @foreach (var s in sites)
+                        <label class="form-label">Assign Property (Optional)</label>
+                        <select name="assignedProperty" data-cascade="property" data-cascade-group="ac-manual" class="form-select">
+                            <option value="">— No property —</option>
+                            @foreach (var s in properties)
                             {
                                 <option value="@s.Name" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))">@s.Name</option>
                             }
@@ -191,7 +192,7 @@
                             <label class="form-label"><i class="bi bi-moon-stars me-1"></i>Night guards</label>
                             <input type="number" name="nightGuardsRequired" class="form-control" min="0" max="50" step="1" value="1" />
                         </div>
-                        <div class="col-12 form-text">Applied to the assigned site (ignored when no site is chosen).</div>
+                        <div class="col-12 form-text">Applied to the assigned property (ignored when no property is chosen).</div>
                     </div>
                     <button type="submit" class="btn btn-success w-100">
                         <i class="bi bi-person-check me-1"></i>Create Client

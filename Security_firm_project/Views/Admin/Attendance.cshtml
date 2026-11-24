@@ -2,12 +2,12 @@
 @using Security_firm_project.Models
 @{
     ViewData["Title"] = "Admin - Attendance";
-    var allSites         = ViewBag.Sites as List<Security_firm_project.Models.Site> ?? new();
+    var allProperties         = ViewBag.Properties as List<Security_firm_project.Models.Property> ?? new();
     string guardFilter   = ViewBag.GuardFilter ?? "";
-    int? siteFilter      = ViewBag.SiteFilter as int?;
+    int? propertyFilter      = ViewBag.PropertyFilter as int?;
     string dateFilter    = ViewBag.DateFilter ?? "";
     string svFilter      = ViewBag.SvFilter ?? "";
-    int? svSiteFilter    = ViewBag.SvSiteFilter as int?;
+    int? svPropertyFilter    = ViewBag.SvPropertyFilter as int?;
     string svDateFilter  = ViewBag.SvDateFilter ?? "";
     string activeInner   = ViewBag.AttendanceTab ?? "guards";
     var supervisorVisits = ViewBag.SupervisorVisits as List<Security_firm_project.Models.SupervisorVisit> ?? new();
@@ -108,12 +108,12 @@
                                value="@guardFilter" placeholder="guard@security.com" />
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">Site</label>
-                        <select name="siteFilter" class="form-select">
-                            <option value="">All Sites</option>
-                            @foreach (var s in allSites)
+                        <label class="form-label">Property</label>
+                        <select name="propertyFilter" class="form-select">
+                            <option value="">All Properties</option>
+                            @foreach (var s in allProperties)
                             {
-                                <option value="@s.Id" selected="@(siteFilter == s.Id)">@s.Name</option>
+                                <option value="@s.Id" selected="@(propertyFilter == s.Id)">@s.Name</option>
                             }
                         </select>
                     </div>
@@ -150,14 +150,14 @@
                         <thead>
                             <tr>
                                 <th>Guard</th>
-                                <th>Site</th>
+                                <th>Property</th>
                                 <th>Time In</th>
                                 <th>Time Out</th>
                                 <th>Shift</th>
                                 <th>Geofence Zone</th>
-                                <th>Site Radius</th>
+                                <th>Property Radius</th>
                                 <th>Location</th>
-                                <th>Site Verification Photo</th>
+                                <th>Property Verification Photo</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -165,7 +165,7 @@
                             {
                                 <tr>
                                     <td><i class="bi bi-person me-1"></i>@a.GuardId</td>
-                                    <td>@(a.Site?.Name ?? "â€”")</td>
+                                    <td>@(a.Property?.Name ?? "â€”")</td>
                                     <td>@a.Timestamp.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
                                     <td>
                                         @if (a.CheckOutTimestamp.HasValue)
@@ -199,7 +199,7 @@
                                                     <span class="badge" style="background:#3a2f00;color:#fbbf24;font-size:.7rem;"><i class="bi bi-hourglass-split me-1"></i>On shift</span>
                                                 }
                                                 <button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 btn-close-shift" style="font-size:.68rem;"
-                                                        data-id="@a.Id" data-guard="@a.GuardId" data-site="@(a.Site?.Name ?? "")"
+                                                        data-id="@a.Id" data-guard="@a.GuardId" data-property="@(a.Property?.Name ?? "")"
                                                         data-checkin="@a.Timestamp.ToLocalTime().ToString("yyyy-MM-ddTHH:mm")"
                                                         data-checkin-label="@a.Timestamp.ToLocalTime().ToString("dd MMM yyyy HH:mm")"
                                                         onclick="openCloseShiftModal(this)">
@@ -229,14 +229,14 @@
                                         }
                                     </td>
                                     <td>
-                                        @if (a.Site != null)
+                                        @if (a.Property != null)
                                         {
                                             <div class="d-flex flex-column gap-1">
                                                 <span class="badge" style="background:#1c3a5e;color:#60a5fa;font-size:.65rem;">
-                                                    <i class="bi bi-circle me-1"></i>@a.Site.GeofenceRadiusMeters m base
+                                                    <i class="bi bi-circle me-1"></i>@a.Property.GeofenceRadiusMeters m base
                                                 </span>
                                                 <span class="badge" style="background:#2d2000;color:#fbbf24;font-size:.65rem;">
-                                                    <i class="bi bi-circle-dotted me-1"></i>+@a.Site.GeofenceBufferMeters m buffer
+                                                    <i class="bi bi-circle-dotted me-1"></i>+@a.Property.GeofenceBufferMeters m buffer
                                                 </span>
                                             </div>
                                         }
@@ -264,7 +264,7 @@
                                                     <button type="button"
                                                             class="btn btn-sm btn-outline-secondary py-0 px-2"
                                                             style="font-size: 0.72rem;"
-                                                            onclick="openGoogleMapsModal('@a.Latitude', '@a.Longitude', '@a.GuardId', '@(a.Site?.Name ?? "Deployment Site")')"
+                                                            onclick="openGoogleMapsModal('@a.Latitude', '@a.Longitude', '@a.GuardId', '@(a.Property?.Name ?? "Deployment Property")')"
                                                             title="Preview Map">
                                                         <i class="bi bi-map"></i>
                                                     </button>
@@ -277,7 +277,7 @@
                                             var photoUrl = a.PhotoPath;
                                             var photoOk = !string.IsNullOrWhiteSpace(photoUrl);
                                             var photoSrc = photoOk ? $"{photoUrl}?v={a.Id}-{a.Timestamp.Ticks}" : null;
-                                            var siteJs = (a.Site?.Name ?? "Site").Replace("\\", "\\\\").Replace("'", "\\'");
+                                            var propertyJs = (a.Property?.Name ?? "Property").Replace("\\", "\\\\").Replace("'", "\\'");
                                             var guardJs = (a.GuardId ?? "").Replace("\\", "\\\\").Replace("'", "\\'");
                                             var timeJs = a.Timestamp.ToLocalTime().ToString("dd MMM yyyy HH:mm");
                                         }
@@ -286,7 +286,7 @@
                                             <div class="d-flex align-items-center gap-1 flex-wrap">
                                                 <button type="button"
                                                         class="btn btn-sm btn-outline-primary py-0 px-2 d-inline-flex align-items-center gap-1"
-                                                        onclick="viewAdminPhoto('@photoSrc','@siteJs','@guardJs','@timeJs')">
+                                                        onclick="viewAdminPhoto('@photoSrc','@propertyJs','@guardJs','@timeJs')">
                                                     <img src="@photoSrc" alt="Photo"
                                                          class="admin-att-photo-thumb"
                                                          style="width:28px;height:28px;object-fit:cover;border-radius:4px;border:1px solid #334155;background:#0f172a;"
@@ -299,6 +299,10 @@
                                                     <i class="bi bi-box-arrow-up-right"></i>
                                                 </a>
                                             </div>
+                                        }
+                                        else if (a.PhotoRemoved)
+                                        {
+                                            <span class="badge" style="background:#1e293b; color:#94a3b8; border:1px solid #334155; font-size:0.7rem;">Photo removed after the retention period.</span>
                                         }
                                         else
                                         {
@@ -332,12 +336,12 @@
                                value="@svFilter" placeholder="supervisor@security.com" />
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">Site</label>
-                        <select name="svSiteFilter" class="form-select">
-                            <option value="">All Sites</option>
-                            @foreach (var s in allSites)
+                        <label class="form-label">Property</label>
+                        <select name="svPropertyFilter" class="form-select">
+                            <option value="">All Properties</option>
+                            @foreach (var s in allProperties)
                             {
-                                <option value="@s.Id" selected="@(svSiteFilter == s.Id)">@s.Name</option>
+                                <option value="@s.Id" selected="@(svPropertyFilter == s.Id)">@s.Name</option>
                             }
                         </select>
                     </div>
@@ -355,7 +359,7 @@
 
     <div class="card">
         <div class="card-header">
-            <i class="bi bi-person-badge me-2"></i>Supervisor Site Visit Records
+            <i class="bi bi-person-badge me-2"></i>Supervisor Property Visit Records
             <span class="badge bg-primary ms-2">@supervisorVisits.Count</span>
             @if (supervisorVisits.Count == 200)
             {
@@ -374,10 +378,10 @@
                         <thead>
                             <tr>
                                 <th>Supervisor</th>
-                                <th>Site</th>
+                                <th>Property</th>
                                 <th>Visit Time</th>
                                 <th>Guards on Duty</th>
-                                <th>Site Condition</th>
+                                <th>Property Condition</th>
                                 <th>Remarks</th>
                             </tr>
                         </thead>
@@ -387,22 +391,22 @@
                                 <tr>
                                     <td><i class="bi bi-person-badge me-1"></i>@v.SupervisorId</td>
                                     <td>
-                                        <div class="fw-semibold text-light">@(v.Site?.Name ?? "â€”")</div>
-                                        @if (v.Site != null && (v.Site.Latitude != 0 || v.Site.Longitude != 0))
+                                        <div class="fw-semibold text-light">@(v.Property?.Name ?? "â€”")</div>
+                                        @if (v.Property != null && (v.Property.Latitude != 0 || v.Property.Longitude != 0))
                                         {
                                             <div class="d-flex align-items-center gap-1 mt-1">
-                                                <a href="https://www.google.com/maps?q=@v.Site.Latitude,@v.Site.Longitude" target="_blank"
+                                                <a href="https://www.google.com/maps?q=@v.Property.Latitude,@v.Property.Longitude" target="_blank"
                                                    class="btn btn-sm btn-outline-info py-0 px-2 d-inline-flex align-items-center gap-1"
-                                                   style="font-size:0.7rem;" title="View Site on Google Maps">
+                                                   style="font-size:0.7rem;" title="View Property on Google Maps">
                                                     <i class="bi bi-geo-alt-fill text-danger"></i>
-                                                    <span>Site Map</span>
+                                                    <span>Property Map</span>
                                                     <i class="bi bi-box-arrow-up-right text-muted ms-1" style="font-size:0.58rem;"></i>
                                                 </a>
                                                 <button type="button"
                                                         class="btn btn-sm btn-outline-secondary py-0 px-2"
                                                         style="font-size:0.7rem;"
-                                                        onclick="openGoogleMapsModal('@v.Site.Latitude', '@v.Site.Longitude', 'Site: @v.Site.Name', '@(v.SupervisorId)')"
-                                                        title="Preview Site on Map">
+                                                        onclick="openGoogleMapsModal('@v.Property.Latitude', '@v.Property.Longitude', 'Property: @v.Property.Name', '@(v.SupervisorId)')"
+                                                        title="Preview Property on Map">
                                                     <i class="bi bi-map"></i>
                                                 </button>
                                             </div>
@@ -415,7 +419,7 @@
                                         </span>
                                     </td>
                                     <td>
-                                        @if (v.IsSiteSatisfactory)
+                                        @if (v.IsPropertySatisfactory)
                                         {
                                             <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Satisfactory</span>
                                         }
@@ -453,7 +457,7 @@
                      style="max-height:420px;object-fit:contain;width:100%;border:1px solid #334155;" />
                 <div class="d-flex justify-content-between align-items-center text-muted small px-2">
                     <div><i class="bi bi-person me-1"></i><strong id="adminPhotoGuard" class="text-light">â€”</strong></div>
-                    <div><i class="bi bi-building me-1"></i><span id="adminPhotoSite" class="text-light">â€”</span></div>
+                    <div><i class="bi bi-building me-1"></i><span id="adminPhotoProperty" class="text-light">â€”</span></div>
                     <div><i class="bi bi-clock me-1"></i><span id="adminPhotoTime" class="text-light">â€”</span></div>
                 </div>
             </div>
@@ -499,7 +503,7 @@
         document.getElementById('tab-supervisors-btn').classList.toggle('active', tab === 'supervisors');
     }
 
-    function viewAdminPhoto(url, site, guard, time) {
+    function viewAdminPhoto(url, property, guard, time) {
         var img = document.getElementById('adminPhotoImg');
         var err = document.getElementById('adminPhotoError');
         if (err) err.style.display = 'none';
@@ -513,15 +517,15 @@
         };
         if (url) { img.style.display = ''; img.src = url; }
         else { img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; img.style.display = 'none'; }
-        document.getElementById('adminPhotoSite').textContent     = site || 'â€”';
+        document.getElementById('adminPhotoProperty').textContent     = property || 'â€”';
         document.getElementById('adminPhotoGuard').textContent    = guard || 'â€”';
         document.getElementById('adminPhotoTime').textContent     = time || 'â€”';
         new bootstrap.Modal(document.getElementById('adminPhotoModal')).show();
     }
 
-    function openGoogleMapsModal(lat, lng, guardId, site) {
+    function openGoogleMapsModal(lat, lng, guardId, property) {
         const url = `https://maps.google.com/maps?q=${lat},${lng}&output=embed`;
-        document.getElementById('mapsModalTitle').textContent = `${guardId} â€” ${site}`;
+        document.getElementById('mapsModalTitle').textContent = `${guardId} â€” ${property}`;
         document.getElementById('mapsModalFrame').src = url;
         document.getElementById('mapsModalOpenLink').href = `https://www.google.com/maps?q=${lat},${lng}`;
         new bootstrap.Modal(document.getElementById('mapsPreviewModal')).show();
@@ -540,7 +544,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" style="font-size:.85rem;">
-                <div class="mb-2"><span class="text-muted">Guard:</span> <strong id="closeShiftGuard"></strong> <span class="text-muted ms-2">Site:</span> <strong id="closeShiftSite"></strong></div>
+                <div class="mb-2"><span class="text-muted">Guard:</span> <strong id="closeShiftGuard"></strong> <span class="text-muted ms-2">Property:</span> <strong id="closeShiftProperty"></strong></div>
                 <div class="mb-3"><span class="text-muted">Checked in:</span> <strong id="closeShiftCheckIn"></strong></div>
                 <label class="form-label" for="closeShiftTime">Check-out time</label>
                 <input type="datetime-local" class="form-control form-control-sm mb-1" name="checkOutTime" id="closeShiftTime" required />
@@ -568,7 +572,7 @@
     function openCloseShiftModal(btn) {
         document.getElementById('closeShiftId').value = btn.dataset.id;
         document.getElementById('closeShiftGuard').textContent = btn.dataset.guard || '';
-        document.getElementById('closeShiftSite').textContent = btn.dataset.site || '-';
+        document.getElementById('closeShiftProperty').textContent = btn.dataset.property || '-';
         document.getElementById('closeShiftCheckIn').textContent = btn.dataset.checkinLabel || '';
         const t = document.getElementById('closeShiftTime');
         const now = closeShiftLocalNow();

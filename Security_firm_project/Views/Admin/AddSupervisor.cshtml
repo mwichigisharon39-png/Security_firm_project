@@ -2,7 +2,7 @@
 @using Security_firm_project.Services
 @{
     ViewData["Title"] = "Add Supervisor";
-    var sites = ViewBag.AvailableSites as List<Security_firm_project.Models.Site> ?? new();
+    var properties = ViewBag.AvailableProperties as List<Security_firm_project.Models.Property> ?? new();
     var zones = ViewBag.AvailableZones as List<Security_firm_project.Models.Zone> ?? new();
     var regions = ViewBag.AvailableRegions as List<Security_firm_project.Models.Region> ?? new();
 }
@@ -17,7 +17,8 @@
     </div>
     <div class="col-md-6">
         <label class="form-label" for="password">Password</label>
-        <input type="password" class="form-control" id="password" name="password" required autocomplete="new-password" />
+        <input type="password" class="form-control" id="password" name="password" value="@PasswordPolicy.SharedDefault" required autocomplete="new-password" />
+        <div class="form-text">Filled in for every new supervisor. They must change it the first time they sign in.</div>
         <partial name="_PasswordChecklist" model='new PasswordChecklistModel("password")' />
     </div>
     <div class="col-md-6">
@@ -38,10 +39,10 @@
                     <option value="0">Standalone (no zone)</option>
                     @foreach (var z in zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
                 </select>
-                <label class="form-label" for="siteId">Site (optional)</label>
-                <select class="form-select" id="siteId" name="siteId" data-cascade="site" data-cascade-group="addsup">
-                    <option value="">-- No site --</option>
-                    @foreach (var s in sites)
+                <label class="form-label" for="propertyId">Property (optional)</label>
+                <select class="form-select" id="propertyId" name="propertyId" data-cascade="property" data-cascade-group="addsup">
+                    <option value="">-- No property --</option>
+                    @foreach (var s in properties)
                     {
                         <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))">@s.Name</option>
                     }

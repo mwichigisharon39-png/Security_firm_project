@@ -10,7 +10,7 @@
         var cn = User.Identity?.Name ?? "";
         if (dbc != null && cn.Length > 0)
         {
-            scAwait = dbc.SiteChangeRequests.Count(r => r.ClientUserId == cn && r.Status == "Approved");
+            scAwait = dbc.PropertyChangeRequests.Count(r => r.ClientUserId == cn && r.Status == "Approved");
         }
     }
     catch { }
@@ -20,7 +20,7 @@
         var on = key switch
         {
             "dashboard" => path.StartsWith("/client/dashboard") || path == "/client" || path == "/client/index",
-            "sitechange" => path.StartsWith("/client/sitechange"),
+            "propertychange" => path.StartsWith("/client/propertychange"),
             "requirements" => path.StartsWith("/client/guardrequirements"),
             _ => false
         };
@@ -38,8 +38,8 @@
             <a class="admin-side-link @A("dashboard")" href="/Client/Dashboard">
                 <i class="bi bi-speedometer2"></i><span>Dashboard</span>
             </a>
-            <a class="admin-side-link @A("sitechange")" href="/Client/SiteChange">
-                <i class="bi bi-arrow-left-right"></i><span>Site Change</span>@if (scAwait > 0) { <span class="badge bg-success">@scAwait</span> }
+            <a class="admin-side-link @A("propertychange")" href="/Client/PropertyChange">
+                <i class="bi bi-arrow-left-right"></i><span>Property Change</span>@if (scAwait > 0) { <span class="badge bg-success">@scAwait</span> }
             </a>
             <a class="admin-side-link @A("requirements")" href="/Client/GuardRequirements">
                 <i class="bi bi-people"></i><span>Guard Requirements</span>

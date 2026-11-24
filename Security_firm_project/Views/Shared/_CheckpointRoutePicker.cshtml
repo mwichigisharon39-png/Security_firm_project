@@ -1,0 +1,18 @@
+@model List<Security_firm_project.Models.PatrolRoute>
+@* Optional "add to route(s)" picker for the add-checkpoint form: posts routeIds. The checkpoint is added as the last stop. *@
+@if (Model.Count == 0)
+{
+    <div style="color:#6b7280;font-size:.8rem">No routes yet. Create one on the Patrol routes tab, then add this checkpoint to it.</div>
+}
+else
+{
+    <details style="position:relative">
+        <summary style="list-style:none;cursor:pointer;background:#fff;color:#111827;border:1px solid #d1d5db;border-radius:.375rem;padding:.375rem .75rem;min-height:2.35rem">Choose route(s) &#9662;</summary>
+        <div style="position:absolute;z-index:30;left:0;right:0;margin-top:.2rem;background:#fff;border:1px solid #d1d5db;border-radius:.5rem;box-shadow:0 8px 24px rgba(30,41,59,.18);padding:.4rem .6rem;max-height:15rem;overflow:auto">
+            @foreach (var r in Model)
+            {
+                <label style="display:flex;align-items:center;gap:.5rem;padding:.25rem 0;margin:0;color:#111827;font-size:.9rem;cursor:pointer"><input type="checkbox" name="routeIds" value="@r.Id" />@r.Name <span style="color:#6b7280;font-size:.78rem">(@(r.Shift is "Day" or "Night" ? r.Shift : "Any shift")@(r.IsActive ? "" : ", off"))</span></label>
+            }
+        </div>
+    </details>
+}

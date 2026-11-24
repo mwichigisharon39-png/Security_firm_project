@@ -36,7 +36,7 @@ namespace Security_firm_project.Pages.Incidents
         private async Task<(DigitalOB? E, IncidentVerification.Viewer V)> LoadAsync(int id)
         {
             var v = IncidentVerification.GetViewer(_db, User, HttpContext);
-            var e = await _db.DigitalOB.Include(o => o.Site).FirstOrDefaultAsync(o => o.Id == id);
+            var e = await ObPropertyLocation.WithPlace(_db.DigitalOB).FirstOrDefaultAsync(o => o.Id == id);
             if (e == null || !IncidentVerification.CanSeeIncident(v, e)) return (null, v);
             return (e, v);
         }

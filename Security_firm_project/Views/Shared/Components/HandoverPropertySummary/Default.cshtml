@@ -1,0 +1,20 @@
+@using Security_firm_project.Services
+@model List<Security_firm_project.ViewComponents.HandoverPropertySummaryViewComponent.Row>
+@* Read-only: property admins and clients see the latest guard handover per property, no names of items or sign-off actions. *@
+<section class="ops-card pp-anchor" id="handovers">
+    <h2>Shift handovers</h2>
+    <table class="ops-table table table-sm">
+        <thead><tr><th>Property</th><th>Last handover</th><th>Status</th><th>Today</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model)
+        {
+            <tr>
+                <td>@r.Property.Name</td>
+                <td>@(r.Last != null ? $"{r.Last.ShiftName} · {ShiftHandoverService.Eat(r.Last.ShiftEndUtc, "dd MMM HH:mm")} EAT" : "None yet")</td>
+                <td>@if (r.Last != null) { <span class="badge @ShiftHandoverService.StatusBadge(r.Last.Status)">@ShiftHandoverService.StatusLabel(r.Last.Status)</span> } else { <span>-</span> }</td>
+                <td class="small">@r.Today handover(s)@(r.IssuesToday > 0 ? $" · {r.IssuesToday} with issues" : "")@(r.NoReliefToday > 0 ? $" · {r.NoReliefToday} no relief" : "")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</section>

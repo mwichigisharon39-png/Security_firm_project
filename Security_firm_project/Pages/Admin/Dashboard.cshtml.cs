@@ -16,7 +16,7 @@ namespace Security_firm_project.Pages.Admin
         public DashboardModel(Security_firm_projectContext context) => _context = context;
 
         // ── KPIs ────────────────────────────────────────────────────
-        public int TotalSites            { get; set; }
+        public int TotalProperties            { get; set; }
         public int TotalGuardCheckIns    { get; set; }
         public int TodayCheckIns         { get; set; }
         public int HighPriorityIncidents { get; set; }
@@ -36,7 +36,7 @@ namespace Security_firm_project.Pages.Admin
         public List<GuardSummary>      Guards      { get; set; } = new();
         public List<SupervisorSummary> Supervisors { get; set; } = new();
         public List<ClientSummary>     Clients     { get; set; } = new();
-        public List<Site>              AllSites    { get; set; } = new();
+        public List<Property>              AllProperties    { get; set; } = new();
 
         public async Task OnGetAsync()
         {
@@ -44,31 +44,31 @@ namespace Security_firm_project.Pages.Admin
             var monthStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
 
             // ── KPIs ─────────────────────────────────────────────────
-            TotalSites            = await _context.Site.CountAsync();
+            TotalProperties            = await _context.Properties.CountAsync();
             TotalGuardCheckIns    = await _context.Attendance.CountAsync();
             TodayCheckIns         = await _context.Attendance.CountAsync(a => a.Timestamp >= today);
             TotalOBEntries        = await _context.DigitalOB.CountAsync();
             HighPriorityIncidents = await _context.DigitalOB.CountAsync(o => o.Priority == "High" || o.Priority == "Critical");
             TotalVisitsThisMonth  = await _context.Supervisorvisits.CountAsync(v => v.VisitTime >= monthStart);
             OpenComplaints        = await _context.ClientComplaints.CountAsync(c => c.Status == "Open");
-            TotalComplaints       = await _context.ClientComplaints.CountAsync(c => _context.TenantOrganizationId == null || (c.Site != null && c.Site.OrganizationId == _context.TenantOrganizationId)) + await _context.DigitalOB.CountAsync(o => o.EntryType == "Complaint"); // client + guard OB complaints
+            TotalComplaints       = await _context.ClientComplaints.CountAsync(c => _context.TenantOrganizationId == null || (c.Property != null && c.Property.OrganizationId == _context.TenantOrganizationId)) + await _context.DigitalOB.CountAsync(o => o.EntryType == "Complaint"); // client + guard OB complaints
 
             // ── Operational tables ────────────────────────────────────
             RecentCheckIns = await _context.Attendance
-                .Include(a => a.Site).OrderByDescending(a => a.Timestamp).Take(20).ToListAsync();
+                .Include(a => a.Property).OrderByDescending(a => a.Timestamp).Take(20).ToListAsync();
 
             RecentIncidents = await _context.DigitalOB
-                .Include(d => d.Site).OrderByDescending(d => d.Timestamp).Take(20).ToListAsync();
+                .Include(d => d.Property).OrderByDescending(d => d.Timestamp).Take(20).ToListAsync();
 
             RecentVisits = await _context.Supervisorvisits
-                .Include(v => v.Site).OrderByDescending(v => v.VisitTime).Take(20).ToListAsync();
+                .Include(v => v.Property).OrderByDescending(v => v.VisitTime).Take(20).ToListAsync();
 
             RecentComplaints = await _context.ClientComplaints
-                .Include(c => c.Site).OrderByDescending(c => c.CreatedAt).Take(20).ToListAsync();
+                .Include(c => c.Property).OrderByDescending(c => c.CreatedAt).Take(20).ToListAsync();
 
-            AllSites = await _context.Site.ToListAsync();
-            // Expose available sites for in-page assignment modal
-            ViewData["AvailableSites"] = AllSites;
+            AllProperties = await _context.Properties.ToListAsync();
+            // Expose available properties for in-page assignment modal
+            ViewData["AvailableProperties"] = AllProperties;
             AuditLog = BuildAuditLog();
 
             // ── Guards: start from registry, enrich with live DB data ─
@@ -79,21 +79,21 @@ namespace Security_firm_project.Pages.Admin
 
             // Latest check-in per guard from DB
             var latestCheckIns = await _context.Attendance
-                .Include(a => a.Site)
+                .Include(a => a.Property)
                 .Where(a => guardEmails.Contains(a.GuardId))
                 .GroupBy(a => a.GuardId)
                 .Select(g => new
                 {
                     GuardId      = g.Key,
                     LastCheckIn  = g.Max(a => a.Timestamp),
-                    LastSiteName = g.OrderByDescending(a => a.Timestamp).First().Site!.Name,
+                    LastPropertyName = g.OrderByDescending(a => a.Timestamp).First().Property!.Name,
                     WithinGeo    = g.OrderByDescending(a => a.Timestamp).First().IsWithinGeofence
                 })
                 .ToListAsync();
 
             var checkInLookup = latestCheckIns.ToDictionary(c => c.GuardId);
 
-            // Build guards list from registry. Do NOT auto-assign based on last check-in; Admin must assign sites manually.
+            // Build guards list from registry. Do NOT auto-assign based on last check-in; Admin must assign properties manually.
             Guards = guardEmails.Select(email =>
             {
                 var reg = AccountController.Users[email];
@@ -101,8 +101,8 @@ namespace Security_firm_project.Pages.Admin
                 return new GuardSummary
                 {
                     GuardId      = email,
-                    // Preserve assigned site only if explicitly set by Admin (registry). Do not infer from attendance data.
-                    AssignedSite = reg.AssignedSite,
+                    // Preserve assigned property only if explicitly set by Admin (registry). Do not infer from attendance data.
+                    AssignedProperty = reg.AssignedProperty,
                     Contact      = email,
                     LastCheckIn  = ci?.LastCheckIn ?? DateTime.MinValue,
                     IsCheckedIn  = ci != null && ci.LastCheckIn >= today && ci.WithinGeo
@@ -116,14 +116,14 @@ namespace Security_firm_project.Pages.Admin
                 .ToList();
 
             var supervisorVisits = await _context.Supervisorvisits
-                .Include(v => v.Site)
+                .Include(v => v.Property)
                 .Where(v => supervisorEmails.Contains(v.SupervisorId))
                 .GroupBy(v => v.SupervisorId)
                 .Select(g => new
                 {
                     SupervisorId = g.Key,
                     LastVisit    = g.Max(v => v.VisitTime),
-                    SitesCovered = g.Select(v => v.Site!.Name).Distinct().ToList(),
+                    PropertiesCovered = g.Select(v => v.Property!.Name).Distinct().ToList(),
                     TotalVisits  = g.Count()
                 })
                 .ToListAsync();
@@ -139,7 +139,7 @@ namespace Security_firm_project.Pages.Admin
                     SupervisorId = email,
                     Contact      = email,
                     Region       = reg.Region,
-                    SitesCovered = vs != null ? string.Join(", ", vs.SitesCovered) : reg.AssignedSite,
+                    PropertiesCovered = vs != null ? string.Join(", ", vs.PropertiesCovered) : reg.AssignedProperty,
                     LastVisit    = vs?.LastVisit ?? DateTime.MinValue,
                     TotalVisits  = vs?.TotalVisits ?? 0
                 };
@@ -152,13 +152,13 @@ namespace Security_firm_project.Pages.Admin
                 .ToList();
 
             var clientComplaints = await _context.ClientComplaints
-                .Include(c => c.Site)
+                .Include(c => c.Property)
                 .Where(c => clientEmails.Contains(c.ClientUserId))
                 .GroupBy(c => c.ClientUserId)
                 .Select(g => new
                 {
                     ClientId     = g.Key,
-                    SitesCovered = g.Select(c => c.Site!.Name).Distinct().ToList(),
+                    PropertiesCovered = g.Select(c => c.Property!.Name).Distinct().ToList(),
                     TotalComps   = g.Count(),
                     OpenComps    = g.Count(c => c.Status == "Open"),
                     LastActivity = g.Max(c => c.CreatedAt)
@@ -175,7 +175,7 @@ namespace Security_firm_project.Pages.Admin
                 {
                     ClientId        = email,
                     AccountEmail    = email,
-                    AssignedSites   = cc != null ? string.Join(", ", cc.SitesCovered) : reg.AssignedSite,
+                    AssignedProperties   = cc != null ? string.Join(", ", cc.PropertiesCovered) : reg.AssignedProperty,
                     ContactPhone    = "—",
                     TotalComplaints = cc?.TotalComps   ?? 0,
                     OpenComplaints  = cc?.OpenComps    ?? 0,
@@ -185,19 +185,19 @@ namespace Security_firm_project.Pages.Admin
             }).OrderBy(c => c.ClientId).ToList();
         }
 
-        public async Task<IActionResult> OnPostAssignSiteAsync(string guardId, int siteId)
+        public async Task<IActionResult> OnPostAssignPropertyAsync(string guardId, int propertyId)
         {
             if (string.IsNullOrWhiteSpace(guardId))
                 return RedirectToPage();
 
-            var site = await _context.Site.FirstOrDefaultAsync(s => s.Id == siteId);
-            if (_context.IsInCurrentTenant(site))
+            var property = await _context.Properties.FirstOrDefaultAsync(s => s.Id == propertyId);
+            if (_context.IsInCurrentTenant(property))
             {
                 // Update in-memory registry used by the app (AccountController.Users)
                 if (AccountController.Users.ContainsKey(guardId))
                 {
                     var existing = AccountController.Users[guardId];
-                    AccountController.Users[guardId] = (existing.Password, existing.Role, site!.Name, existing.Region);
+                    AccountController.Users[guardId] = (existing.Password, existing.Role, property!.Name, existing.Region);
                 }
             }
 
@@ -210,22 +210,22 @@ namespace Security_firm_project.Pages.Admin
             foreach (var c in RecentCheckIns)
                 entries.Add(new AuditEntry { Timestamp = c.Timestamp, Actor = c.GuardId,
                     Action = "Guard Check-In",
-                    Detail = $"Site: {c.Site?.Name ?? c.SiteId.ToString()} — Geofence: {c.IsWithinGeofence}",
+                    Detail = $"Property: {c.Property?.Name ?? c.PropertyId.ToString()} — Geofence: {c.IsWithinGeofence}",
                     Category = "Attendance" });
             foreach (var o in RecentIncidents)
                 entries.Add(new AuditEntry { Timestamp = o.Timestamp, Actor = o.GuardId,
                     Action = $"Incident — {o.IncidentType}",
-                    Detail = $"Site: {o.Site?.Name ?? o.SiteId.ToString()} | Priority: {o.Priority}",
+                    Detail = $"Property: {o.Property?.Name ?? o.PropertyId.ToString()} | Priority: {o.Priority}",
                     Category = "Incident" });
             foreach (var v in RecentVisits)
                 entries.Add(new AuditEntry { Timestamp = v.VisitTime, Actor = v.SupervisorId,
                     Action = "Supervisor Visit",
-                    Detail = $"Site: {v.Site?.Name ?? v.SiteId.ToString()} | Satisfactory: {v.IsSiteSatisfactory}",
+                    Detail = $"Property: {v.Property?.Name ?? v.PropertyId.ToString()} | Satisfactory: {v.IsPropertySatisfactory}",
                     Category = "Supervision" });
             foreach (var c in RecentComplaints)
                 entries.Add(new AuditEntry { Timestamp = c.CreatedAt, Actor = c.ClientUserId,
                     Action = $"Complaint — {c.Subject}",
-                    Detail = $"Site: {c.Site?.Name ?? c.SiteId.ToString()} | Status: {c.Status}",
+                    Detail = $"Property: {c.Property?.Name ?? c.PropertyId.ToString()} | Status: {c.Status}",
                     Category = "Complaint" });
             return entries.OrderByDescending(e => e.Timestamp).Take(40).ToList();
         }
@@ -243,7 +243,7 @@ namespace Security_firm_project.Pages.Admin
     public class GuardSummary
     {
         public string   GuardId      { get; set; } = string.Empty;
-        public string   AssignedSite { get; set; } = string.Empty;
+        public string   AssignedProperty { get; set; } = string.Empty;
         public string   Contact      { get; set; } = string.Empty;
         public DateTime LastCheckIn  { get; set; }
         public bool     IsCheckedIn  { get; set; }
@@ -254,7 +254,7 @@ namespace Security_firm_project.Pages.Admin
         public string   SupervisorId  { get; set; } = string.Empty;
         public string   Contact       { get; set; } = string.Empty;
         public string   Region        { get; set; } = string.Empty;
-        public string   SitesCovered  { get; set; } = string.Empty;
+        public string   PropertiesCovered  { get; set; } = string.Empty;
         public DateTime LastVisit     { get; set; }
         public int      TotalVisits   { get; set; }
     }
@@ -263,7 +263,7 @@ namespace Security_firm_project.Pages.Admin
     {
         public string   ClientId        { get; set; } = string.Empty;
         public string   AccountEmail    { get; set; } = string.Empty;
-        public string   AssignedSites   { get; set; } = string.Empty;
+        public string   AssignedProperties   { get; set; } = string.Empty;
         public string   ContactPhone    { get; set; } = string.Empty;
         public int      TotalComplaints { get; set; }
         public int      OpenComplaints  { get; set; }

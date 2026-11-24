@@ -1,0 +1,86 @@
+@model Security_firm_project.Controllers.OpsHandoversVm
+@using Security_firm_project.Services
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Shift handovers";
+    var alerts = ViewBag.Alerts as List<Security_firm_project.Models.ShiftHandover> ?? new();
+    var s = Model.Stats;
+    var range = $"from={Model.From:yyyy-MM-dd}&to={Model.To:yyyy-MM-dd}";
+}
+<div class="d-flex flex-wrap align-items-center gap-2">
+    <h1 class="me-auto mb-0">Shift handovers</h1>
+    <a class="ops-btn-ghost" href="/Ops/Handovers/Report?@range"><i class="bi bi-bar-chart"></i> Report</a>
+    <a class="ops-btn-ghost" href="/Ops/Handovers/Settings"><i class="bi bi-sliders"></i> Checklist &amp; alerts</a>
+</div>
+<p class="ops-sub">Guard-to-guard handovers across all properties. Guards hand over on their portal; supervisors sign off for their properties, and you can sign off any. Shift dates and times are Kenya time (EAT).</p>
+
+@if (alerts.Count > 0)
+{
+    <div class="ops-card mb-3" style="border-color:#dc3545;">
+        <h2>Escalation alerts</h2>
+        <table class="ops-table">
+            <thead><tr><th>Property</th><th>Shift ended</th><th>Outgoing guard</th><th>Alert</th><th>Extra time</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var h in alerts)
+            {
+                <tr>
+                    <td>@h.Property?.Name</td>
+                    <td>@ShiftHandoverService.Eat(h.ShiftEndUtc, "dd MMM HH:mm") · @h.ShiftName</td>
+                    <td>@h.OutgoingGuardId @(h.OutgoingCheckedOutAt == null ? "(on site)" : "(left)")</td>
+                    <td>@if (h.Status == ShiftHandoverService.NoRelief) { <span class="ops-badge critical">No relief</span> } else { <span class="ops-badge short">@ShiftHandoverService.StatusText(h)</span> }
+                        @if (h.UrgentAlertedAt != null) { <span class="ops-badge critical">Urgent @ShiftHandoverService.Eat(h.UrgentAlertedAt, "HH:mm")</span> }</td>
+                    <td>@ShiftHandoverService.Mins(h.ExtraMinutes)</td>
+                    <td><a href="/Ops/Handovers/@h.Id">Open</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+<div class="ops-kpis">
+    <div class="ops-kpi"><a href="/Ops/Handovers?@range"><div class="lbl">Handovers</div><div class="val">@s.Total</div></a></div>
+    <div class="ops-kpi @(s.OnTimePct >= 90 || s.Total == 0 ? "ok" : "warn")"><div class="lbl">On time</div><div class="val">@s.OnTimePct%</div></div>
+    <div class="ops-kpi @(s.PendingReview > 0 ? "warn" : "ok")"><a href="/Ops/Handovers?@range&amp;status=review"><div class="lbl">Pending sign-off</div><div class="val">@s.PendingReview</div></a></div>
+    <div class="ops-kpi @(s.WithIssues > 0 ? "warn" : "")"><a href="/Ops/Handovers?@range&amp;status=issues"><div class="lbl">With issues</div><div class="val">@s.WithIssues</div></a></div>
+    <div class="ops-kpi @(s.NoReliefCount > 0 ? "bad" : "")"><a href="/Ops/Handovers?@range&amp;status=norelief"><div class="lbl">No relief</div><div class="val">@s.NoReliefCount</div></a></div>
+    <div class="ops-kpi"><div class="lbl">Extra time</div><div class="val">@ShiftHandoverService.Mins(s.ExtraMinutes)</div></div>
+    <div class="ops-kpi"><div class="lbl">Avg time to cover</div><div class="val">@(s.AvgTimeToCover is double a ? ShiftHandoverService.Mins((int)a) : "-")</div></div>
+</div>
+
+<partial name="_Filters" model="Model" />
+
+<div class="ops-card">
+    <h2>Handovers <span class="ops-muted" style="font-size:.8rem;font-weight:500;">(@Model.Rows.Count shown)</span></h2>
+    <table class="ops-table">
+        <thead><tr><th>#</th><th>Shift</th><th>Property</th><th>Outgoing</th><th>Incoming</th><th>Status</th><th>Items</th><th>Extra</th><th>Signed off</th><th></th></tr></thead>
+        <tbody>
+        @if (Model.Rows.Count == 0) { <tr><td colspan="10" class="ops-muted">No handovers match this filter.</td></tr> }
+        @foreach (var h in Model.Rows)
+        {
+            var bad = ShiftHandoverService.Answers(h.IncomingChecklistJson ?? h.OutgoingChecklistJson).Count(a => a.Status != ShiftHandoverService.Present);
+            <tr>
+                <td><a href="/Ops/Handovers/@h.Id">@h.Id</a></td>
+                <td>@h.ShiftDate.ToString("dd MMM") @h.ShiftName<div class="ops-muted" style="font-size:.75rem;">ends @ShiftHandoverService.Eat(h.ShiftEndUtc, "HH:mm")</div></td>
+                <td><a href="/Ops/Handovers/@h.Id">@h.Property?.Name</a></td>
+                <td>@h.OutgoingGuardId @if (h.PropertyStatus == "Issues") { <span class="ops-badge short">Issues</span> }</td>
+                <td>@(h.IncomingGuardId ?? "—")</td>
+                <td><span class="ops-badge @ShiftHandoverService.OpsBadge(h.Status)">@ShiftHandoverService.StatusText(h)</span>@if (h.UrgentAlertedAt != null) { <span class="ops-badge critical">Urgent</span> }</td>
+                <td>@(bad > 0 ? bad + " problem(s)" : "OK")</td>
+                <td>@ShiftHandoverService.Mins(h.ExtraMinutes)</td>
+                <td>@(h.ReviewedAt != null ? h.ReviewedBy : "—")</td>
+                <td style="white-space:nowrap;">
+                    @if (h.ReviewedAt == null && h.Status != ShiftHandoverService.Submitted)
+                    {
+                        <form method="post" action="/Ops/Handovers/@h.Id/SignOff" style="display:inline;margin:0;">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                            <button class="ops-btn" style="padding:3px 10px;font-size:.78rem;" type="submit">Sign off</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

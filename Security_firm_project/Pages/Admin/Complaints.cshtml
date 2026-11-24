@@ -46,7 +46,7 @@
         </select>
     </div>
     <div class="col-auto">
-        <label class="form-label small mb-0">Site</label>
+        <label class="form-label small mb-0">Property</label>
         <div data-cascade-group="cmp">
                         <label class="form-label small mb-0">Region</label>
                         <select data-cascade="region" data-cascade-group="cmp" class="form-select form-select-sm mb-1">
@@ -60,10 +60,10 @@
                             <option value="0">Standalone</option>
                             @foreach (var z in Model.Zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
                         </select>
-                        <label class="form-label small mb-0">Site</label>
-                        <select name="siteId" data-cascade="site" data-cascade-group="cmp" class="form-select form-select-sm" onchange="this.form.submit()">
-                            <option value="">All sites</option>
-                            @foreach (var s in Model.Sites) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))" selected="@(Model.SiteId == s.Id)">@s.Name</option> }
+                        <label class="form-label small mb-0">Property</label>
+                        <select name="propertyId" data-cascade="property" data-cascade-group="cmp" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="">All properties</option>
+                            @foreach (var s in Model.Properties) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))" selected="@(Model.PropertyId == s.Id)">@s.Name</option> }
                         </select>
                         </div>
     </div>
@@ -82,14 +82,14 @@
     {
         <div class="table-responsive">
             <table class="table table-sm table-striped align-middle small" id="guardComplaintsTable">
-                <thead><tr><th>#</th><th>Logged (EAT)</th><th>Site</th><th>Raised by</th><th>Category</th><th>Priority</th><th>Description</th><th>Status</th><th></th></tr></thead>
+                <thead><tr><th>#</th><th>Logged (EAT)</th><th>Property</th><th>Raised by</th><th>Category</th><th>Priority</th><th>Description</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                 @foreach (var o in Model.GuardComplaints)
                 {
                     <tr>
                         <td>@o.Id</td>
                         <td class="text-nowrap">@Eat(o.Timestamp)</td>
-                        <td>@o.Site?.Name</td>
+                        <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(o.Property)" /></td>
                         <td>@o.GuardId</td>
                         <td>@o.IncidentType</td>
                         <td>@o.Priority</td>
@@ -113,7 +113,7 @@ else
     {
         <div class="table-responsive">
             <table class="table table-sm table-striped align-middle small" id="clientComplaintsTable">
-                <thead><tr><th>#</th><th>Submitted (EAT)</th><th>Client</th><th>Site</th><th>Subject</th><th>Description</th><th>Status</th></tr></thead>
+                <thead><tr><th>#</th><th>Submitted (EAT)</th><th>Client</th><th>Property</th><th>Subject</th><th>Description</th><th>Status</th></tr></thead>
                 <tbody>
                 @foreach (var c in Model.ClientComplaints)
                 {
@@ -121,7 +121,7 @@ else
                         <td>@c.Id</td>
                         <td class="text-nowrap">@Eat(c.CreatedAt)</td>
                         <td>@c.ClientUserId</td>
-                        <td>@c.Site?.Name</td>
+                        <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(c.Property)" /></td>
                         <td>@c.Subject</td>
                         <td>@c.Description</td>
                         <td><span class="badge @(c.Status == "Resolved" || c.Status == "Closed" ? "bg-success" : "bg-warning text-dark")">@c.Status</span></td>

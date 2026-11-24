@@ -1,0 +1,561 @@
+﻿@using Security_firm_project.Controllers
+@model PropertyPortalVm
+@{
+    Layout = Model.CanManage ? "_OpsLayout" : "_Layout";
+    ViewData["PropertyPortal"] = true;
+    ViewData["PropertyName"] = Model.Property.Name;
+    ViewData["PropertyId"] = Model.Property.Id;
+    ViewData["PropertyUrl"] = "/Ops/Properties/" + Model.Property.Id;
+    ViewData["Title"] = Model.Property.Name;
+    string L(User u) => !string.IsNullOrWhiteSpace(u.Username) ? u.Username! : (u.Email ?? ("User " + u.Id));
+}
+<style>
+    .role-header { background:linear-gradient(135deg,#1c0a00 0%,#3d1a00 100%); border-radius:14px; padding:1.25rem 1.75rem; margin-bottom:1.5rem; }
+    .role-header h2 { font-size:1.3rem; font-weight:700; margin:0; color:#f38b1c; }
+    .role-header p  { font-size:.8rem; color:#6b7280; margin:.2rem 0 0; }
+    .kpi-card { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; padding:.9rem 1rem; }
+    .kpi-val  { font-size:1.9rem; font-weight:700; color:#f38b1c; line-height:1; }
+    .kpi-lbl  { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#6b7280; }
+    .kpi-icon { width:44px; height:44px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:1.2rem; }
+    .data-card { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; overflow:hidden; }
+    .data-card h3 { margin:0; padding:.7rem 1rem; font-size:.85rem; background:#252525; border-bottom:1px solid #2a2a2a; }
+    .table { background-color:#1e1e1e !important; color:#e5e7eb !important; --bs-table-bg:#1e1e1e !important; }
+    .table th { background-color:#252525 !important; color:#9ca3af !important; border-bottom:1px solid #333 !important; }
+    .table td { color:#e5e7eb !important; background-color:transparent !important; border-bottom:1px solid #2e2e2e !important; }
+    .empty-msg { color:#6b7280; font-size:.82rem; padding:1.25rem; }
+    .badge-p-high, .badge-p-critical { background:#fee2e2; color:#dc2626; font-size:.7rem; padding:2px 7px; border-radius:12px; font-weight:600; }
+    .badge-p-medium { background:#fef3c7; color:#92400e; font-size:.7rem; padding:2px 7px; border-radius:12px; font-weight:600; }
+    .badge-p-low { background:#d1fae5; color:#065f46; font-size:.7rem; padding:2px 7px; border-radius:12px; font-weight:600; }
+    .pad-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+    .pad-actions { display:flex; flex-wrap:wrap; gap:8px; }
+    .pad-crumb { margin:0 0 4px; font-size:.85rem; }
+    .pad-crumb a { color:var(--rl-link, #8eb4d4); text-decoration:none; }
+    .pad-kpis { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; margin-bottom:16px; }
+    .pad-kpi {
+        background:var(--rl-card, #1e1e1e);
+        border:1px solid color-mix(in srgb, var(--rl-accent, #6b9ac4) 22%, transparent);
+        border-radius:14px; padding:16px; color:inherit; text-decoration:none;
+        display:flex; flex-direction:column; align-items:flex-start; gap:8px; min-height:132px;
+    }
+    .pad-kpi:hover { color:inherit; border-color:var(--rl-accent, #6b9ac4); }
+    .pad-ico { width:40px; height:40px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; font-size:1.1rem; }
+    .pad-ico.blue { background:rgba(59,130,246,.16); color:#60a5fa; }
+    .pad-ico.green { background:rgba(34,197,94,.16); color:#4ade80; }
+    .pad-ico.amber { background:rgba(245,158,11,.16); color:#fbbf24; }
+    .pad-ico.red { background:rgba(239,68,68,.16); color:#f87171; }
+    .pad-num { font-size:1.9rem; font-weight:700; line-height:1; }
+    .pad-num.pad-alert { color:#f0b35a; }
+    .pad-lbl { font-size:.78rem; color:var(--rl-muted, #93a4b8); }
+    .pad-split { display:grid; grid-template-columns:1.45fr .9fr; gap:16px; align-items:start; margin-bottom:16px; }
+    .pad-card-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:16px; }
+    .pad-card-head h2, .pad-live-card h2 { margin:0; }
+    .pad-edit { color:var(--rl-link, #8eb4d4); font-weight:600; font-size:.88rem; text-decoration:none; white-space:nowrap; }
+    .pad-edit:hover { text-decoration:underline; }
+    .pad-fields { display:grid; grid-template-columns:1fr 1fr; gap:18px 28px; }
+    .pad-span { grid-column:1 / -1; }
+    .pad-k { font-size:.68rem; letter-spacing:.07em; text-transform:uppercase; color:var(--rl-muted, #93a4b8); font-weight:700; margin-bottom:4px; }
+    .pad-v { font-size:1.05rem; font-weight:650; line-height:1.35; }
+    .pad-pin { margin-top:4px; font-size:.9rem; font-weight:500; color:var(--rl-muted, #93a4b8); }
+    .pad-pin a { margin-left:8px; }
+    .pad-live { list-style:none; margin:0; padding:0; }
+    .pad-live li { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid color-mix(in srgb, var(--rl-accent, #6b9ac4) 16%, transparent); }
+    .pad-avatar { position:relative; width:38px; height:38px; border-radius:50%; background:#243044; display:inline-flex; align-items:center; justify-content:center; font-size:.72rem; font-weight:700; flex:0 0 auto; }
+    .pad-avatar:after { content:""; position:absolute; right:-1px; bottom:-1px; width:10px; height:10px; border-radius:50%; background:#4ade80; border:2px solid var(--rl-card, #182230); }
+    .pad-live-main { flex:1; min-width:0; display:flex; flex-direction:column; }
+    .pad-live-name { font-weight:700; }
+    .pad-live-asg { font-size:.8rem; color:var(--rl-muted, #93a4b8); }
+    .pad-live-time { font-size:.68rem; letter-spacing:.04em; text-transform:uppercase; color:var(--rl-muted, #93a4b8); white-space:nowrap; }
+    .pad-logs { display:block; text-align:center; margin-top:14px; font-weight:600; color:var(--rl-link, #8eb4d4); text-decoration:none; }
+    .pad-logs:hover { text-decoration:underline; }
+    @@media (max-width: 960px) {
+        .pad-kpis { grid-template-columns:1fr 1fr; }
+        .pad-split, .pad-fields { grid-template-columns:1fr; }
+        .pad-span { grid-column:auto; }
+        .pad-live li { flex-wrap:wrap; }
+    }
+</style>
+
+@if (Model.CanManage)
+{
+    var pr = Model.Property;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var hasPin = Math.Abs(pr.Latitude) > 0.000001 || Math.Abs(pr.Longitude) > 0.000001;
+    var typeLine = pr.PropertyType?.Name ?? "";
+    if (pr.PropertySubType != null)
+        typeLine = string.IsNullOrEmpty(typeLine) ? pr.PropertySubType.Name : typeLine + " / " + pr.PropertySubType.Name;
+    var today = KenyaTime.Today().ToString("yyyy-MM-dd");
+    <div class="pad-head">
+        <div>
+            <p class="pad-crumb"><a href="/Ops/Properties">Properties</a></p>
+            <h1>@pr.Name</h1>
+            <p class="ops-sub">Overall for this property. Times are Kenya time (EAT).</p>
+        </div>
+        <div class="pad-actions">
+            <a class="ops-btn-ghost" href="/Ops/Properties/@pr.Id/Edit">Edit</a>
+            <a class="ops-btn-ghost" href="/Ops/Properties/@pr.Id/PortalPage">Sign-in page</a>
+            @if (pr.IsLoginEnabled && !string.IsNullOrEmpty(pr.Slug))
+            {
+                <a class="ops-btn-ghost" href="@PropertyPortal.Url(pr)" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Open sign-in</a>
+            }
+            <a class="ops-btn-ghost" href="/Ops/Properties/@pr.Id/Handover">Handover checklist</a>
+        </div>
+    </div>
+
+    <div class="pad-kpis">
+        <a class="pad-kpi" href="#live-ops">
+            <span class="pad-ico green"><i class="bi bi-person-check"></i></span>
+            <span class="pad-num">@Model.GuardsOnDuty</span>
+            <span class="pad-lbl">Guards on duty now</span>
+        </a>
+        <a class="pad-kpi" href="/Ops/Roster?propertyId=@pr.Id&amp;date=@today">
+            <span class="pad-ico blue"><i class="bi bi-clock"></i></span>
+            <span class="pad-num">@Model.ScheduledShiftsToday</span>
+            <span class="pad-lbl">Scheduled shifts today</span>
+        </a>
+        <a class="pad-kpi" href="/Ops/Incidents?propertyId=@pr.Id">
+            <span class="pad-ico red"><i class="bi bi-exclamation-triangle"></i></span>
+            <span class="pad-num@(Model.OpenIncidents > 0 ? " pad-alert" : "")">@Model.OpenIncidents</span>
+            <span class="pad-lbl">Open incidents</span>
+        </a>
+        <a class="pad-kpi" href="/Ops/Patrols/Today?propertyId=@pr.Id&amp;status=@PatrolService.Missed">
+            <span class="pad-ico amber"><i class="bi bi-signpost-split"></i></span>
+            <span class="pad-num@(Model.MissedPatrolsToday > 0 ? " pad-alert" : "")">@Model.MissedPatrolsToday</span>
+            <span class="pad-lbl">Missed patrols today</span>
+        </a>
+    </div>
+
+    <div class="pad-split">
+        <section class="ops-card pad-details">
+            <div class="pad-card-head">
+                <h2>Property details</h2>
+                <a class="pad-edit" href="/Ops/Properties/@pr.Id/Edit">Edit</a>
+            </div>
+            <div class="pad-fields">
+                <div>
+                    <div class="pad-k">Property name</div>
+                    <div class="pad-v">@pr.Name</div>
+                </div>
+                <div>
+                    <div class="pad-k">Property type</div>
+                    <div class="pad-v">@(string.IsNullOrEmpty(typeLine) ? "—" : typeLine)</div>
+                </div>
+                <div class="pad-span">
+                    <div class="pad-k">Location</div>
+                    <div class="pad-v">
+                        @if (!string.IsNullOrWhiteSpace(pr.Address))
+                        {
+                            <div>@pr.Address</div>
+                        }
+                        @if (hasPin)
+                        {
+                            <div class="pad-pin">
+                                <i class="bi bi-geo-alt"></i>
+                                @pr.Latitude.ToString("0.#####", inv), @pr.Longitude.ToString("0.#####", inv)
+                                <a href="https://www.google.com/maps?q=@pr.Latitude.ToString(inv),@pr.Longitude.ToString(inv)" target="_blank" rel="noopener">Map</a>
+                            </div>
+                        }
+                        @if (string.IsNullOrWhiteSpace(pr.Address) && !hasPin)
+                        {
+                            <span class="ops-muted">No address or map pin stored</span>
+                        }
+                    </div>
+                </div>
+                <div>
+                    <div class="pad-k">Contact person</div>
+                    <div class="pad-v">@(string.IsNullOrWhiteSpace(pr.ContactName) ? "—" : pr.ContactName)</div>
+                </div>
+                <div>
+                    <div class="pad-k">Phone</div>
+                    <div class="pad-v">
+                        @if (string.IsNullOrWhiteSpace(pr.ContactPhone))
+                        {
+                            <span>—</span>
+                        }
+                        else
+                        {
+                            <a href="tel:@pr.ContactPhone">@pr.ContactPhone</a>
+                        }
+                    </div>
+                </div>
+            </div>
+        </section>
+        <section class="ops-card pad-live-card" id="live-ops">
+            <h2>Live operations</h2>
+            @if (Model.OnDuty.Count == 0)
+            {
+                <p class="ops-muted mb-0">No guards are checked in at this property.</p>
+            }
+            else
+            {
+                <ul class="pad-live">
+                @foreach (var g in Model.OnDuty)
+                {
+                    <li>
+                        <span class="pad-avatar" aria-hidden="true">@g.Initials</span>
+                        <span class="pad-live-main">
+                            <span class="pad-live-name">@g.Name</span>
+                            @if (!string.IsNullOrEmpty(g.Assignment))
+                            {
+                                <span class="pad-live-asg">@g.Assignment</span>
+                            }
+                        </span>
+                        <span class="pad-live-time">Check-in @PatrolService.Eat(g.CheckInUtc, "HH:mm") EAT</span>
+                    </li>
+                }
+                </ul>
+            }
+            <a class="pad-logs" href="/Ops/Inspections?propertyId=@pr.Id">View site inspection logs</a>
+        </section>
+    </div>
+}
+else
+{
+@if (TempData["Success"] is string photoOk && photoOk.Length > 0)
+{
+    <div class="alert alert-success py-2">@photoOk</div>
+}
+@if (TempData["Error"] is string photoErr && photoErr.Length > 0)
+{
+    <div class="alert alert-danger py-2">@photoErr</div>
+}
+
+<div class="role-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <h2><i class="bi bi-shield-fill-check me-2"></i>@Model.Property.Name</h2>
+        <p>@(Model.Property.PropertyType?.Name ?? "Property")@(Model.Property.PropertySubType == null ? "" : " / " + Model.Property.PropertySubType.Name) · @(Model.Property.Region == null && Model.Property.Zone == null ? "Region / zone not set" : (Model.Property.Region?.Name ?? "-") + " / " + (Model.Property.Zone?.Name ?? "-")) · @DateTime.Now.ToString("dddd, dd MMMM yyyy, HH:mm")</p>
+    </div>
+    @if (Model.CanManage)
+    {
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-warning" href="/Ops/Properties/@Model.Property.Id/Edit">Edit</a>
+            <a class="btn btn-sm btn-outline-info" href="/Ops/Properties/@Model.Property.Id/PortalPage" title="The property's own sign-in page and dashboard">Sign-in page</a>
+            @if (Model.Property.IsLoginEnabled && !string.IsNullOrEmpty(Model.Property.Slug))
+            {
+                <a class="btn btn-sm btn-outline-success" href="@PropertyPortal.Url(Model.Property)" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1"></i>@PropertyPortal.Url(Model.Property)</a>
+            }
+            <a class="btn btn-sm btn-outline-light" href="/Ops/Properties">All properties</a>
+        </div>
+    }
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(3,105,161,.15);"><i class="bi bi-building" style="color:#0ea5e9;"></i></div>
+            <div><div class="kpi-val">@Model.Property.DayGuardsRequired / @Model.Property.NightGuardsRequired</div><div class="kpi-lbl">Guards day / night</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(6,95,70,.15);"><i class="bi bi-person-check-fill" style="color:#22c55e;"></i></div>
+            <div><div class="kpi-val">@Model.TodayCheckIns</div><div class="kpi-lbl">Today check-ins</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(220,38,38,.15);"><i class="bi bi-exclamation-triangle-fill" style="color:#ef4444;"></i></div>
+            <div><div class="kpi-val">@Model.HighPriority</div><div class="kpi-lbl">High / critical</div></div>
+        </div>
+    </div>
+    <div class="col-6 col-xl-3">
+        <div class="kpi-card d-flex align-items-center gap-3">
+            <div class="kpi-icon" style="background:rgba(243,139,28,.15);"><i class="bi bi-chat-left-dots" style="color:#f38b1c;"></i></div>
+            <div><div class="kpi-val">@Model.OpenComplaints</div><div class="kpi-lbl">Open complaints</div></div>
+        </div>
+    </div>
+</div>
+
+<div class="data-card mb-4" id="coverage">
+    <h3 class="d-flex justify-content-between align-items-center">
+        <span>Location &amp; security coverage</span>
+        @if (Model.CanManage)
+        {
+            <a class="btn btn-sm btn-outline-warning" href="/Ops/Properties/@Model.Property.Id/Edit">Edit</a>
+        }
+    </h3>
+    @{ var pr = Model.Property; var sup = Model.Properties.FirstOrDefault()?.SupervisorUser; var inv = System.Globalization.CultureInfo.InvariantCulture; }
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <tbody>
+                <tr><th style="width:14rem;">Address</th><td>@(string.IsNullOrEmpty(pr.Address) ? "—" : pr.Address)</td></tr>
+                <tr><th>Map location</th><td>@pr.Latitude.ToString("0.#####", inv), @pr.Longitude.ToString("0.#####", inv) <a class="ms-2" href="https://www.google.com/maps?q=@pr.Latitude.ToString(inv),@pr.Longitude.ToString(inv)" target="_blank" rel="noopener">Open map</a></td></tr>
+                <tr><th>Geofence</th><td>@pr.GeofenceRadiusMeters m + @pr.GeofenceBufferMeters m buffer</td></tr>
+                <tr><th>Guards required</th><td>Day @pr.DayGuardsRequired / Night @pr.NightGuardsRequired</td></tr>
+                <tr><th>Direct supervisor</th><td>@(sup == null ? "None (covered through the zone)" : L(sup))</td></tr>
+                @if (Security_firm_project.Services.OpsAccess.IsOpsAdmin(User))
+                {
+                    <tr><th>Handover checklist</th><td><a href="/Ops/Properties/@pr.Id/Handover"><i class="bi bi-list-check"></i> Edit the handover checklist</a></td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+<div class="row g-3 mb-4">
+    <div class="col-lg-6" id="incidents">
+        <div class="data-card h-100">
+            <h3>Incidents</h3>
+            @if (Model.Incidents.Count == 0)
+            {
+                <div class="empty-msg">No incidents for this property.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>When</th><th>Property</th><th>Type</th><th></th></tr></thead>
+                        <tbody>
+                        @foreach (var o in Model.Incidents)
+                        {
+                            var pill = o.Priority is "High" or "Critical" ? "badge-p-high" : o.Priority == "Medium" ? "badge-p-medium" : "badge-p-low";
+                            <tr>
+                                <td>@o.Timestamp.AddHours(3).ToString("dd MMM HH:mm")</td>
+                                <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(o.Property)" /></td>
+                                <td>@o.IncidentType</td>
+                                <td><span class="@pill">@o.Priority</span></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-6" id="attendance">
+        <div class="data-card h-100">
+            <h3>Check-ins</h3>
+            @if (Model.CheckIns.Count == 0)
+            {
+                <div class="empty-msg">No check-ins for this property.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>When</th><th>Guard</th><th>Property</th></tr></thead>
+                        <tbody>
+                        @foreach (var a in Model.CheckIns)
+                        {
+                            <tr>
+                                <td>@a.Timestamp.AddHours(3).ToString("dd MMM HH:mm")</td>
+                                <td>@a.GuardId</td>
+                                <td>@(a.Property?.Name ?? "—")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+}
+
+@if (ViewBag.CanDownloadPhotos == true)
+{
+    var today = Security_firm_project.Services.KenyaTime.Today();
+    var keep = Security_firm_project.Services.PhotoRetention.DaysOrDefault(Model.Property.PhotoRetentionDays);
+    var fromDefault = today.AddDays(-(keep - 1)).ToString("yyyy-MM-dd");
+    var toDefault = today.ToString("yyyy-MM-dd");
+    <div class="data-card mb-4" id="photos">
+        <h3>Photos</h3>
+        <div class="p-3">
+            <form method="post" action="/Ops/Properties/@Model.Property.Id/PhotoDays" class="row g-2 align-items-end mb-3">
+                @Html.AntiForgeryToken()
+                <div class="col-sm-4 col-md-3">
+                    <label class="form-label" for="PhotoRetentionDays">Keep photos for (days)</label>
+                    <input class="form-control" id="PhotoRetentionDays" name="photoRetentionDays" type="number" min="1" max="90" value="@Model.Property.PhotoRetentionDays" required />
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-sm btn-outline-warning">Save</button>
+                </div>
+            </form>
+            <form method="post" action="/Ops/Properties/@Model.Property.Id/Photos" class="row g-2 align-items-end">
+                @Html.AntiForgeryToken()
+                <div class="col-auto">
+                    <label class="form-label" for="photoFrom">From</label>
+                    <input class="form-control" id="photoFrom" name="from" type="date" value="@fromDefault" required />
+                </div>
+                <div class="col-auto">
+                    <label class="form-label" for="photoTo">To</label>
+                    <input class="form-control" id="photoTo" name="to" type="date" value="@toDefault" required />
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-sm btn-outline-info"><i class="bi bi-download me-1"></i>Download photos</button>
+                </div>
+            </form>
+            <p class="text-muted small mt-2 mb-0">Check-in, incident, and resolution photos still on file for this property. The zip is built when you download it and is not stored.</p>
+        </div>
+    </div>
+}
+
+@if (Model.CanManage)
+{
+    var guardsHere = Model.HomeGuards;
+    <div class="data-card mb-4" id="guards">
+        <h3 class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span>Guards (@guardsHere.Count)</span>
+            <span class="d-flex gap-2">
+                <a class="btn btn-sm btn-outline-warning" href="/Ops/Users/Create?role=Guard&propertyId=@Model.Property.Id&returnUrl=@Uri.EscapeDataString("/Ops/Properties/" + Model.Property.Id + "#guards")">Create new guard</a>
+                <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#addGuardsModal">Add guards</button>
+            </span>
+        </h3>
+        <div class="p-2">
+            <input type="search" class="form-control form-control-sm" id="homeGuardSearch" placeholder="Search name, Work ID or phone" />
+        </div>
+        @if (guardsHere.Count == 0)
+        {
+            <div class="empty-msg">No guards are allocated to this property yet.</div>
+        }
+        else
+        {
+            <table class="table table-sm mb-0" id="homeGuardTable">
+                <thead><tr><th>Guard</th><th>Work ID</th><th>Phone</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var gr in guardsHere)
+                {
+                    <tr data-search="@((L(gr.User) + " " + gr.User.WorkId + " " + gr.User.PhoneNumber).ToLowerInvariant())">
+                        <td>@L(gr.User)</td>
+                        <td>@(string.IsNullOrWhiteSpace(gr.User.WorkId) ? "-" : gr.User.WorkId)</td>
+                        <td>@(string.IsNullOrWhiteSpace(gr.User.PhoneNumber) ? "-" : gr.User.PhoneNumber)</td>
+                        <td>@if (gr.OnDuty) { <span class="badge bg-success">On duty</span> } else { <span class="badge bg-secondary">Off duty</span> }</td>
+                        <td class="text-end">
+                            <form method="post" action="/Ops/Properties/@Model.Property.Id/Guards/@gr.User.Id/Remove" onsubmit="return confirm('Remove @L(gr.User).Replace("'", "") from this property? Their roster entries are not changed.');">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="modal fade" id="addGuardsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <form class="modal-content bg-dark text-light" method="post" action="/Ops/Properties/@Model.Property.Id/Guards/Add" id="addGuardsForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="confirmMove" id="confirmMove" value="false" />
+                <div class="modal-header">
+                    <h5 class="modal-title">Add guards to @Model.Property.Name</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="search" class="form-control mb-2" id="candSearch" placeholder="Search name, Work ID or phone" />
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="candOthers" />
+                        <label class="form-check-label" for="candOthers">Include guards from other properties</label>
+                    </div>
+                    <div class="alert alert-warning py-2 d-none" id="candWarn">Guards at another property will be moved to @Model.Property.Name. They are notified, and the old property loses them from its guard list. Open check-ins and roster entries are not changed.</div>
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th></th><th>Guard</th><th>Work ID</th><th>Phone</th><th>Current property</th></tr></thead>
+                        <tbody id="candBody">
+                        @foreach (var c in Model.GuardCandidates)
+                        {
+                            var other = c.AssignedPropertyId != null;
+                            <tr data-other="@(other ? "1" : "0")" data-name="@L(c)" data-search="@((L(c) + " " + c.WorkId + " " + c.PhoneNumber + " " + c.AssignedProperty).ToLowerInvariant())" class="@(other ? "d-none" : "")">
+                                <td><input type="checkbox" class="form-check-input cand-cb" name="guardUserIds" value="@c.Id" /></td>
+                                <td>@L(c)</td>
+                                <td>@(string.IsNullOrWhiteSpace(c.WorkId) ? "-" : c.WorkId)</td>
+                                <td>@(string.IsNullOrWhiteSpace(c.PhoneNumber) ? "-" : c.PhoneNumber)</td>
+                                <td>@if (other) { <span class="badge bg-warning text-dark">@c.AssignedProperty - will be moved</span> } else { <span class="badge bg-secondary">Unassigned</span> }</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                    <div class="text-secondary small mt-2" id="candNone" style="display:none;">No matching guards.</div>
+                </div>
+                <div class="modal-footer">
+                    <span class="me-auto text-secondary" id="candCount">0 selected</span>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning" id="candSubmit" disabled>Add guards</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <script>
+    (function () {
+        var hs = document.getElementById('homeGuardSearch');
+        if (hs) hs.addEventListener('input', function () {
+            var q = hs.value.trim().toLowerCase();
+            document.querySelectorAll('#homeGuardTable tbody tr').forEach(function (r) { r.style.display = r.dataset.search.indexOf(q) >= 0 ? '' : 'none'; });
+        });
+        var body = document.getElementById('candBody'); if (!body) return;
+        var search = document.getElementById('candSearch'), others = document.getElementById('candOthers');
+        var warn = document.getElementById('candWarn'), count = document.getElementById('candCount'), submit = document.getElementById('candSubmit'), none = document.getElementById('candNone');
+        function refresh() {
+            var q = search.value.trim().toLowerCase(), shown = 0, sel = 0, moving = 0;
+            body.querySelectorAll('tr').forEach(function (r) {
+                var isOther = r.dataset.other === '1', cb = r.querySelector('.cand-cb');
+                var vis = (!isOther || others.checked) && r.dataset.search.indexOf(q) >= 0;
+                r.classList.toggle('d-none', !vis);
+                if (vis) shown++;
+                if (!(!isOther || others.checked)) cb.checked = false;
+                if (cb.checked) { sel++; if (isOther) moving++; }
+            });
+            none.style.display = shown === 0 ? '' : 'none';
+            warn.classList.toggle('d-none', !(others.checked || moving > 0));
+            count.textContent = sel + ' selected' + (moving ? ' (' + moving + ' will be moved)' : '');
+            submit.disabled = sel === 0;
+        }
+        search.addEventListener('input', refresh); others.addEventListener('change', refresh);
+        body.addEventListener('change', refresh);
+        document.getElementById('addGuardsForm').addEventListener('submit', function (e) {
+            var names = [];
+            body.querySelectorAll('tr').forEach(function (r) { if (r.dataset.other === '1' && r.querySelector('.cand-cb').checked) names.push(r.dataset.name + ' (' + r.querySelector('.badge').textContent.replace(' - will be moved', '') + ')'); });
+            if (names.length) {
+                if (!confirm(@Html.Raw(System.Text.Json.JsonSerializer.Serialize("Move these guards to " + Model.Property.Name + ":")) + '\n\n' + names.join('\n'))) { e.preventDefault(); return; }
+                document.getElementById('confirmMove').value = 'true';
+            }
+        });
+    })();
+    </script>
+}
+@if (Model.CanManage)
+{
+    <div class="data-card mb-4" id="admins">
+        <h3>Property admins</h3>
+        @if (Model.Admins.Count == 0)
+        {
+            <div class="empty-msg">No admin assigned to this property.</div>
+        }
+        else
+        {
+            <table class="table table-sm mb-0">
+                <tbody>
+                @foreach (var a in Model.Admins)
+                {
+                    <tr>
+                        <td>@L(a)<div class="text-secondary" style="font-size:.75rem;">@a.Email</div></td>
+                        <td class="text-end">
+                            <form method="post" action="/Ops/Properties/@Model.Property.Id/Admins/Remove" onsubmit="return confirm('Remove this admin from the property?');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="userId" value="@a.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+        @if (Model.AvailableAdmins.Count > 0)
+        {
+            <form method="post" action="/Ops/Properties/@Model.Property.Id/Admins/Add" class="d-flex flex-wrap gap-2 align-items-end p-3">
+                @Html.AntiForgeryToken()
+                <div>
+                    <label class="form-label" for="userId">Assign an existing admin</label>
+                    <select class="form-select" name="userId" id="userId" required>
+                        <option value="">Select admin</option>
+                        @foreach (var u in Model.AvailableAdmins)
+                        {
+                            var role = u.Role == "PropertyAdmin" ? "Property Admin" : u.Role;
+                            <option value="@u.Id">@L(u) — @role</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-warning">Assign</button>
+            </form>
+        }
+    </div>
+}

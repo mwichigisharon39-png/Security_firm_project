@@ -11,7 +11,7 @@ namespace Security_firm_project.Pages.Supervisor
 {
     /// <summary>
     /// Read-only guard details + next of kin for supervisors. Limited to guards in the supervisor's
-    /// organization who are assigned to, or currently checked in at, one of the supervisor's sites.
+    /// organization who are assigned to, or currently checked in at, one of the supervisor's properties.
     /// </summary>
     [Authorize(Roles = "Supervisor")]
     public class GuardDetailsModel : PageModel
@@ -52,12 +52,12 @@ namespace Security_firm_project.Pages.Supervisor
             return new JsonResult(NextOfKinMasking.RevealPayload(k));
         }
 
-        /// <summary>Guard in the supervisor's org who is assigned to, or checked in at, one of the supervisor's sites; else null.</summary>
+        /// <summary>Guard in the supervisor's org who is assigned to, or checked in at, one of the supervisor's properties; else null.</summary>
         private async Task<User?> FindScopedGuardAsync(string? guard)
         {
             var key = (guard ?? "").Trim().ToLower();
-            var (sup, sites) = await IncidentAssignment.SupervisorScopeAsync(_db, Me);
-            if (sup?.OrganizationId == null || key.Length == 0 || sites.Count == 0) return null;
+            var (sup, properties) = await IncidentAssignment.SupervisorScopeAsync(_db, Me);
+            if (sup?.OrganizationId == null || key.Length == 0 || properties.Count == 0) return null;
 
             var local = key.Contains('@') ? key.Split('@')[0] : key;
             var g = await _db.Users.FirstOrDefaultAsync(u => u.Role == "Guard" && u.OrganizationId == sup.OrganizationId &&
@@ -65,14 +65,13 @@ namespace Security_firm_project.Pages.Supervisor
                  (u.Email != null && u.Email.ToLower() == key)));
             if (g == null) return null;
 
-            var siteNames = sites.Select(s => s.Name.ToLower()).ToList();
-            var siteIds = sites.Select(s => s.Id).ToList();
+            var propertyIds = properties.Select(s => s.Id).ToList();
             var ids = new[] { g.Username?.ToLower(), g.Email?.ToLower(), GuardIdentity.CanonicalId(g)?.ToLower() }
                 .Where(x => !string.IsNullOrEmpty(x)).Select(x => x!).ToList();
-            var assignedHere = g.AssignedSite != null && siteNames.Contains(g.AssignedSite.Trim().ToLower());
-            var onSiteHere = !assignedHere && await _db.Attendance.AnyAsync(a => a.SiteId != null && siteIds.Contains(a.SiteId.Value)
+            var assignedHere = g.AssignedPropertyId != null && propertyIds.Contains(g.AssignedPropertyId.Value);
+            var onPropertyHere = !assignedHere && await _db.Attendance.AnyAsync(a => a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value)
                                  && a.CheckOutTimestamp == null && ids.Contains(a.GuardId.ToLower()));
-            return assignedHere || onSiteHere ? g : null;
+            return assignedHere || onPropertyHere ? g : null;
         }
     }
 }

@@ -1,0 +1,57 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{
+    Layout = "_PortalLayout";
+    var v = Model.Visit!;
+    var chk = Model.Answers.Where(a => a.Result != "NA").ToList();
+}
+<style>
+    .chk-item, .chk-text { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+</style>
+<p class="mb-1"><a class="ops-muted small" href="@Model.Base/operations/inspections">&larr; Inspection status</a></p>
+<h1>Inspection · @v.Property?.Name</h1>
+<p class="ops-sub">@PatrolService.Eat(v.VisitTime, "dddd dd MMM yyyy, HH:mm") EAT</p>
+<partial name="Admin/_PaFlash" model="Model" />
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <section class="ops-card">
+            <h2>Summary</h2>
+            <div class="pa-kv">
+                <div class="k">Inspector</div><div>@v.SupervisorId <span class="ops-muted small">@(v.InspectorRole ?? "Supervisor")</span></div>
+                <div class="k">Guard on post</div><div>@(v.GuardOnPost ?? "-")</div>
+                <div class="k">Guards on duty</div><div>@v.GuardsOnDuty</div>
+                <div class="k">Status</div><div><span class="ops-badge @(v.IsPropertySatisfactory ? "covered" : "short")">@(v.IsPropertySatisfactory ? "Satisfactory" : "Not satisfactory")</span></div>
+                @if (Model.Answers.Count > 0)
+                {
+                    <div class="k">Score</div><div>@chk.Count(a => a.Result == "Pass") / @chk.Count</div>
+                }
+                <div class="k">Remarks</div><div>@v.Remarks</div>
+            </div>
+        </section>
+    </div>
+    <div class="col-lg-7">
+        <section class="ops-card">
+            <h2>Checklist</h2>
+            @if (Model.Answers.Count == 0)
+            {
+                <p class="ops-muted mb-0">This visit was recorded without a checklist.</p>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-2">
+                    @foreach (var a in Model.Answers)
+                    {
+                        <article class="chk-item border rounded p-2">
+                            <div class="fw-semibold chk-text">@a.Item</div>
+                            <div class="mt-1"><span class="ops-badge @(a.Result == "Pass" ? "covered" : a.Result == "Fail" ? "short" : "idle")">@(a.Result == "NA" ? "N/A" : a.Result)</span></div>
+                            @if (!string.IsNullOrWhiteSpace(a.Note))
+                            {
+                                <div class="small mt-1 chk-text">@a.Note</div>
+                            }
+                        </article>
+                    }
+                </div>
+            }
+        </section>
+    </div>
+</div>

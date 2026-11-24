@@ -3,7 +3,7 @@
 @using Security_firm_project.Services
 @{
     ViewData["Title"] = "Live patrols";
-    var siteOfRoute = Model.Routes.ToDictionary(r => r.Id, r => r.SiteId);
+    var propertyOfRoute = Model.Routes.ToDictionary(r => r.Id, r => r.PropertyId);
 }
 <partial name="_PatrolStyles" />
 <partial name="_PatrolNav" />
@@ -26,7 +26,7 @@
 
 @if (!Model.Cards.Any())
 {
-    <div class="alert alert-info">No sites in your scope match this filter.</div>
+    <div class="alert alert-info">No properties in your scope match this filter.</div>
 }
 <div class="row g-3">
 @foreach (var c in Model.Cards)
@@ -35,8 +35,8 @@
         <div class="card h-100 pt-card pt-border-@c.Color">
             <div class="card-header d-flex align-items-center">
                 <span class="pt-dot bg-@c.Color"></span>
-                <span class="text-truncate">@c.Site.Name</span>
-                <a class="ms-auto small text-info text-decoration-none" href="/Patrol/Routes?siteId=@c.Site.Id"><i class="bi bi-signpost-split"></i> @c.RoutesCount route(s)</a>
+                <span class="text-truncate">@c.Property.Name</span>
+                <a class="ms-auto small text-info text-decoration-none" href="/Patrol/Routes?propertyId=@c.Property.Id"><i class="bi bi-signpost-split"></i> @c.RoutesCount route(s)</a>
             </div>
             <div class="card-body py-2">
                 @if (!c.Active.Any())
@@ -64,7 +64,7 @@
                                 <input type="hidden" name="roundId" value="@a.Round.Id" />
                                 <select name="guardUserId" class="form-select form-select-sm py-0" style="max-width:150px" required>
                                     <option value="">Reassign to…</option>
-                                    @foreach (var g in Model.Guards.Where(g => g.Id != a.Round.GuardUserId)) { <option value="@g.Id">@GuardIdentity.CanonicalId(g) (@g.AssignedSite)</option> }
+                                    @foreach (var g in Model.Guards.Where(g => g.Id != a.Round.GuardUserId)) { <option value="@g.Id">@GuardIdentity.CanonicalId(g) (@(Security_firm_project.Services.PropertyAllocation.HomeName(g) ?? "unallocated"))</option> }
                                 </select>
                                 <button class="btn btn-outline-info btn-sm py-0"><i class="bi bi-arrow-left-right"></i></button>
                             </form>
@@ -83,20 +83,20 @@
                     <div><span class="text-secondary">Next scheduled:</span> @(c.NextSlot.HasValue ? PatrolService.Eat(c.NextSlot, "ddd HH:mm") + " · " + c.NextRoute : "—")</div>
                     <div><span class="text-secondary">Today:</span> @c.TodayTotal round(s) · <span class="text-success">@c.TodayOk complete</span>@if (c.TodayProblems > 0) { <span class="text-warning"> · @c.TodayProblems problem(s)</span> }</div>
                 </div>
-                @{ var siteRoutes = Model.Routes.Where(r => r.SiteId == c.Site.Id).ToList(); }
-                @if (siteRoutes.Any())
+                @{ var propertyRoutes = Model.Routes.Where(r => r.PropertyId == c.Property.Id).ToList(); }
+                @if (propertyRoutes.Any())
                 {
                     <details class="mt-2">
                         <summary class="small text-info" style="cursor:pointer"><i class="bi bi-play-circle me-1"></i>Start a round for a guard</summary>
                         <form method="post" asp-page-handler="Start" class="row g-1 mt-1">
                             <div class="col-6"><select name="routeId" class="form-select form-select-sm" required>
-                                @foreach (var r in siteRoutes) { <option value="@r.Id">@r.Name</option> }
+                                @foreach (var r in propertyRoutes) { <option value="@r.Id">@r.Name</option> }
                             </select></div>
                             <div class="col-6"><select name="guardUserId" class="form-select form-select-sm" required>
                                 <option value="">Guard…</option>
-                                @foreach (var g in Model.Guards.OrderByDescending(g => string.Equals(g.AssignedSite?.Trim(), c.Site.Name?.Trim(), StringComparison.OrdinalIgnoreCase)))
+                                @foreach (var g in Model.Guards.OrderByDescending(g => g.AssignedPropertyId == c.Property.Id))
                                 {
-                                    <option value="@g.Id">@GuardIdentity.CanonicalId(g)@(string.Equals(g.AssignedSite?.Trim(), c.Site.Name?.Trim(), StringComparison.OrdinalIgnoreCase) ? "" : " (" + g.AssignedSite + ")")</option>
+                                    <option value="@g.Id">@GuardIdentity.CanonicalId(g)@(g.AssignedPropertyId == c.Property.Id ? "" : " (" + (Security_firm_project.Services.PropertyAllocation.HomeName(g) ?? "unallocated") + ")")</option>
                                 }
                             </select></div>
                             <div class="col-12"><button class="btn btn-primary btn-sm w-100"><i class="bi bi-play-fill"></i> Start round</button></div>

@@ -1,0 +1,29 @@
+@model List<DigitalOB>
+@{
+    string Badge(string? s) => (s ?? "").Replace(" ", "").ToLowerInvariant();
+}
+@if (Model.Count == 0)
+{
+    <p class="ops-muted mb-0">Nothing to show.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="ops-table">
+            <thead><tr><th>When</th><th>Property</th><th>Type</th><th>Priority</th><th>Status</th><th>Details</th></tr></thead>
+            <tbody>
+                @foreach (var d in Model)
+                {
+                    <tr>
+                        <td class="text-nowrap">@PatrolService.ToEat(d.Timestamp).ToString("dd MMM HH:mm")</td>
+                        <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(d.Property)" /></td>
+                        <td>@d.IncidentType</td>
+                        <td><span class="ops-badge @(d.Priority is "High" or "Critical" ? "critical" : d.Priority == "Medium" ? "short" : "resolved")">@d.Priority</span></td>
+                        <td><span class="ops-badge @Badge(d.Status)">@d.Status</span></td>
+                        <td>@(d.Description.Length > 140 ? d.Description[..140] + "…" : d.Description)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

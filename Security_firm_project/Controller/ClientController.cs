@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Security_firm_project.Data;
 using Security_firm_project.Models;
+using Security_firm_project.Services;
 using System;
 using System.Threading.Tasks;
 
@@ -29,12 +30,12 @@ namespace Security_firm_project.Controllers
             if (invite == null)
                 return View("InvalidToken");
 
-            await PrepareRegisterViewAsync(invite, invite.DayGuardsRequired, invite.NightGuardsRequired, invite.SiteId);
+            await PrepareRegisterViewAsync(invite, invite.DayGuardsRequired, invite.NightGuardsRequired, invite.PropertyId);
             return View();
         }
 
-        /// <summary>A site the client may pick on the (anonymous) registration page: name and zone only.</summary>
-        public sealed record RegisterSiteOption(int Id, string Name, string? Zone);
+        /// <summary>A property the client may pick on the (anonymous) registration page: name and zone only.</summary>
+        public sealed record RegisterPropertyOption(int Id, string Name, string? Zone);
 
         private Task<ClientInvitation?> ValidInviteAsync(string token) =>
             _context.ClientInvitations.IgnoreQueryFilters()
@@ -53,26 +54,26 @@ namespace Security_firm_project.Controllers
         }
 
         /// <summary>
-        /// Sites of the invite's org that no client holds yet (Site has a single ClientUserId, so taken sites are left out;
-        /// a client who needs a taken site asks the admin). Explicitly scoped to the org because this page is anonymous.
+        /// Properties of the invite's org that no client holds yet (Property has a single ClientUserId, so taken properties are left out;
+        /// a client who needs a taken property asks the admin). Explicitly scoped to the org because this page is anonymous.
         /// </summary>
-        private async Task<List<RegisterSiteOption>> FreeSitesAsync(int orgId)
+        private async Task<List<RegisterPropertyOption>> FreePropertiesAsync(int orgId)
         {
             var clients = await _context.Users.IgnoreQueryFilters()
                 .Where(u => u.Role == "Client" && u.OrganizationId == orgId)
-                .Select(u => new { u.Id, u.AssignedSite }).ToListAsync();
+                .Select(u => new { u.Id, u.AssignedProperty }).ToListAsync();
             var clientIds = clients.Select(c => c.Id).ToHashSet();
-            var takenNames = clients.Where(c => !string.IsNullOrWhiteSpace(c.AssignedSite))
-                .Select(c => c.AssignedSite!.Trim().ToLower()).ToHashSet();
-            var sites = await _context.Site.IgnoreQueryFilters().Where(s => s.OrganizationId == orgId)
+            var takenNames = clients.Where(c => !string.IsNullOrWhiteSpace(c.AssignedProperty))
+                .Select(c => c.AssignedProperty!.Trim().ToLower()).ToHashSet();
+            var properties = await _context.Properties.IgnoreQueryFilters().Where(s => s.OrganizationId == orgId)
                 .OrderBy(s => s.Name)
                 .Select(s => new { s.Id, s.Name, s.ClientUserId, Zone = s.Zone != null ? s.Zone.Name : null })
                 .ToListAsync();
-            return sites.Where(s => !(s.ClientUserId > 0 && clientIds.Contains(s.ClientUserId)) && !takenNames.Contains(s.Name.Trim().ToLower()))
-                .Select(s => new RegisterSiteOption(s.Id, s.Name, s.Zone)).ToList();
+            return properties.Where(s => !(s.ClientUserId is int cu && cu > 0 && clientIds.Contains(cu)) && !takenNames.Contains(s.Name.Trim().ToLower()))
+                .Select(s => new RegisterPropertyOption(s.Id, s.Name, s.Zone)).ToList();
         }
 
-        private async Task PrepareRegisterViewAsync(ClientInvitation invite, int day, int night, int? siteId)
+        private async Task PrepareRegisterViewAsync(ClientInvitation invite, int day, int night, int? propertyId)
         {
             var orgId = await InviteOrgIdAsync(invite);
             ViewBag.Token        = invite.Token;
@@ -82,8 +83,8 @@ namespace Security_firm_project.Controllers
             ViewBag.OrgName      = orgId is int o
                 ? await _context.Organizations.IgnoreQueryFilters().Where(x => x.Id == o).Select(x => x.Name).FirstOrDefaultAsync()
                 : null;
-            ViewBag.SiteOptions  = orgId is int o2 ? await FreeSitesAsync(o2) : new List<RegisterSiteOption>();
-            ViewBag.SelectedSiteId = siteId;
+            ViewBag.PropertyOptions  = orgId is int o2 ? await FreePropertiesAsync(o2) : new List<RegisterPropertyOption>();
+            ViewBag.SelectedPropertyId = propertyId;
         }
 
         // ── POST /Client/Register ────────────────────────────────────────────
@@ -98,7 +99,7 @@ namespace Security_firm_project.Controllers
             string confirmPassword,
             int? dayGuards = null,
             int? nightGuards = null,
-            int? siteId = null)
+            int? propertyId = null)
         {
             if (string.IsNullOrWhiteSpace(token))
                 return BadRequest("Missing registration token.");
@@ -118,23 +119,25 @@ namespace Security_firm_project.Controllers
                 night < Services.GuardCoverage.MinGuards || night > Services.GuardCoverage.MaxGuards)
                 ModelState.AddModelError("", $"Guards on site must be between {Services.GuardCoverage.MinGuards} and {Services.GuardCoverage.MaxGuards} for each shift.");
             var pwError = Services.ClientOnboarding.ValidatePassword(password, confirmPassword);
+            if (pwError == null && PasswordPolicy.IsSharedDefault(password))
+                pwError = PasswordPolicy.NotTemporaryMessage;
             if (pwError != null)
                 ModelState.AddModelError("", pwError);
 
-            // Site: must be one of the invite org's free sites (zone is derived from the site, never posted).
-            Site? site = null;
+            // Property: must be one of the invite org's free properties (zone is derived from the property, never posted).
+            Property? property = null;
             if (orgId is int org)
             {
-                var free = await FreeSitesAsync(org);
-                if (siteId is int sid && sid > 0)
+                var free = await FreePropertiesAsync(org);
+                if (propertyId is int sid && sid > 0)
                 {
                     if (free.Any(f => f.Id == sid))
-                        site = await _context.Site.IgnoreQueryFilters().Include(s => s.Zone).FirstOrDefaultAsync(s => s.Id == sid && s.OrganizationId == org);
-                    if (site == null)
-                        ModelState.AddModelError("", "That site is not available. Pick another site, or ask your security company.");
+                        property = await _context.Properties.IgnoreQueryFilters().Include(s => s.Zone).FirstOrDefaultAsync(s => s.Id == sid && s.OrganizationId == org);
+                    if (property == null)
+                        ModelState.AddModelError("", "That property is not available. Pick another property, or ask your security company.");
                 }
                 else if (free.Count > 0)
-                    ModelState.AddModelError("", "Select your site.");
+                    ModelState.AddModelError("", "Select your property.");
             }
 
             var email = (contactEmail?.Trim() ?? invite.InvitedEmail).ToLower();
@@ -155,7 +158,7 @@ namespace Security_firm_project.Controllers
 
             if (ModelState.ErrorCount > 0)
             {
-                await PrepareRegisterViewAsync(invite, day, night, siteId);
+                await PrepareRegisterViewAsync(invite, day, night, propertyId);
                 return View();
             }
 
@@ -184,24 +187,24 @@ namespace Security_firm_project.Controllers
                 };
                 _context.Users.Add(client);
             }
-            if (site != null) client.AssignedSite = site.Name;
+            if (property != null) { client.AssignedProperty = property.Name; client.AssignedPropertyId = property.Id; }
 
             // Sync in-memory user registries
-            AccountController.Users[email] = (string.Empty, "Client", site?.Name ?? "", "");
+            AccountController.Users[email] = (string.Empty, "Client", property?.Name ?? "", "");
             AccountController.UserOrganizations[email] = orgId!.Value;
 
             // Mark invitation as used
             invite.IsUsed = true;
             await _context.SaveChangesAsync();
 
-            // Link the site directly: it was free and the invite came from that org (admin trusted this e-mail).
-            if (site != null)
+            // Link the property directly: it was free and the invite came from that org (admin trusted this e-mail).
+            if (property != null)
             {
-                site.ClientUserId = client.Id;
+                property.ClientUserId = client.Id;
                 _context.AuditLogs.Add(new AuditLog
                 {
-                    Actor = email, Category = "Client", Action = "Client Linked To Site",
-                    Detail = $"{displayName} chose site {site.Name} ({(site.Zone != null ? "zone " + site.Zone.Name : "standalone")}) at registration (invitation #{invite.Id}, org {orgId})",
+                    Actor = email, Category = "Client", Action = "Client Linked To Property",
+                    Detail = $"{displayName} chose property {property.Name} ({(property.Zone != null ? "zone " + property.Zone.Name : "standalone")}) at registration (invitation #{invite.Id}, org {orgId})",
                     Status = "Success", Timestamp = DateTime.UtcNow
                 });
             }
@@ -210,14 +213,14 @@ namespace Security_firm_project.Controllers
             _context.GuardRequirementRequests.Add(new GuardRequirementRequest
             {
                 ClientUserId = displayName, ClientUserPk = client.Id, OrganizationId = orgId,
-                SiteId = site?.Id, PreviousDayGuards = site?.DayGuardsRequired, PreviousNightGuards = site?.NightGuardsRequired,
+                PropertyId = property?.Id, PreviousDayGuards = property?.DayGuardsRequired, PreviousNightGuards = property?.NightGuardsRequired,
                 DayGuards = day, NightGuards = night, Source = "Registration", Status = "Pending",
                 Reason = "Requested at registration", CreatedAt = DateTime.UtcNow
             });
             _context.AuditLogs.Add(new AuditLog
             {
                 Actor = email, Category = "Client", Action = "Guard Requirements Requested",
-                Detail = $"{displayName} registered and requested {day} day / {night} night guard(s) on site" + (site != null ? $" at {site.Name}" : " (no site chosen yet)") + " (pending admin approval)",
+                Detail = $"{displayName} registered and requested {day} day / {night} night guard(s) on site" + (property != null ? $" at {property.Name}" : " (no property chosen yet)") + " (pending admin approval)",
                 Status = "Success", Timestamp = DateTime.UtcNow
             });
             _context.AuditLogs.Add(new AuditLog { Actor = email, Category = "Client", Action = "Client Registered",
@@ -248,6 +251,8 @@ namespace Security_firm_project.Controllers
             var t = await ValidSetPasswordTokenAsync(token);
             if (t == null) return View("InvalidToken");
             var pwError = Services.ClientOnboarding.ValidatePassword(password, confirmPassword);
+            if (pwError == null && PasswordPolicy.IsSharedDefault(password))
+                pwError = PasswordPolicy.NotTemporaryMessage;
             if (pwError != null)
             {
                 ModelState.AddModelError("", pwError);
@@ -262,8 +267,8 @@ namespace Security_firm_project.Controllers
             user.PasswordHash = hasher.HashPassword(user, password);
             user.MustChangePassword = false;
             row.IsUsed = true;
-            _context.AuditLogs.Add(new AuditLog { Actor = user.Email ?? "client", Category = "Client", Action = "Client Password Set",
-                Detail = $"{user.Email} set their own password via the emailed link", Status = "Success", Timestamp = DateTime.UtcNow });
+            _context.AuditLogs.Add(new AuditLog { Actor = user.Email ?? "client", Category = AuditTrail.Security, Action = "Password Set",
+                Detail = $"{user.Email} set their own password via the emailed link", Status = "Success", Timestamp = DateTime.UtcNow, OrganizationId = user.OrganizationId });
             await _context.SaveChangesAsync();
 
             TempData["SuccessMessage"] = "Your password is set. You can now log in.";

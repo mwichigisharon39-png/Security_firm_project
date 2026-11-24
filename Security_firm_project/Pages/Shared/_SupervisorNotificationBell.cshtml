@@ -1,0 +1,62 @@
+@inject Security_firm_project.Data.Security_firm_projectContext SupDb
+@using Security_firm_project.Services
+@{
+    var supMe = await SupervisorScope.FindAsync(SupDb, User.Identity?.Name);
+    var supRows = supMe == null ? new List<Security_firm_project.Models.UserNotification>()
+        : SupDb.UserNotifications.Where(n => n.UserId == supMe.Id && n.ReadAt == null).OrderByDescending(n => n.CreatedAt).Take(10).ToList();
+    var supCount = supMe == null ? 0 : SupDb.UserNotifications.Count(n => n.UserId == supMe.Id && n.ReadAt == null);
+    var supReturn = Context.Request.Path + Context.Request.QueryString;
+}
+<li class="nav-item dropdown" id="supNotifBell">
+    <a class="nav-link position-relative" href="#" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Notifications">
+        <i class="bi bi-bell"></i>
+        <span class="badge rounded-pill bg-danger @(supCount > 0 ? "" : "d-none")" id="supNotifCount" style="font-size:.6rem;">@supCount</span>
+    </a>
+    <div class="dropdown-menu dropdown-menu-end p-0 shadow" style="width:340px;max-width:92vw;">
+        <form method="post" action="/Supervisor/Notifications?handler=Open" id="supNotifOpenForm" class="d-none">@Html.AntiForgeryToken()<input type="hidden" name="id" /></form>
+        <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
+            <strong class="small">Notifications</strong>
+            <form method="post" action="/Supervisor/Notifications?handler=ReadAll" class="m-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@supReturn" />
+                <button class="btn btn-link btn-sm p-0">Mark all read</button>
+            </form>
+        </div>
+        <div id="supNotifList" style="max-height:360px;overflow-y:auto;">
+            @if (supRows.Count == 0) { <div class="text-muted small px-3 py-3">No new notifications.</div> }
+            @foreach (var n in supRows)
+            {
+                <button type="button" class="dropdown-item small text-wrap py-2 border-bottom" data-notif-id="@n.Id">
+                    <i class="bi @GuardNotifications.Icon(n.Type) me-1 @(n.IsUrgent ? "text-danger" : "")"></i>@n.Message
+                    <div class="text-muted" style="font-size:.7rem;">@EmergencyExitService.Eat(n.CreatedAt)</div>
+                </button>
+            }
+        </div>
+        <div class="px-3 py-2 border-top"><partial name="_PushEnable" /></div>
+        <a class="dropdown-item small text-center py-2" href="/Supervisor/Notifications">Notifications</a>
+    </div>
+</li>
+<script>
+(function () {
+    var list = document.getElementById('supNotifList'), badge = document.getElementById('supNotifCount'), form = document.getElementById('supNotifOpenForm');
+    if (!list || !badge || !form) return;
+    list.addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-notif-id]'); if (!b) return;
+        form.querySelector('[name=id]').value = b.dataset.notifId; form.submit();
+    });
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : s; return d.innerHTML; }
+    function render(bell) {
+        badge.textContent = bell.count; badge.classList.toggle('d-none', !bell.count);
+        list.innerHTML = bell.items.length ? bell.items.map(function (n) {
+            return '<button type="button" class="dropdown-item small text-wrap py-2 border-bottom" data-notif-id="' + n.id + '"><i class="bi ' + esc(n.icon) + ' me-1' + (n.urgent ? ' text-danger' : '') + '"></i>' + esc(n.text) +
+                '<div class="text-muted" style="font-size:.7rem;">' + esc(n.at) + '</div></button>';
+        }).join('') : '<div class="text-muted small px-3 py-3">No new notifications.</div>';
+    }
+    function poll() {
+        fetch('/Supervisor/Notifications?handler=Unread', { credentials: 'same-origin', cache: 'no-store' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) { if (d && d.bell) render(d.bell); }).catch(function () { });
+    }
+    setInterval(poll, 60000);
+})();
+</script>

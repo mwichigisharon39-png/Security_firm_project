@@ -27,7 +27,7 @@ namespace Security_firm_project.Pages.Admin
         [BindProperty(SupportsGet = true)] public string? Q { get; set; }
         [BindProperty(SupportsGet = true)] public string? Priority { get; set; }
         [BindProperty(SupportsGet = true)] public string? Guard { get; set; }
-        [BindProperty(SupportsGet = true)] public int? SiteId { get; set; }
+        [BindProperty(SupportsGet = true)] public int? PropertyId { get; set; }
         [BindProperty(SupportsGet = true)] public string? Category { get; set; }
         [BindProperty(SupportsGet = true)] public DateTime? From { get; set; }
         [BindProperty(SupportsGet = true)] public DateTime? To { get; set; }
@@ -40,12 +40,12 @@ namespace Security_firm_project.Pages.Admin
         public int AwaitingCount { get; set; }
         public int OverdueCount { get; set; }
         public int ResolvedCount { get; set; }
-        public List<Site> Sites { get; set; } = new();
+        public List<Property> Properties { get; set; } = new();
         public List<Zone> Zones { get; set; } = new();
         public List<Region> Regions { get; set; } = new();
         public List<string> Categories { get; set; } = new();
         public List<string> PriorityOptions { get; set; } = new();
-        public bool MoreFiltersUsed => !string.IsNullOrEmpty(Guard) || SiteId != null;
+        public bool MoreFiltersUsed => !string.IsNullOrEmpty(Guard) || PropertyId != null;
         public bool AnyFilterUsed => !string.IsNullOrEmpty(Q) || !string.IsNullOrEmpty(Priority) || !string.IsNullOrEmpty(Category) || From != null || To != null || MoreFiltersUsed;
         public const int MaxRows = 300;
 
@@ -58,8 +58,8 @@ namespace Security_firm_project.Pages.Admin
             await IncidentVerification.CheckOverdueAsync(_db, _email, _logger, v.OrgId);
             var orgId = v.OrgId;
 
-            var all = _db.DigitalOB.Include(o => o.Site)
-                .Where(o => o.Site != null && o.Site.OrganizationId == orgId && o.EntryType == "Incident");
+            var all = ObPropertyLocation.WithPlace(_db.DigitalOB)
+                .Where(o => o.Property != null && o.Property.OrganizationId == orgId && o.EntryType == "Incident");
 
             var now = DateTime.UtcNow;
             OpenCount = await all.CountAsync(o => o.Status != "Resolved");
@@ -68,7 +68,7 @@ namespace Security_firm_project.Pages.Admin
             OverdueCount = await all.CountAsync(o => o.Status == "Resolved" && o.VerificationStatus == IncidentVerification.Pending && o.FollowUpDueAt != null && o.FollowUpDueAt < now);
             ResolvedCount = await all.CountAsync(o => o.Status == "Resolved" && (o.VerificationStatus == null || o.VerificationStatus != IncidentVerification.Pending));
 
-            Sites = await _db.Site.Include(s => s.Zone).Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).ToListAsync();
+            Properties = await _db.Properties.Include(s => s.Zone).Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).ToListAsync();
             Zones = await _db.Zones.Where(z => z.OrganizationId == orgId).OrderBy(z => z.Name).ToListAsync();
             Regions = await _db.Regions.Where(r => r.OrganizationId == orgId && r.IsActive).OrderBy(r => r.Name).ToListAsync();
             Categories = await all.Select(o => o.IncidentType).Distinct().OrderBy(x => x).ToListAsync();
@@ -86,11 +86,11 @@ namespace Security_firm_project.Pages.Admin
             {
                 var term = Q.Trim().ToLower();
                 q = q.Where(o => o.GuardId.ToLower().Contains(term) || o.IncidentType.ToLower().Contains(term)
-                              || o.Description.ToLower().Contains(term) || (o.Site != null && o.Site.Name.ToLower().Contains(term)));
+                              || o.Description.ToLower().Contains(term) || (o.Property != null && o.Property.Name.ToLower().Contains(term)));
             }
             if (!string.IsNullOrEmpty(Priority)) q = q.Where(o => o.Priority == Priority);
             if (!string.IsNullOrWhiteSpace(Guard)) { var g = Guard.Trim().ToLower(); q = q.Where(o => o.GuardId.ToLower().Contains(g)); }
-            if (SiteId is int sid) q = q.Where(o => o.SiteId == sid);
+            if (PropertyId is int sid) q = q.Where(o => o.PropertyId == sid);
             if (!string.IsNullOrEmpty(Category)) q = q.Where(o => o.IncidentType == Category);
             // Dates are EAT calendar days; Timestamp is UTC.
             if (From is DateTime f) { var fu = f.Date.AddHours(-3); q = q.Where(o => o.Timestamp >= fu); }
@@ -110,7 +110,7 @@ namespace Security_firm_project.Pages.Admin
         {
             var p = new List<string> { "tab=" + tab };
             void Add(string k, string? val) { if (!string.IsNullOrEmpty(val)) p.Add(k + "=" + Uri.EscapeDataString(val)); }
-            Add("q", Q); Add("priority", Priority); Add("guard", Guard); Add("siteId", SiteId?.ToString()); Add("category", Category);
+            Add("q", Q); Add("priority", Priority); Add("guard", Guard); Add("propertyId", PropertyId?.ToString()); Add("category", Category);
             Add("from", From?.ToString("yyyy-MM-dd")); Add("to", To?.ToString("yyyy-MM-dd"));
             return "/Admin/Incidents?" + string.Join("&", p);
         }

@@ -1,0 +1,51 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{ Layout = "_PortalLayout"; }
+<h1>Shifts</h1>
+<p class="ops-sub">Shift handovers at this property (last 14 days). Read only: guards record handovers at check-out and check-in.</p>
+<partial name="Admin/_ShiftTabs" model="Model" />
+<partial name="Admin/_PaFlash" model="Model" />
+
+@await Component.InvokeAsync("HandoverPropertySummary", new { propertyIds = Model.Properties.Select(s => s.Id).ToList() })
+
+<section class="ops-card">
+    <h2>Handovers</h2>
+    @if (Model.Handovers.Count == 0)
+    {
+        <p class="ops-muted mb-0">No handovers in the last 14 days.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Shift</th><th>Property</th><th>Outgoing</th><th>Incoming</th><th>Property status</th><th>Status</th><th>Reviewed</th><th>Notes</th></tr></thead>
+                <tbody>
+                    @foreach (var h in Model.Handovers)
+                    {
+                        var badge = ShiftHandoverService.OpsBadge(h.Status);
+                        <tr>
+                            <td class="text-nowrap">@h.ShiftDate.ToString("ddd dd MMM") · @h.ShiftName</td>
+                            <td>@h.Property?.Name</td>
+                            <td>@h.OutgoingGuardId <span class="ops-muted small">@ShiftHandoverService.Eat(h.SubmittedAt, "HH:mm")</span></td>
+                            <td>@(h.IncomingGuardId ?? "-") <span class="ops-muted small">@(h.TakenOverAt.HasValue ? ShiftHandoverService.Eat(h.TakenOverAt, "HH:mm") : "")</span></td>
+                            <td>@(h.PropertyStatus ?? "-")</td>
+                            <td><span class="ops-badge @(string.IsNullOrEmpty(badge) ? "open" : badge)">@ShiftHandoverService.StatusLabel(h.Status)</span></td>
+                            <td class="small">@(h.ReviewedAt.HasValue ? $"{h.ReviewedBy} · {ShiftHandoverService.Eat(h.ReviewedAt)}" : "-")</td>
+                            <td class="small">
+                                @if (!string.IsNullOrWhiteSpace(h.OutgoingNotes) || !string.IsNullOrWhiteSpace(h.IncomingNotes) || !string.IsNullOrWhiteSpace(h.ReviewNote))
+                                {
+                                    <details><summary>Notes</summary>
+                                        @if (!string.IsNullOrWhiteSpace(h.OutgoingNotes)) { <div><strong>Outgoing:</strong> @h.OutgoingNotes</div> }
+                                        @if (!string.IsNullOrWhiteSpace(h.IncomingNotes)) { <div><strong>Incoming:</strong> @h.IncomingNotes</div> }
+                                        @if (!string.IsNullOrWhiteSpace(h.ReviewNote)) { <div><strong>Review:</strong> @h.ReviewNote</div> }
+                                    </details>
+                                }
+                                else { <span class="ops-muted">-</span> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <p class="ops-muted small mt-2 mb-0">Sign-off is done by your security company's supervisors.</p>
+</section>

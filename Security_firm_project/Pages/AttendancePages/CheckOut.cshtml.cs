@@ -47,9 +47,14 @@ namespace Security_firm_project.Pages.AttendancePages
 
         public string GuardId => User.FindFirstValue(ClaimTypes.Name) ?? "Unknown";
 
+        /// <summary>Handover gate for a guard with an open check-in (Message set = check-out is locked).</summary>
+        public ShiftHandoverService.Gate? HandoverGate { get; set; }
+
         public async Task OnGetAsync()
         {
             await LoadDataAsync();
+            if (OpenCheckIn != null && User.IsInRole("Guard") && !User.IsInRole("Admin") && !User.IsInRole("Supervisor"))
+                HandoverGate = await ShiftHandoverService.CheckOutGateAsync(_context, HttpContext.RequestServices.GetService<IConfiguration>(), OpenCheckIn);
         }
 
         public async Task<IActionResult> OnPostAsync()
@@ -65,8 +70,20 @@ namespace Security_firm_project.Pages.AttendancePages
 
             // Check-out is a simple confirmation: no GPS, no photo, no geofence check (check-in keeps those).
             var att = OpenCheckIn;
+
+            // Shift handover must be submitted first (guards only; setting Handover:RequiredBeforeCheckOut).
+            if (User.IsInRole("Guard") && !User.IsInRole("Admin") && !User.IsInRole("Supervisor"))
+            {
+                var gate = await ShiftHandoverService.CheckOutGateAsync(_context, HttpContext.RequestServices.GetService<IConfiguration>(), att);
+                if (gate.Message != null)
+                {
+                    IsSuccess = false;
+                    StatusMessage = gate.Message;
+                    return gate.NeedsSubmit ? RedirectToPage("/Handovers/Submit") : RedirectToPage();
+                }
+            }
             var now = DateTime.UtcNow;
-            var site = att.Site ?? (att.SiteId.HasValue ? await _context.Site.FindAsync(att.SiteId.Value) : null);
+            var property = att.Property ?? (att.PropertyId.HasValue ? await _context.Properties.FindAsync(att.PropertyId.Value) : null);
 
             // Only close it if still open (guards against a double-submit racing in).
             var rows = await _context.Attendance
@@ -80,10 +97,16 @@ namespace Security_firm_project.Pages.AttendancePages
                 return RedirectToPage();
             }
 
+            AuditTrail.Add(_context, "Attendance", "Check-out", GuardId,
+                $"Property: {property?.Name ?? "property"}", "Success", property?.OrganizationId, att.PropertyId);
+            await _context.SaveChangesAsync();
+
+            await ShiftHandoverService.OnGuardCheckedOutAsync(_context, HttpContext.RequestServices.GetRequiredService<ILogger<CheckOutModel>>(), att.Id, now);
+
             var worked = now - att.Timestamp;
             var longShift = worked > MaxShiftLength;
             IsSuccess = !longShift;
-            StatusMessage = $"Checked out at {now.ToLocalTime():dd MMM HH:mm} from {site?.Name ?? "your site"}. " +
+            StatusMessage = $"Checked out at {now.ToLocalTime():dd MMM HH:mm} from {property?.Name ?? "your property"}. " +
                             $"Time on shift: {FormatDuration(worked)}." +
                             (longShift ? " This is longer than 24 hours, so it has been flagged for admin review — please confirm the times with your supervisor." : "") +
                             "";
@@ -115,7 +138,7 @@ namespace Security_firm_project.Pages.AttendancePages
             var canonicalLower = (await GuardIdentity.ResolveCanonicalGuardIdAsync(_context, GuardId) ?? GuardId).ToLower();
 
             var mine = _context.Attendance
-                .Include(a => a.Site)
+                .Include(a => a.Property)
                 .Where(a =>
                     a.GuardId.ToLower() == gIdLower ||
                     a.GuardId.ToLower() == gEmailLower ||

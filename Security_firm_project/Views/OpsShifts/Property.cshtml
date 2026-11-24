@@ -1,0 +1,64 @@
+@model Security_firm_project.Controllers.OpsPropertyShiftsVm
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Property shifts";
+    Func<TimeSpan, string> hm = t => t.ToString(@"hh\:mm");
+    int Used(int id) => Model.InUse.TryGetValue(id, out var n) ? n : 0;
+}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+    <div>
+        <h1>Shifts &middot; @Model.Property.Name</h1>
+        <p class="ops-sub">@(Model.Shifts.Count == 0 ? "This property has no shifts of its own, so it uses the company default shifts shown below." : "This property runs on its own shifts. The company default shifts do not apply here.") Times are Kenya time (EAT); an end time at or before the start runs into the next day.</p>
+    </div>
+    <a class="ops-btn-ghost" href="/Ops/Shifts"><i class="bi bi-arrow-left"></i> All properties</a>
+</div>
+
+@if (Model.Shifts.Count == 0)
+{
+    <div class="ops-card">
+        <h2>Company default shifts (in use here)</h2>
+        <table class="ops-table"><thead><tr><th>Shift</th><th>Start</th><th>End</th></tr></thead><tbody>
+        @foreach (var d in Model.DefaultSlots) { <tr><td>@d.Name</td><td>@hm(d.Start)</td><td>@hm(d.End)</td></tr> }
+        </tbody></table>
+        <p class="ops-muted" style="font-size:.85rem;">Add a shift below to give this property its own shifts. They replace the defaults for this property only.</p>
+    </div>
+}
+else
+{
+    <div class="ops-card">
+        <h2>Property shifts</h2>
+        <table class="ops-table">
+            <thead><tr><th>Shift</th><th>Start</th><th>End</th><th>Order</th><th>In use</th><th style="width:22rem;"></th></tr></thead>
+            <tbody>
+            @foreach (var d in Model.Shifts)
+            {
+                var fid = "ps" + d.Id;
+                <tr>
+                    <td><input form="@fid" class="ops-input" name="shiftName" value="@d.ShiftName" maxlength="60" required /></td>
+                    <td><input form="@fid" class="ops-input" name="startTime" value="@hm(d.StartTime)" size="5" required /></td>
+                    <td><input form="@fid" class="ops-input" name="endTime" value="@hm(d.EndTime)" size="5" required /></td>
+                    <td><input form="@fid" class="ops-input" type="number" name="displayOrder" value="@d.DisplayOrder" style="width:4.5rem" /></td>
+                    <td>@(Used(d.Id) > 0 ? Used(d.Id) + " roster row(s)" : "—")</td>
+                    <td>
+                        <form id="@fid" method="post" action="/Ops/Shifts/Property/@Model.Property.Id/Save" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@d.Id" /><button class="ops-btn">Save</button></form>
+                        <form method="post" action="/Ops/Shifts/Property/@Model.Property.Id/@d.Id/Delete" class="d-inline" onsubmit="return confirm('Delete this shift?');">@Html.AntiForgeryToken()<button class="ops-btn-ghost">Delete</button></form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+<div class="ops-card">
+    <h2>Add a shift to @Model.Property.Name</h2>
+    <form method="post" action="/Ops/Shifts/Property/@Model.Property.Id/Save" class="d-flex flex-wrap gap-2 align-items-end">
+        @Html.AntiForgeryToken()
+        <div><label class="form-label">Name</label><input class="ops-input" name="shiftName" maxlength="60" required placeholder="e.g. Morning" /></div>
+        <div><label class="form-label">Start</label><input class="ops-input" name="startTime" size="5" required placeholder="06:00" /></div>
+        <div><label class="form-label">End</label><input class="ops-input" name="endTime" size="5" required placeholder="14:00" /></div>
+        <div><label class="form-label">Order</label><input class="ops-input" type="number" name="displayOrder" value="@Model.Shifts.Count" style="width:4.5rem" /></div>
+        <button class="ops-btn">Add shift</button>
+    </form>
+    <p class="ops-muted" style="font-size:.85rem;margin-top:.5rem;">Up to 6 shifts per property. A shift used by roster assignments from today on cannot be renamed or deleted. Remove every shift to go back to the company default.</p>
+</div>

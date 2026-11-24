@@ -1,0 +1,15 @@
+@model List<Security_firm_project.Services.PatrolPostLinks.RouteChip>
+@* Route chips for a checkpoint: route, stop number, shift, guard count. Inline styles so it renders the same on the portal, ops and admin layouts. *@
+<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center">
+@if (Model.Count == 0)
+{
+    <span style="display:inline-block;padding:.18rem .6rem;border-radius:2rem;font-weight:700;font-size:.76rem;background:#fef3c7;color:#92400e">&#9888; Not on any route &mdash; it will never be scanned</span>
+}
+else
+{
+    foreach (var ch in Model)
+    {
+        <span style="display:inline-block;padding:.18rem .6rem;border-radius:2rem;font-weight:700;font-size:.76rem;background:#dbeafe;color:#1d4ed8;@(ch.Active ? "" : "opacity:.6")" title="@(ch.Active ? "" : "Route is switched off")">@ch.Name &middot; stop @ch.Stop &middot; @ch.Shift &middot; @ch.Guards @(ch.Guards == 1 ? "guard" : "guards")</span>
+    }
+}
+</div>

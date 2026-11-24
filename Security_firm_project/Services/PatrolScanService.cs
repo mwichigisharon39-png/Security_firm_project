@@ -19,6 +19,11 @@ namespace Security_firm_project.Services
             return await q.OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync();
         }
 
+        /// <summary>"Gate A" or "Gate A (Main Gate)": the bracket is left out when there is no post or it has the same name.</summary>
+        public static string CheckpointLabel(string checkpointName, string? postName) =>
+            string.IsNullOrWhiteSpace(postName) || string.Equals(postName.Trim(), checkpointName.Trim(), StringComparison.OrdinalIgnoreCase)
+                ? checkpointName : $"{checkpointName} ({postName.Trim()})";
+
         public static async Task<int> DoneCountAsync(Security_firm_projectContext db, int roundId) =>
             await db.PatrolScans.Where(s => s.PatrolRoundId == roundId && s.PatrolCheckpointId != null).Select(s => s.PatrolCheckpointId).Distinct().CountAsync();
 
@@ -26,7 +31,7 @@ namespace Security_firm_project.Services
         public static async Task<ScanResult> RecordAsync(Security_firm_projectContext db, PatrolRound round, string method,
             string? code, int? checkpointId, double? lat, double? lng, double? acc)
         {
-            var points = await PatrolService.RoutePointsAsync(db, round.PatrolRouteId, round.SiteId);
+            var points = await PatrolService.RoutePointsAsync(db, round.PatrolRouteId, round.PropertyId);
             var total = points.Count;
             PatrolCheckpoint? cp;
             if (method == "GPS") cp = points.FirstOrDefault(p => p.Id == checkpointId);
@@ -39,14 +44,22 @@ namespace Security_firm_project.Services
                 {
                     var other = await db.PatrolCheckpoints.AsNoTracking().FirstOrDefaultAsync(c => c.Token == token);
                     var msg = other == null ? "That code is not a patrol checkpoint." :
-                        other.SiteId != round.SiteId ? $"\"{other.Name}\" belongs to another site." : $"\"{other.Name}\" is not on this route.";
+                        other.PropertyId != round.PropertyId ? $"\"{other.Name}\" belongs to another property." : $"\"{other.Name}\" is not on this route.";
                     return new(false, msg, null, null, await DoneCountAsync(db, round.Id), total);
                 }
             }
             if (cp == null) return new(false, "Checkpoint not on this route.", null, null, await DoneCountAsync(db, round.Id), total);
 
+            // A checkpoint with a legacy "post here" link is named with that post: "Patrol on checkpoint Gate A (Main Gate) done".
+            var postName = await db.SecurityPosts.IgnoreQueryFilters().AsNoTracking()
+                .Where(p => p.PatrolCheckpointId == cp.Id && p.IsActive).Select(p => p.Name).FirstOrDefaultAsync();
+            var label = CheckpointLabel(cp.Name, postName);
+
             if (await db.PatrolScans.AnyAsync(s => s.PatrolRoundId == round.Id && s.PatrolCheckpointId == cp.Id))
-                return new(true, $"{cp.Name} was already checked.", cp.Id, cp.Name, await DoneCountAsync(db, round.Id), total, true);
+            {
+                var doneBefore = await DoneCountAsync(db, round.Id);
+                return new(true, $"Checkpoint {label} was already done in this patrol - {doneBefore} of {total}.", cp.Id, cp.Name, doneBefore, total, true);
+            }
 
             double? distance = null;
             if (cp.HasGps && lat.HasValue && lng.HasValue)
@@ -72,7 +85,7 @@ namespace Security_firm_project.Services
             var done = await DoneCountAsync(db, round.Id);
             round.DonePoints = done;
             await db.SaveChangesAsync();
-            return new(true, $"{cp.Name} checked.", cp.Id, cp.Name, done, total);
+            return new(true, $"Patrol on checkpoint {label} done - {done} of {total}.", cp.Id, cp.Name, done, total);
         }
     }
 }

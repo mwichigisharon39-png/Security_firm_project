@@ -1,0 +1,166 @@
+@* Signed-in property portal shell. Branded with the property's logo and colour; neutral when none is set. *@
+@{
+    var p = (Property)ViewData["PortalProperty"]!;
+    var nav = ViewData["PortalNav"] as string ?? "";
+    var isAdmin = string.Equals(User.FindFirst(PropertyPortal.PortalRoleClaim)?.Value, PropertyPortal.RoleAdmin, StringComparison.Ordinal);
+    var baseUrl = PropertyPortal.Url(p);
+    bool Has(string prefix) => nav.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    string A(string key) => string.Equals(nav, key, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+    var title = ViewData["Title"] as string ?? p.Name;
+}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <partial name="_PortalHead" />
+    <title>@title — @p.Name</title>
+    <style>
+        .ops-nav-link.pa-sub { padding-top: .25rem; padding-bottom: .25rem; padding-left: 2.3rem; font-size: .8rem; opacity: .85; }
+        .ops-nav-link.pa-sub.active { opacity: 1; }
+        .pa-tabs { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid var(--bs-border-color); margin-bottom: 1rem; }
+        .pa-tabs a { padding: .5rem .9rem; font-size: .85rem; font-weight: 600; color: var(--bs-secondary-color); text-decoration: none; border-bottom: 2px solid transparent; }
+        .pa-tabs a.on { color: var(--rl-accent, #f38b1c); border-bottom-color: var(--rl-accent, #f38b1c); }
+        .pa-kv { display: grid; grid-template-columns: 170px 1fr; gap: .45rem 1rem; font-size: .88rem; }
+        .pa-kv .k { color: var(--bs-secondary-color); }
+        .pa-chip { display: inline-block; font-size: .72rem; padding: 1px 7px; border-radius: 10px; margin: 1px; background: rgba(59,130,246,.18); }
+        .pa-chip.cover { background: rgba(243,139,28,.22); } .pa-chip.gap { background: rgba(220,38,38,.22); }
+        .pa-grid table { table-layout: fixed; } .pa-grid td { vertical-align: top; font-size: .8rem; }
+    </style>
+</head>
+<body class="ops-portal ops-app pn-on">
+    <div class="ops-shell">
+        <aside class="ops-sidebar">
+            <a class="ops-brand" href="@baseUrl/dashboard" title="@p.Name">
+                @if (!string.IsNullOrEmpty(p.LogoPath))
+                {
+                    <img src="@p.LogoPath" alt="" class="pp-logo-sm" />
+                }
+                else
+                {
+                    <span class="wordmark-mark">@(p.Name.Length > 0 ? p.Name[..1].ToUpperInvariant() : "P")</span>
+                }
+                <span class="wordmark-text">
+                    <span class="kicker">@(isAdmin ? "Property admin" : "Client portal")</span>
+                    <span class="name">@p.Name</span>
+                </span>
+            </a>
+            <nav class="ops-nav" data-nav-accordion>
+                @if (isAdmin)
+                {
+                    @* Property admin dashboard sections (PropertyAdminPortalController). *@
+                    <div class="ops-nav-group">Property admin</div>
+                    <a class="ops-nav-link @A("overview")" href="@baseUrl/overview"><i class="bi bi-grid-1x2"></i> Overview</a>
+                    <a class="ops-nav-link @A("info")" href="@baseUrl/info"><i class="bi bi-building"></i> Property info</a>
+
+                    <div class="nav-acc @(Has("users") ? "open" : "")">
+                        <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("users") ? "true" : "false")" aria-controls="ppg-users"><i class="bi bi-people"></i><span>Property users</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+                        <div class="nav-acc-panel" id="ppg-users">
+                        <a class="ops-nav-link @A("users-guards")" href="@baseUrl/users/guards">Guards</a>
+                        <a class="ops-nav-link @A("users-supervisors")" href="@baseUrl/users/supervisors">Supervisors</a>
+                        </div>
+                    </div>
+                    <div class="nav-acc @(Has("shifts") ? "open" : "")">
+                        <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("shifts") ? "true" : "false")" aria-controls="ppg-shifts"><i class="bi bi-clock"></i><span>Shifts</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+                        <div class="nav-acc-panel" id="ppg-shifts">
+                        <a class="ops-nav-link @A("shifts-customize")" href="@baseUrl/shifts/customize">Customize</a>
+                        <a class="ops-nav-link @A("shifts-allocation")" href="@baseUrl/shifts/allocation">Allocation</a>
+                        <a class="ops-nav-link @A("shifts-guards")" href="@baseUrl/shifts/guard-allocation">Guard allocation</a>
+                        <a class="ops-nav-link @A("shifts-handover")" href="@baseUrl/shifts/handover">Handover</a>
+                        </div>
+                    </div>
+                    <div class="nav-acc @(Has("operations") ? "open" : "")">
+                        <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("operations") ? "true" : "false")" aria-controls="ppg-ops"><i class="bi bi-shield-check"></i><span>Security operations</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+                        <div class="nav-acc-panel" id="ppg-ops">
+                        <a class="ops-nav-link @A("operations-attendance")" href="@baseUrl/operations/attendance">Attendance</a>
+                        <a class="ops-nav-link @A("operations-checklog")" href="@baseUrl/operations/checklog">Check in/out log</a>
+                        <a class="ops-nav-link @A("operations-inspections")" href="@baseUrl/operations/inspections">Inspection status</a>
+                        </div>
+                    </div>
+                    <div class="nav-acc @(Has("security") ? "open" : "")">
+                        <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("security") ? "true" : "false")" aria-controls="ppg-sec"><i class="bi bi-signpost-split"></i><span>Security management</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+                        <div class="nav-acc-panel" id="ppg-sec">
+                        <a class="ops-nav-link @A("security-checkpoints")" href="@baseUrl/security/checkpoints">Checkpoints</a>
+                        <a class="ops-nav-link @A("security-posts")" href="@baseUrl/security/posts">Security posts</a>
+                        <a class="ops-nav-link @A("security-routes")" href="@baseUrl/security/routes">Patrol routes</a>
+                        <a class="ops-nav-link @A("security-schedule")" href="@baseUrl/security/schedule">Patrol schedule</a>
+                        </div>
+                    </div>
+                    @if (isAdmin)
+                    {
+                        <a class="ops-nav-link @A("activity")" href="@baseUrl/activity"><i class="bi bi-list-check"></i> Activity log</a>
+                    }
+                }
+                else
+                {
+                    <div class="ops-nav-group">Overview</div>
+                    <a class="ops-nav-link @A("dashboard")" href="@baseUrl/dashboard"><i class="bi bi-grid-1x2"></i> Dashboard</a>
+                    <a class="ops-nav-link" href="@baseUrl/dashboard#properties"><i class="bi bi-geo-alt"></i> Guard coverage</a>
+                    <a class="ops-nav-link" href="@baseUrl/dashboard#coverage"><i class="bi bi-shield-check"></i> Coverage</a>
+                    <a class="ops-nav-link" href="@baseUrl/dashboard#incidents"><i class="bi bi-exclamation-triangle"></i> Incidents</a>
+                }
+                <div class="ops-nav-group">Requests</div>
+                <a class="ops-nav-link @A("complaints")" href="@baseUrl/complaints"><i class="bi bi-chat-left-text"></i> Complaints</a>
+            </nav>
+        </aside>
+        <div class="ops-content">
+            <header class="ops-topbar">
+                <partial name="_PortalMobileNav" />
+                <button type="button" class="ops-nav-toggle pn-portal-desktop-only" id="opsNavToggle" aria-label="Open menu"><i class="bi bi-list"></i></button>
+                <div class="ops-topbar-org pn-portal-desktop-only">
+                    <div class="ops-topbar-orgname">@p.Name</div>
+                    <div class="ops-topbar-kicker">Secured by @(p.Organization?.Name ?? "your security company")</div>
+                </div>
+                <div class="ops-topbar-right">
+                    <div class="ops-topbar-user pn-portal-desktop-only">
+                        <div class="ops-topbar-username">@User.Identity?.Name</div>
+                        <div class="ops-topbar-role">@(isAdmin ? "Property admin" : "Property owner")</div>
+                    </div>
+                    <button type="button" class="theme-toggle ops-theme-btn" data-theme-toggle title="Switch theme" aria-label="Switch theme"><i class="bi bi-sun"></i></button>
+                    <form method="post" action="@baseUrl/logout" class="d-inline pn-portal-desktop-only">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="ops-signout ops-signout-compact"><i class="bi bi-box-arrow-right"></i> Sign out</button>
+                    </form>
+                </div>
+            </header>
+            <main class="ops-main">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+    <div class="ops-backdrop" id="opsBackdrop"></div>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/ops-theme.js" asp-append-version="true"></script>
+    <script src="~/js/phone-nav.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            var btn = document.getElementById('opsNavToggle');
+            var bd = document.getElementById('opsBackdrop');
+            function close() { document.body.classList.remove('ops-nav-open'); }
+            function toggle() { document.body.classList.toggle('ops-nav-open'); }
+            if (btn) btn.addEventListener('click', toggle);
+            if (bd) bd.addEventListener('click', close);
+            document.querySelectorAll('.ops-sidebar a').forEach(function (a) { a.addEventListener('click', close); });
+        })();
+    </script>
+    <script>
+        (function () {
+            document.querySelectorAll('nav[data-nav-accordion]').forEach(function (nav) {
+                var groups = nav.querySelectorAll('.nav-acc');
+                groups.forEach(function (g) {
+                    var head = g.querySelector('.nav-acc-head');
+                    if (!head) return;
+                    head.addEventListener('click', function () {
+                        var wasOpen = g.classList.contains('open');
+                        groups.forEach(function (o) {
+                            o.classList.remove('open');
+                            var h = o.querySelector('.nav-acc-head');
+                            if (h) h.setAttribute('aria-expanded', 'false');
+                        });
+                        if (!wasOpen) { g.classList.add('open'); head.setAttribute('aria-expanded', 'true'); }
+                    });
+                });
+            });
+        })();
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

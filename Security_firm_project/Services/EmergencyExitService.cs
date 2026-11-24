@@ -30,33 +30,35 @@ namespace Security_firm_project.Services
                 ((x.Email != null && x.Email.ToLower() == nm) || (x.Username != null && x.Username.ToLower() == nm)));
         }
 
-        /// <summary>Sites a supervisor covers: sites in their zones plus sites they are directly assigned to.</summary>
-        public static List<int> SupervisorSiteIds(Security_firm_projectContext db, User sup)
+        /// <summary>Properties a supervisor covers: properties in their zones plus properties they are directly assigned to.</summary>
+        public static List<int> SupervisorPropertyIds(Security_firm_projectContext db, User sup)
         {
             var zoneIds = db.SupervisorZones.Where(sz => sz.UserId == sup.Id).Select(sz => sz.ZoneId).ToList();
-            return db.Site.Where(s => s.OrganizationId == sup.OrganizationId &&
-                    ((s.ZoneId.HasValue && zoneIds.Contains(s.ZoneId.Value)) || s.SupervisorUserId == sup.Id))
+            var linked = PropertySupervisorLinks.PropertyIds(db, sup.Id); // main + covering
+            return db.Properties.Where(s => s.OrganizationId == sup.OrganizationId &&
+                    ((s.ZoneId.HasValue && zoneIds.Contains(s.ZoneId.Value)) || s.SupervisorUserId == sup.Id || linked.Contains(s.Id)))
                 .Select(s => s.Id).ToList();
         }
 
-        /// <summary>Null = admin (whole organization); otherwise the supervisor's site ids (empty = sees nothing).</summary>
-        public static List<int>? ScopeSiteIds(Security_firm_projectContext db, ClaimsPrincipal u)
+        /// <summary>Null = admin (whole organization); otherwise the supervisor's property ids (empty = sees nothing).</summary>
+        public static List<int>? ScopePropertyIds(Security_firm_projectContext db, ClaimsPrincipal u)
         {
-            if (u.IsInRole("Admin")) return null;
+            if (u.IsInRole("Admin") || u.IsInRole("OpsAdmin")) return null;
             var sup = u.IsInRole("Supervisor") ? FindSupervisor(db, u) : null;
-            return sup == null ? new List<int>() : SupervisorSiteIds(db, sup);
+            return sup == null ? new List<int>() : SupervisorPropertyIds(db, sup);
         }
 
-        public static IQueryable<EmergencyExitRequest> InScope(IQueryable<EmergencyExitRequest> q, int orgId, List<int>? siteIds) =>
-            siteIds == null ? q.Where(r => r.OrganizationId == orgId)
-                            : q.Where(r => r.OrganizationId == orgId && r.SiteId != null && siteIds.Contains(r.SiteId.Value));
+        public static IQueryable<EmergencyExitRequest> InScope(IQueryable<EmergencyExitRequest> q, int orgId, List<int>? propertyIds) =>
+            propertyIds == null ? q.Where(r => r.OrganizationId == orgId)
+                            : q.Where(r => r.OrganizationId == orgId && r.PropertyId != null && propertyIds.Contains(r.PropertyId.Value));
 
-        public static List<User> SupervisorsForSite(Security_firm_projectContext db, Site site)
+        public static List<User> SupervisorsForProperty(Security_firm_projectContext db, Property property)
         {
-            var zoneSupIds = site.ZoneId.HasValue
-                ? db.SupervisorZones.Where(sz => sz.ZoneId == site.ZoneId.Value).Select(sz => sz.UserId).ToList() : new List<int>();
-            return db.Users.Where(u => u.Role == "Supervisor" && u.OrganizationId == site.OrganizationId &&
-                    (zoneSupIds.Contains(u.Id) || u.Id == site.SupervisorUserId)).ToList();
+            var zoneSupIds = property.ZoneId.HasValue
+                ? db.SupervisorZones.Where(sz => sz.ZoneId == property.ZoneId.Value).Select(sz => sz.UserId).ToList() : new List<int>();
+            var linkedSupIds = PropertySupervisorLinks.SupervisorIds(db, property.Id); // main + covering
+            return db.Users.Where(u => u.Role == "Supervisor" && u.OrganizationId == property.OrganizationId &&
+                    (zoneSupIds.Contains(u.Id) || u.Id == property.SupervisorUserId || linkedSupIds.Contains(u.Id))).ToList();
         }
 
         /// <summary>Lower-cased identifiers a guard's Attendance.GuardId may carry.</summary>
@@ -69,7 +71,7 @@ namespace Security_firm_project.Services
         }
 
         public static Task<Attendance?> OpenCheckInAsync(Security_firm_projectContext db, List<string> keys) =>
-            db.Attendance.Include(a => a.Site)
+            db.Attendance.Include(a => a.Property)
                 .Where(a => a.CheckOutTimestamp == null && keys.Contains(a.GuardId.ToLower()))
                 .OrderByDescending(a => a.Timestamp).FirstOrDefaultAsync();
 
@@ -113,14 +115,14 @@ namespace Security_firm_project.Services
 
         /// <summary>
         /// Called after a guard checks in: links the check-in to approved requests where this guard is the replacement,
-        /// not yet checked in, at the same site, and assigned before this check-in. Check-ins elsewhere are ignored.
+        /// not yet checked in, at the same property, and assigned before this check-in. Check-ins elsewhere are ignored.
         /// </summary>
         public static async Task OnGuardCheckedInAsync(Security_firm_projectContext db, IEmailSender email, ILogger logger, User guard, Attendance att)
         {
-            if (att.SiteId == null) return;
+            if (att.PropertyId == null) return;
             var gid = GuardIdentity.CanonicalId(guard);
-            var reqs = await db.EmergencyExitRequests.IgnoreQueryFilters().Include(r => r.Site)
-                .Where(r => r.Status == "Approved" && r.ReliefCheckedInAt == null && r.SiteId == att.SiteId
+            var reqs = await db.EmergencyExitRequests.IgnoreQueryFilters().Include(r => r.Property)
+                .Where(r => r.Status == "Approved" && r.ReliefCheckedInAt == null && r.PropertyId == att.PropertyId
                     && (r.ReliefGuardUserId == guard.Id || r.ReliefGuardId == gid) && r.ReliefAssignedAt <= att.Timestamp)
                 .ToListAsync();
             foreach (var r in reqs) await LinkReliefCheckInAsync(db, email, logger, r, att, gid);
@@ -135,19 +137,19 @@ namespace Security_firm_project.Services
                 .ExecuteUpdateAsync(u => u.SetProperty(x => x.ReliefCheckedInAt, at).SetProperty(x => x.ReliefAttendanceId, att.Id));
             if (rows == 0) return;
             r.ReliefCheckedInAt = at; r.ReliefAttendanceId = att.Id;
-            var site = r.Site?.Name ?? "site";
+            var property = r.Property?.Name ?? "property";
             var ttc = Duration(r.TimeToCover);
-            var msg = $"Replacement {r.ReliefGuardId} checked in at {site} at {Eat(at, "HH:mm")} covering for {r.GuardId}{(ttc.Length > 0 ? $" (time to cover {ttc})" : "")}.";
-            if (r.SiteId.HasValue)
+            var msg = $"Replacement {r.ReliefGuardId} checked in at {property} at {Eat(at, "HH:mm")} covering for {r.GuardId}{(ttc.Length > 0 ? $" (time to cover {ttc})" : "")}.";
+            if (r.PropertyId.HasValue)
                 db.DigitalOB.Add(new DigitalOB
                 {
-                    GuardId = r.ReliefGuardId!, SiteId = r.SiteId.Value, IncidentType = "Emergency Exit", EntryType = "Incident", Priority = "Low",
+                    GuardId = r.ReliefGuardId!, PropertyId = r.PropertyId.Value, IncidentType = "Emergency Exit", EntryType = "Incident", Priority = "Low",
                     Shift = att.Shift, Timestamp = DateTime.UtcNow, Status = "Resolved", ResolvedAt = DateTime.UtcNow,
                     Description = Trunc($"Emergency cover: {msg} Assigned at {Eat(r.ReliefAssignedAt, "HH:mm")} by {r.ReliefAssignedBy}. Related request #{r.Id}" +
                         (r.DigitalOBId.HasValue ? $", exit OB #{r.DigitalOBId}." : "."), 1000),
                     ResolutionNotes = $"Replacement check-in for emergency exit request #{r.Id} (attendance #{att.Id})."
                 });
-            Audit(db, actor, "Emergency Cover Checked In", $"Request #{r.Id} | Replacement: {r.ReliefGuardId} | Site: {site} | Attendance #{att.Id} | Check-in: {Eat(at)}{(ttc.Length > 0 ? $" | Time to cover: {ttc}" : "")}");
+            Audit(db, actor, "Emergency Cover Checked In", $"Request #{r.Id} | Replacement: {r.ReliefGuardId} | Property: {property} | Attendance #{att.Id} | Check-in: {Eat(at)}{(ttc.Length > 0 ? $" | Time to cover: {ttc}" : "")}");
             db.AdminNotifications.Add(new AdminNotification { OrganizationId = r.OrganizationId, Type = "EmergencyCover", Message = Trunc(msg, 300), Link = $"{ReviewLink}#hist-{r.Id}", CreatedBy = Trunc(actor, 120) });
             await db.SaveChangesAsync();
 
@@ -158,14 +160,14 @@ namespace Security_firm_project.Services
                     ((u.Email != null && u.Email.ToLower() == key) || (u.Username != null && u.Username.ToLower() == key)));
                 var html = Html("Replacement guard has checked in", new (string, string?)[]
                 {
-                    ("Site", site), ("Replacement", r.ReliefGuardId), ("Covering for", r.GuardId), ("Assigned", $"{Eat(r.ReliefAssignedAt)} by {r.ReliefAssignedBy}"),
+                    ("Property", property), ("Replacement", r.ReliefGuardId), ("Covering for", r.GuardId), ("Assigned", $"{Eat(r.ReliefAssignedAt)} by {r.ReliefAssignedBy}"),
                     ("Checked in", Eat(at)), ("Time to cover", ttc)
                 });
                 if (approver != null && approver.Role != "Admin")
-                    await NotifyUsersAsync(db, email, logger, r.OrganizationId, new[] { approver }, NotifType, msg, $"{ReviewLink}#hist-{r.Id}", false, $"Cover in place at {site}", html);
+                    await NotifyUsersAsync(db, email, logger, r.OrganizationId, new[] { approver }, NotifType, msg, $"{ReviewLink}#hist-{r.Id}", false, $"Cover in place at {property}", html);
                 var adminEmails = await db.Users.IgnoreQueryFilters().Where(u => u.Role == "Admin" && u.OrganizationId == r.OrganizationId && u.Email != null).Select(u => u.Email).ToListAsync();
                 if (approver?.Role == "Admin") adminEmails.Add(approver.Email);
-                await EmailAsync(email, logger, adminEmails, $"Cover in place at {site}", html);
+                await EmailAsync(email, logger, adminEmails, $"Cover in place at {property}", html);
             }
             catch (Exception ex) { logger.LogWarning(ex, "Cover check-in notifications for request {Id} failed", r.Id); }
         }
@@ -179,7 +181,7 @@ namespace Security_firm_project.Services
                 if (org <= 0) return (0, false);
                 if (u.IsInRole("Admin") || u.IsInRole("Supervisor"))
                 {
-                    var q = InScope(db.EmergencyExitRequests, org, ScopeSiteIds(db, u))
+                    var q = InScope(db.EmergencyExitRequests, org, ScopePropertyIds(db, u))
                         .Where(r => r.Status == "Pending" || (r.Status == "Approved" && r.ReliefGuardId == null));
                     var count = q.Count();
                     var urgent = count > 0 && q.Any(r => r.Status == "Pending" && (r.NeedsMedicalHelp || r.Type == "Injury" || r.Type == "Medical"));

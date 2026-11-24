@@ -15,7 +15,7 @@
     @if (r.DigitalOBId.HasValue) { <a class="btn btn-outline-info btn-sm ms-auto" href="/Incidents/Detail?id=@r.DigitalOBId"><i class="bi bi-journal-text me-1"></i>OB entry #@r.DigitalOBId</a> }
 </div>
 <div class="row g-2 mb-3">
-    <div class="col-6 col-md-2"><div class="pt-stat"><div class="l">Site</div><div class="fw-semibold">@Model.Site?.Name</div></div></div>
+    <div class="col-6 col-md-2"><div class="pt-stat"><div class="l">Property</div><div class="fw-semibold">@Model.Property?.Name</div></div></div>
     <div class="col-6 col-md-2"><div class="pt-stat"><div class="l">Guard</div><div class="fw-semibold">@(string.IsNullOrEmpty(r.GuardId) ? "—" : r.GuardId)</div></div></div>
     <div class="col-6 col-md-2"><div class="pt-stat"><div class="l">Scheduled</div><div class="fw-semibold">@PatrolService.Eat(r.ScheduledFor) EAT</div></div></div>
     <div class="col-6 col-md-2"><div class="pt-stat"><div class="l">Started / finished</div><div class="fw-semibold">@PatrolService.Eat(r.StartedAt, "HH:mm") – @PatrolService.Eat(r.FinishedAt, "HH:mm")</div></div></div>

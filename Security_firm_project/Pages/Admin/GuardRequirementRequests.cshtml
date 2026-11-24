@@ -18,7 +18,7 @@
 else
 {
     <table class="table table-sm align-middle">
-        <thead><tr><th>#</th><th>Client</th><th>Site</th><th>Current</th><th>Requested</th><th>Reason</th><th>Source</th><th>Requested at</th><th></th></tr></thead>
+        <thead><tr><th>#</th><th>Client</th><th>Property</th><th>Current</th><th>Requested</th><th>Reason</th><th>Source</th><th>Requested at</th><th></th></tr></thead>
         <tbody>
         @foreach (var r in Model.Pending)
         {
@@ -26,7 +26,7 @@ else
             <tr>
                 <td>@r.Id</td>
                 <td class="text-break">@(Model.ClientLabels.ContainsKey(r.Id) ? Model.ClientLabels[r.Id] : r.ClientUserId)</td>
-                <td>@if (target != null) { @target.Name } else { <span class="text-danger small">No site yet - assign one first</span> }</td>
+                <td>@if (target != null) { @target.Name } else { <span class="text-danger small">No property yet - assign one first</span> }</td>
                 <td class="text-nowrap">@(target != null ? $"Day {target.DayGuardsRequired} / Night {target.NightGuardsRequired}" : "—")</td>
                 <td class="text-nowrap fw-semibold">Day @r.DayGuards / Night @r.NightGuards</td>
                 <td>@r.Reason</td>
@@ -56,12 +56,12 @@ else
 else
 {
     <table class="table table-sm">
-        <thead><tr><th>#</th><th>Client</th><th>Site</th><th>Before</th><th>Requested</th><th>Status</th><th>By</th><th>Note</th><th>When</th></tr></thead>
+        <thead><tr><th>#</th><th>Client</th><th>Property</th><th>Before</th><th>Requested</th><th>Status</th><th>By</th><th>Note</th><th>When</th></tr></thead>
         <tbody>
         @foreach (var r in Model.Recent)
         {
             <tr>
-                <td>@r.Id</td><td class="text-break">@(Model.ClientLabels.ContainsKey(r.Id) ? Model.ClientLabels[r.Id] : r.ClientUserId)</td><td>@(r.Site?.Name ?? "—")</td>
+                <td>@r.Id</td><td class="text-break">@(Model.ClientLabels.ContainsKey(r.Id) ? Model.ClientLabels[r.Id] : r.ClientUserId)</td><td>@(r.Property?.Name ?? "—")</td>
                 <td>@(r.PreviousDayGuards.HasValue ? $"Day {r.PreviousDayGuards} / Night {r.PreviousNightGuards}" : "—")</td>
                 <td>Day @r.DayGuards / Night @r.NightGuards</td>
                 <td><span class="badge @(r.Status == "Approved" ? "bg-success" : "bg-danger")">@r.Status</span></td>

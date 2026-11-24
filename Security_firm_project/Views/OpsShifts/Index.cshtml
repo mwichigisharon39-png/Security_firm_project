@@ -13,13 +13,13 @@
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
     <div>
         <h1>Shift management</h1>
-        <p class="ops-sub">Default shift clock, shifts per weekday and public holidays. Times are Kenya time (EAT); an end time at or before the start runs into the next day.</p>
+        <p class="ops-sub">Company default shifts (clock, weekdays, public holidays) are only a fallback for properties that have no shifts of their own. A property with its own shifts ignores them. Times are Kenya time (EAT); an end time at or before the start runs into the next day.</p>
     </div>
     <a class="ops-btn-ghost" href="/Ops/Roster"><i class="bi bi-calendar-week"></i> Go to roster</a>
 </div>
 
 <div class="ops-kpis">
-    <div class="ops-kpi ok"><div class="lbl">Current shift</div><div class="val" style="font-size:1.05rem;">@Model.Now.Name</div><div class="ops-muted" style="font-size:.8rem;">@Model.Now.Window@(Model.Now.OnHolidayHours ? " · holiday hours" : "")</div></div>
+    <div class="ops-kpi ok"><div class="lbl">Company default shift now</div><div class="val" style="font-size:1.05rem;">@Model.Now.Name</div><div class="ops-muted" style="font-size:.8rem;">@Model.Now.Window@(Model.Now.OnHolidayHours ? " · holiday hours" : "")</div></div>
     <div class="ops-kpi"><div class="lbl">Weekdays with custom shifts</div><div class="val">@Model.DayShifts.Select(d => d.DayOfWeek).Distinct().Count() <span class="ops-muted" style="font-size:.9rem;">/ 7</span></div></div>
     <div class="ops-kpi"><div class="lbl">Holidays listed</div><div class="val">@Model.Holidays.Count</div></div>
 </div>
@@ -29,7 +29,27 @@
 }
 
 <div class="ops-card">
-    <h2>Shifts by weekday</h2>
+    <h2>Shifts by property</h2>
+    <p class="ops-muted" style="font-size:.85rem;">Each property runs on its own shifts when it has any; otherwise it uses the company default below. Open a property to view or edit its shifts.</p>
+    <table class="ops-table">
+        <thead><tr><th>Property</th><th>Shifts in use</th><th>Source</th><th style="width:9rem;"></th></tr></thead>
+        <tbody>
+        @foreach (var pr in Model.PropertyRows)
+        {
+            <tr>
+                <td>@pr.Property.Name</td>
+                <td>@if (pr.Shifts.Count == 0) { <span class="ops-muted">Company default</span> } else { @string.Join(" · ", pr.Shifts.Select(x => x.ShiftName + " " + hm(x.StartTime) + "-" + hm(x.EndTime))) }</td>
+                <td><span class="ops-badge @(pr.Shifts.Count == 0 ? "off" : "on")">@(pr.Shifts.Count == 0 ? "Default" : "Own shifts")</span></td>
+                <td><a class="ops-btn-ghost" href="/Ops/Shifts/Property/@pr.Property.Id">View / edit</a></td>
+            </tr>
+        }
+        @if (Model.PropertyRows.Count == 0) { <tr><td colspan="4" class="ops-muted">No properties yet.</td></tr> }
+        </tbody>
+    </table>
+</div>
+
+<div class="ops-card">
+    <h2>Company default shifts by weekday</h2>
     <p class="ops-muted" style="font-size:.85rem;">A weekday with no custom shifts uses the default day / night clock below. Shifts used by roster assignments from today on can't be deleted or renamed.</p>
     <div class="d-flex flex-wrap gap-1 mb-3">
         @foreach (var d in days)

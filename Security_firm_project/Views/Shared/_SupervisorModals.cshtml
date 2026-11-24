@@ -1,0 +1,60 @@
+@model Security_firm_project.Services.SupervisorModalsVm
+@{
+    var tempFor = TempData["TempPasswordFor"] as string;
+    var temp = TempData["TempPassword"] as string;
+}
+@if (!string.IsNullOrEmpty(temp))
+{
+    <div class="alert alert-warning" role="alert">
+        <div class="fw-semibold mb-1"><i class="bi bi-key me-1"></i>Temporary password for @tempFor</div>
+        <div>Copy it now, it is shown only once: <code class="user-select-all fs-6">@temp</code></div>
+        <div class="small mt-1">They must change it at their next sign-in. It is not saved anywhere readable and is not in the audit log.</div>
+    </div>
+}
+
+<div class="modal fade" id="supAllocModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="post" action="@Model.AllocateUrl">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                <input type="hidden" name="supervisorUserIds" id="supAllocId" value="" />
+                <div class="modal-header">
+                    <h5 class="modal-title">Allocate <span id="supAllocName"></span> to properties</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted mb-2">Tick the properties to add. A property with no main supervisor gets this supervisor as <b>main</b>; otherwise they become a <b>covering</b> supervisor (one covering property at a time for now). Use Remove to take someone off a property.</p>
+                    <div style="max-height:260px;overflow:auto;" class="border rounded p-2">
+                        @foreach (var p in Model.Properties)
+                        {
+                            <div class="form-check">
+                                <input class="form-check-input sup-alloc-prop" type="checkbox" name="propertyIds" value="@p.Id" id="supAllocP@(p.Id)" />
+                                <label class="form-check-label" for="supAllocP@(p.Id)">@p.Name <span class="small text-muted sup-alloc-note"></span></label>
+                            </div>
+                        }
+                        @if (Model.Properties.Count == 0) { <div class="text-muted small">No properties yet.</div> }
+                    </div>
+                    <div class="form-text">The supervisor is notified of each change.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Allocate</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="supEditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Edit supervisor <span id="supEditName"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="supEditBody"><div class="text-muted">Loading…</div></div>
+        </div>
+    </div>
+</div>
+<script src="~/js/supervisor-manage.js" asp-append-version="true"></script>

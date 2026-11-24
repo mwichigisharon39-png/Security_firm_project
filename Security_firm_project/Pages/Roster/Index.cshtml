@@ -8,7 +8,7 @@
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
         <div>
             <h1 class="h4 mb-0"><i class="bi bi-calendar2-week me-2 text-info"></i>Shift Roster</h1>
-            <div class="text-secondary small">Assign one or many guards to a site for a single day and shift. Permanent home site is never changed. Min rest between shifts: <strong>@Model.MinRestHours h</strong>.</div>
+            <div class="text-secondary small">Assign one or many guards to a property for a single day and shift. Permanent home property is never changed. Min rest between shifts: <strong>@Model.MinRestHours h</strong>.</div>
         </div>
     </div>
 
@@ -42,15 +42,15 @@
                 </select>
             </div>
             <div class="col-md-3">
-                <label class="form-label small mb-0">Site</label>
-                <select name="SiteId" class="form-select form-select-sm" data-cascade="site" data-cascade-group="roster" required>
-                    <option value="">Select site…</option>
-                    @foreach (var s in Model.Sites)
+                <label class="form-label small mb-0">Property</label>
+                <select name="PropertyId" class="form-select form-select-sm" data-cascade="property" data-cascade-group="roster" required>
+                    <option value="">Select property…</option>
+                    @foreach (var s in Model.Properties)
                     {
                         <option value="@s.Id"
                                 data-zone="@(s.ZoneId?.ToString() ?? "0")"
                                 data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))"
-                                selected="@(Model.SiteId == s.Id)">@s.Name</option>
+                                selected="@(Model.PropertyId == s.Id)">@s.Name</option>
                     }
                 </select>
             </div>
@@ -73,7 +73,7 @@
         </div>
     </form>
 
-    @if (Model.SiteId is int sid && Model.Candidates.Count > 0)
+    @if (Model.PropertyId is int sid && Model.Candidates.Count > 0)
     {
         <form method="post" asp-page-handler="Assign" class="card border-info mb-3">
             <div class="card-header py-2 d-flex justify-content-between align-items-center">
@@ -81,7 +81,7 @@
                 <input type="search" id="guardSearch" class="form-control form-control-sm" style="max-width:220px;" placeholder="Search guards…" autocomplete="off" />
             </div>
             <div class="card-body p-0">
-                <input type="hidden" name="siteId" value="@sid" />
+                <input type="hidden" name="propertyId" value="@sid" />
                 <input type="hidden" name="shiftName" value="@Model.ShiftName" />
                 <input type="hidden" name="date" value="@day" />
                 <div class="table-responsive" style="max-height:340px;overflow:auto;">
@@ -90,7 +90,7 @@
                             <tr>
                                 <th style="width:2rem;"></th>
                                 <th>Guard</th>
-                                <th>Home site</th>
+                                <th>Home property</th>
                                 <th>Status</th>
                                 <th>Detail</th>
                             </tr>
@@ -120,7 +120,7 @@
                                     }
                                 </td>
                                 <td class="fw-semibold">@g.Name <span class="text-secondary small">@g.Id</span></td>
-                                <td class="small">@(g.HomeSite ?? "—")</td>
+                                <td class="small">@(g.HomeProperty ?? "—")</td>
                                 <td><span class="badge @badge">@g.StatusLabel</span></td>
                                 <td class="small text-secondary">@g.Detail</td>
                             </tr>
@@ -139,15 +139,15 @@
             </div>
         </form>
     }
-    else if (Model.SiteId == null)
+    else if (Model.PropertyId == null)
     {
-        <div class="text-secondary">Pick a site, date and shift, then Load.</div>
+        <div class="text-secondary">Pick a property, date and shift, then Load.</div>
     }
 
-    @if (Model.SiteId is int && Model.Rows.Count > 0)
+    @if (Model.PropertyId is int && Model.Rows.Count > 0)
     {
         <div class="card border-secondary">
-            <div class="card-header py-2"><i class="bi bi-list-ul me-1"></i>Roster for this site on @day</div>
+            <div class="card-header py-2"><i class="bi bi-list-ul me-1"></i>Roster for this property on @day</div>
             <div class="table-responsive">
                 <table class="table table-sm mb-0 align-middle">
                     <thead><tr><th>Guard</th><th>Shift</th><th>Window</th><th>Cover</th><th>By</th><th></th></tr></thead>
@@ -163,7 +163,7 @@
                             <td class="text-end">
                                 <form method="post" asp-page-handler="Remove" class="d-inline" onsubmit="return confirm('Remove this roster row?');">
                                     <input type="hidden" name="id" value="@r.Id" />
-                                    <input type="hidden" name="siteId" value="@Model.SiteId" />
+                                    <input type="hidden" name="propertyId" value="@Model.PropertyId" />
                                     <input type="hidden" name="shiftName" value="@Model.ShiftName" />
                                     <input type="hidden" name="date" value="@day" />
                                     <button type="submit" class="btn btn-sm btn-outline-danger py-0">Remove</button>
@@ -176,9 +176,9 @@
             </div>
         </div>
     }
-    else if (Model.SiteId is int)
+    else if (Model.PropertyId is int)
     {
-        <div class="text-secondary small mt-2">No roster rows for this site on @day yet.</div>
+        <div class="text-secondary small mt-2">No roster rows for this property on @day yet.</div>
     }
 </div>
 

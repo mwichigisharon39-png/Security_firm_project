@@ -16,7 +16,7 @@ namespace Security_firm_project.Services
             UserProvisionOptions options,
             string actor);
 
-        Task<string?> ScopePreviewTextAsync(int organizationId, string? kind, int? regionId, int? zoneId, int? siteId);
+        Task<string?> ScopePreviewTextAsync(int organizationId, string? kind, int? regionId, int? zoneId, int? propertyId);
     }
 
     public sealed class UserProvisionRequest
@@ -33,16 +33,16 @@ namespace Security_firm_project.Services
         public string? Password { get; set; }
         public int? RegionId { get; set; }
         public int? ZoneId { get; set; }
-        public int? SiteId { get; set; }
+        public int? PropertyId { get; set; }
 
         public string? ScopeKind { get; set; }
         public int? ScopeRegionId { get; set; }
         public int? ScopeZoneId { get; set; }
-        public int? ScopeSiteId { get; set; }
+        public int? ScopePropertyId { get; set; }
 
         public string? Company { get; set; }
         public bool InviteClient { get; set; }
-        public List<int>? SiteIds { get; set; }
+        public List<int>? PropertyIds { get; set; }
         public int DayGuardsRequired { get; set; } = 1;
         public int NightGuardsRequired { get; set; } = 1;
         public string? SentByEmail { get; set; }
@@ -50,22 +50,21 @@ namespace Security_firm_project.Services
         /// <summary>Null = existing behaviour (must change on first login when a password is set).</summary>
         public bool? MustChangePassword { get; set; }
 
-        /// <summary>Used when ScopeKind == "multi": several regions / zones / sites the supervisor heads.</summary>
+        /// <summary>Used when ScopeKind == "multi": several regions / zones / properties the supervisor heads.</summary>
         public List<int>? ScopeRegionIds { get; set; }
         public List<int>? ScopeZoneIds { get; set; }
-        public List<int>? ScopeSiteIds { get; set; }
+        public List<int>? ScopePropertyIds { get; set; }
 
         /// <summary>Client only: properties this client owns (sets Property.ClientUserId).</summary>
-        public List<int>? PropertyIds { get; set; }
     }
 
     public sealed class UserProvisionOptions
     {
         public required IReadOnlyCollection<string> AllowedRoles { get; init; }
         public bool SupervisorScopeRequired { get; init; } = true;
-        public bool ClientSitesRequired { get; init; } = true;
+        public bool ClientPropertiesRequired { get; init; } = true;
         public bool AllowClientInvitation { get; init; } = true;
-        public Func<int, Task<bool>>? SiteAllowedAsync { get; init; }
+        public Func<int, Task<bool>>? PropertyAllowedAsync { get; init; }
     }
 
     public sealed class UserProvisionResult

@@ -40,13 +40,13 @@
         <div class="card">
             <div class="card-header">Problem rounds <span class="badge bg-secondary ms-1">@Model.Rounds.Count</span></div>
             <div class="table-responsive"><table class="table table-sm table-hover mb-0 pt-table">
-                <thead><tr><th>When (EAT)</th><th>Site</th><th>Route</th><th>Guard</th><th class="text-end">Points</th><th>Status</th><th>Missed</th><th></th></tr></thead>
+                <thead><tr><th>When (EAT)</th><th>Property</th><th>Route</th><th>Guard</th><th class="text-end">Points</th><th>Status</th><th>Missed</th><th></th></tr></thead>
                 <tbody>
                 @foreach (var r in Model.Rounds)
                 {
                     <tr>
                         <td class="text-nowrap">@PatrolService.Eat(r.StartedAt ?? r.ScheduledFor, "ddd dd MMM HH:mm")</td>
-                        <td>@Model.SiteNames.GetValueOrDefault(r.SiteId)</td>
+                        <td>@Model.PropertyNames.GetValueOrDefault(r.PropertyId)</td>
                         <td>@r.RouteName</td>
                         <td>@(string.IsNullOrEmpty(r.GuardId) ? "—" : r.GuardId)</td>
                         <td class="text-end">@r.DonePoints/@r.TotalPoints</td>
@@ -68,7 +68,7 @@
                 <tbody>
                 @foreach (var p in Model.Points.Take(100))
                 {
-                    <tr><td><div class="fw-semibold">@p.Checkpoint</div><div class="small text-secondary">@p.Site@(p.Guards.Any() ? " · " + string.Join(", ", p.Guards) : "")</div></td>
+                    <tr><td><div class="fw-semibold">@p.Checkpoint</div><div class="small text-secondary">@p.Property@(p.Guards.Any() ? " · " + string.Join(", ", p.Guards) : "")</div></td>
                         <td class="text-end text-danger fw-semibold">@p.Times</td><td class="small text-nowrap">@PatrolService.Eat(p.Last, "dd MMM HH:mm")</td></tr>
                 }
                 @if (!Model.Points.Any()) { <tr><td colspan="3" class="text-secondary">None.</td></tr> }

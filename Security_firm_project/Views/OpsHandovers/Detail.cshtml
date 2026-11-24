@@ -1,0 +1,34 @@
+@model Security_firm_project.Controllers.OpsHandoverDetailVm
+@using Security_firm_project.Services
+@{
+    Layout = "_OpsLayout";
+    var h = Model.H;
+    ViewData["Title"] = $"Handover #{h.Id}";
+}
+<p class="mb-1"><a href="/Ops/Handovers" class="ops-muted">&larr; Shift handovers</a></p>
+<h1>Handover #@h.Id · @h.Property?.Name</h1>
+<p class="ops-sub">@(h.Property?.Name) @(h.Property?.Zone != null ? " · " + h.Property.Zone.Region?.Name + " / " + h.Property.Zone.Name : "") · read-only record of the guards' handover. Times are Kenya time (EAT).</p>
+@if (h.Status == ShiftHandoverService.NoRelief)
+{
+    <div class="ops-card mb-3" style="border-color:#dc3545;">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="me-auto"><span class="ops-badge critical">No relief</span> Nobody has checked in since the @h.ShiftName shift ended at @ShiftHandoverService.Eat(h.ShiftEndUtc, "HH:mm"). @h.OutgoingGuardId @(h.OutgoingCheckedOutAt == null ? "is still on site" : "has checked out"); extra time @ShiftHandoverService.Mins(h.ExtraMinutes).
+                @if (h.UrgentAlertedAt != null) { <span class="ops-badge critical">Escalated @ShiftHandoverService.Eat(h.UrgentAlertedAt, "HH:mm")</span> }
+                <div class="ops-muted" style="font-size:.8rem;">When the cover guard checks in, this handover closes and the time to cover is recorded.</div></div>
+            @if (Model.CoverUrl != null) { <a class="ops-btn" href="@Model.CoverUrl"><i class="bi bi-person-plus"></i> Assign cover (roster)</a> }
+        </div>
+    </div>
+}
+<div class="ops-card">
+    <partial name="_HandoverDetailBody" model="h" />
+</div>
+@if (h.ReviewedAt == null)
+{
+    <form method="post" action="/Ops/Handovers/@h.Id/SignOff" class="ops-card mt-3">
+        @Html.AntiForgeryToken()
+        <h2>Review and sign off</h2>
+        <textarea class="form-control mb-2" name="note" rows="2" maxlength="500" placeholder="Review note (optional)"></textarea>
+        <button class="ops-btn" type="submit">Sign off</button>
+        @if (h.Status == ShiftHandoverService.Submitted) { <span class="ops-muted ms-2" style="font-size:.8rem;">The relief has not taken over yet.</span> }
+    </form>
+}

@@ -1,0 +1,42 @@
+@page
+@model Security_firm_project.Pages.Supervisor.PatrolsModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Patrol Monitoring";
+    string Badge(string status) => status switch
+    {
+        PatrolService.Completed => "bg-success",
+        PatrolService.InProgress => "bg-primary",
+        PatrolService.Missed => "bg-danger",
+        PatrolService.Incomplete or PatrolService.Late => "bg-warning text-dark",
+        _ => "bg-secondary"
+    };
+}
+<h3 class="mb-1"><i class="bi bi-signpost-split me-2"></i>Patrol Monitoring</h3>
+<p class="text-muted small mb-3">Rounds on your properties that are in progress, or that were scheduled or walked in the last two days.</p>
+@if (Model.Rounds.Count == 0)
+{
+    <div class="alert alert-secondary">No patrol rounds to show.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Property</th><th>Route</th><th>Guard</th><th>Status</th><th>Checkpoints</th><th>Missed</th><th>When</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.Rounds)
+            {
+                <tr>
+                    <td>@(r.Property?.Name ?? "—")</td>
+                    <td>@(r.RouteName ?? "—")</td>
+                    <td>@(string.IsNullOrWhiteSpace(r.GuardId) ? "—" : r.GuardId)</td>
+                    <td><span class="badge @Badge(r.Status)">@r.Status</span></td>
+                    <td>@r.DonePoints / @r.TotalPoints</td>
+                    <td class="small">@(string.IsNullOrWhiteSpace(r.MissedList) ? "—" : r.MissedList)</td>
+                    <td class="small">@(r.StartedAt != null ? EmergencyExitService.Eat(r.StartedAt) : r.ScheduledFor != null ? EmergencyExitService.Eat(r.ScheduledFor) : "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

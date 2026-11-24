@@ -1,0 +1,88 @@
+@page
+@model Security_firm_project.Pages.Supervisor.HandoversModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Shift Handovers";
+    var nowUtc = DateTime.UtcNow;
+}
+<h3 class="mb-1"><i class="bi bi-arrow-left-right me-2"></i>Shift Handovers</h3>
+<p class="text-muted small mb-3">Handovers at your properties from the last 14 days. A guard stays locked in until the next guard accepts the handover or you approve it.</p>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert alert-info py-2 small">@Model.StatusMessage</div>
+}
+@if (Model.ReliefLeftCount > 0)
+{
+    <div class="alert alert-danger py-2 small"><i class="bi bi-exclamation-octagon me-1"></i><b>Relief left:</b> @Model.ReliefLeftCount handover@(Model.ReliefLeftCount == 1 ? "" : "s") where the incoming guard checked out without accepting. The outgoing guard is locked in until you approve the handover (reason required) or sign the relief out with a reason.</div>
+}
+<div class="row g-2 mb-3">
+    <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">Pending</div><div class="fs-3 fw-bold">@Model.PendingCount</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">Overdue (over @Model.OverdueMinutes min)</div><div class="fs-3 fw-bold @(Model.OverdueCount > 0 ? "text-danger" : "")">@Model.OverdueCount</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">Accepted today</div><div class="fs-3 fw-bold text-success">@Model.AcceptedTodayCount</div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">With issues today</div><div class="fs-3 fw-bold text-warning">@Model.IssuesCount</div></div></div></div>
+</div>
+@if (Model.Rows.Count == 0)
+{
+    <div class="alert alert-secondary">No handovers in the last 14 days.</div>
+}
+else
+{
+    @foreach (var h in Model.Rows)
+    {
+        var work = Model.Work.TryGetValue(h.Id, out var w) ? w : new HandoverPendingWork();
+        var open = Security_firm_project.Pages.Supervisor.HandoversModel.IsOpen(h);
+        var refTime = h.SubmittedAt ?? h.IncomingCheckedInAt ?? h.CreatedAt;
+        var reliefLeft = Model.ReliefLeftIds.Contains(h.Id);
+        var overdue = open && (h.Status == ShiftHandoverService.NoRelief || reliefLeft || refTime <= nowUtc.AddMinutes(-Model.OverdueMinutes));
+        <div class="card mb-3" style="@(overdue ? "border-left:4px solid #dc2626" : "")">
+            <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+                <b>@(h.SecurityPost?.Name ?? h.Property?.Name ?? "Property")</b>
+                @if (h.SecurityPost != null) { <span class="small text-muted">@h.Property?.Name</span> }
+                <span>@h.ShiftDate.ToString("dd MMM") @h.ShiftName</span>
+                <span class="small">@h.OutgoingGuardId → @(h.IncomingGuardId ?? "—")</span>
+                <span class="badge @ShiftHandoverService.StatusBadge(h.Status)">@ShiftHandoverService.StatusText(h)</span>
+                @if (reliefLeft) { <span class="badge bg-danger">Relief left</span> }
+                @if (overdue) { <span class="badge bg-danger">Overdue @ShiftHandoverService.Mins((int)(nowUtc - refTime).TotalMinutes)</span> }
+                @if (h.OverriddenAt != null) { <span class="badge bg-dark">Approved by @h.OverriddenBy</span> }
+                @if (h.ReviewedAt != null) { <span class="badge bg-success">Signed off</span> }
+                <a class="btn btn-sm btn-outline-secondary ms-auto py-0" href="/Handovers/Detail?id=@h.Id">Open</a>
+            </div>
+            <div class="card-body">
+                @if (open)
+                {
+                    <div class="small text-muted mb-2">
+                        @if (h.Status == ShiftHandoverService.Pending) { <span>@h.IncomingGuardId checked in @ShiftHandoverService.Eat(h.IncomingCheckedInAt, "HH:mm") EAT. Waiting for @h.OutgoingGuardId to hand over.</span> }
+                        else if (h.IncomingGuardId != null) { <span>@h.OutgoingGuardId handed over @ShiftHandoverService.Eat(h.SubmittedAt, "HH:mm") EAT. Waiting for @h.IncomingGuardId to accept.</span> }
+                        else { <span>@h.OutgoingGuardId is still on duty. Nobody has checked in to relieve them.</span> }
+                    </div>
+                }
+                @if (h.OverriddenAt != null)
+                {
+                    <div class="small mb-2"><b>Override</b> @ShiftHandoverService.Eat(h.OverriddenAt) EAT by @h.OverriddenBy: @h.OverrideReason</div>
+                }
+                <partial name="_HandoverPendingWork" model="work" />
+                @if (Model.CanSignOff && open)
+                {
+                    <details class="mt-2">
+                        <summary class="text-danger fw-semibold">Approve handover and release @h.OutgoingGuardId</summary>
+                        <form method="post" action="/Handovers/Detail?handler=Override&amp;id=@h.Id" class="mt-2">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="returnUrl" value="/Supervisor/Handovers" />
+                            <label class="form-label small mb-1">Reason (required). This is recorded in the audit log with your name.</label>
+                            <textarea name="reason" class="form-control form-control-sm mb-2" rows="2" maxlength="500" required placeholder="e.g. Relief delayed by transport, confirmed by phone. I counted the equipment."></textarea>
+                            <button class="btn btn-sm btn-danger" type="submit" onclick="return confirm('Release the outgoing guard without the incoming guard accepting?');">Confirm override</button>
+                        </form>
+                    </details>
+                }
+                @if (Model.CanSignOff && h.ReviewedAt == null)
+                {
+                    <form method="post" action="/Handovers/Detail?handler=SignOff&amp;id=@h.Id" class="mt-2">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="/Supervisor/Handovers" />
+                        <button class="btn btn-sm btn-success" type="submit">Sign off</button>
+                    </form>
+                }
+            </div>
+        </div>
+    }
+}

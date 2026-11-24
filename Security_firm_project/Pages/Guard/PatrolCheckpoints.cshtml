@@ -1,0 +1,70 @@
+@page
+@model Security_firm_project.Pages.Guard.PatrolCheckpointsModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "My Checkpoints";
+    var open = Model.Data.OpenRound;
+}
+<div class="role-header mb-3" style="background:linear-gradient(135deg,#1a2433,#1e293b);border-radius:14px;padding:1.25rem 1.75rem;">
+    <h2 class="h4 mb-0" style="color:#93c5fd;"><i class="bi bi-pin-map me-2"></i>My Checkpoints</h2>
+    <p class="small text-secondary mb-0 mt-1">Only the checkpoints on the patrol routes assigned to you. You scan them during a patrol.</p>
+</div>
+@if (Model.Data.Me == null)
+{
+    <div class="alert alert-warning">Your guard account could not be found. Please sign in again.</div>
+}
+else
+{
+    @if (open != null)
+    {
+        <div class="alert alert-info d-flex align-items-center gap-2 py-2">
+            <i class="bi bi-broadcast"></i>
+            <span class="flex-grow-1">Patrol in progress: <b>@open.RouteName</b>, started @PatrolService.Eat(open.StartedAt, "HH:mm") EAT.</span>
+            <a class="btn btn-sm btn-primary" href="/Patrol/Run">Continue patrol</a>
+        </div>
+    }
+    @if (Model.Data.Routes.Count == 0)
+    {
+        <div class="alert alert-secondary">No patrol route is assigned to you yet, so you have no checkpoints. Your property admin or supervisor assigns routes to your name.</div>
+    }
+    @foreach (var route in Model.Data.Routes)
+    {
+        var pts = GuardPatrolData.Points(route);
+        var live = open != null && open.PatrolRouteId == route.Id;
+        <div class="card mb-3">
+            <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                <b>@route.Name</b>
+                <span class="small text-secondary">@route.Property?.Name</span>
+                @if (live) { <span class="badge bg-info text-dark">Patrol in progress</span> }
+                <span class="ms-auto small text-secondary">@pts.Count checkpoint(s)</span>
+            </div>
+            @if (pts.Count == 0)
+            {
+                <div class="card-body small text-secondary">No checkpoints have been added to this route yet.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush">
+                @for (var i = 0; i < pts.Count; i++)
+                {
+                    var p = pts[i];
+                    var scannedAt = live && Model.Scanned.TryGetValue(p.Id, out var t) ? (DateTime?)t : null;
+                    <li class="list-group-item d-flex align-items-start gap-2">
+                        <span class="badge rounded-pill @(scannedAt != null ? "bg-success" : "bg-secondary")">@(i + 1)</span>
+                        <div class="flex-grow-1">
+                            <div class="fw-semibold">@p.Name</div>
+                            @if (!string.IsNullOrWhiteSpace(p.Description)) { <div class="small text-secondary">@p.Description</div> }
+                        </div>
+                        @if (live)
+                        {
+                            if (scannedAt != null) { <span class="small text-success text-nowrap"><i class="bi bi-check-circle-fill me-1"></i>@PatrolService.Eat(scannedAt, "HH:mm")</span> }
+                            else { <span class="small text-secondary text-nowrap"><i class="bi bi-circle me-1"></i>To do</span> }
+                        }
+                    </li>
+                }
+                </ul>
+            }
+        </div>
+    }
+    <a href="/Patrol/Run" class="btn btn-outline-primary btn-sm"><i class="bi bi-signpost-split me-1"></i>Go to Patrol</a>
+}

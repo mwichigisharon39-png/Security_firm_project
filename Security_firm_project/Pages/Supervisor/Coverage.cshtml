@@ -9,8 +9,8 @@
 </div>
 <p class="text-muted small mb-2">
     Current shift: <b>@Model.Shift?.Display</b>.
-    <b>Missing</b> = guards required for this shift (site Day/Night guards required) minus guards checked in at the site and not checked out.
-    A cover must be assigned to the same site and not checked in anywhere.
+    <b>Missing</b> = guards required for this shift (property Day/Night guards required) minus guards checked in at the property and not checked out.
+    A cover must be assigned to the same property and not checked in anywhere.
 </p>
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
@@ -18,7 +18,7 @@
 }
 @if (Model.Rows.Count == 0)
 {
-    <div class="alert alert-secondary small">No sites in your scope.</div>
+    <div class="alert alert-secondary small">No properties in your scope.</div>
 }
 <div class="row g-2">
 @foreach (var r in Model.Rows)
@@ -26,23 +26,23 @@
     <div class="col-12 col-xl-6">
         <div class="card h-100 @(r.Missing > 0 ? "border-danger" : "border-success")">
             <div class="card-header py-1 d-flex align-items-center gap-2">
-                <i class="bi bi-geo-alt"></i><b>@r.Site.Name</b>
-                <span class="ms-auto badge @(r.Missing > 0 ? "bg-danger" : "bg-success")">@r.OnSite.Count / @r.Required on site</span>
+                <i class="bi bi-geo-alt"></i><b>@r.Property.Name</b>
+                <span class="ms-auto badge @(r.Missing > 0 ? "bg-danger" : "bg-success")">@r.OnProperty.Count / @r.Required on site</span>
                 @if (r.Missing > 0) { <span class="badge bg-warning text-dark">@r.Missing missing</span> }
             </div>
             <div class="card-body py-2 small">
-                <div><i class="bi bi-person-check text-success me-1"></i>On site: @(r.OnSite.Count == 0 ? "none" : string.Join(", ", r.OnSite.Select(g => g.Name)))</div>
-                <div><i class="bi bi-person-x text-danger me-1"></i>Site guards not on site: @(r.NotOnSite.Count == 0 ? "none" : string.Join(", ", r.NotOnSite.Select(g => g.Name + (g.Open != null ? " (checked in elsewhere)" : ""))))</div>
+                <div><i class="bi bi-person-check text-success me-1"></i>On site: @(r.OnProperty.Count == 0 ? "none" : string.Join(", ", r.OnProperty.Select(g => g.Name)))</div>
+                <div><i class="bi bi-person-x text-danger me-1"></i>Property guards not on site: @(r.NotOnProperty.Count == 0 ? "none" : string.Join(", ", r.NotOnProperty.Select(g => g.Name + (g.Open != null ? " (checked in elsewhere)" : ""))))</div>
                 @if (r.Missing > 0)
                 {
                     @if (r.Candidates.Count == 0)
                     {
-                        <div class="text-muted mt-2"><i class="bi bi-info-circle me-1"></i>No free guard assigned to this site to cover.</div>
+                        <div class="text-muted mt-2"><i class="bi bi-info-circle me-1"></i>No free guard assigned to this property to cover.</div>
                     }
                     else
                     {
                         <form method="post" asp-page-handler="Assign" class="row g-1 mt-2 align-items-end">
-                            <input type="hidden" name="siteId" value="@r.Site.Id" />
+                            <input type="hidden" name="propertyId" value="@r.Property.Id" />
                             <div class="col-sm-4">
                                 <label class="form-label mb-0 small">Cover guard</label>
                                 <select name="coverUserId" class="form-select form-select-sm" required>
@@ -53,14 +53,14 @@
                                 <label class="form-label mb-0 small">Covering for</label>
                                 <select name="missingUserId" class="form-select form-select-sm">
                                     <option value="">Missing slot</option>
-                                    @foreach (var m in r.NotOnSite) { <option value="@m.User.Id">@m.Name</option> }
+                                    @foreach (var m in r.NotOnProperty) { <option value="@m.User.Id">@m.Name</option> }
                                 </select>
                             </div>
                             <div class="col-sm-4">
                                 <input name="note" maxlength="200" class="form-control form-control-sm mb-1" placeholder="Note (optional)" />
                                 <div class="form-check mb-1">
-                                    <input class="form-check-input" type="checkbox" name="confirmCover" value="true" id="confirmCover-@r.Site.Id" required />
-                                    <label class="form-check-label small" for="confirmCover-@r.Site.Id">Confirm temp cover for this shift only</label>
+                                    <input class="form-check-input" type="checkbox" name="confirmCover" value="true" id="confirmCover-@r.Property.Id" required />
+                                    <label class="form-check-label small" for="confirmCover-@r.Property.Id">Confirm temp cover for this shift only</label>
                                 </div>
                                 <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-person-plus me-1"></i>Assign cover</button>
                             </div>

@@ -55,23 +55,23 @@ namespace Security_firm_project.Services
         }
 
         /// <summary>One wording used everywhere (check-in banner, admin + supervisor + guard notifications, audit).</summary>
-        public static string Message(string guardName, string siteName, ShiftResolver.ShiftSlotOption slot, int minutesLate, DateTime checkedInEat, bool holidayHours) =>
-            $"{guardName} checked in {FormatLate(minutesLate)} at {siteName} ({ShiftLabel(slot.Name)}, started {slot.Start:hh\\:mm}, checked in {checkedInEat:HH\\:mm}{(holidayHours ? ", holiday hours" : "")}).";
+        public static string Message(string guardName, string propertyName, ShiftResolver.ShiftSlotOption slot, int minutesLate, DateTime checkedInEat, bool holidayHours) =>
+            $"{guardName} checked in {FormatLate(minutesLate)} at {propertyName} ({ShiftLabel(slot.Name)}, started {slot.Start:hh\\:mm}, checked in {checkedInEat:HH\\:mm}{(holidayHours ? ", holiday hours" : "")}).";
 
         /// <summary>
-        /// Notifies the org's admins (AdminNotification bell) and the site's supervisors (UserNotification:
-        /// Site.SupervisorUserId + supervisors covering the site's zone) and writes an audit entry.
+        /// Notifies the org's admins (AdminNotification bell) and the property's supervisors (UserNotification:
+        /// Property.SupervisorUserId + supervisors covering the property's zone) and writes an audit entry.
         /// One notification per attendance id (dedup on Link). Never throws.
         /// </summary>
-        public static async Task NotifyAsync(Security_firm_projectContext db, ILogger logger, Attendance a, Site site,
+        public static async Task NotifyAsync(Security_firm_projectContext db, ILogger logger, Attendance a, Property property,
             User? guard, ShiftResolver.ShiftSlotOption slot, int minutesLate, bool holidayHours, string actor, DateTime? checkedInEat = null)
         {
             try
             {
-                var orgId = guard?.OrganizationId ?? site.OrganizationId ?? 0;
+                var orgId = guard?.OrganizationId ?? property.OrganizationId;
                 var guardName = guard?.Username ?? a.GuardId;
                 // Attendance.Timestamp is UTC; Kenya (EAT) is UTC+3 with no DST.
-                var msg = Message(guardName, site.Name, slot, minutesLate, checkedInEat ?? a.Timestamp.AddHours(3), holidayHours);
+                var msg = Message(guardName, property.Name, slot, minutesLate, checkedInEat ?? a.Timestamp.AddHours(3), holidayHours);
                 var adminLink = $"/Admin/Attendance?guardFilter={Uri.EscapeDataString(a.GuardId)}#att-{a.Id}";
                 var supLink = $"/Supervisor/Dashboard#late-{a.Id}";
 
@@ -85,8 +85,9 @@ namespace Security_firm_project.Services
                 }
 
                 var supIds = new HashSet<int>();
-                if (site.SupervisorUserId is int sid) supIds.Add(sid);
-                if (site.ZoneId is int zid)
+                if (property.SupervisorUserId is int sid) supIds.Add(sid);
+                foreach (var id in await PropertySupervisorLinks.SupervisorIdsAsync(db, property.Id)) supIds.Add(id); // covering too
+                if (property.ZoneId is int zid)
                     foreach (var id in await db.SupervisorZones.Where(sz => sz.ZoneId == zid).Select(sz => sz.UserId).ToListAsync()) supIds.Add(id);
                 var sups = supIds.Count == 0 ? new List<User>() : await db.Users
                     .Where(u => supIds.Contains(u.Id) && u.Role == "Supervisor" && (orgId <= 0 || u.OrganizationId == orgId)).ToListAsync();

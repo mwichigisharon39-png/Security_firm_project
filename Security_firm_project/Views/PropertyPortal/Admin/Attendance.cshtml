@@ -1,0 +1,40 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{ Layout = "_PortalLayout"; }
+<h1>Security operations</h1>
+<p class="ops-sub">Attendance at this property, @Model.From.ToString("dd MMM") – @Model.To.ToString("dd MMM yyyy") (EAT).</p>
+<partial name="Admin/_OpsTabs" model="Model" />
+<partial name="Admin/_PaFlash" model="Model" />
+<partial name="Admin/_RangeFilter" model="Model" />
+
+<div class="ops-kpis">
+    <div class="ops-kpi"><div class="lbl">Shifts worked</div><div class="val">@Model.ShiftsWorked</div></div>
+    <div class="ops-kpi @(Model.LateCount > 0 ? "warn" : "ok")"><div class="lbl">Late check-ins</div><div class="val">@Model.LateCount</div></div>
+    <div class="ops-kpi @(Model.OutsideCount > 0 ? "warn" : "")"><div class="lbl">Outside geofence</div><div class="val">@Model.OutsideCount</div></div>
+    <div class="ops-kpi"><div class="lbl">Closed by admin</div><div class="val">@Model.AdminClosedCount</div></div>
+</div>
+
+<section class="ops-card">
+    <h2>By guard</h2>
+    @if (Model.AttendanceRows.Count == 0)
+    {
+        <p class="ops-muted mb-0">No check-ins in this period.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Guard</th><th>Properties</th><th>Shifts</th><th>On time</th><th>Late</th><th>Outside geofence</th><th>Closed by admin</th><th>Hours worked</th></tr></thead>
+                <tbody>
+                    @foreach (var r in Model.AttendanceRows)
+                    {
+                        <tr>
+                            <td>@r.Guard</td><td class="small">@r.Properties</td><td>@r.Shifts</td><td>@r.OnTime</td>
+                            <td>@if (r.Late > 0) { <span class="ops-badge late">@r.Late</span> } else { @r.Late }</td>
+                            <td>@r.OutsideGeofence</td><td>@r.ClosedByAdmin</td><td>@r.Worked.TotalHours.ToString("0.0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

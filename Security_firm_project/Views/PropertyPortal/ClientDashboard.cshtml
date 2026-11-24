@@ -1,0 +1,37 @@
+@model Security_firm_project.Controllers.PropertyPortalDashboardVm
+@{
+    Layout = "_PortalLayout";
+    var baseUrl = PropertyPortal.Url(Model.Property);
+    var dayShift = PropertyPortal.IsDayNow();
+    var needed = Model.Properties.Sum(s => dayShift ? s.Property.DayGuardsRequired : s.Property.NightGuardsRequired);
+}
+<h1>Welcome, @Model.UserName</h1>
+<p class="ops-sub">@Model.Property.Name · @KenyaTime.Now().ToString("dddd dd MMM yyyy, HH:mm") EAT</p>
+
+<div class="ops-kpis">
+    <div class="ops-kpi @(Model.OnDutyNow >= needed ? "ok" : "warn")"><a href="#coverage"><div class="lbl">Guards on duty / needed</div><div class="val">@Model.OnDutyNow / @needed</div></a></div>
+    <div class="ops-kpi"><a href="#coverage"><div class="lbl">Check-ins today</div><div class="val">@Model.CheckInsToday</div></a></div>
+    <div class="ops-kpi @(Model.OpenIncidents.Count > 0 ? "warn" : "")"><a href="#incidents"><div class="lbl">Open incidents</div><div class="val">@Model.OpenIncidents.Count</div></a></div>
+    <div class="ops-kpi"><a href="@baseUrl/complaints"><div class="lbl">My open complaints</div><div class="val">@Model.OpenComplaints</div></a></div>
+</div>
+
+<section class="ops-card pp-anchor" id="properties">
+    <h2 id="coverage" class="pp-anchor">Guard coverage</h2>
+    <p class="ops-muted small">Coverage counts guards who are checked in right now against the @(dayShift ? "day" : "night") requirement.</p>
+    <partial name="_PropertiesTable" model="Model.Properties" />
+</section>
+
+@await Component.InvokeAsync("HandoverPropertySummary", new { propertyIds = Model.Properties.Select(c => c.Property.Id).ToList() })
+
+<section class="ops-card pp-anchor" id="incidents">
+    <h2>Recent incidents</h2>
+    <partial name="_IncidentTable" model="Model.RecentIncidents" />
+</section>
+
+<section class="ops-card">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+        <h2 class="mb-0">My complaints</h2>
+        <a class="ops-btn" href="@baseUrl/complaints#new"><i class="bi bi-plus-lg"></i> Raise a complaint</a>
+    </div>
+    <partial name="_ComplaintTable" model="Model.Complaints.Take(10).ToList()" />
+</section>

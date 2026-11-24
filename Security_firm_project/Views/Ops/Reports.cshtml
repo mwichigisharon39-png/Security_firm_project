@@ -7,7 +7,7 @@
     var presets = ViewBag.Presets as List<SavedReport> ?? new List<SavedReport>();
     var presetName = ViewBag.PresetName as string;
     string Q(string? v) => Uri.EscapeDataString(v ?? "");
-    var csvHref = $"/Ops/Reports/Csv?type={Q(Model.Type)}&from={Model.From?.ToString("yyyy-MM-dd")}&to={Model.To?.ToString("yyyy-MM-dd")}&siteId={Model.SiteId}&zoneId={Model.ZoneId}&regionId={Model.RegionId}&propertyId={Model.PropertyId}&guard={Q(Model.Guard)}&status={Q(Model.Status)}&kind={Q(Model.Kind)}&days={Model.Days}";
+    var csvHref = $"/Ops/Reports/Csv?type={Q(Model.Type)}&from={Model.From?.ToString("yyyy-MM-dd")}&to={Model.To?.ToString("yyyy-MM-dd")}&propertyId={Model.PropertyId}&zoneId={Model.ZoneId}&regionId={Model.RegionId}&propertyId={Model.PropertyId}&guard={Q(Model.Guard)}&status={Q(Model.Status)}&kind={Q(Model.Kind)}&days={Model.Days}";
 }
 <h1>Reports</h1>
 <p class="ops-sub">
@@ -50,13 +50,6 @@
         }
     }
     <div>
-        <label class="form-label" for="propertyId">Property</label>
-        <select class="form-select" name="propertyId" id="propertyId">
-            <option value="">All</option>
-            @foreach (var p in Model.Properties) { <option value="@p.Id" selected="@(Model.PropertyId == p.Id ? "selected" : null)">@p.Name</option> }
-        </select>
-    </div>
-    <div>
         <label class="form-label" for="regionId">Region</label>
         <select class="form-select" name="regionId" id="regionId">
             <option value="">All</option>
@@ -71,10 +64,10 @@
         </select>
     </div>
     <div>
-        <label class="form-label" for="siteId">Site</label>
-        <select class="form-select" name="siteId" id="siteId">
+        <label class="form-label" for="propertyId">Property</label>
+        <select class="form-select" name="propertyId" id="propertyId">
             <option value="">All</option>
-            @foreach (var s in Model.Sites) { <option value="@s.Id" selected="@(Model.SiteId == s.Id ? "selected" : null)">@s.Name</option> }
+            @foreach (var s in Model.Properties) { <option value="@s.Id" selected="@(Model.PropertyId == s.Id ? "selected" : null)">@s.Name</option> }
         </select>
     </div>
     @if (Model.Def.HasGuard)
@@ -117,7 +110,7 @@
             <input type="hidden" name="type" value="@Model.Type" />
             <input type="hidden" name="from" value="@(Model.From?.ToString("yyyy-MM-dd"))" />
             <input type="hidden" name="to" value="@(Model.To?.ToString("yyyy-MM-dd"))" />
-            <input type="hidden" name="siteId" value="@Model.SiteId" />
+            <input type="hidden" name="propertyId" value="@Model.PropertyId" />
             <input type="hidden" name="zoneId" value="@Model.ZoneId" />
             <input type="hidden" name="regionId" value="@Model.RegionId" />
             <input type="hidden" name="propertyId" value="@Model.PropertyId" />

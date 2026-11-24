@@ -2,9 +2,9 @@
 @using Security_firm_project.Models
 @{
     ViewData["Title"] = "Admin - Clients";
-    var sites = ViewBag.AvailableSites as List<Site> ?? new();
+    var properties = ViewBag.AvailableProperties as List<Property> ?? new();
     var orgId = ViewBag.CurrentOrgId as int? ?? -1;
-    var pendingSc = ViewBag.PendingSiteChanges as List<SiteChangeRequest> ?? new();
+    var pendingSc = ViewBag.PendingPropertyChanges as List<PropertyChangeRequest> ?? new();
     var pendingScBy = pendingSc.GroupBy(r => r.ClientUserId.ToLower()).ToDictionary(g => g.Key, g => g.Count());
     var pendingGr = ViewBag.PendingGuardRequirements as List<GuardRequirementRequest> ?? new();
     var pendingGrLabels = ViewBag.PendingGuardClientLabels as Dictionary<int, string> ?? new();
@@ -32,7 +32,7 @@
     <div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-2 py-3">
         <div>
             <h4 class="mb-1 text-white fw-bold"><i class="bi bi-person-vcard text-warning me-2"></i>Registered Clients</h4>
-            <p class="mb-0 text-muted small">All clients registered under your organisation with their site assignments and complaint status.</p>
+            <p class="mb-0 text-muted small">All clients registered under your organisation with their property assignments and complaint status.</p>
         </div>
         <a href="/Admin/CreateUser?role=Client" class="btn btn-sm btn-primary">
             <i class="bi bi-person-plus me-1"></i>Add / Invite Client
@@ -86,8 +86,8 @@ else
                         <i class="bi bi-geo-alt-fill fs-5" style="color:#4ade80;"></i>
                     </div>
                     <div>
-                        <div class="fs-4 fw-bold text-white">@Model.Count(c => !string.IsNullOrEmpty(c.AssignedSite))</div>
-                        <div class="small text-muted text-uppercase fw-semibold" style="font-size:0.7rem;">Site-Assigned</div>
+                        <div class="fs-4 fw-bold text-white">@Model.Count(c => !string.IsNullOrEmpty(c.AssignedProperty))</div>
+                        <div class="small text-muted text-uppercase fw-semibold" style="font-size:0.7rem;">Property-Assigned</div>
                     </div>
                 </div>
             </div>
@@ -124,14 +124,14 @@ else
             else
             {
                 <table class="table table-sm align-middle mb-0" style="font-size:0.85rem;" id="pendingGuardRequirements">
-                    <thead><tr><th class="ps-3">Client</th><th>Site</th><th>Requested</th><th>Source</th><th>When</th><th></th></tr></thead>
+                    <thead><tr><th class="ps-3">Client</th><th>Property</th><th>Requested</th><th>Source</th><th>When</th><th></th></tr></thead>
                     <tbody>
                     @foreach (var r in pendingGr)
                     {
                         var clientLabel = pendingGrLabels.ContainsKey(r.Id) ? pendingGrLabels[r.Id] : r.ClientUserId;
                         <tr>
                             <td class="ps-3 text-break">@clientLabel</td>
-                            <td>@(r.Site?.Name ?? "—")</td>
+                            <td>@(r.Property?.Name ?? "—")</td>
                             <td class="text-nowrap fw-semibold">Day @r.DayGuards / Night @r.NightGuards</td>
                             <td>@r.Source</td>
                             <td class="text-nowrap">@r.CreatedAt.ToLocalTime().ToString("dd MMM HH:mm")</td>
@@ -144,38 +144,38 @@ else
         </div>
     </div>
 
-    <!-- Site change requests (pending) -->
+    <!-- Property change requests (pending) -->
     <div class="card mb-4" id="site-change-requests">
         <div class="card-header d-flex justify-content-between align-items-center">
-            <span><i class="bi bi-arrow-left-right me-2 text-warning"></i>Site change requests</span>
+            <span><i class="bi bi-arrow-left-right me-2 text-warning"></i>Property change requests</span>
             <span>
                 <span class="badge @(pendingSc.Any() ? "bg-warning text-dark" : "bg-secondary")">@pendingSc.Count pending</span>
-                <a class="btn btn-sm btn-link" asp-page="/Admin/SiteChangeRequests">History</a>
+                <a class="btn btn-sm btn-link" asp-page="/Admin/PropertyChangeRequests">History</a>
             </span>
         </div>
         <div class="card-body p-0">
             @if (!pendingSc.Any())
             {
-                <p class="text-muted small p-3 mb-0">No pending site change requests.</p>
+                <p class="text-muted small p-3 mb-0">No pending property change requests.</p>
             }
             else
             {
-                <table class="table table-sm align-middle mb-0" style="font-size:0.85rem;" id="pendingSiteChanges">
-                    <thead><tr><th class="ps-3">Client</th><th>Current site</th><th>Reason</th><th>Requested</th><th>Decision</th></tr></thead>
+                <table class="table table-sm align-middle mb-0" style="font-size:0.85rem;" id="pendingPropertyChanges">
+                    <thead><tr><th class="ps-3">Client</th><th>Current property</th><th>Reason</th><th>Requested</th><th>Decision</th></tr></thead>
                     <tbody>
                     @foreach (var r in pendingSc)
                     {
                         <tr data-scr-id="@r.Id">
                             <td class="ps-3">@r.ClientUserId</td>
-                            <td>@(r.FromSite?.Name ?? "—")</td>
+                            <td>@(r.FromProperty?.Name ?? "—")</td>
                             <td>@r.Reason</td>
                             <td class="text-nowrap">@r.CreatedAt.ToLocalTime().ToString("dd MMM HH:mm")</td>
                             <td style="min-width:260px;">
-                                <form method="post" asp-page="/Admin/SiteChangeRequests" asp-page-handler="Approve" asp-route-id="@r.Id" asp-route-returnUrl="/Admin/Clients#site-change-requests" class="d-flex gap-1 mb-1">
+                                <form method="post" asp-page="/Admin/PropertyChangeRequests" asp-page-handler="Approve" asp-route-id="@r.Id" asp-route-returnUrl="/Admin/Clients#site-change-requests" class="d-flex gap-1 mb-1">
                                     <input name="note" maxlength="1000" class="form-control form-control-sm" placeholder="Note (optional)" />
                                     <button class="btn btn-sm btn-success">Approve</button>
                                 </form>
-                                <form method="post" asp-page="/Admin/SiteChangeRequests" asp-page-handler="Reject" asp-route-id="@r.Id" asp-route-returnUrl="/Admin/Clients#site-change-requests" class="d-flex gap-1">
+                                <form method="post" asp-page="/Admin/PropertyChangeRequests" asp-page-handler="Reject" asp-route-id="@r.Id" asp-route-returnUrl="/Admin/Clients#site-change-requests" class="d-flex gap-1">
                                     <input name="note" maxlength="1000" class="form-control form-control-sm" placeholder="Reason (optional)" />
                                     <button class="btn btn-sm btn-outline-danger">Reject</button>
                                 </form>
@@ -200,7 +200,7 @@ else
                     <thead>
                         <tr>
                             <th class="ps-3">Client Email</th>
-                            <th>Assigned Site</th>
+                            <th>Assigned Property</th>
                             <th class="text-center">Open Complaints</th>
                             <th class="text-center">Total Complaints</th>
                             <th>Actions</th>
@@ -214,16 +214,16 @@ else
                                 <td class="ps-3">
                                     <i class="bi bi-person-circle text-warning me-1"></i>
                                     @client.Email
-                                    @if (pendingScBy.TryGetValue(client.Email.ToLower(), out var scn)) { <a href="#site-change-requests" class="badge bg-warning text-dark ms-1 text-decoration-none" title="Pending site change request">Site change pending</a> }
+                                    @if (pendingScBy.TryGetValue(client.Email.ToLower(), out var scn)) { <a href="#site-change-requests" class="badge bg-warning text-dark ms-1 text-decoration-none" title="Pending property change request">Property change pending</a> }
                                 </td>
                                 <td>
-                                    @if (string.IsNullOrEmpty(client.AssignedSite))
+                                    @if (string.IsNullOrEmpty(client.AssignedProperty))
                                     {
                                         <span class="text-muted">— Unassigned</span>
                                     }
                                     else
                                     {
-                                        <span><i class="bi bi-geo-alt me-1 text-success"></i>@client.AssignedSite</span>
+                                        <span><i class="bi bi-geo-alt me-1 text-success"></i>@client.AssignedProperty</span>
                                     }
                                 </td>
                                 <td class="text-center">
@@ -247,9 +247,9 @@ else
                                             View
                                         </button>
                                         <button type="button" class="btn btn-sm btn-outline-warning py-0"
-                                                data-bs-toggle="modal" data-bs-target="#assignSiteModal-@safeId"
+                                                data-bs-toggle="modal" data-bs-target="#assignPropertyModal-@safeId"
                                                 style="font-size:0.75rem;">
-                                            <i class="bi bi-geo-alt me-1"></i>Assign Site
+                                            <i class="bi bi-geo-alt me-1"></i>Assign Property
                                         </button>
                                         <button type="button" class="btn btn-sm btn-outline-danger py-0"
                                                 data-bs-toggle="modal" data-bs-target="#deleteUserModal-@safeId"
@@ -289,8 +289,8 @@ else
                             <dd class="col-sm-8">Client</dd>
                             <dt class="col-sm-4">Region</dt>
                             <dd class="col-sm-8">—</dd>
-                            <dt class="col-sm-4">Assigned Site</dt>
-                            <dd class="col-sm-8">@(string.IsNullOrEmpty(client.AssignedSite) ? "—" : client.AssignedSite)</dd>
+                            <dt class="col-sm-4">Assigned Property</dt>
+                            <dd class="col-sm-8">@(string.IsNullOrEmpty(client.AssignedProperty) ? "—" : client.AssignedProperty)</dd>
                             <dt class="col-sm-4">Org Id</dt>
                             <dd class="col-sm-8">@(orgId >= 0 ? orgId.ToString() : "—")</dd>
                             <dt class="col-sm-4">Open Complaints</dt>
@@ -315,16 +315,16 @@ else
                                         </div>
                                         <div class="text-muted small mb-1">@comp.Description</div>
                                         <div class="d-flex align-items-center justify-content-between text-muted small">
-                                            <span><i class="bi bi-building me-1 text-info"></i>@(comp.Site?.Name ?? "Unassigned")</span>
+                                            <span><i class="bi bi-building me-1 text-info"></i>@(comp.Property?.Name ?? "Unassigned")</span>
                                             <span>@comp.CreatedAt.ToString("dd MMM yyyy HH:mm")</span>
                                         </div>
-                                        @if (!string.IsNullOrWhiteSpace(comp.SiteChangeReason))
+                                        @if (!string.IsNullOrWhiteSpace(comp.PropertyChangeReason))
                                         {
                                             <div class="mt-2 p-2 rounded" style="background: rgba(245,158,11,0.12); border-left: 3px solid #f59e0b;">
                                                 <strong class="text-warning d-block" style="font-size: 0.72rem;">
-                                                    <i class="bi bi-arrow-repeat me-1"></i>Client Changed Site Reason:
+                                                    <i class="bi bi-arrow-repeat me-1"></i>Client Changed Property Reason:
                                                 </strong>
-                                                <span class="text-light" style="font-size: 0.78rem;">@comp.SiteChangeReason</span>
+                                                <span class="text-light" style="font-size: 0.78rem;">@comp.PropertyChangeReason</span>
                                             </div>
                                         }
                                     </div>
@@ -339,25 +339,25 @@ else
             </div>
         </div>
 
-        <div class="modal fade" id="assignSiteModal-@safeId" tabindex="-1" aria-hidden="true">
+        <div class="modal fade" id="assignPropertyModal-@safeId" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title">Assign Site to @client.Email</h5>
+                        <h5 class="modal-title">Assign Property to @client.Email</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <form method="post" asp-action="AssignSite" asp-controller="Admin">
+                    <form method="post" asp-action="AssignProperty" asp-controller="Admin">
                         @Html.AntiForgeryToken()
                         <div class="modal-body">
                             <input type="hidden" name="guardId" value="@client.Email" />
                             <input type="hidden" name="returnUrl" value="/Admin/Clients" />
                             <div class="mb-3">
-                                <label class="form-label">Site</label>
-                                <select name="siteId" class="form-select" required>
-                                    <option value="">-- Select site --</option>
-                                    @foreach (var s in sites)
+                                <label class="form-label">Property</label>
+                                <select name="propertyId" class="form-select" required>
+                                    <option value="">-- Select property --</option>
+                                    @foreach (var s in properties)
                                     {
-                                        <option value="@s.Id" selected="@(client.AssignedSite == s.Name)">@s.Name</option>
+                                        <option value="@s.Id" selected="@(client.AssignedProperty == s.Name)">@s.Name</option>
                                     }
                                 </select>
                             </div>

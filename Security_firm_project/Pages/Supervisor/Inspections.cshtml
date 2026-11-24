@@ -1,0 +1,105 @@
+@page
+@model Security_firm_project.Pages.Supervisor.InspectionsModel
+@using Security_firm_project.Services
+@using Security_firm_project.Pages.Supervisor
+@{
+    ViewData["Title"] = "Inspections";
+}
+<style>
+    .chk-item, .chk-text { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+    .chk-text { field-sizing: content; min-height: 2.6rem; }
+</style>
+<h3 class="mb-1"><i class="bi bi-clipboard-check me-2"></i>Inspections</h3>
+<p class="text-muted small mb-3">Record a physical inspection at one of your properties. Checklist items already set for the property are answered here and saved with the visit.</p>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>
+}
+@if (Model.Properties.Count == 0)
+{
+    <div class="alert alert-secondary">No properties are assigned to you.</div>
+}
+else
+{
+    <form method="get" class="mb-3 d-flex flex-wrap gap-2 align-items-center">
+        <label class="small mb-0">Property</label>
+        <select class="form-select form-select-sm" name="propertyId" style="max-width:280px;" onchange="this.form.submit()">
+            @foreach (var p in Model.Properties)
+            {
+                if (Model.Selected?.Id == p.Id) { <option value="@p.Id" selected>@p.Name</option> }
+                else { <option value="@p.Id">@p.Name</option> }
+            }
+        </select>
+        <a class="btn btn-sm btn-outline-primary ms-auto" href="/Supervisor/Inspections/Bulk?propertyId=@Model.Selected?.Id"><i class="bi bi-clipboard2-check me-1"></i>Bulk inspect</a>
+    </form>
+    @if (Model.Selected != null)
+    {
+        <form method="post" class="card mb-3"><div class="card-body">
+            <h2 class="h6">Inspect @Model.Selected.Name</h2>
+            <input type="hidden" name="propertyId" value="@Model.Selected.Id" />
+            <div class="row g-2 mb-2">
+                <div class="col-md-3">
+                    <label class="form-label small">Guards on duty</label>
+                    <input class="form-control" type="number" name="guardsOnDuty" min="0" value="@Model.OpenCount" />
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small">Guard on post</label>
+                    <select class="form-select" name="guardOnPost">
+                        <option value="">—</option>
+                        @foreach (var g in Model.GuardsOnPost) { <option>@g</option> }
+                    </select>
+                </div>
+            </div>
+            @if (Model.Items.Count == 0)
+            {
+                <p class="small text-secondary">This property has no checklist items yet. Record the visit with remarks.</p>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" name="isPropertySatisfactory" value="true" checked id="ok" />
+                    <label class="form-check-label" for="ok">Property is satisfactory</label>
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-2 mb-2">
+                @foreach (var i in Model.Items)
+                {
+                    <article class="border rounded p-2 chk-item">
+                        <div class="fw-semibold chk-text">@i.Name</div>
+                        <label class="form-label small mb-0 mt-1" for="result-@i.Id">Result</label>
+                        <select id="result-@i.Id" class="form-select form-select-sm" name="result_@i.Id" required>
+                            <option value="">—</option><option>Pass</option><option>Fail</option><option>NA</option>
+                        </select>
+                        <label class="form-label small mb-0 mt-2" for="note-@i.Id">Note</label>
+                        <textarea id="note-@i.Id" class="form-control form-control-sm chk-text" name="note_@i.Id" maxlength="300" rows="2"></textarea>
+                    </article>
+                }
+                </div>
+            }
+            <label class="form-label small">Remarks</label>
+            <textarea class="form-control mb-2" name="remarks" rows="3" maxlength="2000" @(Model.Items.Count == 0 ? "required" : null)></textarea>
+            <button class="btn btn-warning" type="submit">Record inspection</button>
+        </div></form>
+    }
+}
+<h2 class="h6">Recent inspections</h2>
+@if (Model.Recent.Count == 0) { <p class="text-secondary small">None recorded yet.</p> }
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>When</th><th>Property</th><th>Guard</th><th>Result</th><th>Remarks</th></tr></thead>
+            <tbody>
+            @foreach (var v in Model.Recent)
+            {
+                <tr>
+                    <td>@EmergencyExitService.Eat(v.VisitTime)</td>
+                    <td>@(v.Property?.Name ?? "—")</td>
+                    <td>@(v.GuardOnPost ?? "—")</td>
+                    <td>@InspectionsModel.Summary(v)</td>
+                    <td class="small">@BulkInspectionModel.CleanRemarks(v.Remarks)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

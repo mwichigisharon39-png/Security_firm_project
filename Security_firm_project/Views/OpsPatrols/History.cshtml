@@ -21,7 +21,7 @@
         if (Model.PropertyId != null) parts.Add("propertyId=" + Model.PropertyId);
         if (Model.RegionId != null) parts.Add("regionId=" + Model.RegionId);
         if (Model.ZoneId != null) parts.Add("zoneId=" + Model.ZoneId);
-        if (Model.SiteId != null) parts.Add("siteId=" + Model.SiteId);
+        if (Model.PropertyId != null) parts.Add("propertyId=" + Model.PropertyId);
         if (Model.RouteId != null) parts.Add("routeId=" + Model.RouteId);
         if (Model.Guard != null) parts.Add("guard=" + Uri.EscapeDataString(Model.Guard));
         if (status != null) parts.Add("status=" + status);
@@ -67,15 +67,8 @@
     <div>
         <label class="form-label" for="propertyId">Property</label>
         <select class="form-select" name="propertyId" id="propertyId">
-            <option value="">All</option>
-            @foreach (var p in L.Properties) { <option value="@p.Id" selected="@(Model.PropertyId == p.Id ? "selected" : null)">@p.Name</option> }
-        </select>
-    </div>
-    <div>
-        <label class="form-label" for="siteId">Site</label>
-        <select class="form-select" name="siteId" id="siteId">
-            <option value="">All sites</option>
-            @foreach (var s in L.Sites) { <option value="@s.Id" selected="@(Model.SiteId == s.Id ? "selected" : null)">@s.Name</option> }
+            <option value="">All properties</option>
+            @foreach (var s in L.Properties) { <option value="@s.Id" selected="@(Model.PropertyId == s.Id ? "selected" : null)">@s.Name</option> }
         </select>
     </div>
     <div>
@@ -84,8 +77,8 @@
             <option value="">All routes</option>
             @foreach (var rt in Model.RouteOptions)
             {
-                var siteName = L.Sites.FirstOrDefault(s => s.Id == rt.SiteId)?.Name;
-                <option value="@rt.Id" selected="@(Model.RouteId == rt.Id ? "selected" : null)">@rt.Name (@siteName)</option>
+                var propertyName = L.Properties.FirstOrDefault(s => s.Id == rt.PropertyId)?.Name;
+                <option value="@rt.Id" selected="@(Model.RouteId == rt.Id ? "selected" : null)">@rt.Name (@propertyName)</option>
             }
         </select>
     </div>
@@ -110,7 +103,7 @@
 <div class="ops-card">
     <h2>Rounds <span class="ops-muted" style="font-size:.8rem;font-weight:500;">(@Model.Rounds.Count shown@(Model.Truncated ? $", newest {Security_firm_project.Controllers.OpsPatrolHistoryVm.MaxRows} only; narrow the filter to see more" : ""))</span></h2>
     <table class="ops-table">
-        <thead><tr><th>#</th><th>When</th><th>Site / route</th><th>Property</th><th>Region / zone</th><th>Guard</th><th>Status</th><th>Checkpoints</th><th>Duration</th></tr></thead>
+        <thead><tr><th>#</th><th>When</th><th>Property / route</th><th>Property</th><th>Region / zone</th><th>Guard</th><th>Status</th><th>Checkpoints</th><th>Duration</th></tr></thead>
         <tbody>
         @if (Model.Rounds.Count == 0)
         {
@@ -123,9 +116,8 @@
             <tr class="@(r.Status == PatrolService.Missed ? "pt-missed" : null)">
                 <td><a href="/Ops/Patrols/Rounds/@r.Id">@r.Id</a></td>
                 <td>@PatrolService.Eat(when, "dd MMM HH:mm")@if (r.ScheduledFor != null && r.StartedAt != null) { <div class="ops-muted pt-small">slot @PatrolService.Eat(r.ScheduledFor, "HH:mm")</div> }</td>
-                <td><a href="/Ops/Patrols/Rounds/@r.Id">@(r.Site?.Name ?? "Site " + r.SiteId)</a><div class="ops-muted pt-small">@(r.RouteName ?? "Ad-hoc")</div></td>
-                <td>@(r.Site?.Property?.Name ?? "-")</td>
-                <td>@(r.Site?.Zone?.Region?.Name ?? "-") / @(r.Site?.Zone?.Name ?? "-")</td>
+                <td><a href="/Ops/Patrols/Rounds/@r.Id">@(r.Property?.Name ?? "Property " + r.PropertyId)</a><div class="ops-muted pt-small">@(r.RouteName ?? "Ad-hoc")</div></td>
+                <td>@(r.Property?.Zone?.Region?.Name ?? "-") / @(r.Property?.Zone?.Name ?? "-")</td>
                 <td>@(string.IsNullOrEmpty(r.GuardId) ? "-" : r.GuardId)</td>
                 <td><span class="ops-badge @r.Status.ToLowerInvariant()">@PatrolService.StatusLabel(r.Status)</span>@if (lateFinish) { <div class="ops-muted pt-small">finished late</div> }</td>
                 <td>@r.DonePoints / @r.TotalPoints</td>

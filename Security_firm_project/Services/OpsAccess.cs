@@ -8,6 +8,12 @@ namespace Security_firm_project.Services
         public const string OpsAdmin = "OpsAdmin";
         public const string PropertyAdmin = "PropertyAdmin";
 
+        /// <summary>Existing admin accounts that can be linked to a property. Operations Admin stays company-wide.</summary>
+        public static readonly string[] PropertyAssignableRoles = { "Admin", "Office", "PropertyAdmin" };
+
+        public static bool CanAssignProperty(string? role) =>
+            role != null && PropertyAssignableRoles.Contains(role, StringComparer.OrdinalIgnoreCase);
+
         public static bool IsOpsAdmin(ClaimsPrincipal? user) =>
             user != null && user.IsInRole(OpsAdmin);
 

@@ -1,0 +1,22 @@
+@using Security_firm_project.Services
+@model ShiftHandoverService.Summary
+<details open="@(Model.OpenIncidents.Count > 0 ? "open" : null)" class="mb-1">
+    <summary class="small fw-semibold">Open incidents (@Model.OpenIncidents.Count)</summary>
+    @if (Model.OpenIncidents.Count == 0) { <div class="small text-secondary">None.</div> }
+    <ul class="small mb-1">@foreach (var o in Model.OpenIncidents) { <li>#@o.Id @o.Time · <b>@o.Type</b> (@o.Priority, @o.Status): @o.Text</li> }</ul>
+</details>
+<details class="mb-1">
+    <summary class="small fw-semibold">OB entries this shift (@Model.ObEntries.Count)</summary>
+    @if (Model.ObEntries.Count == 0) { <div class="small text-secondary">None.</div> }
+    <ul class="small mb-1">@foreach (var o in Model.ObEntries) { <li>@o.Time · <b>@o.Type</b>: @o.Text</li> }</ul>
+</details>
+<details class="mb-1">
+    <summary class="small fw-semibold">Patrol rounds (@Model.PatrolsDone done, @Model.PatrolsMissed missed / incomplete)</summary>
+    @if (Model.Patrols.Count == 0) { <div class="small text-secondary">No rounds this shift.</div> }
+    <ul class="small mb-1">@foreach (var p in Model.Patrols) { <li>@p.Time · @p.Route: @p.Status (@p.Done/@p.Total)</li> }</ul>
+</details>
+<details class="mb-1">
+    <summary class="small fw-semibold">Visitors still on site (@Model.VisitorsOnProperty.Count)</summary>
+    @if (Model.VisitorsOnProperty.Count == 0) { <div class="small text-secondary">None.</div> }
+    <ul class="small mb-1">@foreach (var v in Model.VisitorsOnProperty) { <li>@v.Name, in @v.TimeIn@(string.IsNullOrEmpty(v.Purpose) ? "" : " · " + v.Purpose)</li> }</ul>
+</details>

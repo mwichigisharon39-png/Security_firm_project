@@ -1,0 +1,31 @@
+@model Security_firm_project.Controllers.OpsHandoversVm
+@{
+    var L = Model.Lookups;
+    var action = ViewData["FilterAction"] as string ?? "/Ops/Handovers";
+    var showStatus = action == "/Ops/Handovers";
+}
+<form method="get" action="@action" class="ops-filters">
+    <div><label class="form-label" for="from">From</label><input class="form-control" type="date" name="from" id="from" value="@Model.From.ToString("yyyy-MM-dd")" /></div>
+    <div><label class="form-label" for="to">To</label><input class="form-control" type="date" name="to" id="to" value="@Model.To.ToString("yyyy-MM-dd")" /></div>
+    <div><label class="form-label" for="regionId">Region</label>
+        <select class="form-select" name="regionId" id="regionId"><option value="">All</option>
+            @foreach (var r in L.Regions) { <option value="@r.Id" selected="@(Model.RegionId == r.Id ? "selected" : null)">@r.Name</option> }
+        </select></div>
+    <div><label class="form-label" for="propertyId">Property</label>
+        <select class="form-select" name="propertyId" id="propertyId"><option value="">All properties</option>
+            @foreach (var s in L.Properties) { <option value="@s.Id" selected="@(Model.PropertyId == s.Id ? "selected" : null)">@s.Name</option> }
+        </select></div>
+    @if (showStatus)
+    {
+        <div><label class="form-label" for="status">Show</label>
+            <select class="form-select" name="status" id="status">
+                <option value="">All</option>
+                @foreach (var (v, t) in new[] { ("review", "Pending sign-off"), ("issues", "With issues"), ("norelief", "No relief"), ("escalated", "Escalated (urgent)"), ("waiting", "Waiting for relief") })
+                {
+                    <option value="@v" selected="@(Model.Status == v ? "selected" : null)">@t</option>
+                }
+            </select></div>
+    }
+    <button type="submit" class="ops-btn">Filter</button>
+    <a class="ops-btn-ghost" href="@action">Today</a>
+</form>

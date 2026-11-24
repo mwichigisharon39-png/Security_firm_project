@@ -28,7 +28,7 @@ namespace Security_firm_project.Models
         /// <summary>Organization of the admin who sent the invite. The client always joins this org.</summary>
         public int? OrganizationId { get; set; }
 
-        /// <summary>Optional site the admin pre-selected; the client confirms or picks another free site of the org.</summary>
-        public int? SiteId { get; set; }
+        /// <summary>Optional property the admin pre-selected; the client confirms or picks another free property of the org.</summary>
+        public int? PropertyId { get; set; }
     }
 }

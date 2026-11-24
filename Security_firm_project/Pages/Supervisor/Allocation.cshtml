@@ -1,0 +1,13 @@
+@page
+@model Security_firm_project.Pages.Supervisor.AllocationModel
+@{
+    ViewData["Title"] = "Guard allocation";
+}
+@if (Model.NoProperty)
+{
+    <div class="alert alert-info">No properties are assigned to you yet.</div>
+}
+else
+{
+    <partial name="_GuardAllocation" model="Model.Vm" />
+}

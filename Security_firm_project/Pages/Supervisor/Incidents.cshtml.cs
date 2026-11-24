@@ -9,7 +9,7 @@ using Security_firm_project.Services;
 
 namespace Security_firm_project.Pages.Supervisor
 {
-    /// <summary>Supervisor: assign simple incidents at their site(s) to one guard of that site; optionally with how-to-handle instructions.</summary>
+    /// <summary>Supervisor: assign simple incidents at their properties to one guard of that property; optionally with how-to-handle instructions.</summary>
     [Authorize(Roles = "Supervisor")]
     public class IncidentsModel : PageModel
     {
@@ -19,8 +19,8 @@ namespace Security_firm_project.Pages.Supervisor
         public IncidentsModel(Security_firm_projectContext db, IEmailSender email, ILogger<IncidentsModel> logger) { _db = db; _email = email; _logger = logger; }
 
         public List<DigitalOB> Entries { get; set; } = new();
-        public Dictionary<int, List<IncidentAssignment.GuardOption>> GuardsBySite { get; set; } = new();
-        public List<Site> MySites { get; set; } = new();
+        public Dictionary<int, List<IncidentAssignment.GuardOption>> GuardsByProperty { get; set; } = new();
+        public List<Property> MyProperties { get; set; } = new();
         public Dictionary<string, User> Loggers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public User? Supervisor { get; set; }
         public int AssignedToMeOpen { get; set; }
@@ -33,9 +33,9 @@ namespace Security_firm_project.Pages.Supervisor
 
         public async Task OnGetAsync()
         {
-            var (sup, sites) = await IncidentAssignment.SupervisorScopeAsync(_db, Me);
-            Supervisor = sup; MySites = sites;
-            var q = IncidentAssignment.ScopedIncidents(_db, sup, sites);
+            var (sup, properties) = await IncidentAssignment.SupervisorScopeAsync(_db, Me);
+            Supervisor = sup; MyProperties = properties;
+            var q = IncidentAssignment.ScopedIncidents(_db, sup, properties);
             await IncidentVerification.CheckOverdueAsync(_db, _email, _logger, sup?.OrganizationId ?? -1);
             if (Show != "all") q = q.Where(o => o.Status != "Resolved" || o.VerificationStatus == IncidentVerification.Pending);
             var list = await q.OrderByDescending(o => o.Timestamp).Take(200).ToListAsync();
@@ -43,15 +43,15 @@ namespace Security_firm_project.Pages.Supervisor
             Entries = list.OrderByDescending(o => IncidentAssignment.IsAssignedTo(o, sup) && o.Status != "Resolved").ThenByDescending(o => o.Timestamp).ToList();
             AssignedToMeOpen = Entries.Count(o => IncidentAssignment.IsAssignedTo(o, sup) && o.Status != "Resolved");
             Loggers = await IncidentAssignment.LoggersAsync(_db, Entries.Select(o => o.GuardId), sup?.OrganizationId);
-            foreach (var s in Entries.Select(o => o.Site!).Concat(sites).GroupBy(s => s.Id).Select(g => g.First()))
-                GuardsBySite[s.Id] = await IncidentAssignment.EligibleGuardsAsync(_db, s);
+            foreach (var s in Entries.Select(o => o.Property!).Concat(properties).GroupBy(s => s.Id).Select(g => g.First()))
+                GuardsByProperty[s.Id] = await IncidentAssignment.EligibleGuardsAsync(_db, s);
         }
 
         private async Task<(DigitalOB? Entry, string? Error)> LoadOwnedAsync(int id)
         {
-            var (sup, sites) = await IncidentAssignment.SupervisorScopeAsync(_db, Me);
-            var e = await IncidentAssignment.ScopedIncidents(_db, sup, sites).FirstOrDefaultAsync(o => o.Id == id);
-            return e == null ? (null, "Incident not found at your site(s).") : (e, null);
+            var (sup, properties) = await IncidentAssignment.SupervisorScopeAsync(_db, Me);
+            var e = await IncidentAssignment.ScopedIncidents(_db, sup, properties).FirstOrDefaultAsync(o => o.Id == id);
+            return e == null ? (null, "Incident not found at your properties.") : (e, null);
         }
 
         private IActionResult Done(bool ok, string msg) { IsSuccess = ok; StatusMessage = msg; return RedirectToPage(new { Show }); }
@@ -66,13 +66,13 @@ namespace Security_firm_project.Pages.Supervisor
             howToHandle = (howToHandle ?? "").Trim();
             if (howToHandle.Length > 1000) return Done(false, "How to handle must be at most 1000 characters.");
 
-            var eligible = await IncidentAssignment.EligibleGuardsAsync(_db, e.Site!);
+            var eligible = await IncidentAssignment.EligibleGuardsAsync(_db, e.Property!);
             var g = eligible.FirstOrDefault(x => string.Equals(x.GuardId, guardId.Trim(), StringComparison.OrdinalIgnoreCase));
             if (g == null)
             {
-                IncidentAssignment.Audit(_db, Me, "Assign incident to guard", $"Denied: '{guardId}' is not a guard of {e.Site!.Name} (OB #{e.Id})", "Failed");
+                IncidentAssignment.Audit(_db, Me, "Assign incident to guard", $"Denied: '{guardId}' is not a guard of {e.Property!.Name} (OB #{e.Id})", "Failed");
                 await _db.SaveChangesAsync();
-                return Done(false, $"That guard is not assigned to {e.Site!.Name}.");
+                return Done(false, $"That guard is not assigned to {e.Property!.Name}.");
             }
             if (string.Equals(e.AssignedGuardId, g.GuardId, StringComparison.OrdinalIgnoreCase) && e.GuardStatus != "Resolved")
             {
@@ -96,10 +96,10 @@ namespace Security_firm_project.Pages.Supervisor
             if (string.IsNullOrEmpty(e.AssignedSupervisor)) e.AssignedSupervisor = Me;
             var action = previous == null ? "Assign incident to guard" : "Reassign incident to guard";
             IncidentAssignment.Audit(_db, Me, action, previous == null
-                ? $"OB #{e.Id} ({e.Priority}, {e.Site!.Name}) assigned to {g.GuardId}"
-                : $"OB #{e.Id} ({e.Priority}, {e.Site!.Name}) reassigned from {previous} to {g.GuardId}");
+                ? $"OB #{e.Id} ({e.Priority}, {e.Property!.Name}) assigned to {g.GuardId}"
+                : $"OB #{e.Id} ({e.Priority}, {e.Property!.Name}) reassigned from {previous} to {g.GuardId}");
             GuardNotifications.Add(_db, await GuardIdentity.FindGuardAsync(_db, g.GuardId), GuardNotifications.IncidentAssigned,
-                $"OB #{e.Id} ({e.Priority}) {e.IncidentType} at {e.Site!.Name} was assigned to you by {Me}.{(howToHandle.Length > 0 ? " Instructions: " + howToHandle : "")}",
+                $"OB #{e.Id} ({e.Priority}) {e.IncidentType} at {e.Property!.Name} was assigned to you by {Me}.{(howToHandle.Length > 0 ? " Instructions: " + howToHandle : "")}",
                 GuardNotifications.IncidentLink(e.Id), CriticalIncidents.IsCritical(e));
             await CriticalIncidents.AddTimelineAsync(_db, e, Me, "Supervisor", "Update",
                 $"{(previous == null ? "Assigned" : $"Reassigned from {previous}")} to guard {g.GuardId}.{(howToHandle.Length > 0 ? " Instructions: " + howToHandle : "")}");

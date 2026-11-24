@@ -1,0 +1,107 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{ Layout = "_PortalLayout"; }
+<h1>Security management</h1>
+<p class="ops-sub">QR checkpoints guards scan on patrol. Print the QR labels and fix each code at its spot. Which guards walk them is set on the patrol routes. Security posts are managed separately on the Security posts tab.</p>
+<partial name="Admin/_SecTabs" model="Model" />
+<partial name="Admin/_PaFlash" model="Model" />
+<partial name="Admin/_PaPropertyPicker" model="Model" />
+<partial name="Admin/_MkStyles" />
+
+@if (Model.Property != null)
+{
+    var property = Model.Property;
+    var isAdmin = User.IsInRole("Admin");
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    <div class="mk">
+        <!-- Add new checkpoint -->
+        <section class="mk-card mb-3">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-1 mb-3">
+                <h2 class="h5 mb-0">Add New Checkpoint</h2>
+                <span class="mk-muted">Create a new checkpoint location</span>
+            </div>
+            <form method="post" action="@Model.Base/security/checkpoints" class="cp-form">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="propertyId" value="@property.Id" />
+                <input type="hidden" name="sortOrder" value="@(Model.Checkpoints.Count + 1)" />
+                <div class="row g-2 mb-2">
+                    <div class="col-md-@(isAdmin ? 3 : 6)"><label class="mk-lbl">Name</label><input name="name" maxlength="150" class="form-control" placeholder="e.g. Entrance Gate" required /></div>
+                    <div class="col-md-@(isAdmin ? 3 : 6)"><label class="mk-lbl">Description</label><input name="description" maxlength="500" class="form-control" placeholder="e.g. Gate A" /></div>
+                    @if (isAdmin)
+                    {
+                        <div class="col-md-2"><label class="mk-lbl">Latitude</label><input name="latitude" class="form-control" inputmode="decimal" placeholder="e.g. -1.2921" /></div>
+                        <div class="col-md-2"><label class="mk-lbl">Longitude</label><input name="longitude" class="form-control" inputmode="decimal" placeholder="e.g. 36.8219" /></div>
+                        <div class="col-md-2"><label class="mk-lbl">Radius (m)</label><input type="number" name="radiusMeters" value="30" min="5" max="1000" class="form-control" /></div>
+                    }
+                </div>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-6"><label class="mk-lbl">Add to patrol route(s) (optional)</label><partial name="_CheckpointRoutePicker" model="Model.Routes" /></div>
+                    <div class="col-md-6 text-md-end"><button type="submit" class="mk-btn">Add Checkpoint +</button></div>
+                </div>
+                <div class="mk-muted mt-2">A QR code is generated automatically. Guards and shifts come from the patrol routes the checkpoint is on.</div>
+            </form>
+        </section>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <h2 class="h5 mb-0">Checkpoints • @property.Name (@Model.Checkpoints.Count)</h2>
+            @if (Model.Checkpoints.Any(c => c.IsActive)) { <span><a class="mk-btn" href="@Model.Base/security/qr?propertyId=@property.Id" target="_blank"><i class="bi bi-qr-code"></i> QR sheet</a> <a class="mk-btn" href="@Model.Base/security/qr?propertyId=@property.Id&print=1" target="_blank"><i class="bi bi-printer"></i> Print QR labels</a></span> }
+        </div>
+        @if (Model.Checkpoints.Count == 0) { <div class="mk-card"><p class="mk-muted mb-0">No checkpoints on @property.Name yet. Add the first one above.</p></div> }
+        @foreach (var cp in Model.Checkpoints)
+        {
+            var fid = "cp-" + cp.Id;
+            var post = Model.CheckpointPosts.GetValueOrDefault(cp.Id);
+            var bits = new List<string>();
+            if (!string.IsNullOrWhiteSpace(cp.Description)) bits.Add(cp.Description!);
+            if (cp.HasGps) { bits.Add("Lat: " + cp.Latitude!.Value.ToString("0.#####", inv) + ", " + cp.Longitude!.Value.ToString("0.#####", inv)); bits.Add("Radius: " + cp.RadiusMeters + " m"); }
+            <div class="mk-card mb-2 cp-card" style="opacity:@(cp.IsActive ? "1" : ".75")">
+                <form id="@fid" method="post" action="@Model.Base/security/checkpoints">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@cp.Id" /><input type="hidden" name="propertyId" value="@property.Id" /></form>
+                <div class="row g-3 align-items-start">
+                    <div class="col-lg-5">
+                        <div class="d-flex gap-2 align-items-start">
+                            <span class="mk-pin"><i class="bi bi-geo-alt-fill"></i></span>
+                            <div style="min-width:0">
+                                <div class="fw-bold" style="overflow-wrap:anywhere">@cp.Name</div>
+                                <div class="mk-muted">@(bits.Count == 0 ? "No description or GPS position" : string.Join(" • ", bits))</div>
+                                <details class="mt-1">
+                                    <summary class="small">Edit details</summary>
+                                    <div class="row g-2 mt-1">
+                                        <div class="col-8"><label class="mk-lbl">Name</label><input form="@fid" name="name" value="@cp.Name" maxlength="150" class="form-control form-control-sm" required /></div>
+                                        <div class="col-4"><label class="mk-lbl">Order</label><input form="@fid" type="number" name="sortOrder" value="@cp.SortOrder" class="form-control form-control-sm" /></div>
+                                        <div class="col-12"><label class="mk-lbl">Description</label><input form="@fid" name="description" value="@cp.Description" maxlength="500" class="form-control form-control-sm" /></div>
+                                        @if (isAdmin)
+                                        {
+                                            <div class="col-4"><label class="mk-lbl">Latitude</label><input form="@fid" name="latitude" value="@cp.Latitude?.ToString(inv)" class="form-control form-control-sm" inputmode="decimal" /></div>
+                                            <div class="col-4"><label class="mk-lbl">Longitude</label><input form="@fid" name="longitude" value="@cp.Longitude?.ToString(inv)" class="form-control form-control-sm" inputmode="decimal" /></div>
+                                            <div class="col-4"><label class="mk-lbl">Radius (m)</label><input form="@fid" type="number" name="radiusMeters" value="@cp.RadiusMeters" min="5" max="1000" class="form-control form-control-sm" /></div>
+                                        }
+                                    </div>
+                                </details>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <label class="mk-lbl">On patrol routes</label>
+                        <partial name="_CheckpointRouteChips" model="Model.CheckpointRoutes.GetValueOrDefault(cp.Id) ?? new List<Security_firm_project.Services.PatrolPostLinks.RouteChip>()" />
+                        @if (post != null)
+                        {
+                            <div class="mt-1"><span class="mk-pill mk-ok" style="background:#ccfbf1;color:#115e59"><i class="bi bi-geo-alt"></i> Post here: @post.Name (legacy)</span></div>
+                        }
+                    </div>
+                    <div class="col-lg-3">
+                        <div class="d-flex flex-column gap-2 align-items-lg-end">
+                            @if (Model.CheckpointQr.TryGetValue(cp.Id, out var qr)) { <img src="@qr" alt="QR code for @cp.Name" style="width:84px;height:84px" /> }
+                            <label class="d-flex align-items-center gap-2 mb-0 fw-semibold"><span class="mk-switch"><input form="@fid" type="checkbox" name="isActive" value="true" checked="@cp.IsActive" /><span></span></span> On</label>
+                            <div class="d-flex gap-2">
+                                <button form="@fid" type="submit" class="mk-btn">Save</button>
+                                @if (isAdmin || !cp.HasGps)
+                                {
+                                    <form method="post" action="@Model.Base/security/checkpoints/@cp.Id/delete" class="m-0" onsubmit="return confirm('Delete this checkpoint?');">@Html.AntiForgeryToken()<button class="mk-btn-del" type="submit">Delete</button></form>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

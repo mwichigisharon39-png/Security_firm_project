@@ -1,0 +1,74 @@
+@model Security_firm_project.Controllers.PropertyPortalDashboardVm
+@{
+    Layout = "_PortalLayout";
+    ViewData["Title"] = "Complaints";
+    var baseUrl = PropertyPortal.Url(Model.Property);
+    var ok = ViewBag.Success as string;
+    var err = ViewBag.Error as string;
+}
+<h1>Complaints</h1>
+<p class="ops-sub">@(Model.IsAdmin ? "Complaints raised at this property." : "Raise a complaint about one of your properties and follow its status.")</p>
+@if (!string.IsNullOrEmpty(ok))
+{
+    <div class="alert alert-success py-2" role="status"><i class="bi bi-check-circle me-1"></i>@ok</div>
+}
+@if (!string.IsNullOrEmpty(err))
+{
+    <div class="alert alert-danger py-2" role="alert"><i class="bi bi-exclamation-triangle me-1"></i>@err</div>
+}
+
+@if (!Model.IsAdmin)
+{
+    <section class="ops-card pp-anchor" id="new" style="max-width:720px;">
+        <h2>Raise a complaint</h2>
+        @if (Model.Properties.Count == 0)
+        {
+            <p class="ops-muted mb-0">This property has no properties yet, so a complaint cannot be raised here.</p>
+        }
+        else
+        {
+            <form method="post" action="@baseUrl/complaints" autocomplete="off">
+                @Html.AntiForgeryToken()
+                <div class="mb-3">
+                    <label class="form-label" for="propertyId">Property</label>
+                    <select class="form-select" id="propertyId" name="propertyId" required>
+                        @if (Model.Properties.Count > 1) { <option value="">Select a property</option> }
+                        @foreach (var s in Model.Properties)
+                        {
+                            <option value="@s.Property.Id" data-loc="@ObPropertyLocation.Describe(s.Property).Summary">@s.Property.Name</option>
+                        }
+                    </select>
+                    <div class="ops-muted mt-1" id="portalComplaintLoc" style="font-size:.8rem;" hidden></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="subject">Subject</label>
+                    <input class="form-control" id="subject" name="subject" maxlength="200" required />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="description">Description</label>
+                    <textarea class="form-control" id="description" name="description" rows="4" maxlength="4000" required></textarea>
+                </div>
+                <button type="submit" class="ops-btn"><i class="bi bi-send"></i> Submit complaint</button>
+            </form>
+        }
+    </section>
+}
+
+<section class="ops-card">
+    <h2>@(Model.IsAdmin ? "All complaints" : "My complaints")</h2>
+    <partial name="_ComplaintTable" model="Model.Complaints" />
+</section>
+<script>
+(function () {
+    const sel = document.getElementById('propertyId');
+    const out = document.getElementById('portalComplaintLoc');
+    if (!sel || !out) return;
+    function show() {
+        const loc = sel.selectedOptions[0] && sel.selectedOptions[0].getAttribute('data-loc') || '';
+        out.hidden = !loc;
+        out.textContent = loc ? ('Reporting from ' + loc) : '';
+    }
+    sel.addEventListener('change', show);
+    show();
+})();
+</script>

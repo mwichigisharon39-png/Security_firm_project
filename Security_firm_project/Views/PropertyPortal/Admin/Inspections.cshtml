@@ -1,0 +1,258 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@using Security_firm_project.Controllers
+@{
+    Layout = "_PortalLayout";
+    string PropName(int id) => Model.Properties.FirstOrDefault(p => p.Id == id)?.Name ?? Model.Property?.Name ?? "-";
+    // answers per inspection (existing checklist JSON), newest first
+    var parsed = Model.Inspections.Select(r => (Row: r, Answers: PropertyPortalController.ParseChecklist(r.Visit.ChecklistJson))).ToList();
+    bool IsMatch(PropertyPortalController.ChecklistAnswer a, PropertyInspectionItem it) => a.ItemId == it.Id || (a.ItemId == null && string.Equals(a.Item, it.Name, StringComparison.OrdinalIgnoreCase));
+    // latest inspection per property, clear = satisfactory and nothing failed
+    var latest = parsed.GroupBy(x => x.Row.Visit.PropertyId).Select(g => g.OrderByDescending(x => x.Row.Visit.VisitTime).First()).OrderBy(x => x.Row.Visit.Property?.Name).ToList();
+    bool Clear((PaInspectionRow Row, List<PropertyPortalController.ChecklistAnswer> Answers) x) => x.Row.Visit.IsPropertySatisfactory && !x.Answers.Any(a => a.Result == "Fail");
+    var allClear = latest.Count > 0 && latest.All(Clear);
+}
+<style>
+    .mk { background:#eef2f8; border-radius:16px; padding:1rem; color:#1f2937; }
+    .mk h2, .mk h3 { color:#111827; }
+    .mk-card { background:#fff; border-radius:14px; box-shadow:0 2px 10px rgba(30,41,59,.08); padding:1rem 1.1rem; }
+    .mk-muted { color:#6b7280; font-size:.8rem; }
+    .mk-badge { display:inline-flex; align-items:center; justify-content:center; min-width:2.1rem; height:2.1rem; border-radius:.6rem; background:#e5e7eb; color:#374151; font-weight:700; font-size:.8rem; }
+    .mk-row { display:flex; align-items:center; gap:.75rem; padding:.7rem .6rem; border-radius:.75rem; border:1px solid transparent; cursor:pointer; }
+    .mk-row + .mk-row { margin-top:.35rem; }
+    .mk-row:hover { background:#f5f7fb; }
+    .mk-row.sel { background:#e8f0ff; border-color:#93b4f5; }
+    .mk-row .nm { font-weight:700; color:#111827; overflow-wrap:anywhere; }
+    .mk-link { background:none; border:0; padding:0; font-size:.85rem; cursor:pointer; text-decoration:none; }
+    .mk-edit { color:#2563eb; } .mk-del { color:#dc2626; }
+    .mk-switch { position:relative; width:2.4rem; height:1.35rem; flex:none; }
+    .mk-switch input { opacity:0; width:100%; height:100%; margin:0; position:absolute; cursor:pointer; z-index:1; }
+    .mk-switch span { position:absolute; inset:0; background:#d1d5db; border-radius:1rem; transition:.15s; }
+    .mk-switch span::after { content:""; position:absolute; top:.15rem; left:.15rem; width:1.05rem; height:1.05rem; background:#fff; border-radius:50%; transition:.15s; box-shadow:0 1px 2px rgba(0,0,0,.3); }
+    .mk-switch input:checked + span { background:#22c55e; }
+    .mk-switch input:checked + span::after { transform:translateX(1.05rem); }
+    .mk-btn { background:#2563eb; color:#fff; border:0; border-radius:.6rem; padding:.45rem 1rem; font-weight:600; }
+    .mk-btn:hover { background:#1d4ed8; }
+    .mk-empty { text-align:center; color:#6b7280; padding:2.5rem 1rem; }
+    .mk-empty i { font-size:2.6rem; color:#9ca3af; }
+    .mk-ok { background:#dcfce7; color:#166534; } .mk-bad { background:#fee2e2; color:#b91c1c; }
+    .mk-pill { display:inline-block; padding:.25rem .7rem; border-radius:2rem; font-weight:700; font-size:.8rem; }
+    .mk-fail { color:#b91c1c; font-weight:600; } .mk-note-label { color:#6b7280; font-weight:700; font-size:.75rem; letter-spacing:.04em; }
+    .mk .form-control, .mk .form-select { background:#fff; color:#111827; border-color:#d1d5db; }
+    .mk details > summary { cursor:pointer; color:#2563eb; font-weight:600; }
+    .mk table { width:100%; font-size:.82rem; } .mk th { color:#6b7280; font-weight:600; } .mk td, .mk th { padding:.25rem .4rem; vertical-align:top; }
+    @@media (min-width: 992px) { .mk-side { position: sticky; top: 1rem; } }
+</style>
+<h1>Security operations</h1>
+<p class="ops-sub">The checklist the supervisor answers, and the status of the latest inspection. Select an item to see its details and history.</p>
+<partial name="Admin/_OpsTabs" model="Model" />
+<partial name="Admin/_PaFlash" model="Model" />
+
+<div class="mk">
+    <!-- 1. add item (full width) -->
+    <section class="mk-card mb-3">
+        <form method="post" action="@Model.Base/operations/inspections/items" class="d-flex flex-wrap gap-2 align-items-center">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="sortOrder" value="@(Model.Items.Count + 1)" />
+            <input name="name" maxlength="150" class="form-control" style="flex:1 1 18rem" placeholder="Enter item name" aria-label="Item name" required />
+            <select name="propertyId" class="form-select" style="width:auto" aria-label="Property">
+                @foreach (var s in Model.Properties) { <option value="@s.Id" selected="@(Model.Property?.Id == s.Id)">@s.Name</option> }
+            </select>
+            <button type="submit" class="mk-btn"><i class="bi bi-plus-lg"></i> Add</button>
+        </form>
+    </section>
+
+    <!-- 2. list + details -->
+    <div class="row g-3 align-items-start mb-3">
+        <div class="col-lg-7">
+            <section class="mk-card">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h2 class="h5 mb-0">All Available Items</h2>
+                    <span class="mk-muted">@Model.Items.Count @(Model.Items.Count == 1 ? "item" : "items")</span>
+                </div>
+                @if (Model.Items.Count == 0)
+                {
+                    <p class="mk-muted">No checklist items yet.</p>
+                    <form method="post" action="@Model.Base/operations/inspections/items/defaults">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="mk-btn">Add the standard checklist</button>
+                        <span class="mk-muted d-block mt-1">@string.Join(", ", PropertyPortalController.DefaultInspectionItems)</span>
+                    </form>
+                }
+                else
+                {
+                    var n = 0;
+                    <div id="mkList">
+                    @foreach (var i in Model.Items)
+                    {
+                        n++;
+                        <div class="mk-row" data-id="@i.Id" tabindex="0" role="button" aria-label="Select @i.Name">
+                            <span class="mk-badge">@n.ToString("00")</span>
+                            <div class="flex-grow-1" style="min-width:0">
+                                <div class="nm">@i.Name</div>
+                                <div class="mk-muted">Property • @PropName(i.PropertyId)</div>
+                            </div>
+                            <form id="tg-@i.Id" method="post" action="@Model.Base/operations/inspections/items" class="m-0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@i.Id" /><input type="hidden" name="name" value="@i.Name" />
+                                <input type="hidden" name="propertyId" value="@i.PropertyId" /><input type="hidden" name="sortOrder" value="@i.SortOrder" />
+                                <label class="mk-switch mb-0" title="@(i.IsActive ? "Active: shown to the supervisor" : "Off: hidden from the supervisor")"><input type="checkbox" name="isActive" value="true" checked="@i.IsActive" onchange="this.form.submit()" /><span></span></label>
+                            </form>
+                            <button type="button" class="mk-link mk-edit mk-edit-btn" data-id="@i.Id">Edit</button>
+                            <form method="post" action="@Model.Base/operations/inspections/items/@i.Id/delete" class="m-0" onsubmit="return confirm('Remove this item?');">@Html.AntiForgeryToken()<button type="submit" class="mk-link mk-del">Remove</button></form>
+                        </div>
+                    }
+                    </div>
+                }
+            </section>
+        </div>
+        <div class="col-lg-5">
+            <section class="mk-card mk-side">
+                <h2 class="h5">Details / Preview</h2>
+                <div id="mkEmpty" class="mk-empty"><i class="bi bi-file-earmark-text"></i><div class="fw-semibold mt-2">No item selected</div><div class="mk-muted">Select an item from the list to view details and history.</div></div>
+                @foreach (var i in Model.Items)
+                {
+                    var hist = parsed.SelectMany(x => x.Answers.Where(a => IsMatch(a, i)).Select(a => (x.Row.Visit, a))).OrderByDescending(t => t.Visit.VisitTime).Take(8).ToList();
+                    <div class="mk-detail" id="mkd-@i.Id" hidden>
+                        <h3 class="h6 mb-1" style="overflow-wrap:anywhere">@i.Name</h3>
+                        <div class="mb-2">
+                            <span class="mk-pill @(i.IsActive ? "mk-ok" : "mk-bad")">@(i.IsActive ? "Active" : "Off")</span>
+                            <span class="mk-muted ms-2">Property • @PropName(i.PropertyId)</span>
+                        </div>
+                        <div class="mk-muted mb-2">Added @PatrolService.Eat(i.CreatedAt, "dd MMM yyyy HH:mm") EAT · order @i.SortOrder</div>
+                        <div class="mk-note-label mb-1">RECENT INSPECTION RESULTS</div>
+                        @if (hist.Count == 0)
+                        {
+                            <div class="mk-muted mb-2">This item has not been answered in a recorded inspection yet.</div>
+                        }
+                        else
+                        {
+                            <table class="mb-2">
+                                <thead><tr><th>When</th><th>Result</th><th>Note</th></tr></thead>
+                                <tbody>
+                                @foreach (var (v, a) in hist)
+                                {
+                                    <tr>
+                                        <td class="text-nowrap"><a href="@Model.Base/operations/inspections/@v.Id">@PatrolService.Eat(v.VisitTime, "dd MMM HH:mm")</a></td>
+                                        <td><span class="mk-pill @(a.Result == "Pass" ? "mk-ok" : a.Result == "Fail" ? "mk-bad" : "")" style="@(a.Result is "Pass" or "Fail" ? "" : "background:#e5e7eb;color:#374151")">@(a.Result == "NA" ? "N/A" : a.Result)</span></td>
+                                        <td>@(string.IsNullOrWhiteSpace(a.Note) ? "-" : a.Note)</td>
+                                    </tr>
+                                }
+                                </tbody>
+                            </table>
+                        }
+                        <details id="mked-@i.Id">
+                            <summary>Edit this item</summary>
+                            <form method="post" action="@Model.Base/operations/inspections/items" class="d-flex flex-column gap-2 mt-2">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@i.Id" />
+                                <textarea name="name" maxlength="150" rows="2" class="form-control" required>@i.Name</textarea>
+                                <div class="d-flex flex-wrap gap-2 align-items-end">
+                                    <div><label class="mk-muted">Order</label><input type="number" name="sortOrder" value="@i.SortOrder" min="0" max="999" class="form-control" style="width:5.5rem" /></div>
+                                    <div class="flex-grow-1"><label class="mk-muted">Property</label>
+                                        <select name="propertyId" class="form-select">@foreach (var s in Model.Properties) { <option value="@s.Id" selected="@(i.PropertyId == s.Id)">@s.Name</option> }</select></div>
+                                    <label class="mk-muted d-flex align-items-center gap-1 mb-2"><input type="checkbox" name="isActive" value="true" class="form-check-input" checked="@i.IsActive" /> Active</label>
+                                </div>
+                                <div><button type="submit" class="mk-btn">Save</button></div>
+                            </form>
+                        </details>
+                    </div>
+                }
+            </section>
+        </div>
+    </div>
+
+    <!-- 3. inspection status (full width) -->
+    <section class="mk-card">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
+            <div>
+                <h2 class="h5 mb-0">Inspection Status</h2>
+                <div class="mk-muted">Read-only. The latest inspection per property; a supervisor records it.</div>
+            </div>
+            @if (latest.Count > 0)
+            {
+                <span class="mk-pill @(allClear ? "mk-ok" : "mk-bad")">@(allClear ? "Clear ✓" : "Not Clear ⚠")</span>
+            }
+        </div>
+        <form method="get" class="mb-2">
+            <select name="propertyId" class="form-select d-inline-block w-auto" onchange="this.form.submit()" aria-label="Property filter">
+                <option value="">All properties</option>
+                @foreach (var s in Model.Properties) { <option value="@s.Id" selected="@(Model.PropertyId == s.Id)">@s.Name</option> }
+            </select>
+        </form>
+        @if (latest.Count == 0)
+        {
+            <p class="mk-muted mb-0">No inspections recorded yet.</p>
+        }
+        @foreach (var x in latest)
+        {
+            var v = x.Row.Visit;
+            var clear = Clear(x);
+            var failed = x.Answers.Where(a => a.Result == "Fail").ToList();
+            <div class="border rounded-3 p-2 mb-2">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <b>@(v.Property?.Name ?? "-")</b>
+                        <span class="mk-muted ms-1">@PatrolService.Eat(v.VisitTime, "dd MMM yyyy HH:mm") EAT · @v.SupervisorId @(x.Row.HasChecklist ? $"· {x.Row.Passed}/{x.Row.Checked} passed" : "")</span>
+                    </div>
+                    <span class="mk-pill @(clear ? "mk-ok" : "mk-bad")">@(clear ? "Clear ✓" : "Not Clear ⚠")</span>
+                </div>
+                <details class="mt-1">
+                    <summary>Expand to see details</summary>
+                    <div class="mt-2">
+                        @if (failed.Count > 0)
+                        {
+                            <div class="mk-note-label mb-1">FAILED ITEMS</div>
+                            <ul class="mb-2 ps-3">
+                                @foreach (var f in failed)
+                                {
+                                    <li class="mk-fail">@f.Item @if (!string.IsNullOrWhiteSpace(f.Note)) { <span class="fw-normal"> - @f.Note</span> }</li>
+                                }
+                            </ul>
+                        }
+                        else if (!v.IsPropertySatisfactory)
+                        {
+                            <div class="mk-fail mb-2">Marked not satisfactory (no individual item failed).</div>
+                        }
+                        else
+                        {
+                            <div class="mk-muted mb-2">No failed items.</div>
+                        }
+                        <div class="mk-note-label mb-1">NOTES</div>
+                        <div class="mb-2">@(string.IsNullOrWhiteSpace(v.Remarks) ? "-" : v.Remarks)</div>
+                        <a href="@Model.Base/operations/inspections/@v.Id">Open the full inspection</a>
+                    </div>
+                </details>
+            </div>
+        }
+        @if (Model.Inspections.Count > 0)
+        {
+            <details class="mt-2">
+                <summary>All recent inspections (@Model.Inspections.Count)</summary>
+                <div class="mt-2"><partial name="Admin/_InspectionTable" model="Model" /></div>
+            </details>
+        }
+    </section>
+</div>
+
+<script>
+(function () {
+    var list = document.getElementById('mkList'); if (!list) return;
+    var empty = document.getElementById('mkEmpty');
+    function select(id, edit) {
+        list.querySelectorAll('.mk-row').forEach(function (r) { r.classList.toggle('sel', r.dataset.id === String(id)); });
+        document.querySelectorAll('.mk-detail').forEach(function (d) { d.hidden = d.id !== 'mkd-' + id; });
+        empty.hidden = true;
+        if (edit) { var ed = document.getElementById('mked-' + id); if (ed) { ed.open = true; var t = ed.querySelector('textarea'); if (t) t.focus(); } }
+        var d = document.getElementById('mkd-' + id);
+        if (d && window.matchMedia('(max-width: 991px)').matches) d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    list.addEventListener('click', function (e) {
+        if (e.target.closest('form') || e.target.closest('.mk-switch')) return;
+        var edit = e.target.closest('.mk-edit-btn'); var row = e.target.closest('.mk-row'); if (!row) return;
+        select(row.dataset.id, !!edit);
+    });
+    list.addEventListener('keydown', function (e) {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('mk-row')) { e.preventDefault(); select(e.target.dataset.id, false); }
+    });
+})();
+</script>

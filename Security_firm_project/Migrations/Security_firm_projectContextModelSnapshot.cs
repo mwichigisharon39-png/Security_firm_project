@@ -68,6 +68,67 @@ namespace Security_firm_project.Migrations
                     b.ToTable("AdminNotifications");
                 });
 
+            modelBuilder.Entity("Security_firm_project.Models.Announcement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId");
+
+                    b.HasIndex("OrganizationId", "CreatedAt");
+
+                    b.ToTable("Announcements");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.AnnouncementRead", b =>
+                {
+                    b.Property<int>("AnnouncementId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ReadAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("AnnouncementId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("AnnouncementReads");
+                });
+
             modelBuilder.Entity("Security_firm_project.Models.Attendance", b =>
                 {
                     b.Property<int>("Id")
@@ -118,19 +179,22 @@ namespace Security_firm_project.Migrations
                     b.Property<string>("PhotoPath")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("PhotoRemoved")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("PropertyId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Shift")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
-
-                    b.Property<int?>("SiteId")
-                        .HasColumnType("int");
 
                     b.Property<DateTime>("Timestamp")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SiteId");
+                    b.HasIndex("PropertyId");
 
                     b.ToTable("Attendance");
                 });
@@ -159,6 +223,12 @@ namespace Security_firm_project.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PropertyId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -167,6 +237,10 @@ namespace Security_firm_project.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "Timestamp");
+
+                    b.HasIndex("PropertyId", "Timestamp");
 
                     b.ToTable("AuditLogs");
                 });
@@ -190,10 +264,10 @@ namespace Security_firm_project.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<string>("SiteChangeReason")
+                    b.Property<string>("PropertyChangeReason")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int?>("SiteId")
+                    b.Property<int?>("PropertyId")
                         .HasColumnType("int");
 
                     b.Property<string>("Status")
@@ -206,7 +280,7 @@ namespace Security_firm_project.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SiteId");
+                    b.HasIndex("PropertyId");
 
                     b.ToTable("ClientComplaints");
                 });
@@ -241,12 +315,12 @@ namespace Security_firm_project.Migrations
                     b.Property<int?>("OrganizationId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("PropertyId")
+                        .HasColumnType("int");
+
                     b.Property<string>("SentByEmail")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
-
-                    b.Property<int?>("SiteId")
-                        .HasColumnType("int");
 
                     b.Property<string>("Token")
                         .IsRequired()
@@ -350,9 +424,15 @@ namespace Security_firm_project.Migrations
                     b.Property<string>("PhotoPath")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("PhotoRemoved")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Priority")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("ReadyForReviewAt")
                         .HasColumnType("datetime2");
@@ -383,6 +463,9 @@ namespace Security_firm_project.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<bool>("ResolutionPhotoRemoved")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime?>("ResolvedAt")
                         .HasColumnType("datetime2");
 
@@ -393,9 +476,6 @@ namespace Security_firm_project.Migrations
                     b.Property<string>("Shift")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("SiteId")
-                        .HasColumnType("int");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -424,7 +504,7 @@ namespace Security_firm_project.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SiteId");
+                    b.HasIndex("PropertyId");
 
                     b.ToTable("DigitalOB");
                 });
@@ -474,6 +554,9 @@ namespace Security_firm_project.Migrations
                     b.Property<int>("OrganizationId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("PropertyId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("ReliefAssignedAt")
                         .HasColumnType("datetime2");
 
@@ -511,9 +594,6 @@ namespace Security_firm_project.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
-                    b.Property<int?>("SiteId")
-                        .HasColumnType("int");
-
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -531,7 +611,7 @@ namespace Security_firm_project.Migrations
                         .HasDatabaseName("IX_EmergencyExitRequests_GuardId_Pending")
                         .HasFilter("[Status] = 'Pending'");
 
-                    b.HasIndex("SiteId");
+                    b.HasIndex("PropertyId");
 
                     b.HasIndex("OrganizationId", "Status", "RequestedAt");
 
@@ -796,6 +876,9 @@ namespace Security_firm_project.Migrations
                     b.Property<int?>("PreviousNightGuards")
                         .HasColumnType("int");
 
+                    b.Property<int?>("PropertyId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Reason")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -811,8 +894,92 @@ namespace Security_firm_project.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
-                    b.Property<int?>("SiteId")
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId");
+
+                    b.HasIndex("OrganizationId", "Status", "CreatedAt");
+
+                    b.ToTable("GuardRequirementRequests");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.GuardShiftRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("DateFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("DateTo")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ExtraGuards")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("FulfilledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsPermanent")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PostId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RequestedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReviewedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("ShiftName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
 
                     b.Property<string>("Source")
                         .IsRequired()
@@ -826,11 +993,130 @@ namespace Security_firm_project.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SiteId");
+                    b.HasIndex("PostId");
 
-                    b.HasIndex("OrganizationId", "Status", "CreatedAt");
+                    b.HasIndex("PropertyId");
 
-                    b.ToTable("GuardRequirementRequests");
+                    b.HasIndex("OrganizationId", "Status", "DateFrom");
+
+                    b.ToTable("GuardShiftRequests");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.GuardShiftRequestGuard", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AssignedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Decision")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("GuardUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PreviousPropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ReminderSentAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("RequestId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GuardUserId", "Decision");
+
+                    b.HasIndex("RequestId", "GuardUserId");
+
+                    b.ToTable("GuardShiftRequestGuards");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.HandoverIncidentAck", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Acknowledged")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("DigitalOBId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ShiftHandoverId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DigitalOBId");
+
+                    b.HasIndex("ShiftHandoverId", "DigitalOBId")
+                        .IsUnique();
+
+                    b.ToTable("HandoverIncidentAcks");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.HandoverTask", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AckNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("Acknowledged")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Detail")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ShiftHandoverId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ShiftHandoverId");
+
+                    b.ToTable("HandoverTasks");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.Holiday", b =>
@@ -918,9 +1204,24 @@ namespace Security_firm_project.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AccountStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
                     b.Property<string>("BusinessRegistrationNumber")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CompanyCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("ContactEmail")
                         .IsRequired()
@@ -931,6 +1232,10 @@ namespace Security_firm_project.Migrations
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<string>("LogoPath")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -944,7 +1249,18 @@ namespace Security_firm_project.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<DateTime?>("SubscriptionRenewsOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubscriptionStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("CompanyCode")
+                        .IsUnique();
 
                     b.HasIndex("Slug")
                         .IsUnique();
@@ -1014,10 +1330,10 @@ namespace Security_firm_project.Migrations
                     b.Property<int>("OrganizationId")
                         .HasColumnType("int");
 
-                    b.Property<int>("RadiusMeters")
+                    b.Property<int>("PropertyId")
                         .HasColumnType("int");
 
-                    b.Property<int>("SiteId")
+                    b.Property<int>("RadiusMeters")
                         .HasColumnType("int");
 
                     b.Property<int>("SortOrder")
@@ -1033,7 +1349,7 @@ namespace Security_firm_project.Migrations
                     b.HasIndex("Token")
                         .IsUnique();
 
-                    b.HasIndex("SiteId", "IsActive", "SortOrder");
+                    b.HasIndex("PropertyId", "IsActive", "SortOrder");
 
                     b.ToTable("PatrolCheckpoints");
                 });
@@ -1086,6 +1402,9 @@ namespace Security_firm_project.Migrations
                     b.Property<int?>("PatrolRouteId")
                         .HasColumnType("int");
 
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
+
                     b.Property<string>("RouteName")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
@@ -1096,9 +1415,6 @@ namespace Security_firm_project.Migrations
                     b.Property<string>("Shift")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
-
-                    b.Property<int>("SiteId")
-                        .HasColumnType("int");
 
                     b.Property<DateTime?>("StartedAt")
                         .HasColumnType("datetime2");
@@ -1119,7 +1435,7 @@ namespace Security_firm_project.Migrations
 
                     b.HasIndex("PatrolRouteId", "ScheduledFor");
 
-                    b.HasIndex("SiteId", "StartedAt");
+                    b.HasIndex("PropertyId", "StartedAt");
 
                     b.HasIndex("OrganizationId", "Status", "StartedAt");
 
@@ -1140,8 +1456,17 @@ namespace Security_firm_project.Migrations
                     b.Property<TimeSpan?>("AnchorTime")
                         .HasColumnType("time");
 
+                    b.Property<int?>("AssignedGuardUserId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<int>("DaysOfWeek")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("EndDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("FixedTimes")
                         .HasMaxLength(300)
@@ -1166,17 +1491,23 @@ namespace Security_firm_project.Migrations
                     b.Property<int>("OrganizationId")
                         .HasColumnType("int");
 
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Shift")
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
 
-                    b.Property<int>("SiteId")
+                    b.Property<int?>("ShiftDefinitionId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("StartDate")
+                        .HasColumnType("date");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SiteId", "IsActive");
+                    b.HasIndex("PropertyId", "IsActive");
 
                     b.ToTable("PatrolRoutes");
                 });
@@ -1206,6 +1537,33 @@ namespace Security_firm_project.Migrations
                         .IsUnique();
 
                     b.ToTable("PatrolRouteCheckpoints");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.PatrolRouteGuard", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("GuardUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PatrolRouteId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GuardUserId");
+
+                    b.HasIndex("PatrolRouteId", "GuardUserId")
+                        .IsUnique();
+
+                    b.ToTable("PatrolRouteGuards");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.PatrolScan", b =>
@@ -1282,6 +1640,10 @@ namespace Security_firm_project.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<string>("BrandColor")
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
+
                     b.Property<int?>("ClientUserId")
                         .HasColumnType("int");
 
@@ -1300,21 +1662,64 @@ namespace Security_firm_project.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("DayGuardsRequired")
+                        .HasColumnType("int");
+
+                    b.Property<double>("GeofenceBufferMeters")
+                        .HasColumnType("float");
+
+                    b.Property<double>("GeofenceRadiusMeters")
+                        .HasColumnType("float");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<bool>("IsLoginEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("float");
+
+                    b.Property<string>("LogoPath")
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("float");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<int>("NightGuardsRequired")
+                        .HasColumnType("int");
+
                     b.Property<int>("OrganizationId")
                         .HasColumnType("int");
+
+                    b.Property<int>("PhotoRetentionDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(14);
 
                     b.Property<int>("PropertySubTypeId")
                         .HasColumnType("int");
 
                     b.Property<int>("PropertyTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RegionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Slug")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int?>("SupervisorUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ZoneId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
@@ -1324,6 +1729,16 @@ namespace Security_firm_project.Migrations
                     b.HasIndex("PropertySubTypeId");
 
                     b.HasIndex("PropertyTypeId");
+
+                    b.HasIndex("RegionId");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasFilter("[Slug] IS NOT NULL");
+
+                    b.HasIndex("SupervisorUserId");
+
+                    b.HasIndex("ZoneId");
 
                     b.HasIndex("OrganizationId", "Name");
 
@@ -1343,6 +1758,200 @@ namespace Security_firm_project.Migrations
                     b.HasIndex("PropertyId");
 
                     b.ToTable("PropertyAdmins");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.PropertyChangeRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ClientUserId")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("ClientUserPk")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("FromPropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReviewedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("ToPropertyId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromPropertyId");
+
+                    b.HasIndex("ToPropertyId");
+
+                    b.ToTable("PropertyChangeRequests");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.PropertyHandoverItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SecurityPostId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId");
+
+                    b.HasIndex("SecurityPostId");
+
+                    b.HasIndex("OrganizationId", "PropertyId", "SortOrder");
+
+                    b.ToTable("PropertyHandoverItems");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.PropertyInspectionItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "PropertyId", "SortOrder");
+
+                    b.ToTable("PropertyInspectionItems");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.PropertyShiftRequirement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("DayType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<DateTime>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PostId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RequiredGuards")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ShiftName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PostId");
+
+                    b.HasIndex("PropertyId", "ShiftName", "DayType", "PostId", "EffectiveFrom")
+                        .IsUnique();
+
+                    b.ToTable("PropertyShiftRequirements");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.PropertySubType", b =>
@@ -1377,6 +1986,41 @@ namespace Security_firm_project.Migrations
                     b.ToTable("PropertySubTypes");
                 });
 
+            modelBuilder.Entity("Security_firm_project.Models.PropertySupervisor", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsMain")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SupervisorUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PropertySupervisors_PropertyId_Main")
+                        .HasFilter("[IsMain] = 1");
+
+                    b.HasIndex("SupervisorUserId");
+
+                    b.HasIndex("PropertyId", "SupervisorUserId")
+                        .IsUnique();
+
+                    b.ToTable("PropertySupervisors");
+                });
+
             modelBuilder.Entity("Security_firm_project.Models.PropertyType", b =>
                 {
                     b.Property<int>("Id")
@@ -1399,6 +2043,48 @@ namespace Security_firm_project.Migrations
                         .IsUnique();
 
                     b.ToTable("PropertyTypes");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.PushSubscription", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(800)
+                        .HasColumnType("nvarchar(800)");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("P256dh")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Endpoint")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "OrganizationId");
+
+                    b.ToTable("PushSubscriptions");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.Region", b =>
@@ -1534,6 +2220,89 @@ namespace Security_firm_project.Migrations
                     b.ToTable("Secrets");
                 });
 
+            modelBuilder.Entity("Security_firm_project.Models.SecurityPost", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Instructions")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PatrolCheckpointId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Shift")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PatrolCheckpointId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SecurityPosts_PatrolCheckpointId_Linked")
+                        .HasFilter("[PatrolCheckpointId] IS NOT NULL");
+
+                    b.HasIndex("PropertyId", "IsActive", "SortOrder");
+
+                    b.ToTable("SecurityPosts");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.SecurityPostGuard", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("GuardUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SecurityPostId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Shift")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GuardUserId");
+
+                    b.HasIndex("SecurityPostId", "GuardUserId", "Shift")
+                        .IsUnique();
+
+                    b.ToTable("SecurityPostGuards");
+                });
+
             modelBuilder.Entity("Security_firm_project.Models.ShiftAssignment", b =>
                 {
                     b.Property<int>("Id")
@@ -1568,25 +2337,25 @@ namespace Security_firm_project.Migrations
                     b.Property<int>("OrganizationId")
                         .HasColumnType("int");
 
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ShiftName")
                         .IsRequired()
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
-
-                    b.Property<int>("SiteId")
-                        .HasColumnType("int");
 
                     b.Property<TimeSpan>("StartTime")
                         .HasColumnType("time");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SiteId");
+                    b.HasIndex("PropertyId");
 
                     b.HasIndex("GuardUserId", "Date", "ShiftName")
                         .IsUnique();
 
-                    b.HasIndex("OrganizationId", "SiteId", "Date", "ShiftName");
+                    b.HasIndex("OrganizationId", "PropertyId", "Date", "ShiftName");
 
                     b.ToTable("ShiftAssignments");
                 });
@@ -1617,6 +2386,9 @@ namespace Security_firm_project.Migrations
                     b.Property<int>("OrganizationId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("PropertyId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ShiftName")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -1633,7 +2405,162 @@ namespace Security_firm_project.Migrations
 
                     b.HasIndex("OrganizationId", "HolidayId");
 
+                    b.HasIndex("OrganizationId", "PropertyId");
+
                     b.ToTable("ShiftDefinitions");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.ShiftHandover", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("CoveredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ExtraMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("IncomingAttendanceId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("IncomingCheckedInAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("IncomingChecklistJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("IncomingGuardId")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int?>("IncomingGuardUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IncomingNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("IssueOBId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("NoReliefAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("OutgoingAttendanceId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("OutgoingCheckedOutAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("OutgoingChecklistJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("OutgoingGuardId")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int?>("OutgoingGuardUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OutgoingNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("OverriddenAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("OverriddenBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("OverrideReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PropertyStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReviewedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("ReviewedRole")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int?>("SecurityPostId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ShiftDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ShiftEndUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ShiftName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTime>("ShiftStartUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SummaryJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("TakenOverAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("TimeToCoverMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("UrgentAlertedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OutgoingAttendanceId");
+
+                    b.HasIndex("SecurityPostId");
+
+                    b.HasIndex("PropertyId", "ShiftEndUtc");
+
+                    b.HasIndex("OrganizationId", "Status", "ShiftEndUtc");
+
+                    b.ToTable("ShiftHandovers");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.ShiftSchedule", b =>
@@ -1689,129 +2616,6 @@ namespace Security_firm_project.Migrations
                     b.ToTable("ShiftSchedules");
                 });
 
-            modelBuilder.Entity("Security_firm_project.Models.Site", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("Address")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("ClientUserId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("DayGuardsRequired")
-                        .HasColumnType("int");
-
-                    b.Property<double>("GeofenceBufferMeters")
-                        .HasColumnType("float");
-
-                    b.Property<double>("GeofenceRadiusMeters")
-                        .HasColumnType("float");
-
-                    b.Property<double>("Latitude")
-                        .HasColumnType("float");
-
-                    b.Property<double>("Longitude")
-                        .HasColumnType("float");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("NightGuardsRequired")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("OrganizationId")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("PropertyId")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("SupervisorUserId")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("ZoneId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("OrganizationId");
-
-                    b.HasIndex("PropertyId");
-
-                    b.HasIndex("SupervisorUserId");
-
-                    b.HasIndex("ZoneId");
-
-                    b.ToTable("Site");
-                });
-
-            modelBuilder.Entity("Security_firm_project.Models.SiteChangeRequest", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("ClientUserId")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("nvarchar(256)");
-
-                    b.Property<int>("ClientUserPk")
-                        .HasColumnType("int");
-
-                    b.Property<DateTime?>("CompletedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int?>("FromSiteId")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("OrganizationId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Reason")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<string>("ReviewNote")
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
-
-                    b.Property<DateTime?>("ReviewedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("ReviewedBy")
-                        .HasMaxLength(256)
-                        .HasColumnType("nvarchar(256)");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<int?>("ToSiteId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("FromSiteId");
-
-                    b.HasIndex("ToSiteId");
-
-                    b.ToTable("SiteChangeRequests");
-                });
-
             modelBuilder.Entity("Security_firm_project.Models.StaffMember", b =>
                 {
                     b.Property<int>("Id")
@@ -1851,7 +2655,7 @@ namespace Security_firm_project.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
-                    b.Property<int?>("SiteId")
+                    b.Property<int?>("PropertyId")
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -1866,7 +2670,7 @@ namespace Security_firm_project.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SiteId");
+                    b.HasIndex("PropertyId");
 
                     b.HasIndex("ZoneId");
 
@@ -1910,18 +2714,29 @@ namespace Security_firm_project.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("ChecklistJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("GuardOnPost")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
                     b.Property<int>("GuardsOnDuty")
                         .HasColumnType("int");
 
-                    b.Property<bool>("IsSiteSatisfactory")
+                    b.Property<string>("InspectorRole")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<bool>("IsPropertySatisfactory")
                         .HasColumnType("bit");
+
+                    b.Property<int?>("PropertyId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Remarks")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
-
-                    b.Property<int?>("SiteId")
-                        .HasColumnType("int");
 
                     b.Property<string>("SupervisorId")
                         .IsRequired()
@@ -1932,7 +2747,7 @@ namespace Security_firm_project.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SiteId");
+                    b.HasIndex("PropertyId");
 
                     b.ToTable("Supervisorvisits");
                 });
@@ -1972,13 +2787,19 @@ namespace Security_firm_project.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("AssignedSite")
+                    b.Property<string>("AssignedProperty")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("AssignedPropertyId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Email")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<bool>("MustChangePassword")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("OrdinaryPush")
                         .HasColumnType("bit");
 
                     b.Property<int?>("OrganizationId")
@@ -2006,6 +2827,8 @@ namespace Security_firm_project.Migrations
                         .HasColumnType("nvarchar(30)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AssignedPropertyId");
 
                     b.HasIndex("OrganizationId", "WorkId")
                         .IsUnique()
@@ -2133,6 +2956,9 @@ namespace Security_firm_project.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Purpose")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -2141,9 +2967,6 @@ namespace Security_firm_project.Migrations
                     b.Property<string>("SignedOutBy")
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
-
-                    b.Property<int>("SiteId")
-                        .HasColumnType("int");
 
                     b.Property<DateTime>("TimeIn")
                         .HasColumnType("datetime2");
@@ -2164,7 +2987,7 @@ namespace Security_firm_project.Migrations
 
                     b.HasIndex("HostStaffId");
 
-                    b.HasIndex("SiteId");
+                    b.HasIndex("PropertyId");
 
                     b.ToTable("Visitors");
                 });
@@ -2204,42 +3027,71 @@ namespace Security_firm_project.Migrations
                     b.ToTable("Zones");
                 });
 
+            modelBuilder.Entity("Security_firm_project.Models.Announcement", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Property");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.AnnouncementRead", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.Announcement", "Announcement")
+                        .WithMany("Reads")
+                        .HasForeignKey("AnnouncementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Security_firm_project.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Announcement");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Security_firm_project.Models.Attendance", b =>
                 {
-                    b.HasOne("Security_firm_project.Models.Site", "Site")
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
                         .WithMany()
-                        .HasForeignKey("SiteId");
+                        .HasForeignKey("PropertyId");
 
-                    b.Navigation("Site");
+                    b.Navigation("Property");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.ClientComplaints", b =>
                 {
-                    b.HasOne("Security_firm_project.Models.Site", "Site")
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
                         .WithMany()
-                        .HasForeignKey("SiteId");
+                        .HasForeignKey("PropertyId");
 
-                    b.Navigation("Site");
+                    b.Navigation("Property");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.DigitalOB", b =>
                 {
-                    b.HasOne("Security_firm_project.Models.Site", "Site")
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
                         .WithMany()
-                        .HasForeignKey("SiteId")
+                        .HasForeignKey("PropertyId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("Site");
+                    b.Navigation("Property");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.EmergencyExitRequest", b =>
                 {
-                    b.HasOne("Security_firm_project.Models.Site", "Site")
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
                         .WithMany()
-                        .HasForeignKey("SiteId");
+                        .HasForeignKey("PropertyId");
 
-                    b.Navigation("Site");
+                    b.Navigation("Property");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.GuardMessageCopy", b =>
@@ -2277,11 +3129,70 @@ namespace Security_firm_project.Migrations
 
             modelBuilder.Entity("Security_firm_project.Models.GuardRequirementRequest", b =>
                 {
-                    b.HasOne("Security_firm_project.Models.Site", "Site")
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
                         .WithMany()
-                        .HasForeignKey("SiteId");
+                        .HasForeignKey("PropertyId");
 
-                    b.Navigation("Site");
+                    b.Navigation("Property");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.GuardShiftRequest", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.SecurityPost", "Post")
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Post");
+
+                    b.Navigation("Property");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.GuardShiftRequestGuard", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.GuardShiftRequest", "Request")
+                        .WithMany()
+                        .HasForeignKey("RequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Request");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.HandoverIncidentAck", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.DigitalOB", "DigitalOB")
+                        .WithMany()
+                        .HasForeignKey("DigitalOBId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Security_firm_project.Models.ShiftHandover", "ShiftHandover")
+                        .WithMany()
+                        .HasForeignKey("ShiftHandoverId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DigitalOB");
+
+                    b.Navigation("ShiftHandover");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.HandoverTask", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.ShiftHandover", "ShiftHandover")
+                        .WithMany()
+                        .HasForeignKey("ShiftHandoverId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ShiftHandover");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.IncidentUpdate", b =>
@@ -2297,13 +3208,13 @@ namespace Security_firm_project.Migrations
 
             modelBuilder.Entity("Security_firm_project.Models.PatrolCheckpoint", b =>
                 {
-                    b.HasOne("Security_firm_project.Models.Site", "Site")
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
                         .WithMany()
-                        .HasForeignKey("SiteId")
+                        .HasForeignKey("PropertyId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("Site");
+                    b.Navigation("Property");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.PatrolRound", b =>
@@ -2312,26 +3223,26 @@ namespace Security_firm_project.Migrations
                         .WithMany()
                         .HasForeignKey("PatrolRouteId");
 
-                    b.HasOne("Security_firm_project.Models.Site", "Site")
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
                         .WithMany()
-                        .HasForeignKey("SiteId")
+                        .HasForeignKey("PropertyId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("PatrolRoute");
 
-                    b.Navigation("Site");
+                    b.Navigation("Property");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.PatrolRoute", b =>
                 {
-                    b.HasOne("Security_firm_project.Models.Site", "Site")
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
                         .WithMany()
-                        .HasForeignKey("SiteId")
+                        .HasForeignKey("PropertyId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("Site");
+                    b.Navigation("Property");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.PatrolRouteCheckpoint", b =>
@@ -2349,6 +3260,25 @@ namespace Security_firm_project.Migrations
                         .IsRequired();
 
                     b.Navigation("PatrolCheckpoint");
+
+                    b.Navigation("PatrolRoute");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.PatrolRouteGuard", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.User", "GuardUser")
+                        .WithMany()
+                        .HasForeignKey("GuardUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Security_firm_project.Models.PatrolRoute", "PatrolRoute")
+                        .WithMany("Guards")
+                        .HasForeignKey("PatrolRouteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GuardUser");
 
                     b.Navigation("PatrolRoute");
                 });
@@ -2373,7 +3303,7 @@ namespace Security_firm_project.Migrations
             modelBuilder.Entity("Security_firm_project.Models.Property", b =>
                 {
                     b.HasOne("Security_firm_project.Models.Organization", "Organization")
-                        .WithMany()
+                        .WithMany("Properties")
                         .HasForeignKey("OrganizationId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
@@ -2390,11 +3320,32 @@ namespace Security_firm_project.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
+                    b.HasOne("Security_firm_project.Models.Region", "Region")
+                        .WithMany()
+                        .HasForeignKey("RegionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Security_firm_project.Models.User", "SupervisorUser")
+                        .WithMany()
+                        .HasForeignKey("SupervisorUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Security_firm_project.Models.Zone", "Zone")
+                        .WithMany("Properties")
+                        .HasForeignKey("ZoneId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Organization");
 
                     b.Navigation("PropertySubType");
 
                     b.Navigation("PropertyType");
+
+                    b.Navigation("Region");
+
+                    b.Navigation("SupervisorUser");
+
+                    b.Navigation("Zone");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.PropertyAdmin", b =>
@@ -2416,6 +3367,58 @@ namespace Security_firm_project.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Security_firm_project.Models.PropertyChangeRequest", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.Property", "FromProperty")
+                        .WithMany()
+                        .HasForeignKey("FromPropertyId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Security_firm_project.Models.Property", "ToProperty")
+                        .WithMany()
+                        .HasForeignKey("ToPropertyId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("FromProperty");
+
+                    b.Navigation("ToProperty");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.PropertyHandoverItem", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Security_firm_project.Models.SecurityPost", "SecurityPost")
+                        .WithMany()
+                        .HasForeignKey("SecurityPostId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Property");
+
+                    b.Navigation("SecurityPost");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.PropertyShiftRequirement", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.SecurityPost", "Post")
+                        .WithMany()
+                        .HasForeignKey("PostId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Post");
+
+                    b.Navigation("Property");
+                });
+
             modelBuilder.Entity("Security_firm_project.Models.PropertySubType", b =>
                 {
                     b.HasOne("Security_firm_project.Models.Organization", "Organization")
@@ -2435,6 +3438,25 @@ namespace Security_firm_project.Migrations
                     b.Navigation("PropertyType");
                 });
 
+            modelBuilder.Entity("Security_firm_project.Models.PropertySupervisor", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Security_firm_project.Models.User", "SupervisorUser")
+                        .WithMany()
+                        .HasForeignKey("SupervisorUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Property");
+
+                    b.Navigation("SupervisorUser");
+                });
+
             modelBuilder.Entity("Security_firm_project.Models.PropertyType", b =>
                 {
                     b.HasOne("Security_firm_project.Models.Organization", "Organization")
@@ -2444,6 +3466,17 @@ namespace Security_firm_project.Migrations
                         .IsRequired();
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.PushSubscription", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.Region", b =>
@@ -2467,6 +3500,43 @@ namespace Security_firm_project.Migrations
                     b.Navigation("Organization");
                 });
 
+            modelBuilder.Entity("Security_firm_project.Models.SecurityPost", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.PatrolCheckpoint", "PatrolCheckpoint")
+                        .WithMany()
+                        .HasForeignKey("PatrolCheckpointId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
+                        .WithMany()
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PatrolCheckpoint");
+
+                    b.Navigation("Property");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.SecurityPostGuard", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.User", "GuardUser")
+                        .WithMany()
+                        .HasForeignKey("GuardUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Security_firm_project.Models.SecurityPost", "SecurityPost")
+                        .WithMany()
+                        .HasForeignKey("SecurityPostId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("GuardUser");
+
+                    b.Navigation("SecurityPost");
+                });
+
             modelBuilder.Entity("Security_firm_project.Models.ShiftAssignment", b =>
                 {
                     b.HasOne("Security_firm_project.Models.User", "GuardUser")
@@ -2475,15 +3545,15 @@ namespace Security_firm_project.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
-                    b.HasOne("Security_firm_project.Models.Site", "Site")
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
                         .WithMany()
-                        .HasForeignKey("SiteId")
+                        .HasForeignKey("PropertyId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("GuardUser");
 
-                    b.Navigation("Site");
+                    b.Navigation("Property");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.ShiftDefinition", b =>
@@ -2496,51 +3566,22 @@ namespace Security_firm_project.Migrations
                     b.Navigation("Holiday");
                 });
 
-            modelBuilder.Entity("Security_firm_project.Models.Site", b =>
+            modelBuilder.Entity("Security_firm_project.Models.ShiftHandover", b =>
                 {
-                    b.HasOne("Security_firm_project.Models.Organization", "Organization")
-                        .WithMany("Sites")
-                        .HasForeignKey("OrganizationId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
                     b.HasOne("Security_firm_project.Models.Property", "Property")
-                        .WithMany("Sites")
-                        .HasForeignKey("PropertyId");
-
-                    b.HasOne("Security_firm_project.Models.User", "SupervisorUser")
                         .WithMany()
-                        .HasForeignKey("SupervisorUserId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
-                    b.HasOne("Security_firm_project.Models.Zone", "Zone")
-                        .WithMany("Sites")
-                        .HasForeignKey("ZoneId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.Navigation("Organization");
+                    b.HasOne("Security_firm_project.Models.SecurityPost", "SecurityPost")
+                        .WithMany()
+                        .HasForeignKey("SecurityPostId")
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.Navigation("Property");
 
-                    b.Navigation("SupervisorUser");
-
-                    b.Navigation("Zone");
-                });
-
-            modelBuilder.Entity("Security_firm_project.Models.SiteChangeRequest", b =>
-                {
-                    b.HasOne("Security_firm_project.Models.Site", "FromSite")
-                        .WithMany()
-                        .HasForeignKey("FromSiteId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
-                    b.HasOne("Security_firm_project.Models.Site", "ToSite")
-                        .WithMany()
-                        .HasForeignKey("ToSiteId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
-                    b.Navigation("FromSite");
-
-                    b.Navigation("ToSite");
+                    b.Navigation("SecurityPost");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.StaffMember", b =>
@@ -2550,9 +3591,9 @@ namespace Security_firm_project.Migrations
                         .HasForeignKey("OrganizationId")
                         .OnDelete(DeleteBehavior.NoAction);
 
-                    b.HasOne("Security_firm_project.Models.Site", "Site")
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
                         .WithMany()
-                        .HasForeignKey("SiteId");
+                        .HasForeignKey("PropertyId");
 
                     b.HasOne("Security_firm_project.Models.Zone", "Zone")
                         .WithMany()
@@ -2560,7 +3601,7 @@ namespace Security_firm_project.Migrations
 
                     b.Navigation("Organization");
 
-                    b.Navigation("Site");
+                    b.Navigation("Property");
 
                     b.Navigation("Zone");
                 });
@@ -2586,11 +3627,11 @@ namespace Security_firm_project.Migrations
 
             modelBuilder.Entity("Security_firm_project.Models.SupervisorVisit", b =>
                 {
-                    b.HasOne("Security_firm_project.Models.Site", "Site")
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
                         .WithMany()
-                        .HasForeignKey("SiteId");
+                        .HasForeignKey("PropertyId");
 
-                    b.Navigation("Site");
+                    b.Navigation("Property");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.SupervisorZone", b =>
@@ -2610,6 +3651,14 @@ namespace Security_firm_project.Migrations
                     b.Navigation("User");
 
                     b.Navigation("Zone");
+                });
+
+            modelBuilder.Entity("Security_firm_project.Models.User", b =>
+                {
+                    b.HasOne("Security_firm_project.Models.Property", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedPropertyId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.UserNotification", b =>
@@ -2640,15 +3689,15 @@ namespace Security_firm_project.Migrations
                         .WithMany()
                         .HasForeignKey("HostStaffId");
 
-                    b.HasOne("Security_firm_project.Models.Site", "Site")
+                    b.HasOne("Security_firm_project.Models.Property", "Property")
                         .WithMany()
-                        .HasForeignKey("SiteId")
+                        .HasForeignKey("PropertyId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("HostStaff");
 
-                    b.Navigation("Site");
+                    b.Navigation("Property");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.Zone", b =>
@@ -2668,6 +3717,11 @@ namespace Security_firm_project.Migrations
                     b.Navigation("Region");
                 });
 
+            modelBuilder.Entity("Security_firm_project.Models.Announcement", b =>
+                {
+                    b.Navigation("Reads");
+                });
+
             modelBuilder.Entity("Security_firm_project.Models.GuardMessage", b =>
                 {
                     b.Navigation("Copies");
@@ -2682,7 +3736,7 @@ namespace Security_firm_project.Migrations
 
             modelBuilder.Entity("Security_firm_project.Models.Organization", b =>
                 {
-                    b.Navigation("Sites");
+                    b.Navigation("Properties");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.PatrolRound", b =>
@@ -2693,13 +3747,13 @@ namespace Security_firm_project.Migrations
             modelBuilder.Entity("Security_firm_project.Models.PatrolRoute", b =>
                 {
                     b.Navigation("Checkpoints");
+
+                    b.Navigation("Guards");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.Property", b =>
                 {
                     b.Navigation("Admins");
-
-                    b.Navigation("Sites");
                 });
 
             modelBuilder.Entity("Security_firm_project.Models.Region", b =>
@@ -2718,7 +3772,7 @@ namespace Security_firm_project.Migrations
 
             modelBuilder.Entity("Security_firm_project.Models.Zone", b =>
                 {
-                    b.Navigation("Sites");
+                    b.Navigation("Properties");
 
                     b.Navigation("SupervisorZones");
                 });

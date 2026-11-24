@@ -1,6 +1,6 @@
 ﻿namespace Security_firm_project.Models
 {
-    /// <summary>Links a PropertyAdmin-role user to a property they manage (composite key UserId + PropertyId).</summary>
+    /// <summary>Links an existing admin to a property they manage (composite key UserId + PropertyId).</summary>
     public class PropertyAdmin
     {
         public int UserId { get; set; }

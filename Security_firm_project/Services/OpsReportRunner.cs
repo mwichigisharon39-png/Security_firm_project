@@ -19,27 +19,25 @@ namespace Security_firm_project.Services
             public ReportsModel.ReportDef Def { get; set; } = ReportsModel.Defs["incidents"];
             public DateTime? From { get; set; }
             public DateTime? To { get; set; }
-            public int? SiteId { get; set; }
+            public int? PropertyId { get; set; }
             public int? ZoneId { get; set; }
             public int? RegionId { get; set; }
             public string? Guard { get; set; }
             public string? Status { get; set; }
             public string? Kind { get; set; }
-            public int? PropertyId { get; set; }
             public int Days { get; set; } = 7;
             public List<ReportsModel.Col> ShownCols { get; set; } = new();
             public List<Dictionary<string, string>> Rows { get; set; } = new();
             public List<(string Label, int Count)> Summary { get; set; } = new();
-            public List<Site> Sites { get; set; } = new();
+            public List<Property> Properties { get; set; } = new();
             public List<Zone> Zones { get; set; } = new();
             public List<Region> Regions { get; set; } = new();
-            public List<Property> Properties { get; set; } = new();
             public bool Truncated { get; set; }
             /// <summary>Label for the free-text person filter (Guard / Supervisor).</summary>
             public string GuardLabel { get; set; } = "Guard";
             /// <summary>Kind dropdown options (static from the definition, or dynamic e.g. patrol route names).</summary>
             public List<string> KindOptions { get; set; } = new();
-            /// <summary>True when the report ignores the date range (e.g. sites not inspected in N days).</summary>
+            /// <summary>True when the report ignores the date range (e.g. properties not inspected in N days).</summary>
             public bool UsesDays { get; set; }
             /// <summary>Analytics breakdowns shown as small bar charts above the table.</summary>
             public List<Breakdown> Breakdowns { get; set; } = new();
@@ -57,10 +55,9 @@ namespace Security_firm_project.Services
         {
             public DateTime? From { get; set; }
             public DateTime? To { get; set; }
-            public int? SiteId { get; set; }
+            public int? PropertyId { get; set; }
             public int? ZoneId { get; set; }
             public int? RegionId { get; set; }
-            public int? PropertyId { get; set; }
             public string? Guard { get; set; }
             public string? Status { get; set; }
             public string? Kind { get; set; }
@@ -88,7 +85,6 @@ namespace Security_firm_project.Services
                 foreach (var c in s.Cols)
                 {
                     cols.Add(c);
-                    if (c.Key == "zone") cols.Add(C("property", "Property"));
                 }
                 var statuses = s.Statuses;
                 if (key == "requests" && !statuses.Contains("In progress"))
@@ -96,7 +92,7 @@ namespace Security_firm_project.Services
                 d[key] = new ReportsModel.ReportDef
                 {
                     Key = s.Key, Title = s.Title, DateLabel = s.DateLabel, KindLabel = s.KindLabel,
-                    HasGuard = s.HasGuard, HasSite = s.HasSite, HasZone = s.HasZone,
+                    HasGuard = s.HasGuard, HasProperty = s.HasProperty, HasZone = s.HasZone,
                     Statuses = statuses, Kinds = s.Kinds, Cols = cols
                 };
             }
@@ -104,31 +100,31 @@ namespace Security_firm_project.Services
             {
                 Key = "patrols", Title = "Patrol rounds", DateLabel = "Scheduled", KindLabel = "Route",
                 Statuses = PatrolService.AllStatuses,
-                Cols = new() { C("id","#",false), C("scheduled","Scheduled (EAT)"), C("site","Site"), C("property","Property"), C("zone","Zone"), C("region","Region",false), C("route","Route"), C("guard","Guard"), C("shift","Shift"), C("status","Status"), C("started","Started (EAT)"), C("due","Due (EAT)",false), C("finished","Finished (EAT)"), C("late","Late"), C("points","Checkpoints"), C("done","Scanned"), C("scans","Scan records",false), C("pct","Scanned %"), C("missed","Missed checkpoints",false), C("notes","Notes",false) }
+                Cols = new() { C("id","#",false), C("scheduled","Scheduled (EAT)"), C("property","Property"), C("zone","Zone"), C("region","Region",false), C("route","Route"), C("guard","Guard"), C("shift","Shift"), C("status","Status"), C("started","Started (EAT)"), C("due","Due (EAT)",false), C("finished","Finished (EAT)"), C("late","Late"), C("points","Checkpoints"), C("done","Scanned"), C("scans","Scan records",false), C("pct","Scanned %"), C("missed","Missed checkpoints",false), C("notes","Notes",false) }
             };
             d["coverage"] = new ReportsModel.ReportDef
             {
                 Key = "coverage", Title = "Coverage / roster", DateLabel = "Day", HasGuard = false,
                 Statuses = new[] { "Covered", "Short on check-in", "Under-assigned", "Unstaffed", "No requirement" },
-                Cols = new() { C("date","Date"), C("site","Site"), C("property","Property"), C("zone","Zone"), C("region","Region",false), C("dayReq","Day required"), C("dayAsg","Day assigned"), C("dayIn","Day checked in"), C("nightReq","Night required"), C("nightAsg","Night assigned"), C("nightIn","Night checked in"), C("gap","Check-in gap"), C("status","Status") }
+                Cols = new() { C("date","Date"), C("property","Property"), C("zone","Zone"), C("region","Region",false), C("dayReq","Day required"), C("dayAsg","Day assigned"), C("dayIn","Day checked in"), C("nightReq","Night required"), C("nightAsg","Night assigned"), C("nightIn","Night checked in"), C("gap","Check-in gap"), C("status","Status") }
             };
             d["inspections"] = new ReportsModel.ReportDef
             {
-                Key = "inspections", Title = "Site inspections", DateLabel = "Visit",
+                Key = "inspections", Title = "Property inspections", DateLabel = "Visit",
                 Statuses = new[] { "Satisfactory", "Unsatisfactory" },
-                Cols = new() { C("id","#",false), C("date","Visit (EAT)"), C("supervisor","Supervisor"), C("site","Site"), C("property","Property"), C("zone","Zone"), C("region","Region",false), C("guards","Guards on duty"), C("satisfactory","Satisfactory"), C("remarks","Remarks") }
+                Cols = new() { C("id","#",false), C("date","Visit (EAT)"), C("supervisor","Supervisor"), C("property","Property"), C("zone","Zone"), C("region","Region",false), C("guards","Guards on duty"), C("satisfactory","Satisfactory"), C("remarks","Remarks") }
             };
             d["notinspected"] = new ReportsModel.ReportDef
             {
-                Key = "notinspected", Title = "Sites not inspected (N days)", DateLabel = "Last visit", HasGuard = false,
+                Key = "notinspected", Title = "Properties not inspected (N days)", DateLabel = "Last visit", HasGuard = false,
                 Statuses = new[] { "Never inspected", "Overdue" },
-                Cols = new() { C("site","Site"), C("property","Property"), C("zone","Zone"), C("region","Region"), C("supervisor","Site supervisor"), C("lastVisit","Last inspection (EAT)"), C("daysSince","Days since"), C("status","Status") }
+                Cols = new() { C("property","Property"), C("zone","Zone"), C("region","Region"), C("supervisor","Property supervisor"), C("lastVisit","Last inspection (EAT)"), C("daysSince","Days since"), C("status","Status") }
             };
             d["clientcomplaints"] = new ReportsModel.ReportDef
             {
                 Key = "clientcomplaints", Title = "Client complaints (status & history)", HasGuard = false,
                 Statuses = OpsComplaintsController.ClientStatuses,
-                Cols = new() { C("id","#"), C("date","Submitted (EAT)"), C("client","Client"), C("site","Site"), C("property","Property"), C("zone","Zone"), C("region","Region",false), C("subject","Subject"), C("detail","Details",false), C("status","Status"), C("lastChange","Last update (EAT)"), C("lastBy","Updated by"), C("historyCount","History entries"), C("history","Resolution history") }
+                Cols = new() { C("id","#"), C("date","Submitted (EAT)"), C("client","Client"), C("property","Property"), C("zone","Zone"), C("region","Region",false), C("subject","Subject"), C("detail","Details",false), C("status","Status"), C("lastChange","Last update (EAT)"), C("lastBy","Updated by"), C("historyCount","History entries"), C("history","Resolution history") }
             };
             return d;
         }
@@ -138,13 +134,12 @@ namespace Security_firm_project.Services
             string? type,
             DateTime? from,
             DateTime? to,
-            int? siteId,
+            int? propertyId,
             int? zoneId,
             int? regionId,
             string? guard,
             string? status,
             string? kind,
-            int? propertyId = null,
             int? days = null)
         {
             if (string.IsNullOrWhiteSpace(type) || !Defs.ContainsKey(type))
@@ -163,13 +158,12 @@ namespace Security_firm_project.Services
                 Def = Defs[type!],
                 From = from,
                 To = to,
-                SiteId = siteId,
+                PropertyId = propertyId,
                 ZoneId = zoneId,
                 RegionId = regionId,
                 Guard = string.IsNullOrWhiteSpace(guard) ? null : guard.Trim(),
                 Status = string.IsNullOrWhiteSpace(status) ? null : status.Trim(),
                 Kind = string.IsNullOrWhiteSpace(kind) ? null : kind.Trim(),
-                PropertyId = propertyId,
                 Days = days is int dd && dd >= 1 && dd <= 365 ? dd : 7
             };
             r.KindOptions = r.Def.Kinds.ToList();
@@ -179,37 +173,29 @@ namespace Security_firm_project.Services
 
             r.Regions = await db.Regions.AsNoTracking().Where(x => org == null || x.OrganizationId == org).OrderBy(x => x.Name).ToListAsync();
             r.Zones = await db.Zones.AsNoTracking().Where(x => org == null || x.OrganizationId == org).OrderBy(x => x.Name).ToListAsync();
-            r.Sites = await db.Site.AsNoTracking().Include(s => s.Zone).Include(s => s.Property).Where(s => org == null || s.OrganizationId == org).OrderBy(s => s.Name).ToListAsync();
-            r.Properties = await db.Properties.AsNoTracking().Where(p => org == null || p.OrganizationId == org).OrderBy(p => p.Name).ToListAsync();
+            r.Properties = await db.Properties.AsNoTracking().Include(s => s.Zone).Where(s => org == null || s.OrganizationId == org).OrderBy(s => s.Name).ToListAsync();
 
-            HashSet<int>? zoneSites = null;
+            HashSet<int>? zoneProperties = null;
             if (regionId is int rid)
             {
                 var zids = r.Zones.Where(z => z.RegionId == rid).Select(z => z.Id).ToHashSet();
-                zoneSites = r.Sites.Where(s => s.ZoneId != null && zids.Contains(s.ZoneId.Value)).Select(s => s.Id).ToHashSet();
+                zoneProperties = r.Properties.Where(s => s.ZoneId != null && zids.Contains(s.ZoneId.Value)).Select(s => s.Id).ToHashSet();
             }
             if (zoneId is int zid)
             {
-                var ids = r.Sites.Where(s => s.ZoneId == zid).Select(s => s.Id).ToHashSet();
-                zoneSites = zoneSites == null ? ids : zoneSites.Intersect(ids).ToHashSet();
+                var ids = r.Properties.Where(s => s.ZoneId == zid).Select(s => s.Id).ToHashSet();
+                zoneProperties = zoneProperties == null ? ids : zoneProperties.Intersect(ids).ToHashSet();
             }
-            if (propertyId is int pid)
-            {
-                var ids = r.Sites.Where(s => s.PropertyId == pid).Select(s => s.Id).ToHashSet();
-                zoneSites = zoneSites == null ? ids : zoneSites.Intersect(ids).ToHashSet();
-            }
-            // Sites in scope for the Ops-only report types (site + region/zone/property filters).
-            var scopeSites = r.Sites.Where(s => (siteId == null || s.Id == siteId) && (zoneSites == null || zoneSites.Contains(s.Id))).ToList();
-            var scopeIds = scopeSites.Select(s => s.Id).ToHashSet();
+            // Properties in scope for the Ops-only report types (property + region/zone/property filters).
+            var scopeProperties = r.Properties.Where(s => (propertyId == null || s.Id == propertyId) && (zoneProperties == null || zoneProperties.Contains(s.Id))).ToList();
+            var scopeIds = scopeProperties.Select(s => s.Id).ToHashSet();
 
-            var siteNames = r.Sites.ToDictionary(s => s.Id, s => (s.Name, Zone: s.Zone?.Name ?? ""));
-            string SN(int? id) => id != null && siteNames.TryGetValue(id.Value, out var t) ? t.Name : "";
-            string ZN(int? id) => id != null && siteNames.TryGetValue(id.Value, out var t) ? t.Zone : "";
-            var siteProps = r.Sites.ToDictionary(s => s.Id, s => s.Property?.Name ?? "");
-            string PN(int? id) => id != null && siteProps.TryGetValue(id.Value, out var p) ? p : "";
+            var propertyNames = r.Properties.ToDictionary(s => s.Id, s => (s.Name, Zone: s.Zone?.Name ?? ""));
+            string SN(int? id) => id != null && propertyNames.TryGetValue(id.Value, out var t) ? t.Name : "";
+            string ZN(int? id) => id != null && propertyNames.TryGetValue(id.Value, out var t) ? t.Zone : "";
             var regionNames = r.Regions.ToDictionary(x => x.Id, x => x.Name);
-            var siteRegion = r.Sites.ToDictionary(s => s.Id, s => s.Zone?.RegionId is int rg && regionNames.TryGetValue(rg, out var rn) ? rn : "");
-            string RN(int? id) => id != null && siteRegion.TryGetValue(id.Value, out var x) ? x : "";
+            var propertyRegion = r.Properties.ToDictionary(s => s.Id, s => s.Zone?.RegionId is int rg && regionNames.TryGetValue(rg, out var rn) ? rn : "");
+            string RN(int? id) => id != null && propertyRegion.TryGetValue(id.Value, out var x) ? x : "";
             static string T(DateTime? utc) => utc.HasValue ? utc.Value.AddHours(3).ToString("yyyy-MM-dd HH:mm") : "";
             static string W(DateTime? eat) => eat.HasValue ? eat.Value.ToString("yyyy-MM-dd HH:mm") : "";
             static string YN(bool? b) => b == null ? "" : b.Value ? "Yes" : "No";
@@ -236,8 +222,8 @@ namespace Security_firm_project.Services
                     var q = db.DigitalOB.AsNoTracking().Where(o => o.EntryType != "Complaint");
                     if (fromUtc is DateTime f) q = q.Where(o => o.Timestamp >= f);
                     if (toUtc is DateTime t) q = q.Where(o => o.Timestamp < t);
-                    if (siteId is int s) q = q.Where(o => o.SiteId == s);
-                    if (zoneSites != null) q = q.Where(o => zoneSites.Contains(o.SiteId));
+                    if (propertyId is int s) q = q.Where(o => o.PropertyId == s);
+                    if (zoneProperties != null) q = q.Where(o => zoneProperties.Contains(o.PropertyId));
                     if (!string.IsNullOrEmpty(r.Guard)) q = q.Where(o => o.GuardId == r.Guard);
                     if (!string.IsNullOrEmpty(r.Status)) q = q.Where(o => o.Status == r.Status);
                     if (!string.IsNullOrEmpty(r.Kind)) q = q.Where(o => o.IncidentType == r.Kind);
@@ -245,7 +231,7 @@ namespace Security_firm_project.Services
                     foreach (var o in list)
                         rows.Add(new()
                         {
-                            ["id"] = o.Id.ToString(), ["date"] = T(o.Timestamp), ["site"] = SN(o.SiteId), ["zone"] = ZN(o.SiteId), ["property"] = PN(o.SiteId),
+                            ["id"] = o.Id.ToString(), ["date"] = T(o.Timestamp), ["property"] = SN(o.PropertyId), ["zone"] = ZN(o.PropertyId),
                             ["guard"] = o.GuardId, ["category"] = o.IncidentType, ["priority"] = o.Priority, ["status"] = o.Status,
                             ["shift"] = o.Shift ?? "", ["description"] = o.Description ?? "",
                             ["supervisor"] = o.AssignedSupervisor ?? "", ["admin"] = o.AssignedAdmin ?? "",
@@ -261,8 +247,8 @@ namespace Security_firm_project.Services
                     var q = db.Attendance.AsNoTracking().AsQueryable();
                     if (fromUtc is DateTime f) q = q.Where(a => a.Timestamp >= f);
                     if (toUtc is DateTime t) q = q.Where(a => a.Timestamp < t);
-                    if (siteId is int s) q = q.Where(a => a.SiteId == s);
-                    if (zoneSites != null) q = q.Where(a => a.SiteId != null && zoneSites.Contains(a.SiteId.Value));
+                    if (propertyId is int s) q = q.Where(a => a.PropertyId == s);
+                    if (zoneProperties != null) q = q.Where(a => a.PropertyId != null && zoneProperties.Contains(a.PropertyId.Value));
                     if (!string.IsNullOrEmpty(r.Guard)) q = q.Where(a => a.GuardId == r.Guard);
                     if (!string.IsNullOrEmpty(r.Kind)) q = q.Where(a => a.Shift == r.Kind);
                     var list = await q.OrderByDescending(a => a.Timestamp).Take(MaxRows + 1).ToListAsync();
@@ -287,7 +273,7 @@ namespace Security_firm_project.Services
                         rows.Add(new()
                         {
                             ["id"] = a.Id.ToString(), ["guard"] = a.GuardId, ["workId"] = WorkIdOf(a.GuardId),
-                            ["site"] = SN(a.SiteId), ["zone"] = ZN(a.SiteId), ["property"] = PN(a.SiteId), ["shift"] = a.Shift ?? "",
+                            ["property"] = SN(a.PropertyId), ["zone"] = ZN(a.PropertyId), ["shift"] = a.Shift ?? "",
                             ["checkIn"] = T(a.Timestamp), ["checkOut"] = T(a.CheckOutTimestamp),
                             ["hours"] = hours == null ? "" : hours.Value.ToString("0.00", CultureInfo.InvariantCulture),
                             ["inGeo"] = YN(a.IsWithinGeofence), ["outGeo"] = YN(a.CheckOutWithinGeofence),
@@ -302,8 +288,8 @@ namespace Security_firm_project.Services
                     var q = db.Visitors.AsNoTracking().AsQueryable();
                     if (fromEat is DateTime f) q = q.Where(v => v.TimeIn >= f);
                     if (toEat is DateTime t) q = q.Where(v => v.TimeIn < t);
-                    if (siteId is int s) q = q.Where(v => v.SiteId == s);
-                    if (zoneSites != null) q = q.Where(v => zoneSites.Contains(v.SiteId));
+                    if (propertyId is int s) q = q.Where(v => v.PropertyId == s);
+                    if (zoneProperties != null) q = q.Where(v => zoneProperties.Contains(v.PropertyId));
                     if (!string.IsNullOrEmpty(r.Guard)) q = q.Where(v => v.GuardId == r.Guard);
                     if (r.Status == "On site") q = q.Where(v => v.TimeOut == null);
                     else if (r.Status == "Signed out") q = q.Where(v => v.TimeOut != null);
@@ -314,7 +300,7 @@ namespace Security_firm_project.Services
                             ["id"] = v.Id.ToString(), ["name"] = v.VisitorName ?? "", ["idNo"] = v.IdNumber ?? "",
                             ["phone"] = v.Phone ?? "", ["company"] = v.Company ?? "", ["purpose"] = v.Purpose ?? "",
                             ["host"] = v.HostName ?? "", ["hostPos"] = v.HostPosition ?? "",
-                            ["site"] = SN(v.SiteId), ["zone"] = ZN(v.SiteId), ["property"] = PN(v.SiteId), ["guard"] = v.GuardId ?? "",
+                            ["property"] = SN(v.PropertyId), ["zone"] = ZN(v.PropertyId), ["guard"] = v.GuardId ?? "",
                             ["timeIn"] = W(v.TimeIn), ["timeOut"] = W(v.TimeOut), ["vehicle"] = v.VehicleReg ?? "",
                             ["signedOutBy"] = v.SignedOutBy ?? "", ["notes"] = v.Notes ?? "",
                             ["_status"] = v.TimeOut == null ? "On site" : "Signed out"
@@ -326,8 +312,8 @@ namespace Security_firm_project.Services
                     var q = db.DigitalOB.AsNoTracking().AsQueryable();
                     if (fromUtc is DateTime f) q = q.Where(o => o.Timestamp >= f);
                     if (toUtc is DateTime t) q = q.Where(o => o.Timestamp < t);
-                    if (siteId is int s) q = q.Where(o => o.SiteId == s);
-                    if (zoneSites != null) q = q.Where(o => zoneSites.Contains(o.SiteId));
+                    if (propertyId is int s) q = q.Where(o => o.PropertyId == s);
+                    if (zoneProperties != null) q = q.Where(o => zoneProperties.Contains(o.PropertyId));
                     if (!string.IsNullOrEmpty(r.Guard)) q = q.Where(o => o.GuardId == r.Guard);
                     if (!string.IsNullOrEmpty(r.Status)) q = q.Where(o => o.Status == r.Status);
                     if (!string.IsNullOrEmpty(r.Kind)) q = q.Where(o => o.EntryType == r.Kind);
@@ -335,7 +321,7 @@ namespace Security_firm_project.Services
                     foreach (var o in list)
                         rows.Add(new()
                         {
-                            ["id"] = o.Id.ToString(), ["date"] = T(o.Timestamp), ["site"] = SN(o.SiteId), ["zone"] = ZN(o.SiteId), ["property"] = PN(o.SiteId),
+                            ["id"] = o.Id.ToString(), ["date"] = T(o.Timestamp), ["property"] = SN(o.PropertyId), ["zone"] = ZN(o.PropertyId),
                             ["guard"] = o.GuardId, ["entryType"] = o.EntryType, ["category"] = o.IncidentType,
                             ["priority"] = o.Priority, ["status"] = o.Status, ["shift"] = o.Shift ?? "",
                             ["description"] = o.Description ?? "", ["_status"] = o.Status, ["_kind"] = o.EntryType
@@ -347,8 +333,8 @@ namespace Security_firm_project.Services
                     var q = db.EmergencyExitRequests.AsNoTracking().AsQueryable();
                     if (fromUtc is DateTime f) q = q.Where(x => x.RequestedAt >= f);
                     if (toUtc is DateTime t) q = q.Where(x => x.RequestedAt < t);
-                    if (siteId is int s) q = q.Where(x => x.SiteId == s);
-                    if (zoneSites != null) q = q.Where(x => x.SiteId != null && zoneSites.Contains(x.SiteId.Value));
+                    if (propertyId is int s) q = q.Where(x => x.PropertyId == s);
+                    if (zoneProperties != null) q = q.Where(x => x.PropertyId != null && zoneProperties.Contains(x.PropertyId.Value));
                     if (!string.IsNullOrEmpty(r.Guard)) q = q.Where(x => x.GuardId == r.Guard);
                     if (!string.IsNullOrEmpty(r.Status)) q = q.Where(x => x.Status == r.Status);
                     if (!string.IsNullOrEmpty(r.Kind)) q = q.Where(x => x.Type == r.Kind);
@@ -356,8 +342,8 @@ namespace Security_firm_project.Services
                     foreach (var x in list)
                         rows.Add(new()
                         {
-                            ["id"] = x.Id.ToString(), ["date"] = T(x.RequestedAt), ["guard"] = x.GuardId, ["site"] = SN(x.SiteId),
-                            ["zone"] = ZN(x.SiteId), ["property"] = PN(x.SiteId), ["type"] = x.Type, ["medical"] = YN(x.NeedsMedicalHelp), ["status"] = x.Status,
+                            ["id"] = x.Id.ToString(), ["date"] = T(x.RequestedAt), ["guard"] = x.GuardId, ["property"] = SN(x.PropertyId),
+                            ["zone"] = ZN(x.PropertyId), ["type"] = x.Type, ["medical"] = YN(x.NeedsMedicalHelp), ["status"] = x.Status,
                             ["description"] = x.Description ?? "", ["reviewedBy"] = x.ReviewedBy ?? "", ["reviewedAt"] = T(x.ReviewedAt),
                             ["note"] = x.ReviewerNote ?? "", ["relief"] = x.ReliefGuardId ?? "", ["cover"] = x.CoverStatus ?? "",
                             ["timeToCover"] = x.TimeToCover is TimeSpan c ? $"{(int)c.TotalHours}h {c.Minutes}m" : "",
@@ -375,45 +361,45 @@ namespace Security_firm_project.Services
                         var q = db.DigitalOB.AsNoTracking().Where(o => o.EntryType == "Complaint");
                         if (fromUtc is DateTime f) q = q.Where(o => o.Timestamp >= f);
                         if (toUtc is DateTime t) q = q.Where(o => o.Timestamp < t);
-                        if (siteId is int s) q = q.Where(o => o.SiteId == s);
-                        if (zoneSites != null) q = q.Where(o => zoneSites.Contains(o.SiteId));
+                        if (propertyId is int s) q = q.Where(o => o.PropertyId == s);
+                        if (zoneProperties != null) q = q.Where(o => zoneProperties.Contains(o.PropertyId));
                         if (guardOnly) q = q.Where(o => o.GuardId == r.Guard);
                         if (!string.IsNullOrEmpty(r.Status)) q = q.Where(o => o.Status == r.Status);
                         foreach (var o in await q.Take(MaxRows + 1).ToListAsync())
-                            rows.Add(new() { ["kind"] = "Guard complaint", ["id"] = o.Id.ToString(), ["date"] = T(o.Timestamp), ["_sort"] = o.Timestamp.ToString("o"), ["client"] = o.GuardId, ["site"] = SN(o.SiteId), ["zone"] = ZN(o.SiteId), ["property"] = PN(o.SiteId), ["subject"] = o.IncidentType + " (" + o.Priority + ")", ["detail"] = o.Description, ["status"] = o.Status, ["reviewedBy"] = o.ResolvedBy ?? "", ["reviewedAt"] = T(o.ResolvedAt), ["reviewNote"] = o.ResolutionNotes ?? "", ["_status"] = o.Status, ["_kind"] = "Guard complaint" });
+                            rows.Add(new() { ["kind"] = "Guard complaint", ["id"] = o.Id.ToString(), ["date"] = T(o.Timestamp), ["_sort"] = o.Timestamp.ToString("o"), ["client"] = o.GuardId, ["property"] = SN(o.PropertyId), ["zone"] = ZN(o.PropertyId), ["subject"] = o.IncidentType + " (" + o.Priority + ")", ["detail"] = o.Description, ["status"] = o.Status, ["reviewedBy"] = o.ResolvedBy ?? "", ["reviewedAt"] = T(o.ResolvedAt), ["reviewNote"] = o.ResolutionNotes ?? "", ["_status"] = o.Status, ["_kind"] = "Guard complaint" });
                     }
                     if (Want("Client complaint"))
                     {
-                        var q = db.ClientComplaints.AsNoTracking().Where(c => org == null || (c.Site != null && c.Site.OrganizationId == org));
+                        var q = db.ClientComplaints.AsNoTracking().Where(c => org == null || (c.Property != null && c.Property.OrganizationId == org));
                         if (fromUtc is DateTime f) q = q.Where(c => c.CreatedAt >= f);
                         if (toUtc is DateTime t) q = q.Where(c => c.CreatedAt < t);
-                        if (siteId is int s) q = q.Where(c => c.SiteId == s);
-                        if (zoneSites != null) q = q.Where(c => c.SiteId != null && zoneSites.Contains(c.SiteId.Value));
+                        if (propertyId is int s) q = q.Where(c => c.PropertyId == s);
+                        if (zoneProperties != null) q = q.Where(c => c.PropertyId != null && zoneProperties.Contains(c.PropertyId.Value));
                         if (!string.IsNullOrEmpty(r.Status)) q = q.Where(c => c.Status == r.Status);
                         foreach (var c in await q.Take(MaxRows + 1).ToListAsync())
-                            rows.Add(new() { ["kind"] = "Client complaint", ["id"] = c.Id.ToString(), ["date"] = T(c.CreatedAt), ["_sort"] = c.CreatedAt.ToString("o"), ["client"] = c.ClientUserId, ["site"] = SN(c.SiteId), ["zone"] = ZN(c.SiteId), ["property"] = PN(c.SiteId), ["subject"] = c.Subject, ["detail"] = c.Description, ["status"] = c.Status, ["_status"] = c.Status, ["_kind"] = "Client complaint" });
+                            rows.Add(new() { ["kind"] = "Client complaint", ["id"] = c.Id.ToString(), ["date"] = T(c.CreatedAt), ["_sort"] = c.CreatedAt.ToString("o"), ["client"] = c.ClientUserId, ["property"] = SN(c.PropertyId), ["zone"] = ZN(c.PropertyId), ["subject"] = c.Subject, ["detail"] = c.Description, ["status"] = c.Status, ["_status"] = c.Status, ["_kind"] = "Client complaint" });
                     }
-                    if (Want("Site change"))
+                    if (Want("Property change"))
                     {
-                        var q = db.SiteChangeRequests.AsNoTracking().Where(x => org == null || x.OrganizationId == org);
+                        var q = db.PropertyChangeRequests.AsNoTracking().Where(x => org == null || x.OrganizationId == org);
                         if (fromUtc is DateTime f) q = q.Where(x => x.CreatedAt >= f);
                         if (toUtc is DateTime t) q = q.Where(x => x.CreatedAt < t);
-                        if (siteId is int s) q = q.Where(x => x.FromSiteId == s || x.ToSiteId == s);
-                        if (zoneSites != null) q = q.Where(x => (x.FromSiteId != null && zoneSites.Contains(x.FromSiteId.Value)) || (x.ToSiteId != null && zoneSites.Contains(x.ToSiteId.Value)));
+                        if (propertyId is int s) q = q.Where(x => x.FromPropertyId == s || x.ToPropertyId == s);
+                        if (zoneProperties != null) q = q.Where(x => (x.FromPropertyId != null && zoneProperties.Contains(x.FromPropertyId.Value)) || (x.ToPropertyId != null && zoneProperties.Contains(x.ToPropertyId.Value)));
                         if (!string.IsNullOrEmpty(r.Status)) q = q.Where(x => x.Status == r.Status);
                         foreach (var x in await q.Take(MaxRows + 1).ToListAsync())
-                            rows.Add(new() { ["kind"] = "Site change", ["id"] = x.Id.ToString(), ["date"] = T(x.CreatedAt), ["_sort"] = x.CreatedAt.ToString("o"), ["client"] = x.ClientUserId, ["site"] = SN(x.FromSiteId) + (x.ToSiteId != null ? " -> " + SN(x.ToSiteId) : ""), ["zone"] = ZN(x.FromSiteId), ["property"] = PN(x.FromSiteId), ["subject"] = "Site change", ["detail"] = x.Reason, ["status"] = x.Status, ["reviewedBy"] = x.ReviewedBy ?? "", ["reviewedAt"] = T(x.ReviewedAt), ["reviewNote"] = x.ReviewNote ?? "", ["_status"] = x.Status, ["_kind"] = "Site change" });
+                            rows.Add(new() { ["kind"] = "Property change", ["id"] = x.Id.ToString(), ["date"] = T(x.CreatedAt), ["_sort"] = x.CreatedAt.ToString("o"), ["client"] = x.ClientUserId, ["property"] = SN(x.FromPropertyId) + (x.ToPropertyId != null ? " -> " + SN(x.ToPropertyId) : ""), ["zone"] = ZN(x.FromPropertyId), ["subject"] = "Property change", ["detail"] = x.Reason, ["status"] = x.Status, ["reviewedBy"] = x.ReviewedBy ?? "", ["reviewedAt"] = T(x.ReviewedAt), ["reviewNote"] = x.ReviewNote ?? "", ["_status"] = x.Status, ["_kind"] = "Property change" });
                     }
                     if (Want("Guard requirement"))
                     {
                         var q = db.GuardRequirementRequests.AsNoTracking().AsQueryable();
                         if (fromUtc is DateTime f) q = q.Where(x => x.CreatedAt >= f);
                         if (toUtc is DateTime t) q = q.Where(x => x.CreatedAt < t);
-                        if (siteId is int s) q = q.Where(x => x.SiteId == s);
-                        if (zoneSites != null) q = q.Where(x => x.SiteId != null && zoneSites.Contains(x.SiteId.Value));
+                        if (propertyId is int s) q = q.Where(x => x.PropertyId == s);
+                        if (zoneProperties != null) q = q.Where(x => x.PropertyId != null && zoneProperties.Contains(x.PropertyId.Value));
                         if (!string.IsNullOrEmpty(r.Status)) q = q.Where(x => x.Status == r.Status);
                         foreach (var x in await q.Take(MaxRows + 1).ToListAsync())
-                            rows.Add(new() { ["kind"] = "Guard requirement", ["id"] = x.Id.ToString(), ["date"] = T(x.CreatedAt), ["_sort"] = x.CreatedAt.ToString("o"), ["client"] = x.ClientUserId, ["site"] = SN(x.SiteId), ["zone"] = ZN(x.SiteId), ["property"] = PN(x.SiteId), ["subject"] = $"{x.DayGuards} day / {x.NightGuards} night guard(s)" + (x.PreviousDayGuards != null ? $" (was {x.PreviousDayGuards}/{x.PreviousNightGuards})" : "") + $" [{x.Source}]", ["detail"] = x.Reason ?? "", ["status"] = x.Status, ["reviewedBy"] = x.ReviewedBy ?? "", ["reviewedAt"] = T(x.ReviewedAt), ["reviewNote"] = x.ReviewNote ?? "", ["_status"] = x.Status, ["_kind"] = "Guard requirement" });
+                            rows.Add(new() { ["kind"] = "Guard requirement", ["id"] = x.Id.ToString(), ["date"] = T(x.CreatedAt), ["_sort"] = x.CreatedAt.ToString("o"), ["client"] = x.ClientUserId, ["property"] = SN(x.PropertyId), ["zone"] = ZN(x.PropertyId), ["subject"] = $"{x.DayGuards} day / {x.NightGuards} night guard(s)" + (x.PreviousDayGuards != null ? $" (was {x.PreviousDayGuards}/{x.PreviousNightGuards})" : "") + $" [{x.Source}]", ["detail"] = x.Reason ?? "", ["status"] = x.Status, ["reviewedBy"] = x.ReviewedBy ?? "", ["reviewedAt"] = T(x.ReviewedAt), ["reviewNote"] = x.ReviewNote ?? "", ["_status"] = x.Status, ["_kind"] = "Guard requirement" });
                     }
                     rows = rows.OrderByDescending(x => x.GetValueOrDefault("_sort") ?? "").ToList();
                     break;
@@ -421,7 +407,7 @@ namespace Security_firm_project.Services
                 case "patrols":
                 {
                     var pq = db.PatrolRounds.AsNoTracking().Where(p => org == null || p.OrganizationId == org)
-                        .Where(p => scopeIds.Contains(p.SiteId));
+                        .Where(p => scopeIds.Contains(p.PropertyId));
                     if (fromUtc is DateTime pf) pq = pq.Where(p => (p.ScheduledFor ?? p.StartedAt ?? p.DueAt) >= pf);
                     if (toUtc is DateTime pt) pq = pq.Where(p => (p.ScheduledFor ?? p.StartedAt ?? p.DueAt) < pt);
                     if (!string.IsNullOrEmpty(r.Guard)) pq = pq.Where(p => p.GuardId == r.Guard);
@@ -448,7 +434,7 @@ namespace Security_firm_project.Services
                         rows.Add(new()
                         {
                             ["id"] = p.Id.ToString(), ["scheduled"] = T(p.ScheduledFor ?? p.StartedAt ?? p.DueAt),
-                            ["site"] = SN(p.SiteId), ["property"] = PN(p.SiteId), ["zone"] = ZN(p.SiteId), ["region"] = RN(p.SiteId),
+                            ["property"] = SN(p.PropertyId), ["zone"] = ZN(p.PropertyId), ["region"] = RN(p.PropertyId),
                             ["route"] = route, ["guard"] = p.GuardId ?? "", ["shift"] = p.Shift ?? "", ["status"] = p.Status,
                             ["started"] = T(p.StartedAt), ["due"] = T(p.DueAt), ["finished"] = T(p.FinishedAt),
                             ["late"] = late ? "Yes" : "No", ["points"] = p.TotalPoints.ToString(), ["done"] = p.DonePoints.ToString(),
@@ -470,34 +456,34 @@ namespace Security_firm_project.Services
                         r.Notes.Add($"Coverage is limited to {MaxCoverageDays} days; showing {d0:yyyy-MM-dd} to {d1:yyyy-MM-dd}.");
                     }
                     var asg = await db.ShiftAssignments.AsNoTracking()
-                        .Where(a => (org == null || a.OrganizationId == org) && a.Date >= d0 && a.Date <= d1 && scopeIds.Contains(a.SiteId))
-                        .Select(a => new { a.SiteId, a.Date, a.ShiftName, a.StartTime, a.GuardUserId }).ToListAsync();
+                        .Where(a => (org == null || a.OrganizationId == org) && a.Date >= d0 && a.Date <= d1 && scopeIds.Contains(a.PropertyId))
+                        .Select(a => new { a.PropertyId, a.Date, a.ShiftName, a.StartTime, a.GuardUserId }).ToListAsync();
                     static bool IsNight(string? name, TimeSpan start) =>
                         OpsSupport.IsNightShift(name) || start.Hours >= 17 || start.Hours < 5;
-                    var asgCount = asg.GroupBy(a => (a.SiteId, a.Date.Date, Night: IsNight(a.ShiftName, a.StartTime)))
+                    var asgCount = asg.GroupBy(a => (a.PropertyId, a.Date.Date, Night: IsNight(a.ShiftName, a.StartTime)))
                         .ToDictionary(g => g.Key, g => g.Select(a => a.GuardUserId).Distinct().Count());
                     // Check-ins: EAT date of check-in; night check-ins before noon count toward the previous day's night.
                     var aFrom = d0.AddHours(-3);
                     var aTo = d1.AddDays(2).AddHours(-3);
                     var att = await db.Attendance.AsNoTracking()
-                        .Where(a => a.SiteId != null && scopeIds.Contains(a.SiteId.Value) && a.Timestamp >= aFrom && a.Timestamp < aTo)
-                        .Select(a => new { SiteId = a.SiteId!.Value, a.Timestamp, a.Shift, a.GuardId }).ToListAsync();
+                        .Where(a => a.PropertyId != null && scopeIds.Contains(a.PropertyId.Value) && a.Timestamp >= aFrom && a.Timestamp < aTo)
+                        .Select(a => new { PropertyId = a.PropertyId!.Value, a.Timestamp, a.Shift, a.GuardId }).ToListAsync();
                     var inCount = att.Select(a =>
                         {
                             var eat = a.Timestamp.AddHours(3);
                             var night = OpsSupport.IsNightShift(a.Shift);
                             var day = night && eat.Hour < 12 ? eat.Date.AddDays(-1) : eat.Date;
-                            return new { a.SiteId, Day = day, Night = night, Guard = (a.GuardId ?? "").Trim().ToLowerInvariant() };
+                            return new { a.PropertyId, Day = day, Night = night, Guard = (a.GuardId ?? "").Trim().ToLowerInvariant() };
                         })
                         .Where(a => a.Day >= d0 && a.Day <= d1)
-                        .GroupBy(a => (a.SiteId, a.Day, a.Night))
+                        .GroupBy(a => (a.PropertyId, a.Day, a.Night))
                         .ToDictionary(g => g.Key, g => g.Select(a => a.Guard).Distinct().Count());
                     for (var day = d1; day >= d0; day = day.AddDays(-1))
-                        foreach (var site in scopeSites)
+                        foreach (var property in scopeProperties)
                         {
-                            int A(bool n) => asgCount.TryGetValue((site.Id, day, n), out var c) ? c : 0;
-                            int I(bool n) => inCount.TryGetValue((site.Id, day, n), out var c) ? c : 0;
-                            int dr = site.DayGuardsRequired, nr = site.NightGuardsRequired;
+                            int A(bool n) => asgCount.TryGetValue((property.Id, day, n), out var c) ? c : 0;
+                            int I(bool n) => inCount.TryGetValue((property.Id, day, n), out var c) ? c : 0;
+                            int dr = property.DayGuardsRequired, nr = property.NightGuardsRequired;
                             int da = A(false), na = A(true), di = I(false), ni = I(true);
                             string st;
                             if (dr + nr <= 0) st = "No requirement";
@@ -508,7 +494,7 @@ namespace Security_firm_project.Services
                             if (!string.IsNullOrEmpty(r.Status) && r.Status != st) continue;
                             rows.Add(new()
                             {
-                                ["date"] = day.ToString("yyyy-MM-dd"), ["site"] = site.Name, ["property"] = PN(site.Id), ["zone"] = ZN(site.Id), ["region"] = RN(site.Id),
+                                ["date"] = day.ToString("yyyy-MM-dd"), ["property"] = property.Name, ["zone"] = ZN(property.Id), ["region"] = RN(property.Id),
                                 ["dayReq"] = dr.ToString(), ["dayAsg"] = da.ToString(), ["dayIn"] = di.ToString(),
                                 ["nightReq"] = nr.ToString(), ["nightAsg"] = na.ToString(), ["nightIn"] = ni.ToString(),
                                 ["gap"] = (Math.Max(0, dr - di) + Math.Max(0, nr - ni)).ToString(), ["status"] = st, ["_status"] = st,
@@ -520,22 +506,22 @@ namespace Security_firm_project.Services
                 case "inspections":
                 {
                     var iq = db.Supervisorvisits.AsNoTracking()
-                        .Where(v => v.SiteId != null && v.Site != null && (org == null || v.Site.OrganizationId == org) && scopeIds.Contains(v.SiteId.Value));
+                        .Where(v => v.PropertyId != null && v.Property != null && (org == null || v.Property.OrganizationId == org) && scopeIds.Contains(v.PropertyId.Value));
                     if (fromUtc is DateTime vf) iq = iq.Where(v => v.VisitTime >= vf);
                     if (toUtc is DateTime vt) iq = iq.Where(v => v.VisitTime < vt);
                     if (!string.IsNullOrEmpty(r.Guard)) iq = iq.Where(v => v.SupervisorId == r.Guard);
-                    if (r.Status == "Satisfactory") iq = iq.Where(v => v.IsSiteSatisfactory);
-                    else if (r.Status == "Unsatisfactory") iq = iq.Where(v => !v.IsSiteSatisfactory);
+                    if (r.Status == "Satisfactory") iq = iq.Where(v => v.IsPropertySatisfactory);
+                    else if (r.Status == "Unsatisfactory") iq = iq.Where(v => !v.IsPropertySatisfactory);
                     foreach (var v in await iq.OrderByDescending(v => v.VisitTime).Take(MaxRows + 1).ToListAsync())
                         rows.Add(new()
                         {
                             ["id"] = v.Id.ToString(), ["date"] = T(v.VisitTime), ["supervisor"] = v.SupervisorId ?? "",
-                            ["site"] = SN(v.SiteId), ["property"] = PN(v.SiteId), ["zone"] = ZN(v.SiteId), ["region"] = RN(v.SiteId),
-                            ["guards"] = v.GuardsOnDuty.ToString(), ["satisfactory"] = v.IsSiteSatisfactory ? "Yes" : "No",
-                            ["remarks"] = v.Remarks ?? "", ["_status"] = v.IsSiteSatisfactory ? "Satisfactory" : "Unsatisfactory"
+                            ["property"] = SN(v.PropertyId), ["zone"] = ZN(v.PropertyId), ["region"] = RN(v.PropertyId),
+                            ["guards"] = v.GuardsOnDuty.ToString(), ["satisfactory"] = v.IsPropertySatisfactory ? "Yes" : "No",
+                            ["remarks"] = v.Remarks ?? "", ["_status"] = v.IsPropertySatisfactory ? "Satisfactory" : "Unsatisfactory"
                         });
-                    var notInsp = await OpsInspectionsController.SitesNotInspectedAsync(db, org ?? -1, r.Days);
-                    extra.Add(($"Sites not inspected in {r.Days} days: {notInsp.Count(x => scopeIds.Contains(x.Site.Id))}", -1));
+                    var notInsp = await OpsInspectionsController.PropertiesNotInspectedAsync(db, org ?? -1, r.Days);
+                    extra.Add(($"Properties not inspected in {r.Days} days: {notInsp.Count(x => scopeIds.Contains(x.Property.Id))}", -1));
                     break;
                 }
                 case "notinspected":
@@ -544,15 +530,15 @@ namespace Security_firm_project.Services
                         .Where(u => u.Role == "Supervisor").Select(u => new { u.Id, u.Username, u.Email }).ToListAsync();
                     var supById = sup.ToDictionary(u => u.Id, u => u.Username ?? u.Email ?? "");
                     var nowUtc = DateTime.UtcNow;
-                    foreach (var x in await OpsInspectionsController.SitesNotInspectedAsync(db, org ?? -1, r.Days))
+                    foreach (var x in await OpsInspectionsController.PropertiesNotInspectedAsync(db, org ?? -1, r.Days))
                     {
-                        if (!scopeIds.Contains(x.Site.Id)) continue;
+                        if (!scopeIds.Contains(x.Property.Id)) continue;
                         var st = x.LastVisitUtc == null ? "Never inspected" : "Overdue";
                         if (!string.IsNullOrEmpty(r.Status) && r.Status != st) continue;
                         rows.Add(new()
                         {
-                            ["site"] = x.Site.Name, ["property"] = PN(x.Site.Id), ["zone"] = ZN(x.Site.Id), ["region"] = RN(x.Site.Id),
-                            ["supervisor"] = x.Site.SupervisorUserId is int sid2 && supById.TryGetValue(sid2, out var sn2) ? sn2 : "",
+                            ["property"] = x.Property.Name, ["zone"] = ZN(x.Property.Id), ["region"] = RN(x.Property.Id),
+                            ["supervisor"] = x.Property.SupervisorUserId is int sid2 && supById.TryGetValue(sid2, out var sn2) ? sn2 : "",
                             ["lastVisit"] = T(x.LastVisitUtc), ["daysSince"] = x.LastVisitUtc is DateTime lv ? ((int)(nowUtc - lv).TotalDays).ToString() : "",
                             ["status"] = st, ["_status"] = st
                         });
@@ -562,7 +548,7 @@ namespace Security_firm_project.Services
                 case "clientcomplaints":
                 {
                     var cq = db.ClientComplaints.AsNoTracking()
-                        .Where(c => c.SiteId != null && c.Site != null && (org == null || c.Site.OrganizationId == org) && scopeIds.Contains(c.SiteId.Value));
+                        .Where(c => c.PropertyId != null && c.Property != null && (org == null || c.Property.OrganizationId == org) && scopeIds.Contains(c.PropertyId.Value));
                     if (fromUtc is DateTime cf) cq = cq.Where(c => c.CreatedAt >= cf);
                     if (toUtc is DateTime ct) cq = cq.Where(c => c.CreatedAt < ct);
                     if (!string.IsNullOrEmpty(r.Status)) cq = cq.Where(c => c.Status == r.Status);
@@ -590,7 +576,7 @@ namespace Security_firm_project.Services
                         rows.Add(new()
                         {
                             ["id"] = c.Id.ToString(), ["date"] = T(c.CreatedAt), ["client"] = c.ClientUserId ?? "",
-                            ["site"] = SN(c.SiteId), ["property"] = PN(c.SiteId), ["zone"] = ZN(c.SiteId), ["region"] = RN(c.SiteId),
+                            ["property"] = SN(c.PropertyId), ["zone"] = ZN(c.PropertyId), ["region"] = RN(c.PropertyId),
                             ["subject"] = c.Subject ?? "", ["detail"] = c.Description ?? "", ["status"] = c.Status ?? "",
                             ["lastChange"] = T(last?.Timestamp), ["lastBy"] = last?.Actor ?? "", ["historyCount"] = h.Count.ToString(),
                             ["history"] = string.Join(" | ", h.Select(a => $"{T(a.Timestamp)} {a.Actor}: {a.Action} {Clean(a.Detail)}".Trim())),
@@ -675,12 +661,12 @@ namespace Security_firm_project.Services
                     r.Summary.Add(($"Guard-shifts required: {req}", -1));
                     r.Summary.Add(($"Assigned: {asg} ({Pct(asg, req)})", -1));
                     r.Summary.Add(($"Checked in: {cin} ({Pct(cin, req)})", -1));
-                    B("Check-in gap by site (guard-shifts)", rows.Select(x => (x.GetValueOrDefault("site") ?? "", Int(x, "gap"))));
+                    B("Check-in gap by property (guard-shifts)", rows.Select(x => (x.GetValueOrDefault("property") ?? "", Int(x, "gap"))));
                     break;
                 }
                 case "inspections":
                     B("By supervisor", K("supervisor"));
-                    B("Unsatisfactory by site", rows.Where(x => x.GetValueOrDefault("_status") == "Unsatisfactory").Select(x => (x.GetValueOrDefault("site") ?? "", 1)));
+                    B("Unsatisfactory by property", rows.Where(x => x.GetValueOrDefault("_status") == "Unsatisfactory").Select(x => (x.GetValueOrDefault("property") ?? "", 1)));
                     break;
                 case "incidents":
                     B("By category", K("category"));
@@ -690,7 +676,6 @@ namespace Security_firm_project.Services
                     break;
             }
             if (Has("property")) B("By property", K("property", "(No property)"));
-            if (Has("site") && r.Type != "coverage") B("By site", K("site"));
         }
 
 

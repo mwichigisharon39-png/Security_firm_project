@@ -1,0 +1,60 @@
+@page
+@model Security_firm_project.Pages.Handovers.ChecklistModel
+@{
+    ViewData["Title"] = "Handover checklists";
+}
+<style>
+    .ho-text { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+    a.list-group-item { white-space: normal; overflow-wrap: anywhere; }
+</style>
+<h1 class="h4 mb-1"><i class="bi bi-list-check me-2"></i>Handover checklists</h1>
+<p class="small text-secondary">Keys and equipment the guards check at every handover (Present / Missing / Damaged). One item per line; add "x2" for a count. A property without its own list uses the company default.</p>
+@if (!string.IsNullOrEmpty(Model.StatusMessage)) { <div class="alert alert-success py-2 small">@Model.StatusMessage</div> }
+<div class="row g-3">
+    <div class="col-md-4">
+        <div class="list-group">
+            <a class="list-group-item list-group-item-action @(Model.PropertyId == null ? "active" : "")" href="/Handovers/Checklist">Company default</a>
+            @foreach (var s in Model.Properties)
+            {
+                <a class="list-group-item list-group-item-action d-flex flex-wrap @(Model.PropertyId == s.Id ? "active" : "")" href="/Handovers/Checklist?propertyId=@s.Id">
+                    <span class="me-auto" style="min-width:0">@s.Name</span><span class="small">@(Model.PropertyCounts.TryGetValue(s.Id, out var c) ? c + " items" : "default")</span></a>
+            }
+        </div>
+    </div>
+    <div class="col-md-8">
+        <form method="post" class="card"><div class="card-body">
+            <input type="hidden" name="propertyId" value="@Model.PropertyId" />
+            <input type="hidden" name="postId" value="@Model.PostId" />
+            <h2 class="h6">@(Model.Post != null ? Model.Post.Name + " (post)" : Model.Property?.Name ?? "Company default")</h2>
+            @if (Model.Property != null && Model.Posts.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-1 mb-2">
+                    <a class="btn btn-sm @(Model.Post == null ? "btn-primary" : "btn-outline-primary")" href="/Handovers/Checklist?propertyId=@Model.PropertyId">Whole property</a>
+                    @foreach (var p in Model.Posts)
+                    {
+                        <a class="btn btn-sm @(Model.Post?.Id == p.Id ? "btn-primary" : "btn-outline-primary")" href="/Handovers/Checklist?propertyId=@Model.PropertyId&amp;postId=@p.Id">@p.Name <span class="small">(@(Model.PostCounts.TryGetValue(p.Id, out var pc) ? pc + " items" : "property list"))</span></a>
+                    }
+                </div>
+            }
+            @if (Model.Post != null && Model.UsingDefault)
+            {
+                <p class="small text-secondary mb-1">This post uses the property list now (post list, then property list, then company default):</p>
+                <pre class="small border rounded p-2 mb-2 ho-text">@Model.PostFallbackText</pre>
+                <p class="small text-secondary">Type a list below to give this post its own equipment list.</p>
+            }
+            else if (Model.Property != null && Model.Post == null && Model.UsingDefault)
+            {
+                <p class="small text-secondary mb-1">Uses the company default now:</p>
+                <pre class="small border rounded p-2 mb-2 ho-text">@Model.DefaultText</pre>
+                <p class="small text-secondary">Type a list below to give this property its own checklist.</p>
+            }
+            <textarea class="form-control font-monospace ho-text" name="ItemsText" rows="10" placeholder="Gate keys x2&#10;Radio&#10;Torch&#10;OB book">@Model.ItemsText</textarea>
+            <div class="mt-2 d-flex gap-2">
+                <button class="btn btn-primary" type="submit">Save</button>
+                <a class="btn btn-outline-secondary" href="/Handovers">Back to handovers</a>
+            </div>
+            @if (Model.Post != null) { <div class="small text-secondary mt-2">Clear the box and save to go back to the property list.</div> }
+            else if (Model.Property != null) { <div class="small text-secondary mt-2">Clear the box and save to go back to the company default.</div> }
+        </div></form>
+    </div>
+</div>

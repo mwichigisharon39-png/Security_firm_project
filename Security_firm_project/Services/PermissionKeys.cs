@@ -6,7 +6,7 @@ namespace Security_firm_project.Services
     public static class PermissionKeys
     {
         public const string UsersCreate = "users.create";
-        public const string SitesManage = "sites.manage";
+        public const string PropertiesManage = "properties.manage";
         public const string RosterAssign = "roster.assign";
         public const string PatrolConfigure = "patrol.configure";
         public const string ReportsView = "reports.view";
@@ -17,14 +17,14 @@ namespace Security_firm_project.Services
 
         public static readonly string[] All =
         {
-            UsersCreate, SitesManage, RosterAssign, PatrolConfigure,
+            UsersCreate, PropertiesManage, RosterAssign, PatrolConfigure,
             ReportsView, ObView, ObCreate, ClientsManage, SettingsManage
         };
 
         public static readonly (string Key, string Label, string Group)[] Catalog =
         {
             (UsersCreate, "Create users", "People"),
-            (SitesManage, "Manage sites, regions and zones", "Operations"),
+            (PropertiesManage, "Manage properties, regions and zones", "Operations"),
             (RosterAssign, "Assign the shift roster", "Operations"),
             (PatrolConfigure, "Configure patrols", "Operations"),
             (ReportsView, "View reports and attendance", "Reports"),
@@ -46,7 +46,7 @@ namespace Security_firm_project.Services
         /// </summary>
         public static IReadOnlyList<string> OverridableKeysFor(string? roleName) => (roleName ?? "") switch
         {
-            "Supervisor" => new[] { UsersCreate, SitesManage, RosterAssign, PatrolConfigure, ObView, ObCreate },
+            "Supervisor" => new[] { UsersCreate, PropertiesManage, RosterAssign, PatrolConfigure, ObView, ObCreate },
             "Guard" => new[] { ObView, ObCreate },
             "Office" => All,
             _ => Array.Empty<string>()
@@ -55,8 +55,8 @@ namespace Security_firm_project.Services
         /// <summary>Friendlier labels for the supervisor / guard wizard and the per-user access screen.</summary>
         public static string UserLabel(string? roleName, string key) => (roleName, key) switch
         {
-            ("Supervisor", UsersCreate) => "Create guards on headed sites",
-            ("Supervisor", SitesManage) => "Manage headed sites",
+            ("Supervisor", UsersCreate) => "Create guards on headed properties",
+            ("Supervisor", PropertiesManage) => "Manage headed properties",
             ("Supervisor", RosterAssign) => "Assign shifts (roster)",
             ("Supervisor", PatrolConfigure) => "Manage patrol routes and rounds",
             ("Supervisor", ObView) => "View digital OB and incidents",

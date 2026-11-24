@@ -1,0 +1,14 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@* GET property switcher for pages scoped to one property (Checkpoints, Patrol routes). *@
+@if (Model.Properties.Count > 1)
+{
+    <form method="get" class="ops-filters mb-3">
+        <label class="small ops-muted me-2" for="pa-site">Property</label>
+        <select id="pa-site" name="propertyId" class="form-select form-select-sm d-inline-block w-auto" onchange="this.form.submit()">
+            @foreach (var s in Model.Properties)
+            {
+                <option value="@s.Id" selected="@(Model.Property?.Id == s.Id)">@s.Name</option>
+            }
+        </select>
+    </form>
+}

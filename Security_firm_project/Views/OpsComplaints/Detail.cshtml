@@ -10,7 +10,7 @@
 }
 <p class="mb-1"><a href="/Ops/Complaints" class="ops-muted">&larr; All complaints</a></p>
 <h1>Complaint C-@c.Id</h1>
-<p class="ops-sub">Client complaint at @(c.Site?.Name ?? "site") · received @PatrolService.Eat(c.CreatedAt, "dd MMM yyyy HH:mm") EAT</p>
+<p class="ops-sub">Client complaint at @(c.Property?.Name ?? "property") · received @PatrolService.Eat(c.CreatedAt, "dd MMM yyyy HH:mm") EAT</p>
 
 <div class="ops-grid-2">
     <div class="ops-card">
@@ -18,25 +18,33 @@
         <p><strong>Status:</strong> <span class="ops-badge @Badge(c.Status)">@c.Status</span></p>
         <p><strong>Subject:</strong> @c.Subject</p>
         <p style="white-space:pre-wrap;">@c.Description</p>
-        @if (!string.IsNullOrWhiteSpace(c.SiteChangeReason))
+        @if (!string.IsNullOrWhiteSpace(c.PropertyChangeReason))
         {
-            <p><strong>Site change reason:</strong> @c.SiteChangeReason</p>
+            <p><strong>Property change reason:</strong> @c.PropertyChangeReason</p>
         }
         <hr />
-        <h2>Site &amp; client</h2>
+        <h2>Property &amp; client</h2>
         <table class="ops-table">
             <tbody>
-                <tr><th style="width:9rem;">Site</th><td>@(c.Site?.Name ?? "—") <div class="ops-muted" style="font-size:.75rem;">@c.Site?.Address</div></td></tr>
-                <tr><th>Property</th><td>@if (c.Site?.Property != null) { <a href="/Ops/Properties/@c.Site.Property.Id">@c.Site.Property.Name</a> } else { <span class="ops-muted">Not linked to a property</span> }</td></tr>
-                <tr><th>Region / zone</th><td>@(c.Site?.Zone?.Region?.Name ?? "—") / @(c.Site?.Zone?.Name ?? "—")</td></tr>
+                <tr><th style="width:9rem;">Property</th><td>
+                    @if (c.Property != null) { <a href="/Ops/Properties/@c.Property.Id">@c.Property.Name</a> } else { <span class="ops-muted">Not linked to a property</span> }
+                    @{
+                        var locBits = new List<string>();
+                        if (!string.IsNullOrWhiteSpace(c.Property?.Address)) locBits.Add(c.Property.Address.Trim());
+                        var pinText = ObPropertyLocation.Pin(c.Property);
+                        if (pinText != null) locBits.Add(pinText);
+                    }
+                    @if (locBits.Count > 0) { <div class="ops-muted" style="font-size:.75rem;">Reporting from @string.Join(" · ", locBits)</div> }
+                </td></tr>
+                <tr><th>Region / zone</th><td>@(ObPropertyLocation.Area(c.Property) ?? "—")</td></tr>
                 <tr><th>Client login</th><td>@c.ClientUserId</td></tr>
                 @if (Model.Client != null)
                 {
                     <tr><th>Client account</th><td>@(Model.Client.Username ?? Model.Client.Email) <div class="ops-muted" style="font-size:.75rem;">@Model.Client.Email · @Model.Client.PhoneNumber</div></td></tr>
                 }
-                @if (c.Site?.Property != null && (c.Site.Property.ContactName != null || c.Site.Property.ContactPhone != null || c.Site.Property.ContactEmail != null))
+                @if (c.Property != null && (c.Property.ContactName != null || c.Property.ContactPhone != null || c.Property.ContactEmail != null))
                 {
-                    <tr><th>Property contact</th><td>@c.Site.Property.ContactName <div class="ops-muted" style="font-size:.75rem;">@c.Site.Property.ContactPhone · @c.Site.Property.ContactEmail</div></td></tr>
+                    <tr><th>Property contact</th><td>@c.Property.ContactName <div class="ops-muted" style="font-size:.75rem;">@c.Property.ContactPhone · @c.Property.ContactEmail</div></td></tr>
                 }
             </tbody>
         </table>

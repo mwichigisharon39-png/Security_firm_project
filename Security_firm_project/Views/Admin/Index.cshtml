@@ -1,7 +1,7 @@
 @model List<Security_firm_project.Controllers.AdminController.GuardViewModel>
 @{
     ViewData["Title"] = "Admin - Guards";
-    var sites = ViewBag.AvailableSites as List<Security_firm_project.Models.Site> ?? new();
+    var properties = ViewBag.AvailableProperties as List<Security_firm_project.Models.Property> ?? new();
     var orgId = ViewBag.CurrentOrgId as int? ?? -1;
 }
 
@@ -41,7 +41,7 @@
                             <th>Username</th>
                             <th>Work ID</th>
                             <th>Phone</th>
-                            <th>Assigned site</th>
+                            <th>Assigned property</th>
                             <th class="text-end">Actions</th>
                         </tr>
                     </thead>
@@ -53,10 +53,10 @@
                                 <td class="fw-semibold">@(string.IsNullOrEmpty(guard.Username) ? guard.Id : guard.Username)</td>
                                 <td>@if (string.IsNullOrEmpty(guard.WorkId)) { <span class="text-muted">&mdash;</span> } else { <span class="badge bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle">@guard.WorkId</span> }</td>
                                 <td>@if (string.IsNullOrEmpty(guard.PhoneNumber)) { <span class="text-muted">—</span> } else { @guard.PhoneNumber }</td>
-                                <td>@(string.IsNullOrEmpty(guard.AssignedSite) ? "—" : guard.AssignedSite)</td>
+                                <td>@if (string.IsNullOrEmpty(guard.AssignedProperty)) { <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Unallocated</span> } else { @guard.AssignedProperty }</td>
                                 <td class="text-end text-nowrap">
                                     <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#viewDetailsModal-@safeId"><i class="bi bi-eye me-1"></i>View</button>
-                                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#assignSiteModal-@safeId"><i class="bi bi-pencil me-1"></i>Edit</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#assignPropertyModal-@safeId"><i class="bi bi-pencil me-1"></i>Edit</button>
                                 </td>
                             </tr>
                         }
@@ -95,8 +95,8 @@
                             <dd class="col-sm-8">@(string.IsNullOrEmpty(guard.Role) ? "Guard" : guard.Role)</dd>
                             <dt class="col-sm-4">Region</dt>
                             <dd class="col-sm-8">@(string.IsNullOrEmpty(guard.Region) ? "—" : guard.Region)</dd>
-                            <dt class="col-sm-4">Assigned Site</dt>
-                            <dd class="col-sm-8">@(string.IsNullOrEmpty(guard.AssignedSite) ? "—" : guard.AssignedSite)</dd>
+                            <dt class="col-sm-4">Assigned Property</dt>
+                            <dd class="col-sm-8">@(string.IsNullOrEmpty(guard.AssignedProperty) ? "—" : guard.AssignedProperty)</dd>
                             <dt class="col-sm-4">Live Location</dt>
                             <dd class="col-sm-8">
                                 @if (guard.HasGps)
@@ -109,7 +109,7 @@
                                         <a href="@guard.GoogleMapsUrl" target="_blank" class="btn btn-sm btn-outline-info py-0 px-2 d-inline-flex align-items-center gap-1" style="font-size:0.75rem;">
                                             <i class="bi bi-geo-alt-fill text-danger"></i> Google Maps
                                         </a>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.75rem;" onclick="openGoogleMapsModal('@guard.EffectiveLat', '@guard.EffectiveLng', '@guard.Id', '@(guard.AssignedSite ?? "Deployment Site")')">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:0.75rem;" onclick="openGoogleMapsModal('@guard.EffectiveLat', '@guard.EffectiveLng', '@guard.Id', '@(guard.AssignedProperty ?? "Deployment Property")')">
                                             <i class="bi bi-map me-1"></i>Preview
                                         </button>
                                     </div>
@@ -131,14 +131,14 @@
             </div>
         </div>
 
-        <div class="modal fade" id="assignSiteModal-@safeId" tabindex="-1" aria-hidden="true">
+        <div class="modal fade" id="assignPropertyModal-@safeId" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
                     <div class="modal-header">
                         <h5 class="modal-title">Edit @(string.IsNullOrEmpty(guard.Username) ? guard.Id : guard.Username)</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <form method="post" asp-action="AssignSite" asp-controller="Admin">
+                    <form method="post" asp-action="AssignProperty" asp-controller="Admin">
                         @Html.AntiForgeryToken()
                         <div class="modal-body">
                             <input type="hidden" name="guardId" value="@guard.Id" />
@@ -148,12 +148,12 @@
                                 <div class="form-text">Changing the Work ID does not change the login username (<strong>@(string.IsNullOrEmpty(guard.Username) ? guard.Id : guard.Username)</strong>).</div>
                             </div>
                             <div class="mb-3">
-                                <label class="form-label">Assigned site</label>
-                                <select name="siteId" class="form-select" required>
-                                    <option value="">-- Select site --</option>
-                                    @foreach (var s in sites)
+                                <label class="form-label">Allocate to property</label>
+                                <select name="propertyId" class="form-select">
+                                    <option value="0" selected="@(guard.AssignedPropertyId == null)">-- Unallocated --</option>
+                                    @foreach (var s in properties)
                                     {
-                                        if (string.Equals(s.Name, guard.AssignedSite, StringComparison.OrdinalIgnoreCase)) { <option value="@s.Id" selected>@s.Name</option> } else { <option value="@s.Id">@s.Name</option> }
+                                        <option value="@s.Id" selected="@(guard.AssignedPropertyId == s.Id)">@s.Name</option>
                                     }
                                 </select>
                             </div>
@@ -221,9 +221,9 @@
 </div>
 
 <script>
-    function openGoogleMapsModal(lat, lng, guardId, site) {
+    function openGoogleMapsModal(lat, lng, guardId, property) {
         const url = `https://maps.google.com/maps?q=${lat},${lng}&output=embed`;
-        document.getElementById('mapsModalTitle').textContent = `${guardId} — ${site}`;
+        document.getElementById('mapsModalTitle').textContent = `${guardId} — ${property}`;
         document.getElementById('mapsModalFrame').src = url;
         document.getElementById('mapsModalOpenLink').href = `https://www.google.com/maps?q=${lat},${lng}`;
         new bootstrap.Modal(document.getElementById('mapsPreviewModal')).show();

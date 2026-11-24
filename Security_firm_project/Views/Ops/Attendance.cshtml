@@ -2,13 +2,15 @@
 @{
     Layout = "_OpsLayout";
     ViewData["Title"] = "Attendance";
-    var sites = ViewBag.Sites as List<Site> ?? new();
+    var properties = ViewBag.Properties as List<Property> ?? new();
     DateTime? from = ViewBag.From as DateTime?;
     DateTime? to = ViewBag.To as DateTime?;
-    int? siteId = ViewBag.SiteId as int?;
+    int? propertyId = ViewBag.PropertyId as int?;
+    var submittedHandovers = ViewBag.SubmittedHandoverIds as HashSet<int> ?? new HashSet<int>();
+    var unacceptedIncoming = ViewBag.UnacceptedIncomingIds as HashSet<int> ?? new HashSet<int>();
 }
 <h1>Attendance</h1>
-<p class="ops-sub">@ViewBag.TodayLabel · @ViewBag.OnShift still on shift in this list.</p>
+<p class="ops-sub">@ViewBag.TodayLabel · @ViewBag.OnShift still on shift in this list. Sign out a guard who forgot to sign out only after they have submitted the shift handover. The time recorded is now, marked as signed out by staff.</p>
 <form method="get" class="ops-filters">
     <div>
         <label class="form-label" for="from">From</label>
@@ -19,10 +21,10 @@
         <input class="form-control" type="date" name="to" id="to" value="@(to?.ToString("yyyy-MM-dd"))" />
     </div>
     <div>
-        <label class="form-label" for="siteId">Site</label>
-        <select class="form-select" name="siteId" id="siteId">
-            <option value="">All sites</option>
-            @foreach (var s in sites) { <option value="@s.Id" selected="@(siteId == s.Id ? "selected" : null)">@s.Name</option> }
+        <label class="form-label" for="propertyId">Property</label>
+        <select class="form-select" name="propertyId" id="propertyId">
+            <option value="">All properties</option>
+            @foreach (var s in properties) { <option value="@s.Id" selected="@(propertyId == s.Id ? "selected" : null)">@s.Name</option> }
         </select>
     </div>
     <div>
@@ -33,22 +35,48 @@
 </form>
 <div class="ops-card">
     <table class="ops-table">
-        <thead><tr><th>Guard</th><th>Site</th><th>Shift</th><th>Check-in (EAT)</th><th>Check-out (EAT)</th><th>Hours</th><th>Geofence</th></tr></thead>
+        <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>Check-in (EAT)</th><th>Check-out (EAT)</th><th>Hours</th><th>Geofence</th><th></th></tr></thead>
         <tbody>
         @if (Model.Count == 0)
         {
-            <tr><td colspan="7" class="ops-muted">No attendance in this range.</td></tr>
+            <tr><td colspan="8" class="ops-muted">No attendance in this range.</td></tr>
         }
         @foreach (var a in Model)
         {
             <tr>
                 <td>@a.GuardId</td>
-                <td>@(a.Site?.Name ?? "—")</td>
+                <td>@(a.Property?.Name ?? "—")</td>
                 <td>@a.Shift</td>
                 <td>@a.Timestamp.AddHours(3).ToString("dd MMM HH:mm")</td>
-                <td>@(a.CheckOutTimestamp == null ? "On shift" : a.CheckOutTimestamp.Value.AddHours(3).ToString("dd MMM HH:mm"))@(a.CheckOutByAdmin ? " (admin)" : "")</td>
+                <td>@(a.CheckOutTimestamp == null ? "On shift" : a.CheckOutTimestamp.Value.AddHours(3).ToString("dd MMM HH:mm"))@(a.CheckOutByAdmin ? " (staff)" : "")</td>
                 <td>@(a.WorkedDuration == null ? "—" : a.WorkedDuration.Value.TotalHours.ToString("0.0"))</td>
                 <td>@(a.IsWithinGeofence ? "In" : "Out")</td>
+                <td>
+                    @if (a.CheckOutTimestamp == null)
+                    {
+                        if (unacceptedIncoming.Contains(a.Id))
+                        {
+                            <form method="post" action="/Ops/Attendance/SignOut" onsubmit="return confirm('Sign this guard out? Their handover was never accepted and will be marked Covered.');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@a.Id" />
+                                <input type="text" name="reason" class="ops-input" placeholder="Reason (required)" required minlength="3" maxlength="500" />
+                                <button type="submit" class="ops-btn">Sign out (relief left)</button>
+                            </form>
+                        }
+                        else if (submittedHandovers.Contains(a.Id))
+                        {
+                            <form method="post" action="/Ops/Attendance/SignOut" onsubmit="return confirm('Sign this guard out now? They forgot to sign out.');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@a.Id" />
+                                <button type="submit" class="ops-btn">Sign out</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="ops-muted">Handover not submitted</span>
+                        }
+                    }
+                </td>
             </tr>
         }
         </tbody>

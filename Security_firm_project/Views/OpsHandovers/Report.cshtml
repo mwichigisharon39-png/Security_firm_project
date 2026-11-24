@@ -1,0 +1,46 @@
+@model Security_firm_project.Controllers.OpsHandoversVm
+@using Security_firm_project.Services
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Shift handovers report";
+    ViewData["FilterAction"] = "/Ops/Handovers/Report";
+    var s = Model.Stats;
+    var qs = $"from={Model.From:yyyy-MM-dd}&to={Model.To:yyyy-MM-dd}" + (Model.PropertyId != null ? $"&propertyId={Model.PropertyId}" : "") + (Model.RegionId != null ? $"&regionId={Model.RegionId}" : "") + (Model.PropertyId != null ? $"&propertyId={Model.PropertyId}" : "");
+}
+<div class="d-flex flex-wrap align-items-center gap-2">
+    <h1 class="me-auto mb-0">Shift handovers report</h1>
+    <a class="ops-btn" href="/Ops/Handovers/Report.csv?@qs"><i class="bi bi-download"></i> Download CSV</a>
+</div>
+<p class="ops-sub">@Model.From.ToString("dd MMM yyyy")@(Model.To != Model.From ? " – " + Model.To.ToString("dd MMM yyyy") : "") (shift dates, EAT). On time = the relief checked in within @Model.Settings.NoReliefMinutes minutes of the shift end.</p>
+<partial name="_Filters" model="Model" />
+<div class="ops-kpis">
+    <div class="ops-kpi"><div class="lbl">Handovers</div><div class="val">@s.Total</div></div>
+    <div class="ops-kpi @(s.OnTimePct >= 90 || s.Total == 0 ? "ok" : "warn")"><div class="lbl">On-time rate</div><div class="val">@s.OnTimePct%</div></div>
+    <div class="ops-kpi @(s.WithIssues > 0 ? "warn" : "")"><div class="lbl">With issues</div><div class="val">@s.WithIssues</div></div>
+    <div class="ops-kpi @(s.NoReliefCount > 0 ? "bad" : "")"><div class="lbl">No relief</div><div class="val">@s.NoReliefCount</div></div>
+    <div class="ops-kpi"><div class="lbl">Avg time to cover</div><div class="val">@(s.AvgTimeToCover is double a ? ShiftHandoverService.Mins((int)a) : "-")</div></div>
+    <div class="ops-kpi"><div class="lbl">Extra time worked</div><div class="val">@ShiftHandoverService.Mins(s.ExtraMinutes)</div></div>
+    <div class="ops-kpi @(s.PendingReview > 0 ? "warn" : "")"><div class="lbl">Not signed off</div><div class="val">@s.PendingReview</div></div>
+</div>
+<div class="ops-card">
+    <h2>By property</h2>
+    <table class="ops-table">
+        <thead><tr><th>Property</th><th>Handovers</th><th>On time</th><th>With issues</th><th>No relief</th><th>Avg time to cover</th><th>Extra time</th><th>Not signed off</th></tr></thead>
+        <tbody>
+        @if (Model.ByProperty.Count == 0) { <tr><td colspan="9" class="ops-muted">No handovers in this period.</td></tr> }
+        @foreach (var r in Model.ByProperty)
+        {
+            <tr>
+                <td><a href="/Ops/Handovers?from=@Model.From.ToString("yyyy-MM-dd")&amp;to=@Model.To.ToString("yyyy-MM-dd")&amp;propertyId=@r.Property.Id">@r.Property.Name</a></td>
+                <td>@r.Stats.Total</td>
+                <td>@r.Stats.OnTimePct%</td>
+                <td>@r.Stats.WithIssues</td>
+                <td>@r.Stats.NoReliefCount</td>
+                <td>@(r.Stats.AvgTimeToCover is double x ? ShiftHandoverService.Mins((int)x) : "—")</td>
+                <td>@ShiftHandoverService.Mins(r.Stats.ExtraMinutes)</td>
+                <td>@r.Stats.PendingReview</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

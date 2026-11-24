@@ -1,0 +1,8 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{ var nav = ViewData["PortalNav"] as string; var q = Model.Property != null ? "?propertyId=" + Model.Property.Id : ""; }
+<div class="pa-tabs">
+    <a class="@(nav == "security-checkpoints" ? "on" : "")" href="@Model.Base/security/checkpoints@(q)">Checkpoints</a>
+    <a class="@(nav == "security-posts" ? "on" : "")" href="@Model.Base/security/posts@(q)">Security posts</a>
+    <a class="@(nav == "security-routes" ? "on" : "")" href="@Model.Base/security/routes@(q)">Patrol routes</a>
+    <a class="@(nav == "security-schedule" ? "on" : "")" href="@Model.Base/security/schedule">Patrol schedule</a>
+</div>

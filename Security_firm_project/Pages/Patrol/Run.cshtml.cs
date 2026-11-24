@@ -10,7 +10,7 @@ using Security_firm_project.Services;
 namespace Security_firm_project.Pages.Patrol
 {
     /// <summary>
-    /// Guard patrol screen: start a round on the guard's site, scan checkpoint QR codes (camera) or check by GPS,
+    /// Guard patrol screen: start a round on the guard's property, scan checkpoint QR codes (camera) or check by GPS,
     /// add a note/photo per point, then finish. GPS is captured silently; coordinates are never sent back to the page.
     /// </summary>
     [Authorize(Roles = "Guard")]
@@ -22,14 +22,18 @@ namespace Security_firm_project.Pages.Patrol
         public RunModel(Security_firm_projectContext db, ILogger<RunModel> logger, IUploadStorage uploads) { _db = db; _logger = logger; _uploads = uploads; }
 
         public User? Guard { get; set; }
-        public Site? Site { get; set; }
+        public Property? Property { get; set; }
         public string CurrentShift { get; set; } = "Day";
         public PatrolRound? Round { get; set; }
-        public string? RoundSiteName { get; set; }
+        public string? RoundPropertyName { get; set; }
         public List<PatrolCheckpoint> Points { get; set; } = new();
         public Dictionary<int, PatrolScan> Scans { get; set; } = new();
         public List<(PatrolRoute Route, DateTime? Next, bool ShiftOk, int Points)> Routes { get; set; } = new();
         public List<PatrolRound> Recent { get; set; } = new();
+        /// <summary>routeId to the other guard who already started the slot a start now would cover.</summary>
+        public Dictionary<int, string> StartedBy { get; set; } = new();
+        /// <summary>Routes shared by several guards or by every guard on duty (no one allocated).</summary>
+        public HashSet<int> SharedRoutes { get; set; } = new();
         [TempData] public string? Msg { get; set; }
         [TempData] public bool MsgOk { get; set; }
 
@@ -47,24 +51,30 @@ namespace Security_firm_project.Pages.Patrol
             Round = await PatrolScanService.OpenRoundForGuardAsync(_db, me);
             if (Round != null)
             {
-                RoundSiteName = await _db.Site.Where(s => s.Id == Round.SiteId).Select(s => s.Name).FirstOrDefaultAsync();
-                Points = await PatrolService.RoutePointsAsync(_db, Round.PatrolRouteId, Round.SiteId);
+                RoundPropertyName = await _db.Properties.Where(s => s.Id == Round.PropertyId).Select(s => s.Name).FirstOrDefaultAsync();
+                Points = await PatrolService.RoutePointsAsync(_db, Round.PatrolRouteId, Round.PropertyId);
                 Scans = (await _db.PatrolScans.AsNoTracking().Where(s => s.PatrolRoundId == Round.Id && s.PatrolCheckpointId != null).ToListAsync())
                     .GroupBy(s => s.PatrolCheckpointId!.Value).ToDictionary(g => g.Key, g => g.First());
             }
             else
             {
-                Site = await PatrolService.GuardSiteAsync(_db, me);
-                if (Site != null)
+                Property = await PatrolService.GuardPropertyAsync(_db, me);
+                // Routes allocated to this guard (one or several guards per route), plus unallocated routes at the guard's property (any guard on duty may run those).
+                var routes = await PatrolAllocation.RunnableBy(_db, _db.PatrolRoutes.AsNoTracking().Include(r => r.Checkpoints).Where(r => r.IsActive), me.Id, Property?.Id)
+                    .OrderBy(r => r.Name).ToListAsync();
+                Routes = routes.Where(r => r.Checkpoints.Any())
+                    .Select(r => (r, PatrolService.SlotForStart(r, clock, now) ?? PatrolService.NextSlot(r, clock, now), PatrolService.ShiftMatches(r, CurrentShift), r.Checkpoints.Count))
+                    .OrderByDescending(x => x.Item3).ThenBy(x => x.Item2 ?? DateTime.MaxValue).ToList();
+                var guardMap = await PatrolAllocation.RouteGuardMapAsync(_db, routes);
+                foreach (var x in Routes)
                 {
-                    var routes = await _db.PatrolRoutes.AsNoTracking().Include(r => r.Checkpoints).Where(r => r.SiteId == Site.Id && r.IsActive).OrderBy(r => r.Name).ToListAsync();
-                    Routes = routes.Where(r => r.Checkpoints.Any())
-                        .Select(r => (r, PatrolService.SlotForStart(r, clock, now) ?? PatrolService.NextSlot(r, clock, now), PatrolService.ShiftMatches(r, CurrentShift), r.Checkpoints.Count))
-                        .OrderByDescending(x => x.Item3).ThenBy(x => x.Item2 ?? DateTime.MaxValue).ToList();
+                    if (guardMap[x.Route.Id].Count != 1) SharedRoutes.Add(x.Route.Id);
+                    var by = await PatrolService.StartedByOtherAsync(_db, x.Route, me, PatrolService.SlotForStart(x.Route, clock, now));
+                    if (by != null) StartedBy[x.Route.Id] = by.Value.Name;
                 }
             }
             var gid = GuardIdentity.CanonicalId(me);
-            Recent = await _db.PatrolRounds.AsNoTracking().Include(r => r.Site)
+            Recent = await _db.PatrolRounds.AsNoTracking().Include(r => r.Property)
                 .Where(r => r.Status != PatrolService.InProgress && (r.GuardUserId == me.Id || r.GuardId == gid))
                 .OrderByDescending(r => r.FinishedAt).Take(5).ToListAsync();
             return Page();
@@ -75,12 +85,18 @@ namespace Security_firm_project.Pages.Patrol
             var me = await MeAsync();
             if (me == null) return Forbid();
             if (await PatrolScanService.OpenRoundForGuardAsync(_db, me) != null) { Msg = "You already have a patrol in progress."; return RedirectToPage(); }
-            var site = await PatrolService.GuardSiteAsync(_db, me);
-            var route = site == null ? null : await _db.PatrolRoutes.FirstOrDefaultAsync(r => r.Id == routeId && r.SiteId == site.Id && r.IsActive);
-            if (route == null || site == null) { Msg = "That route is not available for your site."; return RedirectToPage(); }
-            var round = await PatrolService.NewRoundAsync(_db, route, site, me, GuardIdentity.CanonicalId(me));
+            var guardProperty = await PatrolService.GuardPropertyAsync(_db, me);
+            var route = await PatrolAllocation.RunnableBy(_db, _db.PatrolRoutes.Where(r => r.IsActive && r.Id == routeId), me.Id, guardProperty?.Id).FirstOrDefaultAsync();
+            var property = route == null ? null : await _db.Properties.FirstOrDefaultAsync(p => p.Id == route.PropertyId);
+            if (route == null || property == null) { Msg = "That route is not available to you."; return RedirectToPage(); }
+            var clock = await PatrolService.ClockAsync(_db, property.OrganizationId);
+            var other = await PatrolService.StartedByOtherAsync(_db, route, me, PatrolService.SlotForStart(route, clock, DateTime.UtcNow));
+            if (other != null) { Msg = $"\"{route.Name}\" was already started by {other.Value.Name} for this round, so it is covered."; return RedirectToPage(); }
+            var round = await PatrolService.NewRoundAsync(_db, route, property, me, GuardIdentity.CanonicalId(me));
             if (round.TotalPoints == 0) { Msg = "This route has no active checkpoints yet. Tell your supervisor."; return RedirectToPage(); }
             _db.PatrolRounds.Add(round);
+            AuditTrail.Add(_db, "Patrol", "Patrol started", GuardIdentity.CanonicalId(me),
+                $"{route.Name} at {property.Name}", "Success", property.OrganizationId, property.Id);
             await _db.SaveChangesAsync();
             Msg = $"Patrol started. You have {route.AllowedMinutes} minutes for {round.TotalPoints} checkpoint(s)."; MsgOk = true;
             return RedirectToPage();

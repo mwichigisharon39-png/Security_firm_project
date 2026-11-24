@@ -1,36 +1,118 @@
-﻿@model List<Security_firm_project.Controllers.OpsSupervisorRow>
+@model List<Security_firm_project.Controllers.OpsSupervisorRow>
+@using Security_firm_project.Services
 @{
     Layout = "_OpsLayout";
     ViewData["Title"] = "Supervisors";
+    var props = (List<(int Id, string Name)>)ViewBag.Properties;
+    var filter = (string?)ViewBag.PropertyFilter;
+    var back = Context.Request.Path + Context.Request.QueryString;
 }
+<partial name="_SupervisorModals" model='new SupervisorModalsVm { AllocateUrl = "/Ops/Supervisors/Allocate", ReturnUrl = back, Properties = props }' />
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
     <div>
         <h1>Supervisors</h1>
-        <p class="ops-sub mb-0">Scope is the regions and zones they head, plus sites assigned to them directly.</p>
+        <p class="ops-sub mb-0">Allocate supervisors to properties, and edit their phone, email, next of kin and password. The first supervisor on a property is its <b>main</b> supervisor, later ones <b>cover</b> it. Zone and region cover is set on the zone or region.</p>
     </div>
-    <a class="ops-btn" href="/Ops/Users/Create"><i class="bi bi-person-plus"></i> Add user</a>
+    <a class="ops-btn" href="/Ops/Users/Create?role=Supervisor"><i class="bi bi-person-plus"></i> Add user</a>
 </div>
+<form method="get" class="ops-filters">
+    <div>
+        <label class="form-label" for="q">Search</label>
+        <input class="form-control" name="q" id="q" value="@ViewBag.Query" placeholder="Name, email, phone, property" />
+    </div>
+    <div>
+        <label class="form-label" for="propertyId">Property</label>
+        <select class="form-select" name="propertyId" id="propertyId">
+            <option value="">All properties</option>
+            <option value="0" selected="@(filter == "0")">Unallocated (covers nothing)</option>
+            @foreach (var p in props) { <option value="@p.Id" selected="@(filter == p.Id.ToString())">@p.Name</option> }
+        </select>
+    </div>
+    <button type="submit" class="ops-btn">Filter</button>
+</form>
+
+<form method="post" id="bulkForm" class="d-flex flex-wrap align-items-end gap-2 mb-2">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="returnUrl" value="@back" />
+    <div>
+        <label class="form-label mb-1" for="bulkProperty">Selected supervisors and property</label>
+        <select class="form-select" name="propertyIds" id="bulkProperty" required>
+            <option value="">-- Choose property --</option>
+            @foreach (var p in props) { <option value="@p.Id">@p.Name</option> }
+        </select>
+    </div>
+    <button type="submit" class="ops-btn" id="bulkBtn" formaction="/Ops/Supervisors/Allocate" disabled><i class="bi bi-building-check"></i> Allocate selected</button>
+    <button type="submit" class="ops-btn-ghost" id="bulkRemoveBtn" formaction="/Ops/Supervisors/RemoveMany" disabled onclick="return confirm('Remove the selected supervisors from this property?');">Remove selected from property</button>
+    <span class="ops-muted small" id="bulkCount"></span>
+</form>
+
 <div class="ops-card">
     <table class="ops-table">
-        <thead><tr><th>Supervisor</th><th>Regions</th><th>Zones</th><th>Direct sites</th></tr></thead>
+        <thead><tr><th style="width:32px;"><input type="checkbox" id="selAll" aria-label="Select all" /></th><th>Supervisor</th><th>Properties in charge</th><th>Zones / regions headed</th><th>Next of kin</th><th></th></tr></thead>
         <tbody>
         @if (Model.Count == 0)
         {
-            <tr><td colspan="4" class="ops-muted">No supervisors in this organisation.</td></tr>
+            <tr><td colspan="6" class="ops-muted">No supervisors found.</td></tr>
         }
         @foreach (var s in Model)
         {
+            var sname = s.User.Username ?? s.User.Email ?? ("#" + s.User.Id);
+            var held = string.Join(",", s.Main.Select(x => x.Id).Concat(s.Covering.Select(x => x.Id)));
             <tr>
+                <td><input type="checkbox" class="sup-sel" form="bulkForm" name="supervisorUserIds" value="@s.User.Id" aria-label="Select @sname" /></td>
                 <td>
-                    <div>@(s.User.Username ?? s.User.Email)</div>
-                    <div class="ops-muted" style="font-size:.75rem;">@s.User.Email @s.User.PhoneNumber</div>
+                    <div>@sname</div>
+                    <div class="ops-muted" style="font-size:.75rem;">@s.User.Email</div>
+                    <div class="ops-muted" style="font-size:.75rem;">@(string.IsNullOrWhiteSpace(s.User.PhoneNumber) ? "No phone" : s.User.PhoneNumber)</div>
                 </td>
-                <td>@(s.Regions.Count == 0 ? "â€”" : string.Join(", ", s.Regions))</td>
-                <td>@(s.Zones.Count == 0 ? "â€”" : string.Join(", ", s.Zones))</td>
-                <td>@(s.Sites.Count == 0 ? "â€”" : string.Join(", ", s.Sites))</td>
+                <td>
+                    @if (s.Main.Count == 0 && s.Covering.Count == 0) { <span class="ops-badge off">Unallocated</span> }
+                    @foreach (var m in s.Main)
+                    {
+                        <div class="d-flex align-items-center gap-1 mb-1">
+                            <span class="ops-badge on" title="Main supervisor">Main</span> <span>@m.Name</span>@if (!string.IsNullOrEmpty(m.Zone)) { <span class="ops-muted" style="font-size:.72rem;">· @m.Zone</span> }
+                            <form method="post" action="/Ops/Supervisors/Remove" class="m-0 ms-1" onsubmit="return confirm('Remove @sname from @m.Name?');">@Html.AntiForgeryToken()<input type="hidden" name="supervisorUserId" value="@s.User.Id" /><input type="hidden" name="propertyId" value="@m.Id" /><input type="hidden" name="returnUrl" value="@back" /><button type="submit" class="ops-btn-ghost small" title="Remove from @m.Name" aria-label="Remove from @m.Name">&times;</button></form>
+                        </div>
+                    }
+                    @foreach (var m in s.Covering)
+                    {
+                        <div class="d-flex align-items-center gap-1 mb-1">
+                            <span class="ops-badge" title="Covering supervisor">Covering</span> <span>@m.Name</span>@if (!string.IsNullOrEmpty(m.Zone)) { <span class="ops-muted" style="font-size:.72rem;">· @m.Zone</span> }
+                            <form method="post" action="/Ops/Supervisors/Remove" class="m-0 ms-1" onsubmit="return confirm('Remove @sname from @m.Name?');">@Html.AntiForgeryToken()<input type="hidden" name="supervisorUserId" value="@s.User.Id" /><input type="hidden" name="propertyId" value="@m.Id" /><input type="hidden" name="returnUrl" value="@back" /><button type="submit" class="ops-btn-ghost small" title="Remove from @m.Name" aria-label="Remove from @m.Name">&times;</button></form>
+                        </div>
+                    }
+                </td>
+                <td>
+                    @foreach (var r in s.Regions) { <span class="ops-badge" title="Region headed">@r</span> }
+                    @foreach (var z in s.Zones) { <span class="ops-badge" title="Zone headed">@z</span> }
+                    @if (s.Regions.Count == 0 && s.Zones.Count == 0) { <span class="ops-muted">—</span> }
+                </td>
+                <td>@if (s.HasKin) { <span class="ops-badge on">On file</span> } else { <span class="ops-badge off">Missing</span> }</td>
+                <td class="text-nowrap">
+                    <button type="button" class="ops-btn-ghost small" data-bs-toggle="modal" data-bs-target="#supAllocModal"
+                            data-sup-id="@s.User.Id" data-sup-name="@sname" data-in-charge="@held">Allocate</button>
+                    <button type="button" class="ops-btn-ghost small" data-bs-toggle="modal" data-bs-target="#supEditModal"
+                            data-sup-name="@sname" data-sup-edit="/Ops/Supervisors/@s.User.Id/Edit?partial=true&returnUrl=@Uri.EscapeDataString(back)">Edit</button>
+                </td>
             </tr>
         }
         </tbody>
     </table>
 </div>
 
+@section Scripts {
+<script>
+    (function () {
+        var sels = Array.prototype.slice.call(document.querySelectorAll('.sup-sel'));
+        var all = document.getElementById('selAll'), btn = document.getElementById('bulkBtn'), rm = document.getElementById('bulkRemoveBtn'), cnt = document.getElementById('bulkCount');
+        function refresh() {
+            var n = sels.filter(function (c) { return c.checked; }).length;
+            btn.disabled = n === 0; rm.disabled = n === 0; cnt.textContent = n ? n + ' selected' : '';
+            if (all) all.checked = n > 0 && n === sels.length;
+        }
+        sels.forEach(function (c) { c.addEventListener('change', refresh); });
+        if (all) all.addEventListener('change', function () { sels.forEach(function (c) { c.checked = all.checked; }); refresh(); });
+        refresh();
+    })();
+</script>
+}

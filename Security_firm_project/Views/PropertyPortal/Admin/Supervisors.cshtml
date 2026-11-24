@@ -1,0 +1,39 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{ Layout = "_PortalLayout"; }
+<h1>Property users</h1>
+<p class="ops-sub">Supervisors who cover this property (property supervisor, or by zone / region). Assigned by the security company.</p>
+<partial name="Admin/_UsersTabs" model="Model" />
+<partial name="Admin/_PaFlash" model="Model" />
+
+<section class="ops-card">
+    <h2>Supervisors (@Model.Supervisors.Count)</h2>
+    @if (Model.Supervisors.Count == 0)
+    {
+        <p class="ops-muted mb-0">No supervisor covers this property yet.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Supervisor</th><th>Phone</th><th>Email</th><th>Properties</th><th>Last visit</th></tr></thead>
+                <tbody>
+                    @foreach (var s in Model.Supervisors)
+                    {
+                        <tr>
+                            <td>@(s.User.Username ?? s.User.Email)</td>
+                            <td>@(s.User.PhoneNumber ?? "-")</td>
+                            <td>@(s.User.Email ?? "-")</td>
+                            <td class="small">@string.Join(", ", s.Properties)</td>
+                            <td>@if (s.LastVisit == null) { <span class="ops-muted">-</span> } else { <a href="@Model.Base/operations/inspections/@s.LastVisit.Id">@PatrolService.Eat(s.LastVisit.VisitTime) · @s.LastVisit.Property?.Name</a> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="ops-card">
+    <h2>Recent inspections</h2>
+    <partial name="Admin/_InspectionTable" model="Model" />
+</section>

@@ -7,7 +7,7 @@
     <h3 class="mb-0"><i class="bi bi-journal-text me-2"></i>Digital OB</h3>
     <a class="btn btn-sm btn-danger" href="/DigitalOBPages/Index?record=true#newEntryForm" id="recordIncidentBtn"><i class="bi bi-plus-circle me-1"></i>Record incident</a>
 </div>
-<p class="text-muted small mb-3">Your site(s): @(Model.MySites.Count == 0 ? "none" : string.Join(", ", Model.MySites.Select(s => s.Name)))</p>
+<p class="text-muted small mb-3">Your properties: @(Model.MyProperties.Count == 0 ? "none" : string.Join(", ", Model.MyProperties.Select(s => s.Name)))</p>
 
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
@@ -18,8 +18,16 @@
     <div class="card-header"><i class="bi bi-plus-circle me-1"></i><b>New OB entry</b></div>
     <div class="card-body">
         <form method="post" class="row g-2">
-            <div class="col-md-3"><select asp-for="NewEntry.SiteId" asp-items="Model.SiteList" class="form-select form-select-sm" required></select></div>
-            <div class="col-md-2"><select asp-for="NewEntry.EntryType" class="form-select form-select-sm"><option>Incident</option><option>Complaint</option></select></div>
+            <div class="col-md-3">
+                <select asp-for="NewEntry.PropertyId" class="form-select form-select-sm" required id="supObProperty">
+                    @foreach (var p in Model.MyProperties)
+                    {
+                        <option value="@p.Id" data-loc="@ObPropertyLocation.Describe(p).Summary">@p.Name</option>
+                    }
+                </select>
+                <div class="small text-muted mt-1" id="supObPropertyLoc" hidden></div>
+            </div>
+            <div class="col-md-2"><select asp-for="NewEntry.EntryType" class="form-select form-select-sm"><option>Incident</option><option>Complaint</option><option>Occurrence</option></select></div>
             <div class="col-md-2"><input asp-for="NewEntry.IncidentType" class="form-control form-control-sm" placeholder="Category" /></div>
             <div class="col-md-2"><select asp-for="NewEntry.Priority" class="form-select form-select-sm"><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select></div>
             <div class="col-md-1"><select asp-for="NewEntry.Shift" class="form-select form-select-sm"><option>Day</option><option>Night</option></select></div>
@@ -29,21 +37,21 @@
     </div>
 </div>
 
-<div class="card mb-3" id="guardsOnSite">
-    <div class="card-header"><i class="bi bi-shield-check me-1"></i><b>Guards at site</b> <span class="badge bg-success">@Model.GuardsOnSite.Count</span></div>
+<div class="card mb-3" id="guardsOnProperty">
+    <div class="card-header"><i class="bi bi-shield-check me-1"></i><b>Guards at property</b> <span class="badge bg-success">@Model.GuardsOnProperty.Count</span></div>
     <div class="card-body p-0">
-        @if (!Model.GuardsOnSite.Any())
+        @if (!Model.GuardsOnProperty.Any())
         {
-            <div class="text-center text-muted py-3">No guards are checked in at your site(s).</div>
+            <div class="text-center text-muted py-3">No guards are checked in at your properties.</div>
         }
         else
         {
             <table class="table table-sm mb-0">
-                <thead><tr><th>Guard</th><th>Site</th><th>Checked in</th></tr></thead>
+                <thead><tr><th>Guard</th><th>Property</th><th>Checked in</th></tr></thead>
                 <tbody>
-                @foreach (var a in Model.GuardsOnSite)
+                @foreach (var a in Model.GuardsOnProperty)
                 {
-                    <tr><td><a asp-page="/Supervisor/GuardDetails" asp-route-guard="@a.GuardId" title="Guard details and next of kin">@Model.NameOf(a.GuardId)</a></td><td>@a.Site?.Name</td><td>@a.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</td></tr>
+                    <tr><td><a asp-page="/Supervisor/GuardDetails" asp-route-guard="@a.GuardId" title="Guard details and next of kin">@Model.NameOf(a.GuardId)</a></td><td>@a.Property?.Name</td><td>@a.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</td></tr>
                 }
                 </tbody>
             </table>
@@ -51,6 +59,13 @@
     </div>
 </div>
 
+<ul class="nav nav-tabs mb-3" role="tablist">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#obIncidents" type="button">Incidents</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#obComplaints" type="button">Complaints <span class="badge bg-secondary">@Model.Complaints.Count</span></button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#obOccurrences" type="button">Daily occurrences <span class="badge bg-secondary">@Model.Occurrences.Count</span></button></li>
+</ul>
+<div class="tab-content">
+<div class="tab-pane fade show active" id="obIncidents">
 <div class="card mb-3 border-warning" id="assignedToMe">
     <div class="card-header"><i class="bi bi-person-check me-1"></i><b>Incidents assigned to me</b> <span class="badge bg-warning text-dark">@Model.AssignedToMe.Count</span></div>
     <div class="card-body p-0">
@@ -65,18 +80,77 @@
     </div>
 </div>
 
-<div class="card mb-3" id="siteIncidents">
-    <div class="card-header"><i class="bi bi-exclamation-triangle me-1"></i><b>Incidents at my site(s)</b> <span class="badge bg-dark">@Model.SiteIncidents.Count</span></div>
+<div class="card mb-3" id="propertyIncidents">
+    <div class="card-header"><i class="bi bi-exclamation-triangle me-1"></i><b>Incidents at my properties</b> <span class="badge bg-dark">@Model.PropertyIncidents.Count</span></div>
     <div class="card-body p-0">
-        @if (!Model.SiteIncidents.Any())
+        @if (!Model.PropertyIncidents.Any())
         {
-            <div class="text-center text-muted py-3">No open incidents at your site(s).</div>
+            <div class="text-center text-muted py-3">No open incidents at your properties.</div>
         }
         else
         {
-            <partial name="_SupervisorOBIncidentTable" model="Model.SiteIncidents" />
+            <partial name="_SupervisorOBIncidentTable" model="Model.PropertyIncidents" />
         }
     </div>
 </div>
 
 <a class="btn btn-sm btn-outline-primary" asp-page="/Supervisor/Incidents"><i class="bi bi-person-gear me-1"></i>Assign incidents to guards</a>
+</div>
+<div class="tab-pane fade" id="obComplaints">
+    @if (!Model.Complaints.Any()) { <p class="text-secondary small">No complaints at your properties.</p> }
+    else
+    {
+        <div class="table-responsive"><table class="table table-sm align-middle">
+            <thead><tr><th>When</th><th>Property</th><th>Guard</th><th>Priority</th><th>Status</th><th>Complaint</th></tr></thead>
+            <tbody>
+            @foreach (var c in Model.Complaints)
+            {
+                <tr>
+                    <td>@c.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</td>
+                    <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(c.Property)" /></td>
+                    <td>@Model.NameOf(c.GuardId)</td>
+                    <td>@c.Priority</td>
+                    <td>@c.Status</td>
+                    <td>@c.Description</td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</div>
+<div class="tab-pane fade" id="obOccurrences">
+    @if (!Model.Occurrences.Any()) { <p class="text-secondary small">No daily occurrences at your properties.</p> }
+    else
+    {
+        <div class="table-responsive"><table class="table table-sm align-middle">
+            <thead><tr><th>When</th><th>Property</th><th>Guard</th><th>Status</th><th>What happened</th></tr></thead>
+            <tbody>
+            @foreach (var o in Model.Occurrences)
+            {
+                <tr>
+                    <td>@o.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</td>
+                    <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(o.Property)" /></td>
+                    <td>@Model.NameOf(o.GuardId)</td>
+                    <td>@o.Status</td>
+                    <td>@o.Description</td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</div>
+</div>
+<script>
+(function () {
+    const sel = document.getElementById('supObProperty');
+    const out = document.getElementById('supObPropertyLoc');
+    if (!sel || !out) return;
+    function show() {
+        const loc = sel.selectedOptions[0] && sel.selectedOptions[0].getAttribute('data-loc') || '';
+        out.hidden = !loc;
+        out.textContent = loc ? ('Reporting from ' + loc) : '';
+    }
+    sel.addEventListener('change', show);
+    show();
+})();
+</script>

@@ -1,0 +1,53 @@
+@using Security_firm_project.Services
+@model Security_firm_project.ViewComponents.HandoverReviewViewComponent.Vm
+<div class="card mb-3" id="handovers">
+    <div class="card-header d-flex align-items-center">
+        <span class="fw-semibold me-auto"><i class="bi bi-arrow-left-right me-1"></i>Shift handovers</span>
+        <a class="small" href="/Handovers?status=review">All</a>
+    </div>
+    <div class="card-body p-2">
+        @foreach (var h in Model.NoRelief)
+        {
+            <div class="alert alert-danger py-1 px-2 small d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="me-auto"><b>No relief</b> at @h.Property?.Name · @h.ShiftName ended @ShiftHandoverService.Eat(h.ShiftEndUtc, "HH:mm") · @h.OutgoingGuardId extra @ShiftHandoverService.Mins(h.ExtraMinutes)@if (h.UrgentAlertedAt != null) { <span class="badge bg-light text-danger ms-1">Urgent</span> }</span>
+                <a class="btn btn-sm btn-light py-0" href="@Model.CoverUrls[h.Id]">Assign cover</a>
+                <a class="btn btn-sm btn-outline-light py-0" href="/Handovers/Detail?id=@h.Id">Open</a>
+            </div>
+        }
+        @if (Model.ToReview.Count == 0 && Model.NoRelief.Count == 0)
+        {
+            <div class="small text-secondary px-1">Nothing to sign off. @(Model.Waiting.Count > 0 ? Model.Waiting.Count + " handover(s) waiting for relief." : "")</div>
+        }
+        @if (Model.ToReview.Count > 0)
+        {
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Property</th><th>Shift</th><th>Guards</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var h in Model.ToReview)
+                {
+                    var work = Model.Work.GetValueOrDefault(h.Id) ?? new HandoverPendingWork();
+                    <tr>
+                        <td>@h.Property?.Name</td>
+                        <td class="small">@h.ShiftDate.ToString("dd MMM") @h.ShiftName</td>
+                        <td class="small">@h.OutgoingGuardId → @(h.IncomingGuardId ?? "-")</td>
+                        <td><span class="badge @ShiftHandoverService.StatusBadge(h.Status)">@ShiftHandoverService.StatusLabel(h.Status)</span></td>
+                        <td class="text-nowrap text-end">
+                            <a class="btn btn-sm btn-outline-secondary py-0" href="/Handovers/Detail?id=@h.Id">Open</a>
+                            <form method="post" action="/Handovers/Detail?handler=SignOff&amp;id=@h.Id" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="returnUrl" value="@(Context.Request.Path + "#handovers")" />
+                                <button class="btn btn-sm btn-success py-0" type="submit">Sign off</button>
+                            </form>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="5">
+                            <partial name="_HandoverPendingWork" model="work" />
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+</div>

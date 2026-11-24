@@ -100,8 +100,8 @@
                     <i class="bi bi-building text-primary" style="color:#0369a1!important;"></i>
                 </div>
                 <div>
-                    <div class="stat-value">@Model.TotalSites</div>
-                    <div class="stat-label">Active Sites</div>
+                    <div class="stat-value">@Model.TotalProperties</div>
+                    <div class="stat-label">Active Properties</div>
                 </div>
             </div>
         </div>
@@ -155,9 +155,9 @@
 <div class="row g-3 mb-4">
 
     <div class="col-6 col-md-3">
-        <a asp-page="/SitePages/Index" class="card stat-card p-3 text-decoration-none h-100 text-center">
+        <a asp-page="/PropertyPages/Index" class="card stat-card p-3 text-decoration-none h-100 text-center">
             <i class="bi bi-map-fill fs-2 mb-2" style="color:#10375c;"></i>
-            <div class="stat-label">Manage Sites</div>
+            <div class="stat-label">Manage Properties</div>
         </a>
     </div>
 
@@ -221,7 +221,7 @@
                     <table class="table table-hover incidents-table mb-0">
                         <thead>
                             <tr>
-                                <th>Site</th>
+                                <th>Property</th>
                                 <th>Guard ID</th>
                                 <th>Type</th>
                                 <th>Description</th>
@@ -233,7 +233,7 @@
                             @foreach (var item in __sec.Items)
                             {
                                 <tr>
-                                    <td>@(item.Site?.Name ?? "—")</td>
+                                    <td>@(item.Property?.Name ?? "—")</td>
                                     <td>@item.GuardId</td>
                                     <td>@item.IncidentType</td>
                                     <td class="text-truncate" style="max-width:220px;">@item.Description</td>

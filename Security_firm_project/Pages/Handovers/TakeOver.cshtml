@@ -1,0 +1,103 @@
+@page
+@model Security_firm_project.Pages.Handovers.TakeOverModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Take over shift";
+    var h = Model.H;
+}
+<div class="mx-auto" style="max-width:860px;">
+    <h1 class="h4 mb-1"><i class="bi bi-box-arrow-in-right me-2"></i>Take over the shift</h1>
+    <p class="text-secondary small mb-3">Read what the outgoing guard handed over, check every key and item yourself, then accept. Times are Kenya time (EAT).</p>
+    @if (!string.IsNullOrEmpty(Model.StatusMessage))
+    {
+        <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2 small">@Model.StatusMessage</div>
+    }
+    @if (h == null)
+    {
+        <div class="alert alert-secondary">No handover is waiting for you. It appears here after you check in at a property where the previous guard handed over.</div>
+        <a class="btn btn-outline-secondary" href="/Guard/Dashboard">Back to home</a>
+    }
+    else if (h.TakenOverAt != null)
+    {
+        <div class="alert alert-success small">You took over this shift at @ShiftHandoverService.Eat(h.TakenOverAt, "HH:mm") EAT.</div>
+        <partial name="_HandoverDetailBody" model="h" />
+    }
+    else
+    {
+        var sum = ShiftHandoverService.SummaryOf(h.SummaryJson);
+        var waiting = h.Status == ShiftHandoverService.Pending && h.SubmittedAt == null;
+        <div class="d-flex gap-1 mb-3 small text-center fw-semibold">
+            <div class="flex-fill rounded p-2 bg-success-subtle text-success">1 Checked in</div>
+            <div class="flex-fill rounded p-2 @(waiting ? "bg-secondary-subtle text-secondary" : "bg-primary text-white")">2 Receive items</div>
+            <div class="flex-fill rounded p-2 bg-secondary-subtle text-secondary">3 Accept</div>
+        </div>
+        if (waiting)
+        {
+            <div class="card mb-3" style="border-left:4px solid #f59e0b;"><div class="card-body">
+                <div class="fw-semibold"><i class="bi bi-hourglass-split me-1"></i>Waiting for @h.OutgoingGuardId to hand over</div>
+                <div class="small text-secondary">@h.Property?.Name@if (h.SecurityPost != null) { <span> &middot; @h.SecurityPost.Name</span> } &middot; you checked in at @ShiftHandoverService.Eat(h.IncomingCheckedInAt, "HH:mm") EAT. You will be notified when they have listed the keys and equipment. Then check each item yourself and accept.</div>
+                <a class="btn btn-outline-secondary btn-sm mt-2" href="/Handovers/TakeOver?id=@h.Id">Refresh</a>
+            </div></div>
+        }
+        else
+        {
+        <div class="card mb-3"><div class="card-body">
+            <div class="fw-semibold">@h.Property?.Name@if (h.SecurityPost != null) { <span> &middot; @h.SecurityPost.Name</span> } · from <b>@h.OutgoingGuardId</b> (@h.ShiftName shift, ended @ShiftHandoverService.Eat(h.ShiftEndUtc, "HH:mm") EAT)</div>
+            @if (h.SubmittedAt == null)
+            {
+                <div class="alert alert-warning small mt-2 mb-0">The outgoing guard has not submitted a handover (no relief was recorded). Check the property carefully and record what you find.</div>
+            }
+            else
+            {
+                <div class="small text-secondary">@h.OutgoingGuardId handed over at @ShiftHandoverService.Eat(h.SubmittedAt, "HH:mm") EAT</div>
+                <div class="small mt-1">Property status: <b class="@(h.PropertyStatus == "Issues" ? "text-danger" : "text-success")">@(h.PropertyStatus == "Issues" ? "Issues" : "All normal")</b></div>
+                @if (!string.IsNullOrEmpty(h.OutgoingNotes)) { <div class="small mt-1">Note: @h.OutgoingNotes</div> }
+            }
+            @if (sum != null) { <hr class="my-2" /><partial name="_HandoverSummaryLists" model="sum" /> }
+        </div></div>
+
+        <form method="post" class="card"><div class="card-body">
+            <input type="hidden" name="id" value="@h.Id" />
+            @if (Model.IncidentAcks.Count > 0)
+            {
+                <h2 class="h6">Outstanding incidents</h2>
+                <p class="small text-secondary">Confirm you have each one before you accept.</p>
+                @foreach (var a in Model.IncidentAcks)
+                {
+                    <label class="d-flex gap-2 small border rounded p-2 mb-2">
+                        <input type="checkbox" name="ackIncident" value="@a.Id" class="form-check-input mt-1" required />
+                        <span>
+                            <b>OB #@a.DigitalOBId</b>
+                            @if (a.DigitalOB != null) { <span> · @a.DigitalOB.IncidentType · @a.DigitalOB.Status — @a.DigitalOB.Description</span> }
+                            @if (!string.IsNullOrEmpty(a.Note)) { <span class="d-block text-secondary">Outgoing note: @a.Note</span> }
+                        </span>
+                    </label>
+                }
+            }
+            @if (Model.Tasks.Count > 0)
+            {
+                <h2 class="h6">Pending tasks</h2>
+                @foreach (var t in Model.Tasks)
+                {
+                    <div class="border rounded p-2 mb-2 small">
+                        <label class="d-flex gap-2">
+                            <input type="checkbox" name="ackTask" value="@t.Id" class="form-check-input mt-1" required />
+                            <span><b>@t.Title</b>@if (!string.IsNullOrEmpty(t.Detail)) { <span class="d-block text-secondary">@t.Detail</span> }</span>
+                        </label>
+                        <input class="form-control form-control-sm mt-1" name="taskNote-@t.Id" maxlength="500" placeholder="Your note (optional)" />
+                    </div>
+                }
+            }
+            <h2 class="h6">Check the keys and equipment yourself</h2>
+            <partial name="_HandoverChecklistInputs" model="new ShiftHandoverService.ChecklistVm { Items = Model.Items, Prefill = Model.Prefill, Outgoing = ShiftHandoverService.Answers(h.OutgoingChecklistJson) }" />
+            <label class="form-label small fw-semibold mt-2" for="Description">Issues (required for "Accept with issues")</label>
+            <textarea class="form-control mb-3" id="Description" name="Description" rows="2" maxlength="1000" placeholder="e.g. Only 1 gate key handed over; radio battery flat">@Model.Description</textarea>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit" name="decision" value="accept" class="btn btn-success btn-lg flex-fill"><i class="bi bi-check2-circle me-1"></i>Accept</button>
+                <button type="submit" name="decision" value="issues" class="btn btn-warning btn-lg flex-fill"><i class="bi bi-exclamation-triangle me-1"></i>Accept with issues</button>
+            </div>
+            <div class="small text-secondary mt-2">"Accept with issues" alerts your supervisor and the admins straight away and adds an OB entry.</div>
+        </div></form>
+        }
+    }
+</div>

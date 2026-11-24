@@ -1,0 +1,45 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{ Layout = "_PortalLayout"; }
+<h1>Property users</h1>
+<p class="ops-sub">Guards allocated to this property (home property or a roster entry here). Guards with no property allocation are listed for the security company, not on this dashboard.</p>
+<partial name="Admin/_UsersTabs" model="Model" />
+<partial name="Admin/_PaFlash" model="Model" />
+
+<section class="ops-card">
+    <h2>Guards (@Model.Guards.Count)</h2>
+    @if (Model.Guards.Count == 0)
+    {
+        <p class="ops-muted mb-0">No guards are allocated to this property yet. The security company allocates guards to a property.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Guard</th><th>Phone</th><th>Home property</th><th>Status</th><th>Last check-in</th><th>Rostered this week</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var g in Model.Guards)
+                    {
+                        <tr>
+                            <td>@g.Id @if (!string.IsNullOrEmpty(g.User.Username) && g.User.Username != g.Id) { <span class="ops-muted small">(@g.User.Username)</span> }</td>
+                            <td>@(g.User.PhoneNumber ?? "-")</td>
+                            <td>@(g.HomeProperty ?? "-")</td>
+                            <td><span class="ops-badge @(g.OnDuty ? "on" : "idle")">@(g.OnDuty ? "On duty" + (g.OnDutyProperty != null ? " · " + g.OnDutyProperty : "") : "Off duty")</span></td>
+                            <td>@PatrolService.Eat(g.LastCheckIn)</td>
+                            <td>@g.RosteredThisWeek</td>
+                            <td class="text-nowrap">
+                                <a class="ops-btn-ghost small" href="@Model.Base/users/guards/@g.User.Id">Details</a>
+                                @if (g.User.AssignedPropertyId == Model.Property.Id)
+                                {
+                                    <form method="post" action="@Model.Base/users/guards/@g.User.Id/deallocate" class="d-inline" onsubmit="return confirm('Remove this guard from the property?');">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="ops-btn-ghost small">Remove</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

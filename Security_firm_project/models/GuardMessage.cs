@@ -43,11 +43,11 @@ namespace Security_firm_project.Models
         /// <summary>Optional attendance date the message refers to (date only).</summary>
         public DateTime? AttendanceDate { get; set; }
 
-        /// <summary>Same value on every message of one bulk send (site/zone general notice).</summary>
+        /// <summary>Same value on every message of one bulk send (property/zone general notice).</summary>
         [StringLength(40)]
         public string? BulkKey { get; set; }
 
-        /// <summary>e.g. "No supervisor copied" when the guard's site has no covering supervisor.</summary>
+        /// <summary>e.g. "No supervisor copied" when the guard's property has no covering supervisor.</summary>
         [StringLength(200)]
         public string? CcNote { get; set; }
 

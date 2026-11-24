@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Security_firm_project.Data;
 using Security_firm_project.Models;
@@ -6,13 +6,13 @@ using Security_firm_project.Models;
 namespace Security_firm_project.Services
 {
     /// <summary>
-    /// Central supervisor scoping: a supervisor only sees the sites and zones they head.
-    /// Visible sites = sites with Site.SupervisorUserId == supervisor (plus the legacy User.AssignedSite name match)
-    ///                 + every site in a zone they head (SupervisorZones)
-    ///                 + every site in zones under a region they head (SupervisorRegions).
-    /// Visible zones = zones they head + zones of the sites they supervise directly + zones under headed regions.
+    /// Central supervisor scoping: a supervisor only sees the properties and zones they head.
+    /// Visible properties = properties the supervisor is linked to in PropertySupervisors (main or covering; Property.SupervisorUserId is the mirror of main; legacy AssignedProperty name match only while User.AssignedPropertyId is unset)
+    ///                 + every property in a zone they head (SupervisorZones)
+    ///                 + every property in zones under a region they head (SupervisorRegions).
+    /// Visible zones = zones they head + zones of the properties they supervise directly + zones under headed regions.
     /// Admins / SuperAdmins (and non-supervisors) are not restricted (null = no restriction).
-    /// Same "site supervisor and zone supervisors" link used by LateCheckIn / GuardNotifications.
+    /// Same "property supervisor and zone supervisors" link used by LateCheckIn / GuardNotifications.
     /// </summary>
     public static class SupervisorScope
     {
@@ -58,33 +58,58 @@ namespace Security_firm_project.Services
             return direct.Concat(viaRegion).Distinct().ToList();
         }
 
-        /// <summary>Sites the supervisor heads, in their organization, ordered by name.</summary>
-        public static async Task<List<Site>> SitesAsync(Security_firm_projectContext db, User? sup)
+        /// <summary>Properties the supervisor heads, in their organization, ordered by name.</summary>
+        public static async Task<List<Property>> PropertiesAsync(Security_firm_projectContext db, User? sup)
         {
             if (sup?.OrganizationId == null) return new();
             var zoneIds = await EffectiveHeadedZoneIdsAsync(db, sup);
-            var legacy = (sup.AssignedSite ?? "").Trim().ToLower();
-            return await db.Site.Where(s => s.OrganizationId == sup.OrganizationId &&
+            var legacy = (sup.AssignedProperty ?? "").Trim().ToLower();
+            // Main + covering links come from PropertySupervisors (Properties.SupervisorUserId is the mirror of main).
+            var linked = await PropertySupervisorLinks.PropertyIdsAsync(db, sup.Id);
+            return await db.Properties.Where(s => s.OrganizationId == sup.OrganizationId &&
                     (s.SupervisorUserId == sup.Id
+                     || linked.Contains(s.Id)
                      || (s.ZoneId.HasValue && zoneIds.Contains(s.ZoneId.Value))
-                     || (legacy != "" && s.Name != null && s.Name.ToLower() == legacy)))
+                     || (sup.AssignedPropertyId == null && legacy != "" && s.Name != null && s.Name.ToLower() == legacy)))
                 .OrderBy(s => s.Name).ToListAsync();
         }
 
-        /// <summary>Zones the supervisor heads (direct + via region) plus zones of the sites they supervise directly.</summary>
+        /// <summary>
+        /// True when this supervisor covers the property, by the same rules as <see cref="PropertiesAsync"/>: it is a property
+        /// they are linked to (PropertySupervisors main/covering, or SupervisorUserId), or it sits in a zone they head (directly or via a headed region).
+        /// Ignores tenant filters (used on the public property sign-in page, where nobody is signed in yet) and requires the
+        /// same organisation.
+        /// </summary>
+        public static async Task<bool> CoversPropertyAsync(Security_firm_projectContext db, User sup, Property property)
+        {
+            if (!string.Equals(sup.Role, "Supervisor", StringComparison.OrdinalIgnoreCase)) return false;
+            if (sup.OrganizationId == null || sup.OrganizationId != property.OrganizationId) return false;
+            if (property.SupervisorUserId == sup.Id) return true;
+            // Main or covering link in PropertySupervisors (this is what lets a covering supervisor sign in to the property).
+            if (await db.PropertySupervisors.IgnoreQueryFilters().AnyAsync(x => x.PropertyId == property.Id && x.SupervisorUserId == sup.Id)) return true;
+            if (sup.AssignedPropertyId == null && !string.IsNullOrWhiteSpace(sup.AssignedProperty)
+                && string.Equals(sup.AssignedProperty.Trim(), property.Name?.Trim(), StringComparison.OrdinalIgnoreCase)) return true;
+            if (property.ZoneId is not int zoneId) return false;
+            if (await db.SupervisorZones.IgnoreQueryFilters().AnyAsync(sz => sz.UserId == sup.Id && sz.ZoneId == zoneId)) return true;
+            var regionIds = await db.SupervisorRegions.IgnoreQueryFilters().Where(sr => sr.UserId == sup.Id).Select(sr => sr.RegionId).ToListAsync();
+            if (regionIds.Count == 0) return false;
+            return await db.Zones.IgnoreQueryFilters().AnyAsync(z => z.Id == zoneId && z.RegionId.HasValue && regionIds.Contains(z.RegionId.Value));
+        }
+
+        /// <summary>Zones the supervisor heads (direct + via region) plus zones of the properties they supervise directly.</summary>
         public static async Task<List<int>> ZoneIdsAsync(Security_firm_projectContext db, User? sup)
         {
             if (sup == null) return new();
             var ids = await EffectiveHeadedZoneIdsAsync(db, sup);
-            var siteZones = (await SitesAsync(db, sup)).Where(s => s.ZoneId.HasValue).Select(s => s.ZoneId!.Value);
-            return ids.Concat(siteZones).Distinct().ToList();
+            var propertyZones = (await PropertiesAsync(db, sup)).Where(s => s.ZoneId.HasValue).Select(s => s.ZoneId!.Value);
+            return ids.Concat(propertyZones).Distinct().ToList();
         }
 
-        /// <summary>Null = unrestricted (admin/staff); otherwise the visible site ids (empty = sees nothing).</summary>
-        public static async Task<List<int>?> VisibleSiteIdsAsync(Security_firm_projectContext db, ClaimsPrincipal u)
+        /// <summary>Null = unrestricted (admin/staff); otherwise the visible property ids (empty = sees nothing).</summary>
+        public static async Task<List<int>?> VisiblePropertyIdsAsync(Security_firm_projectContext db, ClaimsPrincipal u)
         {
             if (!IsScoped(u)) return null;
-            return (await SitesAsync(db, await FindAsync(db, NameOf(u)))).Select(s => s.Id).ToList();
+            return (await PropertiesAsync(db, await FindAsync(db, NameOf(u)))).Select(s => s.Id).ToList();
         }
 
         /// <summary>Null = unrestricted (admin/staff); otherwise the visible zone ids (empty = sees nothing).</summary>
@@ -107,18 +132,18 @@ namespace Security_firm_project.Services
             return headed.Concat(fromZones).Distinct().ToList();
         }
 
-        /// <summary>Restrict a site query to the caller's scope (no-op for admins).</summary>
-        public static async Task<IQueryable<Site>> ApplyAsync(Security_firm_projectContext db, ClaimsPrincipal u, IQueryable<Site> q)
+        /// <summary>Restrict a property query to the caller's scope (no-op for admins).</summary>
+        public static async Task<IQueryable<Property>> ApplyAsync(Security_firm_projectContext db, ClaimsPrincipal u, IQueryable<Property> q)
         {
-            var ids = await VisibleSiteIdsAsync(db, u);
+            var ids = await VisiblePropertyIdsAsync(db, u);
             return ids == null ? q : q.Where(s => ids.Contains(s.Id));
         }
 
-        /// <summary>True if the caller may see/act on this site.</summary>
-        public static async Task<bool> CanSeeSiteAsync(Security_firm_projectContext db, ClaimsPrincipal u, int? siteId)
+        /// <summary>True if the caller may see/act on this property.</summary>
+        public static async Task<bool> CanSeePropertyAsync(Security_firm_projectContext db, ClaimsPrincipal u, int? propertyId)
         {
-            var ids = await VisibleSiteIdsAsync(db, u);
-            return ids == null || (siteId.HasValue && ids.Contains(siteId.Value));
+            var ids = await VisiblePropertyIdsAsync(db, u);
+            return ids == null || (propertyId.HasValue && ids.Contains(propertyId.Value));
         }
     }
 }

@@ -1,0 +1,25 @@
+@model Security_firm_project.Controllers.OpsHandoverChecklistVm
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Property handover checklist";
+    var s = Model.Property!;
+}
+<style>
+    .ho-text { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+</style>
+<p class="mb-1"><a href="/Ops/Handovers/Settings" class="ops-muted">&larr; Handover settings</a></p>
+<h1>@s.Name · handover checklist</h1>
+<p class="ops-sub">Keys and equipment the guards at this property check at every handover (e.g. "Gate keys x2", "Radio", "Torch", "OB book"). One item per line. Leave empty to use the company default.</p>
+<div class="ops-grid-2">
+    <form method="post" action="/Ops/Properties/@s.Id/Handover" class="ops-card">
+        @Html.AntiForgeryToken()
+        <h2>This property's checklist</h2>
+        <textarea class="form-control font-monospace ho-text" name="itemsText" rows="10" placeholder="Gate keys x2&#10;Radio&#10;Torch&#10;OB book">@Model.ItemsText</textarea>
+        <button class="ops-btn mt-2" type="submit">Save</button>
+    </form>
+    <div class="ops-card">
+        <h2>@(Model.UsingDefault ? "In use now: company default" : "Company default (not used here)")</h2>
+        <pre class="ho-text" style="font-size:.85rem;">@Model.DefaultText</pre>
+        <a class="ops-btn-ghost" href="/Ops/Handovers?propertyId=@s.Id">Handovers at this property</a>
+    </div>
+</div>

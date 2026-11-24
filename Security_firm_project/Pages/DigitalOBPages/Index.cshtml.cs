@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -39,8 +39,8 @@ namespace Security_firm_project.Pages.DigitalOBPages
         /// <summary>Optional base64 image captured via camera video stream.</summary>
         [BindProperty] public string? IncidentPhotoBase64 { get; set; }
 
-        public SelectList SiteList { get; set; } = default!;
-        public List<Site> FilterSites { get; set; } = new();
+        public SelectList PropertyList { get; set; } = default!;
+        public List<Property> FilterProperties { get; set; } = new();
         public List<Zone> Zones { get; set; } = new();
         public List<Region> Regions { get; set; } = new();
 
@@ -53,7 +53,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
         public List<DigitalOB> Entries { get; set; } = new();
 
         [BindProperty(SupportsGet = true)] public string? FilterPriority { get; set; }
-        [BindProperty(SupportsGet = true)] public int? FilterSiteId { get; set; }
+        [BindProperty(SupportsGet = true)] public int? FilterPropertyId { get; set; }
         [BindProperty(SupportsGet = true)] public string? FilterEntryType { get; set; }
 
         [BindProperty] public int AssignId { get; set; }
@@ -71,7 +71,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
 
         public async Task<IActionResult> OnGetAsync()
         {
-            // Supervisors get the simplified view (guards on site / site incidents / assigned to me).
+            // Supervisors get the simplified view (guards on site / property incidents / assigned to me).
             if (User.IsInRole("Supervisor") && !User.IsInRole("Admin"))
                 return RedirectToPage("/Supervisor/DigitalOB");
             // Admins stay on Overview OB (/DigitalOBPages/Index). Incidents/Complaints/Verify/Record are sub-tabs.
@@ -86,7 +86,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 NewEntry.GuardId = await GuardIdentity.ResolveCanonicalGuardIdAsync(_context, CurrentGuardId);
             }
 
-            if (!await Security_firm_project.Services.SupervisorScope.CanSeeSiteAsync(_context, User, NewEntry.SiteId)) return Forbid();
+            if (!await Security_firm_project.Services.SupervisorScope.CanSeePropertyAsync(_context, User, NewEntry.PropertyId)) return Forbid();
             NewEntry.Timestamp = DateTime.UtcNow;
             if (User.IsInRole("Guard"))
             {
@@ -96,49 +96,13 @@ namespace Security_firm_project.Pages.DigitalOBPages
             else if (NewEntry.Shift is not ("Day" or "Night")) NewEntry.Shift = "Day";
             SanitizeNewEntry(NewEntry, User);
 
-            // â”€â”€ Incident Photo Processing (File upload or live camera capture) â”€â”€
-            if (IncidentPhoto != null && IncidentPhoto.Length > 0)
+            var (photoOk, photoError) = await TrySaveIncidentPhotoAsync();
+            if (!photoOk)
             {
-                var allowedExts = new[] { ".jpg", ".jpeg", ".png", ".webp" };
-                var ext = Path.GetExtension(IncidentPhoto.FileName).ToLowerInvariant();
-                if (string.IsNullOrEmpty(ext) || !allowedExts.Contains(ext)) ext = ".jpg";
-                if (IncidentPhoto.Length <= 10 * 1024 * 1024)
-                {
-                    var fileName = $"incident_{KenyaTime.Now():yyyyMMddHHmmss}_{Guid.NewGuid():N}{ext}";
-                    var folder = _uploads.GetSubdirectory("incidents");
-                    Directory.CreateDirectory(folder);
-                    var filePath = Path.Combine(folder, fileName);
-
-                    await using (var fs = System.IO.File.Create(filePath))
-                        await IncidentPhoto.CopyToAsync(fs);
-
-                    NewEntry.PhotoPath = $"uploads/incidents/{fileName}";
-                }
-            }
-            else if (!string.IsNullOrWhiteSpace(IncidentPhotoBase64))
-            {
-                try
-                {
-                    var base64Data = IncidentPhotoBase64;
-                    var commaIdx = base64Data.IndexOf(',');
-                    if (commaIdx >= 0) base64Data = base64Data.Substring(commaIdx + 1);
-
-                    var bytes = Convert.FromBase64String(base64Data);
-                    if (bytes.Length > 0 && bytes.Length <= 10 * 1024 * 1024)
-                    {
-                        var fileName = $"incident_{KenyaTime.Now():yyyyMMddHHmmss}_{Guid.NewGuid():N}.jpg";
-                        var folder = _uploads.GetSubdirectory("incidents");
-                        Directory.CreateDirectory(folder);
-                        var filePath = Path.Combine(folder, fileName);
-
-                        await System.IO.File.WriteAllBytesAsync(filePath, bytes);
-                        NewEntry.PhotoPath = $"uploads/incidents/{fileName}";
-                    }
-                }
-                catch
-                {
-                    // Ignore malformed base64 data
-                }
+                IsSuccess = false;
+                StatusMessage = photoError ?? "The incident photo could not be saved.";
+                await LoadAsync();
+                return Page();
             }
 
             if (VoiceNote is { Length: > 0 })
@@ -170,6 +134,10 @@ namespace Security_firm_project.Pages.DigitalOBPages
             }
 
             _context.DigitalOB.Add(NewEntry);
+            var orgForLog = await _context.Properties.Where(p => p.Id == NewEntry.PropertyId).Select(p => (int?)p.OrganizationId).FirstOrDefaultAsync();
+            var obCat = NewEntry.EntryType == "Complaint" ? "Complaint" : NewEntry.EntryType == "Occurrence" ? "Occurrence" : "Incident";
+            AuditTrail.Add(_context, obCat, AuditTrail.ObAction(NewEntry.EntryType, "logged"), User.Identity?.Name,
+                $"{NewEntry.IncidentType} at property #{NewEntry.PropertyId}", "Success", orgForLog, NewEntry.PropertyId);
             await _context.SaveChangesAsync();
             await CriticalIncidents.OnCreatedAsync(_context, _email, _logger, NewEntry, User);
             IsSuccess = true;
@@ -187,12 +155,63 @@ namespace Security_firm_project.Pages.DigitalOBPages
             e.Status = "Open";
             e.Priority = CriticalIncidents.Priorities.FirstOrDefault(p => string.Equals(p, e.Priority, StringComparison.OrdinalIgnoreCase)) ?? "Low";
             e.ResolutionNotes = null; e.ResolvedAt = null; e.ResolvedBy = null; e.ResolutionPhotoPath = null;
+            e.PhotoPath = null; e.PhotoRemoved = false; e.ResolutionPhotoRemoved = false;
             e.VerificationStatus = null; e.VerifiedBy = null; e.VerifiedAt = null; e.VerificationNote = null; e.FollowUpDueAt = null; e.OverdueNotifiedAt = null; e.ReopenCount = 0;
             e.AcknowledgedBy = null; e.AcknowledgedAt = null; e.CriticalAlertedAt = null; e.CriticalEscalatedAt = null; e.LastAdminActionAt = null;
             e.ReadyForReviewBy = null; e.ReadyForReviewAt = null; e.RecommendedResolveBy = null; e.RecommendedResolveAt = null; e.RecommendedResolveNote = null;
             e.AssignedGuardId = null; e.GuardStatus = null; e.GuardAssignedBy = null; e.GuardAssignedAt = null; e.GuardResolutionNote = null; e.GuardResolvedAt = null;
             e.EscalatedToAdminAt = null; e.EscalatedBy = null; e.EscalationNote = null; e.HandlingInstructions = null;
             if (!user.IsInRole("Admin")) { e.AssignedAdmin = null; e.AssignedSupervisor = null; }
+        }
+
+        /// <summary>
+        /// Stores an optional incident photo only after the server has shrunk it and burned the log time into the JPEG.
+        /// No photo is fine. A photo that cannot be prepared is rejected so the original frame is never stored.
+        /// </summary>
+        private async Task<(bool Ok, string? Error)> TrySaveIncidentPhotoAsync()
+        {
+            const int maxBytes = 10 * 1024 * 1024;
+            byte[]? raw = null;
+            if (IncidentPhoto is { Length: > 0 })
+            {
+                if (IncidentPhoto.Length > maxBytes)
+                    return (false, "The incident photo must be 10 MB or smaller.");
+                await using var stream = IncidentPhoto.OpenReadStream();
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer);
+                raw = buffer.ToArray();
+            }
+            else if (!string.IsNullOrWhiteSpace(IncidentPhotoBase64))
+            {
+                try
+                {
+                    var data = IncidentPhotoBase64;
+                    var comma = data.IndexOf(',');
+                    if (comma >= 0) data = data[(comma + 1)..];
+                    raw = Convert.FromBase64String(data);
+                }
+                catch (FormatException)
+                {
+                    return (false, "The incident photo could not be read. Use a JPEG, PNG or WebP photo and try again.");
+                }
+                if (raw.Length == 0 || raw.Length > maxBytes)
+                    return (false, "The incident photo must be 10 MB or smaller.");
+            }
+            else
+            {
+                return (true, null);
+            }
+
+            var stamped = CheckInPhoto.Prepare(raw, NewEntry.Timestamp);
+            if (stamped == null)
+                return (false, "The incident photo could not be saved. Use a JPEG, PNG or WebP photo and try again.");
+
+            var fileName = $"incident_{KenyaTime.Now():yyyyMMddHHmmss}_{Guid.NewGuid():N}.jpg";
+            var folder = _uploads.GetSubdirectory("incidents");
+            await System.IO.File.WriteAllBytesAsync(Path.Combine(folder, fileName), stamped);
+            NewEntry.PhotoPath = $"uploads/incidents/{fileName}";
+            NewEntry.PhotoRemoved = false;
+            return (true, null);
         }
 
         public async Task<IActionResult> OnPostDeleteAsync(int id)
@@ -252,7 +271,9 @@ namespace Security_firm_project.Pages.DigitalOBPages
             entry.AssignedSupervisor = string.IsNullOrWhiteSpace(AssignSupervisor) ? null : AssignSupervisor;
             entry.AssignedAdmin = string.IsNullOrWhiteSpace(AssignAdmin) ? null : AssignAdmin;
             entry.Status = entry.AssignedSupervisor == null && entry.AssignedAdmin == null ? "Open" : "Assigned";
-
+            var orgForLog = await _context.Properties.Where(p => p.Id == entry.PropertyId).Select(p => (int?)p.OrganizationId).FirstOrDefaultAsync();
+            AuditTrail.Add(_context, "Incident", AuditTrail.ObAction(entry.EntryType, "updated"), User.Identity?.Name,
+                $"OB #{entry.Id} assignment saved", "Success", orgForLog, entry.PropertyId);
             await _context.SaveChangesAsync();
             IsSuccess = true;
             StatusMessage = "Assignment saved.";
@@ -301,14 +322,14 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 StatusMessage = "A resolution note is required to resolve an entry.";
                 return RedirectToPage();
             }
-            var (photo, photoErr) = await IncidentVerification.SavePhotoAsync(_uploads, resolutionPhoto);
+            var now = DateTime.UtcNow;
+            var (photo, photoErr) = await IncidentVerification.SavePhotoAsync(_uploads, resolutionPhoto, now);
             if (photoErr != null)
             {
                 IsSuccess = false;
                 StatusMessage = photoErr;
                 return RedirectToPage();
             }
-            var now = DateTime.UtcNow;
             var by = EmergencyExitService.Trunc(CurrentGuardId, 120);
             var due = now.Add(IncidentVerification.FollowUpWindow);
             var rows = await _context.DigitalOB
@@ -324,7 +345,8 @@ namespace Security_firm_project.Pages.DigitalOBPages
                     .SetProperty(d => d.VerifiedAt, (DateTime?)null)
                     .SetProperty(d => d.VerificationNote, (string?)null)
                     .SetProperty(d => d.OverdueNotifiedAt, (DateTime?)null)
-                    .SetProperty(d => d.ResolutionPhotoPath, d => photo ?? d.ResolutionPhotoPath));
+                    .SetProperty(d => d.ResolutionPhotoPath, d => photo ?? d.ResolutionPhotoPath)
+                    .SetProperty(d => d.ResolutionPhotoRemoved, d => photo != null ? false : d.ResolutionPhotoRemoved));
             if (rows == 0)
             {
                 IsSuccess = false;
@@ -335,9 +357,10 @@ namespace Security_firm_project.Pages.DigitalOBPages
             IncidentVerification.MarkResolved(entry, by, now, photo);
             CriticalIncidents.AdminActed(User, entry);
             await CriticalIncidents.AddTimelineAsync(_context, entry, by, CriticalIncidents.RoleOf(User), "Resolved", notes, photo);
-            IncidentVerification.Audit(_context, by, "Resolve OB entry", $"OB #{entry.Id} resolved (pending verification){(photo != null ? ", proof photo attached" : "")}: {notes}");
+            IncidentVerification.Audit(_context, by, AuditTrail.ObAction(entry.EntryType, "resolved"), $"OB #{entry.Id} resolved (pending verification): {notes}", "Success",
+                await _context.Properties.Where(p => p.Id == entry.PropertyId).Select(p => (int?)p.OrganizationId).FirstOrDefaultAsync(), entry.PropertyId);
             await _context.SaveChangesAsync();
-            await _context.Entry(entry).Reference(x => x.Site).LoadAsync();
+            await _context.Entry(entry).Reference(x => x.Property).LoadAsync();
             await IncidentVerification.OnResolvedAsync(_context, _email, _logger, entry, by);
             IsSuccess = true;
             StatusMessage = "Entry marked as resolved - pending verification.";
@@ -368,6 +391,8 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 if (entry.VerificationStatus == IncidentVerification.Pending) entry.VerificationStatus = null;
                 CriticalIncidents.AdminActed(User, entry);
                 await CriticalIncidents.AddTimelineAsync(_context, entry, CurrentGuardId, CriticalIncidents.RoleOf(User), "Reopened", "Reopened.");
+                var orgForLog = await _context.Properties.Where(p => p.Id == entry.PropertyId).Select(p => (int?)p.OrganizationId).FirstOrDefaultAsync();
+                AuditTrail.Add(_context, "Incident", AuditTrail.ObAction(entry.EntryType, "updated"), User.Identity?.Name, $"OB #{entry.Id} reopened", "Success", orgForLog, entry.PropertyId);
                 await _context.SaveChangesAsync();
             }
             IsSuccess = false;
@@ -386,7 +411,8 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= since && a.GuardId.ToLower() == key)
                 .OrderByDescending(a => a.Timestamp).Select(a => a.Shift).FirstOrDefaultAsync();
             if (open is "Day" or "Night") { GuardShiftLabel = open + " shift (from your check-in)"; return open; }
-            var cur = await ShiftResolver.ResolveForOrgAsync(_context, await ShiftResolver.ResolveOrgIdAsync(_context, User));
+            var homeProp = key.Length == 0 ? null : await _context.Users.Where(u => u.Role == "Guard" && u.Username != null && u.Username.ToLower() == key).Select(u => u.AssignedPropertyId).FirstOrDefaultAsync();
+            var cur = await ShiftResolver.ResolveForOrgAsync(_context, await ShiftResolver.ResolveOrgIdAsync(_context, User), null, homeProp);
             // DigitalOB.Shift is Day/Night only: map custom shift names onto the nearest of the two.
             var name = cur.Name.Contains("Night", StringComparison.OrdinalIgnoreCase) ? "Night"
                      : cur.Name.Contains("Day", StringComparison.OrdinalIgnoreCase) ? "Day"
@@ -397,10 +423,10 @@ namespace Security_firm_project.Pages.DigitalOBPages
 
         private async Task LoadAsync()
         {
-            var sitesQ = await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Site.Include(s => s.Zone));
-            var sites = await sitesQ.OrderBy(s => s.Name).ToListAsync();
-            SiteList = new SelectList(sites, "Id", "Name");
-            FilterSites = sites;
+            var propertiesQ = await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Properties.Include(s => s.Region).Include(s => s.Zone)!.ThenInclude(z => z!.Region));
+            var properties = await propertiesQ.OrderBy(s => s.Name).ToListAsync();
+            PropertyList = new SelectList(properties, "Id", "Name");
+            FilterProperties = properties;
             var orgForGeo = _context.TenantOrganizationId;
             Zones = await _context.Zones.Where(z => orgForGeo == null || z.OrganizationId == orgForGeo).OrderBy(z => z.Name).ToListAsync();
             Regions = await _context.Regions.Where(r => (orgForGeo == null || r.OrganizationId == orgForGeo) && r.IsActive).OrderBy(r => r.Name).ToListAsync();
@@ -432,9 +458,9 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 AdminOptions = new SelectList(new List<string>());
             }
 
-            var q = await GuardIncidentScope.ApplyAsync(_context, User, _context.DigitalOB.Include(d => d.Site).AsQueryable());
+            var q = await GuardIncidentScope.ApplyAsync(_context, User, ObPropertyLocation.WithPlace(_context.DigitalOB));
             if (!string.IsNullOrEmpty(FilterPriority)) q = q.Where(d => d.Priority == FilterPriority);
-            if (FilterSiteId.HasValue) q = q.Where(d => d.SiteId == FilterSiteId.Value);
+            if (FilterPropertyId.HasValue) q = q.Where(d => d.PropertyId == FilterPropertyId.Value);
             if (!string.IsNullOrEmpty(FilterEntryType)) q = q.Where(d => d.EntryType == FilterEntryType);
 
             Entries = await q.OrderByDescending(d => d.Timestamp).Take(50).ToListAsync();

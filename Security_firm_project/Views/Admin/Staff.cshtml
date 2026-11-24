@@ -1,8 +1,8 @@
 @model List<Security_firm_project.Models.StaffMember>
 @{
     ViewData["Title"] = "Admin - Staff Directory";
-    var sites = ViewBag.Sites as List<Security_firm_project.Models.Site> ?? new();
-    int? siteFilter = ViewBag.SiteFilter as int?;
+    var properties = ViewBag.Properties as List<Security_firm_project.Models.Property> ?? new();
+    int? propertyFilter = ViewBag.PropertyFilter as int?;
     var zones = ViewBag.Zones as List<Security_firm_project.Models.Zone> ?? new();
     int? zoneFilter = ViewBag.ZoneFilter as int?;
     string search = ViewBag.Search ?? "";
@@ -27,14 +27,14 @@
             <div class="col-12 col-md-3"><label class="form-label small">Phone</label><input name="Phone" type="tel" class="form-control form-control-sm" maxlength="30" /></div>
             <div class="col-12 col-md-5 col-lg-2"><label class="form-label small">Zone</label>
                 <select name="ZoneId" class="form-select form-select-sm staff-zone"><option value="">All zones (org-wide)</option><option value="0">Standalone / no zone</option>@foreach (var z in zones) { <option value="@z.Id">@z.Name</option> }</select></div>
-            <div class="col-12 col-md-5 col-lg-2"><label class="form-label small">Site</label>
-                <select name="SiteId" class="form-select form-select-sm staff-site"><option value="">All sites in zone</option>@foreach (var s in sites) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")">@s.Name</option> }</select></div>
+            <div class="col-12 col-md-5 col-lg-2"><label class="form-label small">Property</label>
+                <select name="PropertyId" class="form-select form-select-sm staff-site"><option value="">All properties in zone</option>@foreach (var s in properties) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")">@s.Name</option> }</select></div>
             <div class="col-12 col-md-2 col-lg-1 d-flex align-items-end"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-plus-lg me-1"></i>Add</button></div>
         </form>
         <datalist id="positionList">@foreach (var p in Model.Select(m => m.Position).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => p)) { <option value="@p"></option> }</datalist>
         <hr />
         <form method="post" asp-controller="Admin" asp-action="ImportStaffCsv" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center">
-            <span class="small text-muted"><i class="bi bi-filetype-csv me-1"></i>Import CSV (header: <code>Name,Position,OfficeLocation,Email,Phone,Zone,Site</code>; Zone/Site by name, optional; existing Name+Position rows are updated):</span>
+            <span class="small text-muted"><i class="bi bi-filetype-csv me-1"></i>Import CSV (header: <code>Name,Position,OfficeLocation,Email,Phone,Zone,Property</code>; Zone/Property by name, optional; existing Name+Position rows are updated):</span>
             <input type="file" name="file" accept=".csv,text/csv" class="form-control form-control-sm" style="width:auto" required />
             <button class="btn btn-sm btn-outline-primary"><i class="bi bi-upload me-1"></i>Import</button>
         </form>
@@ -45,9 +45,9 @@
     <div class="card-header fw-semibold d-flex justify-content-between align-items-center flex-wrap gap-2">
         <span><i class="bi bi-person-rolodex me-1"></i>Staff directory (@Model.Count)</span>
         <form method="get" asp-controller="Admin" asp-action="Staff" class="d-flex gap-2 flex-wrap align-items-center">
-            <select name="siteFilter" class="form-select form-select-sm" style="width:auto">
-                <option value="">All sites</option>
-                @foreach (var s in sites) { <option value="@s.Id" selected="@(siteFilter == s.Id)">@s.Name</option> }
+            <select name="propertyFilter" class="form-select form-select-sm" style="width:auto">
+                <option value="">All properties</option>
+                @foreach (var s in properties) { <option value="@s.Id" selected="@(propertyFilter == s.Id)">@s.Name</option> }
             </select>
             <select name="zoneFilter" class="form-select form-select-sm" style="width:auto">
                 <option value="">All zones</option>
@@ -69,7 +69,7 @@
         {
         <div class="table-responsive">
         <table class="table table-hover align-middle mb-0" id="staffTable">
-            <thead><tr><th>Name</th><th>Position</th><th>Office location</th><th>Email</th><th>Phone</th><th>Zone</th><th>Site</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+            <thead><tr><th>Name</th><th>Position</th><th>Office location</th><th>Email</th><th>Phone</th><th>Zone</th><th>Property</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
             <tbody>
             @foreach (var s in Model)
             {
@@ -79,8 +79,8 @@
                     <td>@(s.OfficeLocation ?? "-")</td>
                     <td>@if (string.IsNullOrEmpty(s.Email)) { <span class="text-warning small" title="Host cannot be notified by email">none</span> } else { @s.Email }</td>
                     <td>@(s.Phone ?? "-")</td>
-                    <td>@(s.SiteId != null ? (s.Site?.Zone?.Name ?? "Standalone") : (s.Zone?.Name ?? "All zones"))</td>
-                    <td>@(s.Site?.Name ?? (s.ZoneId != null ? "All sites in zone" : "All sites"))</td>
+                    <td>@(s.PropertyId != null ? (s.Property?.Zone?.Name ?? "Standalone") : (s.Zone?.Name ?? "All zones"))</td>
+                    <td>@(s.Property?.Name ?? (s.ZoneId != null ? "All properties in zone" : "All properties"))</td>
                     <td>@if (s.IsActive) { <span class="badge bg-success">Active</span> } else { <span class="badge bg-secondary">Inactive</span> }</td>
                     <td class="text-end text-nowrap">
                         <button type="button" class="btn btn-sm btn-outline-info py-0 px-2" data-bs-toggle="collapse" data-bs-target="#edit-@s.Id"><i class="bi bi-pencil"></i></button>
@@ -97,9 +97,9 @@
                             <div class="col-12 col-md-6"><input name="OfficeLocation" value="@s.OfficeLocation" class="form-control form-control-sm" maxlength="200" placeholder="Office location" /></div>
                             <div class="col-12 col-md-3"><input name="Email" type="email" value="@s.Email" class="form-control form-control-sm" maxlength="256" placeholder="Email" /></div>
                             <div class="col-12 col-md-3"><input name="Phone" type="tel" value="@s.Phone" class="form-control form-control-sm" maxlength="30" placeholder="Phone" /></div>
-                            @{ var curZone = s.SiteId != null ? (s.Site?.ZoneId ?? 0) : s.ZoneId; }
+                            @{ var curZone = s.PropertyId != null ? (s.Property?.ZoneId ?? 0) : s.ZoneId; }
                             <div class="col-6 col-md-2"><select name="ZoneId" class="form-select form-select-sm staff-zone"><option value="" selected="@(curZone == null)">All zones (org-wide)</option><option value="0" selected="@(curZone == 0)">Standalone / no zone</option>@foreach (var z in zones) { <option value="@z.Id" selected="@(curZone == z.Id)">@z.Name</option> }</select></div>
-                            <div class="col-6 col-md-2"><select name="SiteId" class="form-select form-select-sm staff-site"><option value="">All sites in zone</option>@foreach (var site in sites) { <option value="@site.Id" data-zone="@(site.ZoneId?.ToString() ?? "0")" selected="@(s.SiteId == site.Id)">@site.Name</option> }</select></div>
+                            <div class="col-6 col-md-2"><select name="PropertyId" class="form-select form-select-sm staff-site"><option value="">All properties in zone</option>@foreach (var property in properties) { <option value="@property.Id" data-zone="@(property.ZoneId?.ToString() ?? "0")" selected="@(s.PropertyId == property.Id)">@property.Name</option> }</select></div>
                             <div class="col-6 col-md-1 d-flex align-items-center"><label class="small"><input type="checkbox" name="IsActive" value="true" checked="@s.IsActive" /> Active</label><input type="hidden" name="IsActive" value="false" /></div>
                             <div class="col-6 col-md-2"><button class="btn btn-sm btn-primary w-100">Save</button></div>
                         </form>
@@ -115,18 +115,18 @@
 
 @section Scripts {
     <script>
-        // Zone <-> Site linkage: zone filters the site list; picking a site sets its (single) zone.
+        // Zone <-> Property linkage: zone filters the property list; picking a property sets its (single) zone.
         document.querySelectorAll('form').forEach(f => {
-            const zone = f.querySelector('.staff-zone'), site = f.querySelector('.staff-site');
-            if (!zone || !site) return;
+            const zone = f.querySelector('.staff-zone'), property = f.querySelector('.staff-site');
+            if (!zone || !property) return;
             const filter = () => {
                 const z = zone.value;
-                [...site.options].forEach(o => { if (!o.value) return; const show = z === '' || o.dataset.zone === z; o.hidden = !show; o.disabled = !show; });
-                if (site.selectedOptions[0] && site.selectedOptions[0].disabled) site.value = '';
-                site.options[0].textContent = z === '' ? 'All sites' : (z === '0' ? 'No specific site' : 'All sites in zone');
+                [...property.options].forEach(o => { if (!o.value) return; const show = z === '' || o.dataset.zone === z; o.hidden = !show; o.disabled = !show; });
+                if (property.selectedOptions[0] && property.selectedOptions[0].disabled) property.value = '';
+                property.options[0].textContent = z === '' ? 'All properties' : (z === '0' ? 'No specific property' : 'All properties in zone');
             };
             zone.addEventListener('change', filter);
-            site.addEventListener('change', () => { const o = site.selectedOptions[0]; if (o && o.value) { zone.value = o.dataset.zone; filter(); } });
+            property.addEventListener('change', () => { const o = property.selectedOptions[0]; if (o && o.value) { zone.value = o.dataset.zone; filter(); } });
             filter();
         });
     </script>

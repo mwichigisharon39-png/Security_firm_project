@@ -4,10 +4,10 @@ using Security_firm_project.Models;
 
 namespace Security_firm_project.Services
 {
-    /// <summary>Guard-portal bell: UserNotifications for guards (incident assignment, verification, critical updates, site changes).</summary>
+    /// <summary>Guard-portal bell: UserNotifications for guards (incident assignment, verification, critical updates, property changes).</summary>
     public static class GuardNotifications
     {
-        public const string IncidentAssigned = "IncidentAssigned", IncidentVerified = "IncidentVerified", SiteAssignment = "SiteAssignment", CoverAssigned = "GuardCover", ShiftRosterAssigned = ShiftRoster.NotifType;
+        public const string IncidentAssigned = "IncidentAssigned", IncidentVerified = "IncidentVerified", PropertyAssignment = "PropertyAssignment", CoverAssigned = "GuardCover", ShiftRosterAssigned = ShiftRoster.NotifType;
         public const string HistoryUrl = "/Guard/Notifications";
 
         public static string IncidentLink(int obId) => $"/Guard/MyIncidents#ob-{obId}";
@@ -47,7 +47,7 @@ namespace Security_firm_project.Services
             IncidentVerified => "bi-patch-check",
             IncidentAssigned => "bi-clipboard-check",
             CriticalIncidents.NotifType => "bi-exclamation-triangle",
-            SiteAssignment => "bi-geo-alt",
+            PropertyAssignment => "bi-geo-alt",
             CoverAssigned => "bi-person-plus",
             ShiftRoster.NotifType => "bi-calendar2-week",
             LateCheckIn.NotifType => "bi-alarm",

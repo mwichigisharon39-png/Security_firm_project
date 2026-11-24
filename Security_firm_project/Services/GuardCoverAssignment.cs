@@ -6,8 +6,8 @@ using Security_firm_project.Models;
 namespace Security_firm_project.Services
 {
     /// <summary>
-    /// Temporary shift cover for a site. Persists as Digital OB "Guard Cover" + audit + notifications.
-    /// Never changes User.AssignedSite — cover is for this shift/site only; on-site counts after check-in.
+    /// Temporary shift cover for a property. Persists as Digital OB "Guard Cover" + audit + notifications.
+    /// Never changes User.AssignedProperty — cover is for this shift/property only; on-site counts after check-in.
     /// </summary>
     public static class GuardCoverAssignment
     {
@@ -18,9 +18,9 @@ namespace Security_firm_project.Services
             public int UserId { get; set; }
             public string Id { get; set; } = "";
             public string Name { get; set; } = "";
-            public string? HomeSite { get; set; }
-            public bool SameSite { get; set; }
-            /// <summary>Dropdown label (includes "From other site: …" when cross-site).</summary>
+            public string? HomeProperty { get; set; }
+            public bool SameProperty { get; set; }
+            /// <summary>Dropdown label (includes "From other property: …" when cross-site).</summary>
             public string Label { get; set; } = "";
             public User User { get; set; } = null!;
         }
@@ -32,14 +32,14 @@ namespace Security_firm_project.Services
             public string Name { get; set; } = "";
         }
 
-        public sealed class SiteCoverState
+        public sealed class PropertyCoverState
         {
-            public Site Site { get; set; } = null!;
+            public Property Property { get; set; } = null!;
             public int Required { get; set; }
-            public int OnSiteCount { get; set; }
-            public int Missing => Math.Max(0, Required - OnSiteCount);
+            public int OnPropertyCount { get; set; }
+            public int Missing => Math.Max(0, Required - OnPropertyCount);
             public List<Candidate> Candidates { get; set; } = new();
-            public List<MissingGuard> NotOnSite { get; set; } = new();
+            public List<MissingGuard> NotOnProperty { get; set; } = new();
             public List<DigitalOB> Covers { get; set; } = new();
             public string ShiftName { get; set; } = "";
         }
@@ -48,63 +48,68 @@ namespace Security_firm_project.Services
             u.FindFirstValue(ClaimTypes.Name) ?? u.Identity?.Name ?? "Unknown";
 
         /// <summary>
-        /// Build cover state for the given sites (already scope-filtered). Same-site candidates preferred;
-        /// when <paramref name="allowCrossSite"/> is true, other org guards not checked in anywhere are
+        /// Build cover state for the given properties (already scope-filtered). Same-site candidates preferred;
+        /// when <paramref name="allowCrossProperty"/> is true, other org guards not checked in anywhere are
         /// appended with a clear label. Never includes anyone with an open check-in.
         /// </summary>
-        public static async Task<List<SiteCoverState>> LoadStatesAsync(
+        public static async Task<List<PropertyCoverState>> LoadStatesAsync(
             Security_firm_projectContext db,
             ClaimsPrincipal principal,
-            IReadOnlyList<Site> sites,
-            bool allowCrossSite)
+            IReadOnlyList<Property> properties,
+            bool allowCrossProperty)
         {
-            var result = new List<SiteCoverState>();
-            if (sites.Count == 0) return result;
+            var result = new List<PropertyCoverState>();
+            if (properties.Count == 0) return result;
 
             var orgId = await ShiftResolver.ResolveOrgIdAsync(db, principal);
             var shift = await ShiftResolver.ResolveForOrgAsync(db, orgId);
             var night = shift.Name.Contains("night", StringComparison.OrdinalIgnoreCase);
-            var siteIds = sites.Select(s => s.Id).ToList();
-            var siteNames = sites.Select(s => (s.Name ?? "").Trim().ToLower()).Where(n => n.Length > 0).ToHashSet();
+            var propertyIds = properties.Select(s => s.Id).ToList();
+            var shiftByProp = new Dictionary<int, string>();
+            foreach (var sp in properties)
+            {
+                try { shiftByProp[sp.Id] = (await ShiftResolver.ResolveForOrgAsync(db, orgId, null, sp.Id)).Name; } catch { shiftByProp[sp.Id] = shift.Name; }
+            }
+            var requiredNow = await GuardAllocationService.RequiredNowAsync(db, properties, shiftByProp, KenyaTime.Today());
 
             var guardsQ = db.Users.Where(u => u.Role == "Guard" && u.OrganizationId == orgId);
-            if (!allowCrossSite)
-                guardsQ = guardsQ.Where(u => u.AssignedSite != null && siteNames.Contains(u.AssignedSite.Trim().ToLower()));
+            if (!allowCrossProperty)
+                guardsQ = guardsQ.Where(u => u.AssignedPropertyId != null && propertyIds.Contains(u.AssignedPropertyId.Value));
             var guards = await guardsQ.ToListAsync();
 
             var open = await db.Attendance.Where(a => a.CheckOutTimestamp == null).ToListAsync();
             var shiftStartUtc = DateTime.UtcNow.AddHours(-16);
-            var covers = await db.DigitalOB.Where(o => o.IncidentType == Category && siteIds.Contains(o.SiteId)
+            var covers = await db.DigitalOB.Where(o => o.IncidentType == Category && propertyIds.Contains(o.PropertyId)
                 && o.Timestamp >= shiftStartUtc && o.Shift == shift.Name)
                 .OrderByDescending(o => o.Timestamp).ToListAsync();
             var coveringIds = covers.Select(c => (c.GuardId ?? "").ToLower()).ToHashSet();
 
-            foreach (var s in sites)
+            foreach (var s in properties)
             {
-                var required = night ? s.NightGuardsRequired : s.DayGuardsRequired;
-                var onSiteOpen = open.Where(a => a.SiteId == s.Id).ToList();
-                var onSiteCount = onSiteOpen
+                var myShift = shiftByProp.TryGetValue(s.Id, out var msn) ? msn : shift.Name;
+                var required = requiredNow.TryGetValue(s.Id, out var rqn) ? rqn : (night ? s.NightGuardsRequired : s.DayGuardsRequired);
+                var onPropertyOpen = open.Where(a => a.PropertyId == s.Id).ToList();
+                var onPropertyCount = onPropertyOpen
                     .Select(a => a.GuardId)
                     .Where(g => !string.IsNullOrWhiteSpace(g))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Count();
 
-                var siteName = (s.Name ?? "").Trim();
-                // Roster overrides home AssignedSite for expected-on-duty math (does not mutate User.AssignedSite).
-                var mine = await ShiftRoster.ExpectedGuardsAsync(db, s, KenyaTime.Today(), shift.Name);
+                var propertyName = (s.Name ?? "").Trim();
+                // Roster overrides the home property for expected-on-duty math (does not mutate the allocation).
+                var mine = await ShiftRoster.ExpectedGuardsAsync(db, s, KenyaTime.Today(), myShift);
                 if (mine.Count == 0)
                 {
-                    mine = guards.Where(g =>
-                        string.Equals((g.AssignedSite ?? "").Trim(), siteName, StringComparison.OrdinalIgnoreCase)).ToList();
+                    mine = guards.Where(g => g.AssignedPropertyId == s.Id).ToList();
                 }
 
-                var notOnSite = new List<MissingGuard>();
+                var notOnProperty = new List<MissingGuard>();
                 foreach (var g in mine)
                 {
                     var keys = EmergencyExitService.GuardKeys(g);
                     var gOpen = open.Where(a => keys.Contains(a.GuardId.ToLower())).OrderByDescending(a => a.Timestamp).FirstOrDefault();
-                    if (gOpen?.SiteId == s.Id) continue;
-                    notOnSite.Add(new MissingGuard
+                    if (gOpen?.PropertyId == s.Id) continue;
+                    notOnProperty.Add(new MissingGuard
                     {
                         UserId = g.Id,
                         Id = GuardIdentity.CanonicalId(g),
@@ -113,7 +118,7 @@ namespace Security_firm_project.Services
                 }
 
                 var candidates = new List<Candidate>();
-                void TryAdd(User g, bool sameSite)
+                void TryAdd(User g, bool sameProperty)
                 {
                     var keys = EmergencyExitService.GuardKeys(g);
                     var gOpen = open.Where(a => keys.Contains(a.GuardId.ToLower())).OrderByDescending(a => a.Timestamp).FirstOrDefault();
@@ -123,8 +128,8 @@ namespace Security_firm_project.Services
                     if (coveringIds.Contains(cid.ToLower())) return;
                     if (candidates.Any(c => c.UserId == g.Id)) return;
                     var name = g.Username ?? g.Email ?? cid;
-                    var home = string.IsNullOrWhiteSpace(g.AssignedSite) ? null : g.AssignedSite.Trim();
-                    var label = sameSite
+                    var home = PropertyAllocation.HomeName(g);
+                    var label = sameProperty
                         ? name
                         : (home == null ? $"{name} (unassigned — temp cover only)" : $"{name} (from {home} — temp cover only)");
                     candidates.Add(new Candidate
@@ -132,30 +137,29 @@ namespace Security_firm_project.Services
                         UserId = g.Id,
                         Id = cid,
                         Name = name,
-                        HomeSite = home,
-                        SameSite = sameSite,
+                        HomeProperty = home,
+                        SameProperty = sameProperty,
                         Label = label,
                         User = g
                     });
                 }
 
-                foreach (var g in mine) TryAdd(g, sameSite: true);
-                if (allowCrossSite)
+                foreach (var g in mine) TryAdd(g, sameProperty: true);
+                if (allowCrossProperty)
                 {
-                    foreach (var g in guards.Where(g =>
-                        !string.Equals((g.AssignedSite ?? "").Trim(), siteName, StringComparison.OrdinalIgnoreCase)))
-                        TryAdd(g, sameSite: false);
+                    foreach (var g in guards.Where(g => g.AssignedPropertyId != s.Id))
+                        TryAdd(g, sameProperty: false);
                 }
 
-                result.Add(new SiteCoverState
+                result.Add(new PropertyCoverState
                 {
-                    Site = s,
+                    Property = s,
                     Required = required,
-                    OnSiteCount = onSiteCount,
+                    OnPropertyCount = onPropertyCount,
                     Candidates = candidates,
-                    NotOnSite = notOnSite,
-                    Covers = covers.Where(c => c.SiteId == s.Id).ToList(),
-                    ShiftName = shift.Name
+                    NotOnProperty = notOnProperty,
+                    Covers = covers.Where(c => c.PropertyId == s.Id).ToList(),
+                    ShiftName = myShift
                 });
             }
 
@@ -163,35 +167,35 @@ namespace Security_firm_project.Services
         }
 
         /// <summary>
-        /// Assign temporary cover. Does NOT modify User.AssignedSite.
+        /// Assign temporary cover. Does NOT modify User.AssignedProperty.
         /// </summary>
         public static async Task<(bool Ok, string Message)> AssignAsync(
             Security_firm_projectContext db,
             ClaimsPrincipal principal,
-            int siteId,
+            int propertyId,
             int coverUserId,
             int? missingUserId,
             string? note,
-            bool allowCrossSite,
+            bool allowCrossProperty,
             bool confirmed)
         {
             if (!confirmed)
                 return (false, "Tick the confirm checkbox to assign temporary cover for this shift.");
 
-            if (!await SupervisorScope.CanSeeSiteAsync(db, principal, siteId))
-                return (false, "You do not have access to that site.");
+            if (!await SupervisorScope.CanSeePropertyAsync(db, principal, propertyId))
+                return (false, "You do not have access to that property.");
 
-            var site = await db.Site.FirstOrDefaultAsync(s => s.Id == siteId);
-            if (site == null)
-                return (false, "Site not found.");
+            var property = await db.Properties.FirstOrDefaultAsync(s => s.Id == propertyId);
+            if (property == null)
+                return (false, "Property not found.");
 
-            var states = await LoadStatesAsync(db, principal, new[] { site }, allowCrossSite);
+            var states = await LoadStatesAsync(db, principal, new[] { property }, allowCrossProperty);
             var row = states.FirstOrDefault();
             if (row == null)
-                return (false, "Site not found in scope.");
+                return (false, "Property not found in scope.");
 
             if (row.Missing == 0)
-                return (false, $"{row.Site.Name} already has {row.OnSiteCount}/{row.Required} guards on site; no cover needed.");
+                return (false, $"{row.Property.Name} already has {row.OnPropertyCount}/{row.Required} guards on site; no cover needed.");
 
             var cover = row.Candidates.FirstOrDefault(c => c.UserId == coverUserId);
             if (cover == null)
@@ -199,7 +203,7 @@ namespace Security_firm_project.Services
 
             MissingGuard? missing = null;
             if (missingUserId.HasValue)
-                missing = row.NotOnSite.FirstOrDefault(m => m.UserId == missingUserId.Value);
+                missing = row.NotOnProperty.FirstOrDefault(m => m.UserId == missingUserId.Value);
             if (missing != null && missing.UserId == cover.UserId)
                 return (false, "The cover guard can't be the missing guard.");
 
@@ -214,14 +218,14 @@ namespace Security_firm_project.Services
             var now = DateTime.UtcNow;
             var shiftName = row.ShiftName;
             var forWhom = missing == null ? "a missing slot" : $"{missing.Name} ({missing.Id})";
-            var desc = $"Guard cover: {cover.Name} ({cover.Id}) assigned to cover {forWhom} at {row.Site.Name}, {shiftName} shift. "
-                     + $"On site {row.OnSiteCount}/{row.Required} at assignment. Assigned by {actor} at {EmergencyExitService.Eat(now)}."
+            var desc = $"Guard cover: {cover.Name} ({cover.Id}) assigned to cover {forWhom} at {row.Property.Name}, {shiftName} shift. "
+                     + $"On site {row.OnPropertyCount}/{row.Required} at assignment. Assigned by {actor} at {EmergencyExitService.Eat(now)}."
                      + (string.IsNullOrWhiteSpace(note) ? "" : $" Note: {note.Trim()}");
 
             var ob = new DigitalOB
             {
                 GuardId = cover.Id,
-                SiteId = row.Site.Id,
+                PropertyId = row.Property.Id,
                 IncidentType = Category,
                 EntryType = "Incident",
                 Priority = "Low",
@@ -242,34 +246,34 @@ namespace Security_firm_project.Services
                 Actor = EmergencyExitService.Trunc(actor, 256),
                 Category = "Supervision",
                 Action = "Guard Cover Assigned",
-                Detail = $"Site: {row.Site.Name} | Shift: {shiftName} | Cover: {cover.Id} | For: {missing?.Id ?? "missing slot"} | On site {row.OnSiteCount}/{row.Required} | Permanent site unchanged"
+                Detail = $"Property: {row.Property.Name} | Shift: {shiftName} | Cover: {cover.Id} | For: {missing?.Id ?? "missing slot"} | On site {row.OnPropertyCount}/{row.Required} | Permanent property unchanged"
             });
             GuardNotifications.Add(db, cover.User, GuardNotifications.CoverAssigned,
-                $"You've been assigned to cover {forWhom} at {row.Site.Name} ({shiftName} shift) by {actor}. Please check in at the site.",
+                $"You've been assigned to cover {forWhom} at {row.Property.Name} ({shiftName} shift) by {actor}. Please check in at the property.",
                 "/AttendancePages/CheckIn", urgent: true);
             if (missing != null)
             {
                 var missingUser = await db.Users.FirstOrDefaultAsync(u => u.Id == missing.UserId);
                 if (missingUser != null)
                     GuardNotifications.Add(db, missingUser, GuardNotifications.CoverAssigned,
-                        $"{cover.Name} has been assigned to cover your slot at {row.Site.Name} ({shiftName} shift) as you're not checked in.",
+                        $"{cover.Name} has been assigned to cover your slot at {row.Property.Name} ({shiftName} shift) as you're not checked in.",
                         GuardNotifications.HistoryUrl);
             }
-            if (row.Site.OrganizationId is int org)
+            if (row.Property.OrganizationId is int org)
             {
                 db.AdminNotifications.Add(new AdminNotification
                 {
                     OrganizationId = org,
                     Type = "GuardCover",
                     CreatedBy = EmergencyExitService.Trunc(actor, 120),
-                    Message = EmergencyExitService.Trunc($"{actor} assigned {cover.Name} to cover {forWhom} at {row.Site.Name} ({shiftName}).", 300),
+                    Message = EmergencyExitService.Trunc($"{actor} assigned {cover.Name} to cover {forWhom} at {row.Property.Name} ({shiftName}).", 300),
                     Link = "/Supervisor/Coverage"
                 });
             }
 
-            // Intentionally do NOT set cover.User.AssignedSite — temporary cover only.
+            // Intentionally do NOT set cover.User.AssignedProperty — temporary cover only.
             await db.SaveChangesAsync();
-            return (true, $"{cover.Name} assigned to cover {forWhom} at {row.Site.Name}. They've been notified. Permanent site assignment was not changed.");
+            return (true, $"{cover.Name} assigned to cover {forWhom} at {row.Property.Name}. They've been notified. Permanent property assignment was not changed.");
         }
     }
 }

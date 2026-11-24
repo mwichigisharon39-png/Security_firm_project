@@ -1,0 +1,79 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{ Layout = "_PortalLayout"; }
+<h1>Security management</h1>
+<p class="ops-sub">Security posts are the places a guard is stationed. Assign the guards who work each post; they see only their own post(s). Checkpoints (QR points on patrol) are managed separately on the Checkpoints tab.</p>
+<partial name="Admin/_SecTabs" model="Model" />
+<partial name="Admin/_PaFlash" model="Model" />
+<partial name="Admin/_PaPropertyPicker" model="Model" />
+<partial name="Admin/_MkStyles" />
+<style>
+    .mk-dd { position:relative; }
+    .mk-dd > summary { list-style:none; cursor:pointer; background:#fff; color:#111827; border:1px solid #d1d5db; border-radius:.375rem; padding:.375rem 2rem .375rem .75rem; font-weight:400; min-height:2.35rem; position:relative; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .mk-dd > summary::-webkit-details-marker { display:none; }
+    .mk-dd > summary::after { content:"▾"; position:absolute; right:.7rem; top:50%; transform:translateY(-50%); color:#6b7280; }
+    .mk-dd > summary.ph { color:#9ca3af; }
+    .mk-dd .mk-dd-panel { position:absolute; z-index:30; left:0; right:0; top:100%; margin-top:.2rem; background:#fff; border:1px solid #d1d5db; border-radius:.5rem; box-shadow:0 8px 24px rgba(30,41,59,.18); padding:.4rem .6rem; max-height:15rem; overflow:auto; }
+    .mk-dd .mk-dd-panel label { display:flex; align-items:center; gap:.5rem; padding:.25rem 0; margin:0; color:#111827; font-size:.9rem; cursor:pointer; }
+    .mk-post-foot { display:flex; align-items:center; justify-content:space-between; margin-top:.9rem; }
+    .mk-post-foot .sw { display:flex; align-items:center; gap:.5rem; font-weight:600; }
+    .mk label.mk-lbl { font-size:.8rem; color:#6b7280; margin-bottom:.15rem; }
+</style>
+
+@if (Model.Property != null)
+{
+    var property = Model.Property;
+    var cpNames = Model.Checkpoints.ToDictionary(c => c.Id, c => c.Name);
+    var shifts = new[] { "Any", "Day", "Night" };
+    var addPickers = (Model, "Any", new List<int>(), new List<int>(), (string?)null, "col-lg-4 col-md-4");
+    <div class="mk">
+        <!-- Add new post -->
+        <section class="mk-card mb-3">
+            <h2 class="h5 mb-3">Add New Post · @property.Name</h2>
+            <form method="post" action="@Model.Base/security/posts">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="propertyId" value="@property.Id" />
+                <div class="row g-2 mk-scope align-items-end">
+                    <div class="col-lg-4 col-md-6"><label class="mk-lbl">Post name</label><input name="name" maxlength="120" class="form-control" placeholder="Enter post name" required /></div>
+                    <div class="col-lg-5 col-md-6"><label class="mk-lbl">Description</label><input name="instructions" maxlength="1000" class="form-control" placeholder="Enter description" /></div>
+                    <div class="col-lg-3 col-md-4"><label class="mk-lbl">Shift</label>
+                        <select name="shift" class="form-select mk-shift">@foreach (var sh in shifts) { <option value="@sh">@(sh == "Any" ? "Any (day & night)" : sh)</option> }</select></div>
+                    <partial name="Admin/_ShiftGuardPickers" model="addPickers" />
+                    <div class="col-lg-2 col-md-4 ms-lg-auto"><button type="submit" class="mk-btn w-100">Add Post</button></div>
+                </div>
+            </form>
+        </section>
+
+        <h2 class="h5 mb-2">Posts (@Model.Posts.Count)</h2>
+        @if (Model.Posts.Count == 0) { <div class="mk-card"><p class="mk-muted mb-0">No security posts on @property.Name yet. Add the first one above.</p></div> }
+        @foreach (var p in Model.Posts)
+        {
+            var sg = Model.PostGuardShifts.GetValueOrDefault(p.Id) ?? new Security_firm_project.Services.PatrolAllocation.ShiftGuards(new List<int>(), new List<int>());
+            var pickers = (Model, p.Shift, sg.Day, sg.Night, (string?)null, "col-md-5");
+            var linked = p.PatrolCheckpointId is int lc && cpNames.ContainsKey(lc) ? cpNames[lc] : null;
+            <form method="post" action="@Model.Base/security/posts" class="mk-card mb-3" style="opacity:@(p.IsActive ? "1" : ".75")">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@p.Id" /><input type="hidden" name="propertyId" value="@property.Id" />
+                <div class="row g-2 mb-2">
+                    <div class="col-md-6"><label class="mk-lbl">Post name</label>
+                        <input name="name" value="@p.Name" maxlength="120" class="form-control" placeholder="Enter post name" required />
+                    </div>
+                    <div class="col-md-6"><label class="mk-lbl">Description</label><input name="instructions" value="@p.Instructions" maxlength="1000" class="form-control" placeholder="Enter description" /></div>
+                </div>
+                <div class="row g-2 mk-scope">
+                    <div class="col-md-2"><label class="mk-lbl">Shift</label>
+                        <select name="shift" class="form-select mk-shift">@foreach (var sh in shifts) { <option value="@sh" selected="@(p.Shift == sh)">@(sh == "Any" ? "Any (day & night)" : sh)</option> }</select></div>
+                    <partial name="Admin/_ShiftGuardPickers" model="pickers" />
+                </div>
+                @if (linked != null)
+                {
+                    <div class="mt-2"><span class="mk-pill" style="background:#ccfbf1;color:#115e59"><i class="bi bi-geo-alt"></i> Located at checkpoint: @linked (legacy link)</span> <button type="submit" formaction="@Model.Base/security/posts/@p.Id/unlink" formnovalidate class="mk-link mk-edit ms-1" onclick="return confirm('Unlink this post from the checkpoint? Both are kept.');">Unlink</button></div>
+                }
+                <div class="mk-post-foot">
+                    <label class="sw mb-0"><span class="mk-switch"><input type="checkbox" name="isActive" value="true" checked="@p.IsActive" /><span></span></span> On</label>
+                    <button type="submit" class="mk-btn">Save</button>
+                </div>
+            </form>
+        }
+    </div>
+    <partial name="Admin/_MkShiftScript" />
+}

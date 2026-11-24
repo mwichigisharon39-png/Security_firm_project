@@ -23,7 +23,7 @@
 <form method="get" class="ops-filters">
     <div>
         <label class="form-label" for="q">Search</label>
-        <input class="form-control" name="q" id="q" value="@Model.Q" placeholder="Subject, text, reporter, site" />
+        <input class="form-control" name="q" id="q" value="@Model.Q" placeholder="Subject, text, reporter, property" />
     </div>
     <div>
         <label class="form-label" for="source">Source</label>
@@ -58,15 +58,8 @@
     <div>
         <label class="form-label" for="propertyId">Property</label>
         <select class="form-select" name="propertyId" id="propertyId">
-            <option value="">All</option>
-            @foreach (var p in L.Properties) { <option value="@p.Id" selected="@(Model.PropertyId == p.Id ? "selected" : null)">@p.Name</option> }
-        </select>
-    </div>
-    <div>
-        <label class="form-label" for="siteId">Site</label>
-        <select class="form-select" name="siteId" id="siteId">
-            <option value="">All sites</option>
-            @foreach (var s in L.Sites) { <option value="@s.Id" selected="@(Model.SiteId == s.Id ? "selected" : null)">@s.Name</option> }
+            <option value="">All properties</option>
+            @foreach (var s in L.Properties) { <option value="@s.Id" selected="@(Model.PropertyId == s.Id ? "selected" : null)">@s.Name</option> }
         </select>
     </div>
     <div>
@@ -83,7 +76,7 @@
 
 <div class="ops-card">
     <table class="ops-table">
-        <thead><tr><th>#</th><th>Received</th><th>Source</th><th>Subject</th><th>Site / property</th><th>From</th><th>Status</th></tr></thead>
+        <thead><tr><th>#</th><th>Received</th><th>Source</th><th>Subject</th><th>Property / property</th><th>From</th><th>Status</th></tr></thead>
         <tbody>
         @if (Model.Rows.Count == 0)
         {
@@ -99,9 +92,7 @@
                     <a href="@r.Href">@r.Subject</a>
                     <div class="ops-muted" style="font-size:.75rem;">@(r.Description.Length > 90 ? r.Description[..90] + "..." : r.Description)</div>
                 </td>
-                <td>@(r.Site?.Name ?? "—")
-                    <div class="ops-muted" style="font-size:.75rem;">@(r.Site?.Property?.Name ?? "No property") · @(r.Site?.Zone?.Region?.Name ?? "—") / @(r.Site?.Zone?.Name ?? "—")</div>
-                </td>
+                <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(r.Property)" /></td>
                 <td>@r.Reporter</td>
                 <td style="white-space:nowrap;"><span class="ops-badge @Badge(r.Status)" style="white-space:nowrap;">@r.Status</span></td>
             </tr>

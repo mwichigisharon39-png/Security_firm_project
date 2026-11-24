@@ -1,0 +1,99 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{
+    Layout = "_PortalLayout";
+    var p = Model.Property;
+}
+<h1>Property info</h1>
+<p class="ops-sub">Details held by your security company. Contact details are shown here; ask the company to change them.</p>
+<partial name="Admin/_PaFlash" model="Model" />
+
+<div class="row g-3">
+    <div class="col-lg-6">
+        <section class="ops-card">
+            <h2>Property</h2>
+            <div class="pa-kv">
+                <div class="k">Name</div><div>@p.Name</div>
+                <div class="k">Type</div><div>@(p.PropertyType?.Name ?? "-")@(p.PropertySubType == null ? "" : " · " + p.PropertySubType.Name)</div>
+                <div class="k">Region</div><div>@(p.Region?.Name ?? "-")</div>
+                <div class="k">Zone</div><div>@(p.Zone?.Name ?? "-")</div>
+                <div class="k">Address</div><div>@(string.IsNullOrWhiteSpace(p.Address) ? "-" : p.Address)</div>
+                <div class="k">Security company</div><div>@(p.Organization?.Name ?? "-")</div>
+            </div>
+        </section>
+    </div>
+    <div class="col-lg-6">
+        <section class="ops-card">
+            <h2>Contact details</h2>
+            <div class="pa-kv">
+                <div class="k">Contact person</div><div>@(string.IsNullOrWhiteSpace(p.ContactName) ? "-" : p.ContactName)</div>
+                <div class="k">Phone</div><div>@(string.IsNullOrWhiteSpace(p.ContactPhone) ? "-" : p.ContactPhone)</div>
+                <div class="k">Email</div><div>@(string.IsNullOrWhiteSpace(p.ContactEmail) ? "-" : p.ContactEmail)</div>
+                <div class="k">Address</div><div>@(string.IsNullOrWhiteSpace(p.Address) ? "-" : p.Address)</div>
+            </div>
+        </section>
+    </div>
+</div>
+
+@if (User.IsInRole("PropertyAdmin") || User.IsInRole("OpsAdmin"))
+{
+    var today = Security_firm_project.Services.KenyaTime.Today();
+    var keep = Security_firm_project.Services.PhotoRetention.DaysOrDefault(p.PhotoRetentionDays);
+    var fromDefault = today.AddDays(-(keep - 1)).ToString("yyyy-MM-dd");
+    var toDefault = today.ToString("yyyy-MM-dd");
+    <section class="ops-card">
+        <h2>Photos</h2>
+        <form method="post" action="@Model.Base/info/photo-days" class="row g-2 align-items-end mb-3">
+            @Html.AntiForgeryToken()
+            <div class="col-sm-4">
+                <label class="form-label small" for="photoRetentionDays">Keep photos for (days)</label>
+                <input class="form-control form-control-sm" id="photoRetentionDays" name="photoRetentionDays" type="number" min="1" max="90" value="@p.PhotoRetentionDays" required />
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="ops-btn">Save</button>
+            </div>
+        </form>
+        <form method="post" action="@Model.Base/info/photos" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-auto">
+                <label class="form-label small" for="photoFrom">From</label>
+                <input class="form-control form-control-sm" id="photoFrom" name="from" type="date" value="@fromDefault" required />
+            </div>
+            <div class="col-auto">
+                <label class="form-label small" for="photoTo">To</label>
+                <input class="form-control form-control-sm" id="photoTo" name="to" type="date" value="@toDefault" required />
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="ops-btn"><i class="bi bi-download"></i> Download photos</button>
+            </div>
+        </form>
+        <p class="ops-muted small mt-2 mb-0">Check-in, incident, and resolution photos still on file. The zip is built when you download it and is not stored.</p>
+    </section>
+}
+
+<section class="ops-card">
+    <h2>Guard coverage &amp; geofence</h2>
+    @if (Model.Properties.Count == 0)
+    {
+        
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Property</th><th>Address</th><th>Zone</th><th>Guards needed (day / night)</th><th>Geofence</th></tr></thead>
+                <tbody>
+                    @foreach (var s in Model.Properties)
+                    {
+                        <tr>
+                            <td>@s.Name</td>
+                            <td>@s.Address</td>
+                            <td>@(s.Zone?.Name ?? "-")</td>
+                            <td>@s.DayGuardsRequired / @s.NightGuardsRequired</td>
+                            <td>@s.GeofenceRadiusMeters.ToString("0") m</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

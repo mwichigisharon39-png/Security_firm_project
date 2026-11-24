@@ -7,7 +7,7 @@ namespace Security_firm_project.Services
     public static class VisitorHostNotifier
     {
         public static string Subject(Visitor v) =>
-            $"Visitor for you at {v.Site?.Name ?? "the gate"}: {v.VisitorName}";
+            $"Visitor for you at {v.Property?.Name ?? "the gate"}: {v.VisitorName}";
 
         public static string Body(Visitor v, string? orgName = null)
         {
@@ -18,7 +18,7 @@ namespace Security_firm_project.Services
                 ("Company", v.Company),
                 ("Purpose", v.Purpose),
                 ("Arrived", $"{v.TimeIn:ddd dd MMM yyyy, HH:mm} ({KenyaTime.Label}, Africa/Nairobi)"),
-                ("Gate / site", string.IsNullOrWhiteSpace(v.Site?.Address) ? v.Site?.Name : $"{v.Site!.Name} ({v.Site.Address})"),
+                ("Gate / property", string.IsNullOrWhiteSpace(v.Property?.Address) ? v.Property?.Name : $"{v.Property!.Name} ({v.Property.Address})"),
             };
             var table = string.Concat(rows.Where(r => !string.IsNullOrWhiteSpace(r.Item2)).Select(r =>
                 $"<tr><td style=\"padding:4px 12px 4px 0;color:#555\"><b>{E(r.Item1)}</b></td><td style=\"padding:4px 0\">{E(r.Item2)}</td></tr>"));

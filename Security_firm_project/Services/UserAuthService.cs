@@ -87,7 +87,7 @@ namespace Security_firm_project.Services
                             Email = guardCred.Email,
                             PasswordHash = _passwordHasher.HashPassword(null!, guardCred.PhoneNumber),
                             Role = "Guard",
-                            AssignedSite = guardCred.AssignedSite,
+                            AssignedProperty = guardCred.AssignedProperty,
                             Region = guardCred.Region,
                             OrganizationId = 2
                         };
@@ -109,15 +109,95 @@ namespace Security_firm_project.Services
             return null;
         }
 
+        public async Task<User?> ValidateCompanyGuardAsync(int organizationId, string workId, string phoneNumber)
+        {
+            if (organizationId <= 0 || string.IsNullOrWhiteSpace(workId) || string.IsNullOrWhiteSpace(phoneNumber))
+                return null;
+
+            var wid = workId.Trim().ToLowerInvariant();
+            var phoneClean = NormalizePhoneNumber(phoneNumber);
+            if (wid.Length == 0 || phoneClean.Length == 0)
+                return null;
+
+            var suffix = "." + wid;
+            var guards = await _context.Users.Where(u =>
+                u.Role == "Guard"
+                && u.OrganizationId == organizationId
+                && ((u.WorkId != null && u.WorkId.ToLower() == wid)
+                    || (u.Username != null && (u.Username.ToLower() == wid || u.Username.ToLower().EndsWith(suffix)))))
+                .ToListAsync();
+
+            var match = guards.FirstOrDefault(u =>
+                !string.IsNullOrEmpty(u.PhoneNumber) && NormalizePhoneNumber(u.PhoneNumber) == phoneClean);
+            if (match?.OrganizationId is int orgId)
+            {
+                if (!string.IsNullOrEmpty(match.Email))
+                    AccountController.UserOrganizations[match.Email] = orgId;
+                if (!string.IsNullOrEmpty(match.Username))
+                    AccountController.UserOrganizations[match.Username] = orgId;
+            }
+            return match;
+        }
+
+        public async Task<IReadOnlyList<GuardCompanyMatch>> FindGuardCompaniesAsync(string workId, string phoneNumber)
+        {
+            if (string.IsNullOrWhiteSpace(workId) || string.IsNullOrWhiteSpace(phoneNumber))
+                return Array.Empty<GuardCompanyMatch>();
+
+            var wid = workId.Trim().ToLowerInvariant();
+            var phoneClean = NormalizePhoneNumber(phoneNumber);
+            if (wid.Length == 0 || phoneClean.Length == 0)
+                return Array.Empty<GuardCompanyMatch>();
+
+            var suffix = "." + wid;
+            var guards = await _context.Users.AsNoTracking()
+                .Where(u => u.Role == "Guard"
+                    && u.OrganizationId != null
+                    && ((u.WorkId != null && u.WorkId.ToLower() == wid)
+                        || (u.Username != null && (u.Username.ToLower() == wid || u.Username.ToLower().EndsWith(suffix)))))
+                .Select(u => new { u.OrganizationId, u.PhoneNumber })
+                .ToListAsync();
+
+            var orgIds = guards
+                .Where(u => !string.IsNullOrEmpty(u.PhoneNumber) && NormalizePhoneNumber(u.PhoneNumber) == phoneClean)
+                .Select(u => u.OrganizationId!.Value)
+                .Distinct()
+                .ToList();
+            if (orgIds.Count == 0)
+                return Array.Empty<GuardCompanyMatch>();
+
+            var orgs = await _context.Organizations.AsNoTracking()
+                .Where(o => orgIds.Contains(o.Id))
+                .Select(o => new { o.Id, o.Name, o.Slug, o.LogoPath })
+                .ToListAsync();
+
+            return orgs
+                .Where(o => !string.IsNullOrWhiteSpace(o.Slug))
+                .Select(o => new GuardCompanyMatch(o.Id, o.Name, o.Slug, o.LogoPath))
+                .OrderBy(o => o.CompanyName)
+                .ToList();
+        }
+
+        public Task<User?> ValidatePasswordAsync(string email, string password) =>
+            ValidatePasswordCoreAsync(email, password);
+
         public async Task<User?> ValidateAsync(string email, string password)
         {
             if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
                 return null;
 
-            // Also check if this is a guard logging in with username and phone number
+            // Shared portals still accept a guard username and phone in the password field.
             var guardAttempt = await ValidateGuardAsync(email, password);
             if (guardAttempt != null)
                 return guardAttempt;
+
+            return await ValidatePasswordCoreAsync(email, password);
+        }
+
+        private async Task<User?> ValidatePasswordCoreAsync(string email, string password)
+        {
+            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+                return null;
 
             var emailLower = email.Trim().ToLower();
             var user = await _context.Users
@@ -184,7 +264,7 @@ namespace Security_firm_project.Services
                     Email = email.Trim(),
                     PasswordHash = _passwordHasher.HashPassword(null!, password),
                     Role = demoUser.Role,
-                    AssignedSite = demoUser.AssignedSite,
+                    AssignedProperty = demoUser.AssignedProperty,
                     Region = demoUser.Region,
                     OrganizationId = orgId
                 };

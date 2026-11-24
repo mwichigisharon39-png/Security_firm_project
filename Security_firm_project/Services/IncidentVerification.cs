@@ -10,7 +10,7 @@ namespace Security_firm_project.Services
     /// Follow-up verification of resolved Digital OB incidents.
     /// Status stays "Resolved" (all existing Status == "Resolved" logic keeps working); VerificationStatus tracks
     /// Pending -> Verified, or Reopened (Status goes back to Open/Assigned). Null = legacy / auto-logged, treated as verified.
-    /// Verifier: an admin of the org, or a supervisor covering the site (zone/site/assigned scope); never the resolver.
+    /// Verifier: an admin of the org, or a supervisor covering the property (zone/property/assigned scope); never the resolver.
     /// </summary>
     public static class IncidentVerification
     {
@@ -29,7 +29,11 @@ namespace Security_firm_project.Services
             e.ResolvedBy = EmergencyExitService.Trunc(resolvedBy ?? "", 120);
             e.FollowUpDueAt = nowUtc.Add(FollowUpWindow);
             e.VerifiedBy = null; e.VerifiedAt = null; e.VerificationNote = null; e.OverdueNotifiedAt = null;
-            if (photoPath != null) e.ResolutionPhotoPath = photoPath;
+            if (photoPath != null)
+            {
+                e.ResolutionPhotoPath = photoPath;
+                e.ResolutionPhotoRemoved = false;
+            }
         }
 
         // ── Resolution proof photo ──
@@ -38,7 +42,14 @@ namespace Security_firm_project.Services
         public const long MaxPhotoBytes = 2 * 1024 * 1024;
 
         /// <summary>Validate (image/jpeg|png|webp, magic bytes, &lt;= 2 MB) and save an optional proof photo. Returns (webPath, error); both null when no file.</summary>
-        public static async Task<(string? Path, string? Error)> SavePhotoAsync(IUploadStorage uploads, IFormFile? file)
+        public static Task<(string? Path, string? Error)> SavePhotoAsync(IUploadStorage uploads, IFormFile? file) =>
+            SavePhotoAsync(uploads, file, stampUtc: null);
+
+        /// <summary>
+        /// Saves a proof photo. When <paramref name="stampUtc"/> is set, this is the resolution photo:
+        /// the server shrinks it and burns that instant (Kenya time) into the JPEG. Timeline photos pass null and keep the previous save.
+        /// </summary>
+        public static async Task<(string? Path, string? Error)> SavePhotoAsync(IUploadStorage uploads, IFormFile? file, DateTime? stampUtc)
         {
             if (file == null || file.Length == 0) return (null, null);
             if (file.Length > MaxPhotoBytes) return (null, "Proof photo must be 2 MB or smaller.");
@@ -56,9 +67,18 @@ namespace Security_firm_project.Services
             var ct = (file.ContentType ?? "").ToLower();
             if (ext == null || !(ct == "image/jpeg" || ct == "image/png" || ct == "image/webp" || ct == "image/jpg"))
                 return (null, "Proof photo must be a JPEG, PNG or WebP image.");
-            var name = $"{Guid.NewGuid():N}{ext}";
-            await File.WriteAllBytesAsync(System.IO.Path.Combine(uploads.GetSubdirectory(PhotoSubdir), name), buf);
-            return ($"{PhotoWebDir}/{name}", null);
+            if (stampUtc == null)
+            {
+                var name = $"{Guid.NewGuid():N}{ext}";
+                await File.WriteAllBytesAsync(System.IO.Path.Combine(uploads.GetSubdirectory(PhotoSubdir), name), buf);
+                return ($"{PhotoWebDir}/{name}", null);
+            }
+
+            var stamped = CheckInPhoto.Prepare(buf, stampUtc.Value);
+            if (stamped == null) return (null, "Proof photo could not be saved. Please retake it and try again.");
+            var stampedName = $"{Guid.NewGuid():N}.jpg";
+            await File.WriteAllBytesAsync(System.IO.Path.Combine(uploads.GetSubdirectory(PhotoSubdir), stampedName), stamped);
+            return ($"{PhotoWebDir}/{stampedName}", null);
         }
 
         /// <summary>Physical file for a stored proof photo path, or null if invalid/missing.</summary>
@@ -77,7 +97,7 @@ namespace Security_firm_project.Services
         public static bool CanSeeIncident(Viewer v, DigitalOB e)
         {
             if (v.IsAdmin || v.IsSupervisor) return InScope(v, e);
-            if (e.Site != null && e.Site.OrganizationId != v.OrgId) return false;
+            if (e.Property != null && e.Property.OrganizationId != v.OrgId) return false;
             return (!string.IsNullOrWhiteSpace(e.AssignedGuardId) && v.Keys.Contains(e.AssignedGuardId.Trim()))
                 || (!string.IsNullOrWhiteSpace(e.GuardId) && v.Keys.Contains(e.GuardId.Trim()))
                 || IsResolver(v, e);
@@ -91,7 +111,7 @@ namespace Security_firm_project.Services
             public int OrgId { get; init; }
             public string Name { get; init; } = "";
             public HashSet<string> Keys { get; init; } = new(StringComparer.OrdinalIgnoreCase);
-            public HashSet<int> SiteIds { get; init; } = new();
+            public HashSet<int> PropertyIds { get; init; } = new();
             public HashSet<string> SupervisorKeys { get; init; } = new(StringComparer.OrdinalIgnoreCase);
         }
 
@@ -106,7 +126,7 @@ namespace Security_firm_project.Services
             var org = EmergencyExitService.OrgId(u);
             var isAdmin = u.IsInRole("Admin") || u.IsInRole("OpsAdmin");
             var isSup = !isAdmin && u.IsInRole("Supervisor");
-            var siteIds = new HashSet<int>();
+            var propertyIds = new HashSet<int>();
             var supKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try
             {
@@ -121,17 +141,17 @@ namespace Security_firm_project.Services
                 }
                 if (isSup)
                 {
-                    var (sup, sites) = IncidentAssignment.SupervisorScopeAsync(db, name).GetAwaiter().GetResult();
+                    var (sup, properties) = IncidentAssignment.SupervisorScopeAsync(db, name).GetAwaiter().GetResult();
                     if (sup != null)
                     {
-                        foreach (var s in sites) siteIds.Add(s.Id);
-                        foreach (var s in EmergencyExitService.SupervisorSiteIds(db, sup)) siteIds.Add(s);
+                        foreach (var s in properties) propertyIds.Add(s.Id);
+                        foreach (var s in EmergencyExitService.SupervisorPropertyIds(db, sup)) propertyIds.Add(s);
                         foreach (var k in IncidentAssignment.SupervisorKeys(sup)) supKeys.Add(k);
                     }
                 }
             }
             catch { /* scope lookup failure => no verify rights */ }
-            var v = new Viewer { IsAdmin = isAdmin, IsSupervisor = isSup, OrgId = org, Name = name, Keys = keys, SiteIds = siteIds, SupervisorKeys = supKeys };
+            var v = new Viewer { IsAdmin = isAdmin, IsSupervisor = isSup, OrgId = org, Name = name, Keys = keys, PropertyIds = propertyIds, SupervisorKeys = supKeys };
             if (http != null) http.Items[key] = v;
             return v;
         }
@@ -142,17 +162,17 @@ namespace Security_firm_project.Services
         /// <summary>Incident is in the viewer's verify scope (ignores the self-verification rule).</summary>
         public static bool InScope(Viewer v, DigitalOB e)
         {
-            if (v.IsAdmin) return e.Site == null || e.Site.OrganizationId == v.OrgId;
+            if (v.IsAdmin) return e.Property == null || e.Property.OrganizationId == v.OrgId;
             if (!v.IsSupervisor) return false;
-            if (e.Site != null && e.Site.OrganizationId != v.OrgId) return false;
-            return v.SiteIds.Contains(e.SiteId) ||
+            if (e.Property != null && e.Property.OrganizationId != v.OrgId) return false;
+            return v.PropertyIds.Contains(e.PropertyId) ||
                    (!string.IsNullOrWhiteSpace(e.AssignedSupervisor) && v.SupervisorKeys.Contains(e.AssignedSupervisor.Trim().ToLower()));
         }
 
         public static string? CannotVerifyReason(Viewer v, DigitalOB e)
         {
             if (!IsAwaiting(e)) return "This incident is not awaiting verification.";
-            if (!InScope(v, e)) return "Only an admin or a supervisor covering this site can verify it.";
+            if (!InScope(v, e)) return "Only an admin or a supervisor covering this property can verify it.";
             if (IsResolver(v, e)) return "You resolved this incident, so someone else must verify it.";
             return null;
         }
@@ -161,8 +181,8 @@ namespace Security_firm_project.Services
         public static async Task<List<DigitalOB>> AwaitingAsync(Security_firm_projectContext db, Viewer v)
         {
             if (!v.IsAdmin && !v.IsSupervisor) return new();
-            var list = await db.DigitalOB.Include(o => o.Site)
-                .Where(o => o.Site != null && o.Site.OrganizationId == v.OrgId && o.Status == "Resolved" && o.VerificationStatus == Pending)
+            var list = await ObPropertyLocation.WithPlace(db.DigitalOB)
+                .Where(o => o.Property != null && o.Property.OrganizationId == v.OrgId && o.Status == "Resolved" && o.VerificationStatus == Pending)
                 .OrderBy(o => o.FollowUpDueAt).Take(500).ToListAsync();
             return list.Where(o => InScope(v, o)).ToList();
         }
@@ -181,20 +201,19 @@ namespace Security_firm_project.Services
         }
 
         // ── Recipients ──
-        /// <summary>Supervisors who cover the incident's site (zone, site supervisor, assigned site, assigned supervisor); falls back to org supervisors without a fixed site.</summary>
+        /// <summary>Supervisors who cover the incident's property (zone, property supervisor, assigned property, assigned supervisor); falls back to org supervisors without a fixed property.</summary>
         public static async Task<List<User>> SupervisorVerifiersAsync(Security_firm_projectContext db, DigitalOB e)
         {
-            var site = e.Site ?? await db.Site.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == e.SiteId);
-            if (site == null) return new();
-            var list = EmergencyExitService.SupervisorsForSite(db, site);
-            var sn = site.Name.ToLower();
+            var property = e.Property ?? await db.Properties.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == e.PropertyId);
+            if (property == null) return new();
+            var list = EmergencyExitService.SupervisorsForProperty(db, property);
             var supKey = (e.AssignedSupervisor ?? "").Trim().ToLower();
-            var more = await db.Users.Where(u => u.Role == "Supervisor" && u.OrganizationId == site.OrganizationId &&
-                ((u.AssignedSite != null && u.AssignedSite.ToLower() == sn) ||
+            var more = await db.Users.Where(u => u.Role == "Supervisor" && u.OrganizationId == property.OrganizationId &&
+                (u.AssignedPropertyId == property.Id ||
                  (supKey != "" && ((u.Email != null && u.Email.ToLower() == supKey) || (u.Username != null && u.Username.ToLower() == supKey))))).ToListAsync();
             list.AddRange(more);
             if (list.Count == 0)
-                list = await db.Users.Where(u => u.Role == "Supervisor" && u.OrganizationId == site.OrganizationId && (u.AssignedSite == null || u.AssignedSite == "")).ToListAsync();
+                list = await db.Users.Where(u => u.Role == "Supervisor" && u.OrganizationId == property.OrganizationId && (u.AssignedPropertyId == null && (u.AssignedProperty == null || u.AssignedProperty == ""))).ToListAsync();
             var resolver = (e.ResolvedBy ?? "").Trim().ToLower();
             return list.GroupBy(u => u.Id).Select(g => g.First())
                 .Where(u => resolver == "" || !(string.Equals(u.Email, resolver, StringComparison.OrdinalIgnoreCase) || string.Equals(u.Username, resolver, StringComparison.OrdinalIgnoreCase)
@@ -205,15 +224,15 @@ namespace Security_firm_project.Services
         private static async Task NotifyVerifiersAsync(Security_firm_projectContext db, IEmailSender email, ILogger logger, DigitalOB e,
             string type, string message, bool urgent, string subject, string heading, string actor)
         {
-            var site = e.Site ?? await db.Site.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == e.SiteId);
-            if (site?.OrganizationId == null) return;
-            var org = site.OrganizationId.Value;
+            var property = e.Property ?? await db.Properties.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == e.PropertyId);
+            if (property?.OrganizationId == null) return;
+            var org = property.OrganizationId;
             var sups = await SupervisorVerifiersAsync(db, e);
             var admins = await db.Users.Where(u => u.Role == "Admin" && u.OrganizationId == org).ToListAsync();
             var html = EmergencyExitService.Html(heading, new (string, string?)[]
             {
                 ("Incident", $"OB #{e.Id} ({e.Priority}) {e.IncidentType}"),
-                ("Site", site.Name),
+                ("Property", property.Name),
                 ("Description", EmergencyExitService.Trunc(e.Description ?? "", 300)),
                 ("Resolved by", e.ResolvedBy),
                 ("Resolved at", EmergencyExitService.Eat(e.ResolvedAt)),
@@ -244,8 +263,8 @@ namespace Security_firm_project.Services
             try
             {
                 var now = DateTime.UtcNow;
-                var due = await db.DigitalOB.Include(o => o.Site)
-                    .Where(o => o.Site != null && o.Site.OrganizationId == orgId && o.Status == "Resolved" && o.VerificationStatus == Pending
+                var due = await db.DigitalOB.Include(o => o.Property)
+                    .Where(o => o.Property != null && o.Property.OrganizationId == orgId && o.Status == "Resolved" && o.VerificationStatus == Pending
                              && o.FollowUpDueAt != null && o.FollowUpDueAt < now && o.OverdueNotifiedAt == null)
                     .Take(50).ToListAsync();
                 foreach (var e in due)
@@ -256,7 +275,7 @@ namespace Security_firm_project.Services
                     if (rows == 0) continue;
                     e.OverdueNotifiedAt = now;
                     await NotifyVerifiersAsync(db, email, logger, e, NotifType,
-                        $"Verification overdue: OB #{e.Id} at {e.Site?.Name} (resolved by {e.ResolvedBy}) was due {EmergencyExitService.Eat(e.FollowUpDueAt, "dd MMM HH:mm")}.",
+                        $"Verification overdue: OB #{e.Id} at {e.Property?.Name} (resolved by {e.ResolvedBy}) was due {EmergencyExitService.Eat(e.FollowUpDueAt, "dd MMM HH:mm")}.",
                         true, $"OVERDUE: verify resolved incident OB #{e.Id}", "Verification of a resolved incident is overdue", "System");
                 }
             }
@@ -264,8 +283,8 @@ namespace Security_firm_project.Services
             await CriticalIncidents.CheckEscalationsAsync(db, email, logger, orgId);
         }
 
-        public static void Audit(Security_firm_projectContext db, string actor, string action, string detail, string status = "Success") =>
-            db.AuditLogs.Add(new AuditLog { Actor = EmergencyExitService.Trunc(actor, 256), Category = "Incident", Action = action, Detail = detail, Status = status, Timestamp = DateTime.UtcNow });
+        public static void Audit(Security_firm_projectContext db, string actor, string action, string detail, string status = "Success", int? organizationId = null, int? propertyId = null) =>
+            AuditTrail.Add(db, "Incident", action, actor, detail, status, organizationId, propertyId);
 
         /// <summary>Confirm the resolution. Returns an error message or null.</summary>
         public static async Task<string?> ConfirmAsync(Security_firm_projectContext db, Viewer v, DigitalOB e, string? note)
@@ -279,7 +298,7 @@ namespace Security_firm_project.Services
                 .ExecuteUpdateAsync(s => s.SetProperty(o => o.VerificationStatus, Verified).SetProperty(o => o.VerifiedBy, EmergencyExitService.Trunc(v.Name, 120))
                     .SetProperty(o => o.VerifiedAt, now).SetProperty(o => o.VerificationNote, note.Length == 0 ? null : note));
             if (rows == 0) return $"OB #{e.Id} was already handled by someone else.";
-            Audit(db, v.Name, "Verify incident resolution", $"OB #{e.Id} ({e.Site?.Name}) resolution by {e.ResolvedBy} confirmed{(note.Length > 0 ? ": " + note : "")}");
+            Audit(db, v.Name, "Verify incident resolution", $"OB #{e.Id} ({e.Property?.Name}) resolution by {e.ResolvedBy} confirmed{(note.Length > 0 ? ": " + note : "")}");
             await CriticalIncidents.AddTimelineAsync(db, e, v.Name, v.IsAdmin ? "Admin" : "Supervisor", "Verified", note.Length > 0 ? note : null);
             foreach (var g in await GuardNotifications.InvolvedGuardsAsync(db, e, v.Name))
                 GuardNotifications.Add(db, g, GuardNotifications.IncidentVerified,
@@ -308,13 +327,13 @@ namespace Security_firm_project.Services
                     .SetProperty(o => o.GuardResolvedAt, o => o.AssignedGuardId != null ? (DateTime?)null : o.GuardResolvedAt));
             if (rows == 0) return $"OB #{e.Id} was already handled by someone else.";
 
-            var site = e.Site?.Name ?? $"site #{e.SiteId}";
-            var msg = $"OB #{e.Id} at {site} was NOT verified as resolved and has been reopened by {v.Name}: {note}";
-            Audit(db, v.Name, "Reopen unverified incident", $"OB #{e.Id} ({site}) resolution by {e.ResolvedBy} rejected; status -> {newStatus}: {note}");
+            var property = e.Property?.Name ?? $"property #{e.PropertyId}";
+            var msg = $"OB #{e.Id} at {property} was NOT verified as resolved and has been reopened by {v.Name}: {note}";
+            Audit(db, v.Name, "Reopen unverified incident", $"OB #{e.Id} ({property}) resolution by {e.ResolvedBy} rejected; status -> {newStatus}: {note}");
             await CriticalIncidents.AddTimelineAsync(db, e, v.Name, v.IsAdmin ? "Admin" : "Supervisor", "Reopened", note);
             db.DigitalOB.Add(new DigitalOB
             {
-                GuardId = EmergencyExitService.Trunc(v.Name, 120), SiteId = e.SiteId, IncidentType = "Incident Reopened", EntryType = "Incident",
+                GuardId = EmergencyExitService.Trunc(v.Name, 120), PropertyId = e.PropertyId, IncidentType = "Incident Reopened", EntryType = "Incident",
                 Priority = "Low", Shift = e.Shift, Timestamp = now, Status = "Resolved", ResolvedAt = now,
                 ResolvedBy = "System", VerificationStatus = Verified, VerifiedBy = "System (auto log)", VerifiedAt = now,
                 Description = EmergencyExitService.Trunc($"Follow-up verification: OB #{e.Id} reopened by {v.Name} (resolved earlier by {e.ResolvedBy}). Reason: {note}", 1000),
@@ -338,7 +357,7 @@ namespace Security_firm_project.Services
                 users = users.Where(u => !v.Keys.Contains(u.Email ?? "\0") && !v.Keys.Contains(u.Username ?? "\0")).ToList();
                 var html = EmergencyExitService.Html("An incident you handled was reopened", new (string, string?)[]
                 {
-                    ("Incident", $"OB #{e.Id} ({e.Priority}) {e.IncidentType}"), ("Site", site), ("Reopened by", v.Name),
+                    ("Incident", $"OB #{e.Id} ({e.Priority}) {e.IncidentType}"), ("Property", property), ("Reopened by", v.Name),
                     ("Reason", note), ("Status", newStatus)
                 });
                 var link = hasGuard ? "/Guard/MyIncidents" : "/Supervisor/Incidents";

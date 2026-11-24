@@ -1,7 +1,8 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Security_firm_project.Data;
 using Security_firm_project.Models;
 using Security_firm_project.Services;
@@ -10,17 +11,19 @@ using System.Security.Claims;
 namespace Security_firm_project.Pages.Guard
 {
     /// <summary>
-    /// Guard overview only — credentials, assigned site, attendance totals, activity summary.
+    /// Guard overview only — credentials, assigned property, attendance totals, activity summary.
     /// Check-in capture lives at /AttendancePages/CheckIn; OB create at /DigitalOBPages.
     /// </summary>
     [Authorize(Roles = "Guard,Admin")]
     public class DashboardModel : PageModel
     {
         private readonly Security_firm_projectContext _context;
+        private readonly IConfiguration _config;
 
-        public DashboardModel(Security_firm_projectContext context)
+        public DashboardModel(Security_firm_projectContext context, IConfiguration config)
         {
             _context = context;
+            _config = config;
         }
 
         public string GuardId => User.FindFirstValue(ClaimTypes.Name) ?? "Unknown";
@@ -28,8 +31,8 @@ namespace Security_firm_project.Pages.Guard
         public string? GuardEmail { get; set; }
         public string? GuardPhone { get; set; }
         public string? GuardWorkId { get; set; }
-        public string? AssignedSiteName { get; set; }
-        public Site? AssignedSite { get; set; }
+        public string? AssignedPropertyName { get; set; }
+        public Property? AssignedProperty { get; set; }
 
         public int TotalAttendanceCount { get; set; }
         public int TodayAttendanceCount { get; set; }
@@ -73,10 +76,27 @@ namespace Security_firm_project.Pages.Guard
         /// <summary>Upcoming roster rows for this guard (EAT dates from today).</summary>
         public List<ShiftAssignment> UpcomingShifts { get; set; } = new();
 
+        public string DisplayName { get; set; } = "";
+        public string? OrgName { get; set; }
+        /// <summary>True only when an open check-in exists and the check-out page would accept it.</summary>
+        public bool CanCheckOut { get; set; }
+        public string? CheckOutBlock { get; set; }
+        public TimeSpan? ShiftElapsed { get; set; }
+        public string? ShiftName { get; set; }
+        public string? ReportingTime { get; set; }
+        public string? ExpectedCheckOut { get; set; }
+        /// <summary>Set only when this property has exactly one active post for the current shift.</summary>
+        public string? SecurityPostName { get; set; }
+        public string? SecurityPostInstructions { get; set; }
+        public string? SupervisorName { get; set; }
+        public string? AssignmentLocation { get; set; }
+        public List<PatrolRound> TodayRounds { get; set; } = new();
+        public int TodayRoundsDone { get; set; }
+
         /// <summary>Guard's most recent check-out time (UTC), used by the check-in-first rule.</summary>
         public DateTime? LastCheckOutUtc { get; set; }
         private bool _guardFound;
-        private bool _anySites;
+        private bool _anyProperties;
 
         /// <summary>How long after a check-out the guard may land on the dashboard without being sent to check-in.</summary>
         public static readonly TimeSpan RecentCheckOutGrace = TimeSpan.FromHours(12);
@@ -109,10 +129,10 @@ namespace Security_firm_project.Pages.Guard
 
         private async Task LoadDataAsync()
         {
-            var sites = await _context.Site.ToListAsync();
+            var properties = await _context.Properties.ToListAsync();
 
             var guardUser = await GuardIdentity.FindGuardAsync(_context, GuardId);
-            _anySites = sites.Count > 0;
+            _anyProperties = properties.Count > 0;
             _guardFound = guardUser != null;
             if (guardUser != null)
             {
@@ -124,11 +144,13 @@ namespace Security_firm_project.Pages.Guard
                 var openPatrol = await PatrolScanService.OpenRoundForGuardAsync(_context, guardUser);
                 if (openPatrol != null) { PatrolInProgress = true; PatrolTotal = openPatrol.TotalPoints; PatrolDone = await PatrolScanService.DoneCountAsync(_context, openPatrol.Id); }
 
-                if (!string.IsNullOrWhiteSpace(guardUser.AssignedSite))
+                if (guardUser.AssignedPropertyId != null)
                 {
-                    AssignedSite = sites.FirstOrDefault(s =>
-                        string.Equals(s.Name, guardUser.AssignedSite, StringComparison.OrdinalIgnoreCase));
-                    AssignedSiteName = AssignedSite?.Name ?? guardUser.AssignedSite;
+                    AssignedProperty = await _context.Properties.AsNoTracking()
+                        .Include(p => p.Region)
+                        .Include(p => p.Zone)!.ThenInclude(z => z!.Region)
+                        .FirstOrDefaultAsync(p => p.Id == guardUser.AssignedPropertyId);
+                    AssignedPropertyName = AssignedProperty?.Name;
                 }
             }
             else
@@ -142,7 +164,7 @@ namespace Security_firm_project.Pages.Guard
 
 
             var allAttendance = await _context.Attendance
-                .Include(a => a.Site)
+                .Include(a => a.Property)
                 .Where(a =>
                     a.GuardId.ToLower() == gIdLower ||
                     a.GuardId.ToLower() == gEmailLower ||
@@ -162,7 +184,7 @@ namespace Security_firm_project.Pages.Guard
 
             var includeAssigned = Security_firm_project.Services.GuardIncidentScope.IsGuardOnly(User);
 
-            var allIncidents = await (await Security_firm_project.Services.GuardIncidentScope.ApplyAsync(_context, User, _context.DigitalOB.Include(d => d.Site)))
+            var allIncidents = await (await Security_firm_project.Services.GuardIncidentScope.ApplyAsync(_context, User, ObPropertyLocation.WithPlace(_context.DigitalOB)))
                 .Where(d =>
                     d.GuardId.ToLower() == gIdLower ||
                     d.GuardId.ToLower() == gEmailLower ||
@@ -210,9 +232,97 @@ namespace Security_firm_project.Pages.Guard
                 }
                 LateCheckInsThisMonth = LateAttendanceIds.Count(id => monthIds.Contains(id));
             }
-            CurrentShift = await ShiftResolver.ResolveForOrgAsync(_context, await ShiftResolver.ResolveOrgIdAsync(_context, User));
+            CurrentShift = await ShiftResolver.ResolveForOrgAsync(_context, await ShiftResolver.ResolveOrgIdAsync(_context, User), null, guardUser?.AssignedPropertyId);
             if (guardUser != null)
                 UpcomingShifts = await ShiftRoster.UpcomingForGuardAsync(_context, guardUser.Id);
+
+            DisplayName = guardUser != null ? GuardIdentity.CanonicalId(guardUser) : GuardId;
+            OrgName = User.FindFirst("OrganizationName")?.Value;
+            if (OpenCheckIn != null)
+            {
+                var started = OpenCheckIn.Timestamp.Kind == DateTimeKind.Local
+                    ? OpenCheckIn.Timestamp.ToUniversalTime()
+                    : DateTime.SpecifyKind(OpenCheckIn.Timestamp, DateTimeKind.Utc);
+                var elapsed = DateTime.UtcNow - started;
+                ShiftElapsed = elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
+                CheckOutBlock = await ShiftHandoverService.CheckOutBlockAsync(_context, _config, OpenCheckIn);
+                CanCheckOut = CheckOutBlock == null;
+            }
+
+            if (guardUser != null)
+            {
+                var today = KenyaTime.Today();
+                var rows = await _context.ShiftAssignments.AsNoTracking()
+                    .Where(a => a.GuardUserId == guardUser.Id && a.Date == today)
+                    .ToListAsync();
+                ShiftAssignment? row = rows.Count == 1 ? rows[0]
+                    : CurrentShift == null ? null
+                    : rows.FirstOrDefault(r => string.Equals(r.ShiftName, CurrentShift.Name, StringComparison.OrdinalIgnoreCase));
+                if (row != null)
+                {
+                    ShiftName = row.ShiftName;
+                    ReportingTime = row.StartTime.ToString(@"hh\:mm");
+                    ExpectedCheckOut = row.EndTime.ToString(@"hh\:mm") + (row.EndTime <= row.StartTime ? " next day" : "");
+                }
+            }
+            if (ShiftName == null && CurrentShift != null)
+            {
+                ShiftName = CurrentShift.Name;
+                ReportingTime = CurrentShift.Start.ToString(@"hh\:mm");
+                ExpectedCheckOut = CurrentShift.End.ToString(@"hh\:mm") + (CurrentShift.End <= CurrentShift.Start ? " next day" : "");
+            }
+            else if (ShiftName == null && !string.IsNullOrWhiteSpace(OpenCheckIn?.Shift))
+                ShiftName = OpenCheckIn!.Shift;
+
+            if (AssignedProperty != null)
+            {
+                AssignmentLocation = ObPropertyLocation.Describe(AssignedProperty).Summary;
+                // Only the post(s) this guard is stationed at (assigned by the property admin or supervisor), not every post at the property.
+                var myPosts = guardUser == null ? new List<SecurityPost>() : await PatrolAllocation.PostsForGuardAsync(_context, guardUser);
+                if (myPosts.Count == 0)
+                {
+                    SecurityPostName = "No post assigned yet";
+                }
+                else
+                {
+                    var postShifts = await PatrolAllocation.PostShiftLabelsForGuardAsync(_context, guardUser!);
+                    SecurityPostName = string.Join(", ", myPosts.Select(p => postShifts.TryGetValue(p.Id, out var sl) ? $"{p.Name} ({sl})" : p.Name));
+                    var withInstr = myPosts.Where(p => !string.IsNullOrWhiteSpace(p.Instructions)).ToList();
+                    SecurityPostInstructions = withInstr.Count == 0 ? null
+                        : withInstr.Count == 1 && myPosts.Count == 1 ? withInstr[0].Instructions
+                        : string.Join(" | ", withInstr.Select(p => p.Name + ": " + p.Instructions));
+                }
+
+                var supIds = new List<int>();
+                if (AssignedProperty.SupervisorUserId is int direct) supIds.Add(direct);
+                supIds.AddRange(await PropertySupervisorLinks.SupervisorIdsAsync(_context, AssignedProperty.Id)); // main + covering
+                if (AssignedProperty.ZoneId is int zoneId)
+                    supIds.AddRange(await _context.SupervisorZones.AsNoTracking()
+                        .Where(z => z.ZoneId == zoneId).Select(z => z.UserId).ToListAsync());
+                supIds = supIds.Distinct().ToList();
+                if (supIds.Count > 0)
+                {
+                    var names = await _context.Users.AsNoTracking()
+                        .Where(u => supIds.Contains(u.Id))
+                        .Select(u => u.Username ?? u.Email)
+                        .ToListAsync();
+                    var shown = names.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!.Trim()).Distinct().ToList();
+                    if (shown.Count > 0) SupervisorName = string.Join(", ", shown);
+                }
+            }
+
+            if (guardUser != null)
+            {
+                var fromUtc = OpsSupport.TodayUtcStartEat();
+                var toUtc = OpsSupport.TodayUtcEndEat();
+                var keys = OpsSupport.GuardKeys(guardUser).Select(k => k.ToLower()).Distinct().ToList();
+                TodayRounds = await _context.PatrolRounds.AsNoTracking()
+                    .Where(r => (r.GuardUserId == guardUser.Id || keys.Contains(r.GuardId.ToLower()))
+                        && ((r.ScheduledFor >= fromUtc && r.ScheduledFor < toUtc) || (r.StartedAt >= fromUtc && r.StartedAt < toUtc)))
+                    .OrderBy(r => r.ScheduledFor ?? r.StartedAt)
+                    .ToListAsync();
+                TodayRoundsDone = TodayRounds.Count(r => r.Status == PatrolService.Completed || r.Status == PatrolService.Late);
+            }
         }
     }
 }

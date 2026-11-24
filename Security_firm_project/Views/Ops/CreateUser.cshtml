@@ -1,11 +1,10 @@
-@using Security_firm_project.Services
+﻿@using Security_firm_project.Services
 @{
     Layout = "_OpsLayout";
     ViewData["Title"] = "Add user";
-    var sites = ViewBag.AvailableSites as List<Site> ?? new();
+    var properties = ViewBag.AvailableProperties as List<Property> ?? new();
     var zones = ViewBag.AvailableZones as List<Zone> ?? new();
     var regions = ViewBag.AvailableRegions as List<Region> ?? new();
-    var properties = ViewBag.AvailableProperties as List<Property> ?? new();
     var allowed = ViewBag.AllowedRoles as List<string> ?? new List<string> { "Guard" };
     var selected = ViewBag.SelectedRole as string ?? allowed.FirstOrDefault() ?? "Guard";
     var step = ViewBag.WizardStep is int st ? st : 1;
@@ -30,9 +29,9 @@
     IEnumerable<string> ErrorsFor(int s) => stepErrors.Where(e => e.Key == s).Select(e => e.Value);
     var roleInfo = new (string Role, string Icon, string Title, string Desc)[]
     {
-        ("Guard", "bi-shield-check", "Guard", "Signs in on the guard app with a username and phone / password. Deployed to one site."),
-        ("Supervisor", "bi-person-badge", "Supervisor", "Heads regions, zones or sites. Can get extra or fewer permissions than the role default."),
-        ("Client", "bi-buildings", "Client", "Property owner. Signs in on the client portal and sees their own sites."),
+        ("Guard", "bi-shield-check", "Guard", "Signs in on the guard app with a username and phone / password. Deployed to one property."),
+        ("Supervisor", "bi-person-badge", "Supervisor", "Heads regions, zones or properties. Can get extra or fewer permissions than the role default."),
+        ("Client", "bi-buildings", "Client", "Property owner. Signs in on the client portal and sees their own properties."),
         ("Admin", "bi-person-gear", "Admin", "Full access to this organisation on the Staff & Admin login."),
     };
 }
@@ -131,6 +130,10 @@
 <form method="post" action="/Ops/Users/Create" autocomplete="off" id="wzForm" novalidate data-start-step="@step" data-email-configured="@(emailConfigured ? "1" : "0")">
     @Html.AntiForgeryToken()
     <input type="hidden" name="Role" id="Role" value="@selected" />
+    @if (ViewBag.ReturnUrl is string wzReturn && !string.IsNullOrEmpty(wzReturn))
+    {
+        <input type="hidden" name="returnUrl" value="@wzReturn" />
+    }
 
     @* ---------- Step 1 · Role ---------- *@
     <section class="ops-card mb-3 wz-panel" data-step="1">
@@ -283,20 +286,9 @@
             </div>
             <div class="col-md-6">
                 <label class="form-label" for="GuardPassword">Password</label>
-                <input type="password" class="form-control" id="GuardPassword" name="Password" autocomplete="new-password" placeholder="Leave blank to use their phone number" data-rv="Password" data-rv-empty="Their phone number (default)" />
+                <input type="password" class="form-control" id="GuardPassword" name="Password" autocomplete="new-password" placeholder="Leave blank to use their phone number" data-rv="Password" data-rv-empty="Their phone number" />
+                <div class="wz-hint">Leave blank to use their contact number. Guards are not asked to change it.</div>
                 <partial name="_PasswordChecklist" model='new PasswordChecklistModel("GuardPassword")' />
-            </div>
-            <div class="col-12">
-                <div class="wz-toggle">
-                    <div>
-                        <div class="fw-semibold">Must change on first login</div>
-                        <div class="wz-hint mt-0">The guard is asked to set a new password before they can use the app.</div>
-                    </div>
-                    <div class="form-check form-switch m-0">
-                        <input class="form-check-input" type="checkbox" role="switch" id="GuardMustChange" name="MustChangePassword" value="true" @(mustChange ? "checked" : null) data-rv="Must change on first login" data-rv-bool="1" />
-                        <input type="hidden" name="MustChangePassword" value="false" />
-                    </div>
-                </div>
             </div>
         </div>
     </section>
@@ -312,12 +304,9 @@
             </div>
             <div class="col-md-6" id="tempPwWrap">
                 <label class="form-label" for="TemporaryPassword">Temporary password</label>
-                <input type="password" class="form-control" id="TemporaryPassword" name="TemporaryPassword" autocomplete="new-password" placeholder="Leave blank to send a set-password link" data-rv="Password" data-rv-empty="Set-password link (valid 72 hours)" />
+                <input type="password" class="form-control" id="TemporaryPassword" name="TemporaryPassword" value="@(string.IsNullOrEmpty(input?.TemporaryPassword) ? PasswordPolicy.SharedDefault : input.TemporaryPassword)" autocomplete="new-password" data-rv="Password" />
+                <div class="wz-hint">Filled in for every new account. They must change it the first time they sign in.</div>
                 <partial name="_PasswordChecklist" model='new PasswordChecklistModel("TemporaryPassword")' />
-                @if (!emailConfigured)
-                {
-                    <div class="wz-hint">E-mail is not set up, so a set-password link is shown for you to copy and share.</div>
-                }
             </div>
             <div class="col-12" data-role="Client">
                 <div class="form-check">
@@ -330,7 +319,7 @@
                 <div class="wz-toggle">
                     <div>
                         <div class="fw-semibold">Must change on first login</div>
-                        <div class="wz-hint mt-0">Applies when you set a temporary password. With a set-password link they choose their own.</div>
+                        <div class="wz-hint mt-0">The filled-in temporary password always has to be changed. This switch applies only if you type a different password.</div>
                     </div>
                     <div class="form-check form-switch m-0">
                         <input class="form-check-input" type="checkbox" role="switch" id="StaffMustChange" name="MustChangePassword" value="true" @(mustChange ? "checked" : null) data-rv="Must change on first login" data-rv-bool="1" />
@@ -344,27 +333,16 @@
     @* ---------- Step 4 · Access ---------- *@
     <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Guard">
         <h2 class="h6 mb-1">Step 4 · Deployment</h2>
-        <p class="ops-muted mb-3" style="font-size:.85rem;">Property and site are optional. You can leave them empty and assign the guard later. If you pick a property, the site list is limited to that property. Assign shifts later on the Roster.</p>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">The property is optional. You can leave it empty and assign the guard later. Assign shifts later on the Roster.</p>
         @foreach (var e in ErrorsFor(4)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
         <div class="row g-3">
             <div class="col-md-6">
-                <label class="form-label" for="guardProperty">Property <span class="ops-muted fw-normal">(optional)</span></label>
-                <select class="form-select" id="guardProperty">
-                    <option value="">All properties</option>
-                    @foreach (var p in properties)
-                    {
-                        <option value="@p.Id">@p.Name</option>
-                    }
-                    <option value="none">Sites without a property</option>
-                </select>
-            </div>
-            <div class="col-md-6">
-                <label class="form-label" for="SiteId">Site <span class="ops-muted fw-normal">(optional)</span></label>
-                <select class="form-select" id="SiteId" name="SiteId" data-rv="Site" data-rv-empty="Unassigned">
+                <label class="form-label" for="PropertyId">Property <span class="ops-muted fw-normal">(optional)</span></label>
+                <select class="form-select" id="PropertyId" name="PropertyId" data-rv="Property" data-rv-empty="Unassigned">
                     <option value="">Unassigned (assign later)</option>
-                    @foreach (var s in sites)
+                    @foreach (var s in properties)
                     {
-                        <option value="@s.Id" data-property="@(s.PropertyId?.ToString() ?? "none")" selected="@(input?.SiteId == s.Id ? "selected" : null)">@(s.Name + (s.Property != null ? " — " + s.Property.Name : "") + (s.Zone != null ? " (" + s.Zone.Name + ")" : ""))</option>
+                        <option value="@s.Id" selected="@(input?.PropertyId == s.Id ? "selected" : null)">@(s.Name + (s.Zone != null ? " (" + s.Zone.Name + ")" : ""))</option>
                     }
                 </select>
             </div>
@@ -389,7 +367,7 @@
 
     <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Supervisor">
         <h2 class="h6 mb-1"><i class="bi bi-diagram-3"></i> Step 4 · Responsibilities</h2>
-        <p class="ops-muted mb-3" style="font-size:.85rem;">Regions, zones and sites this supervisor heads. You can pick more than one. Heading a region covers every zone and site in it; heading a zone covers every site in that zone.</p>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Regions, zones and properties this supervisor heads. You can pick more than one. Heading a region covers every zone and property in it; heading a zone covers every property in that zone.</p>
         @foreach (var e in ErrorsFor(4)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
         <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Regions</div>
         <div class="wz-chips mb-3" data-rv-list="Heads regions">
@@ -407,15 +385,15 @@
                 <label class="wz-chip"><input type="checkbox" name="ScopeZoneIds" value="@z.Id" @(InList(input?.ScopeZoneIds, z.Id) ? "checked" : null) data-label="@z.Name" /><span class="k">Zone</span>@z.Name</label>
             }
         </div>
-        <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Individual sites</div>
-        <div class="wz-chips" data-rv-list="Heads sites">
-            @if (sites.Count == 0) { <span class="ops-muted" style="font-size:.8rem;">No sites yet.</span> }
-            @foreach (var s in sites)
+        <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Individual properties</div>
+        <div class="wz-chips" data-rv-list="Heads properties">
+            @if (properties.Count == 0) { <span class="ops-muted" style="font-size:.8rem;">No properties yet.</span> }
+            @foreach (var s in properties)
             {
-                <label class="wz-chip"><input type="checkbox" name="ScopeSiteIds" value="@s.Id" @(InList(input?.ScopeSiteIds, s.Id) ? "checked" : null) data-label="@s.Name" /><span class="k">Site</span>@s.Name</label>
+                <label class="wz-chip"><input type="checkbox" name="ScopePropertyIds" value="@s.Id" @(InList(input?.ScopePropertyIds, s.Id) ? "checked" : null) data-label="@s.Name" /><span class="k">Property</span>@s.Name</label>
             }
         </div>
-        <div class="wz-hint mt-2">Optional. You can leave this empty and set responsibilities later. A site keeps one direct supervisor, so picking a site here replaces its current one.</div>
+        <div class="wz-hint mt-2">Optional. You can leave this empty and set responsibilities later. A property keeps one direct supervisor, so picking a property here replaces its current one.</div>
     </section>
 
     <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Supervisor">
@@ -436,8 +414,8 @@
     </section>
 
     <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Client">
-        <h2 class="h6 mb-1">Step 4 · Properties and sites</h2>
-        <p class="ops-muted mb-3" style="font-size:.85rem;">Optional. Link the properties and sites this client owns. Picking a property makes them its owner.</p>
+        <h2 class="h6 mb-1">Step 4 · Properties</h2>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Optional. Link the properties this client owns. Picking a property makes them its owner.</p>
         @foreach (var e in ErrorsFor(4)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
         <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Properties</div>
         <div class="wz-chips mb-3" data-rv-list="Owns properties">
@@ -447,25 +425,17 @@
                 <label class="wz-chip"><input type="checkbox" name="PropertyIds" value="@p.Id" @(InList(input?.PropertyIds, p.Id) ? "checked" : null) data-label="@p.Name" /><span class="k">Property</span>@p.Name</label>
             }
         </div>
-        <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Sites</div>
-        <div class="wz-chips mb-3" data-rv-list="Owns sites">
-            @if (sites.Count == 0) { <span class="ops-muted" style="font-size:.8rem;">No sites yet.</span> }
-            @foreach (var s in sites)
-            {
-                <label class="wz-chip"><input type="checkbox" name="SiteIds" value="@s.Id" @(InList(input?.SiteIds, s.Id) ? "checked" : null) data-label="@s.Name" /><span class="k">Site</span>@s.Name</label>
-            }
-        </div>
         <div class="row g-3">
             <div class="col-md-3">
-                <label class="form-label" for="DayGuardsRequired">Day guards per site</label>
-                <input type="number" min="0" max="50" class="form-control" id="DayGuardsRequired" name="DayGuardsRequired" value="@(input?.DayGuardsRequired ?? 1)" data-rv="Day guards per site" />
+                <label class="form-label" for="DayGuardsRequired">Day guards per property</label>
+                <input type="number" min="0" max="50" class="form-control" id="DayGuardsRequired" name="DayGuardsRequired" value="@(input?.DayGuardsRequired ?? 1)" data-rv="Day guards per property" />
             </div>
             <div class="col-md-3">
-                <label class="form-label" for="NightGuardsRequired">Night guards per site</label>
-                <input type="number" min="0" max="50" class="form-control" id="NightGuardsRequired" name="NightGuardsRequired" value="@(input?.NightGuardsRequired ?? 1)" data-rv="Night guards per site" />
+                <label class="form-label" for="NightGuardsRequired">Night guards per property</label>
+                <input type="number" min="0" max="50" class="form-control" id="NightGuardsRequired" name="NightGuardsRequired" value="@(input?.NightGuardsRequired ?? 1)" data-rv="Night guards per property" />
             </div>
         </div>
-        <div class="wz-hint mt-2">Guard numbers are applied to the linked sites. With an invitation, only the first site is pre-filled and properties are linked later.</div>
+        <div class="wz-hint mt-2">Guard numbers are applied to the linked properties. With an invitation, only the first property is pre-filled and properties are linked later.</div>
     </section>
 
     <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Admin">
@@ -481,7 +451,7 @@
     </section>
 
     <div class="wz-actions">
-        <a class="ops-btn-ghost me-auto" href="/Ops/Users">Cancel</a>
+        <a class="ops-btn-ghost me-auto" href="@((ViewBag.ReturnUrl as string) ?? "/Ops/Users")">Cancel</a>
         <button type="button" class="ops-btn-ghost" id="wzBack"><i class="bi bi-arrow-left"></i> <span>Back</span></button>
         <button type="button" class="ops-btn" id="wzNext"><span>Continue</span> <i class="bi bi-arrow-right"></i></button>
         <button type="submit" class="ops-btn" id="wzSubmit"><i class="bi bi-check-circle me-1"></i><span>Create user</span></button>
@@ -598,18 +568,6 @@
     var gn = document.getElementById('GuardName'), wi = document.getElementById('WorkId'), gl = document.getElementById('guardLogin');
     function updLogin() { gl.value = ((gn.value || 'Name').trim()) + '.' + ((wi.value || 'WorkId').trim()); updRecap(); }
     gn.addEventListener('input', updLogin); wi.addEventListener('input', updLogin); updLogin();
-
-    // Property -> site filter for guards
-    var gp = document.getElementById('guardProperty'), gs = document.getElementById('SiteId');
-    gp.addEventListener('change', function () {
-        var v = gp.value;
-        Array.prototype.forEach.call(gs.options, function (o) {
-            if (!o.value) return;
-            var show = !v || o.getAttribute('data-property') === v;
-            o.hidden = !show; o.disabled = !show;
-        });
-        if (gs.selectedOptions.length && gs.selectedOptions[0].disabled) gs.value = '';
-    });
 
     // Next of kin "Other" detail
     var nr = document.getElementById('nokRel'), nd = document.getElementById('nokRelDetailWrap');

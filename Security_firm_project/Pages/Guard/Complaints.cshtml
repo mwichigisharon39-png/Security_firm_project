@@ -1,0 +1,49 @@
+@page
+@model Security_firm_project.Pages.Guard.ComplaintsModel
+@{
+    ViewData["Title"] = "Complaints";
+}
+<div class="role-header mb-3" style="background:linear-gradient(135deg,#1a2433,#1e293b);border-radius:14px;padding:1.25rem 1.75rem;">
+    <h2 class="h4 mb-0" style="color:#93c5fd;"><i class="bi bi-chat-left-text me-2"></i>Complaints</h2>
+    <p class="small text-secondary mb-0 mt-1">Complaints you log go into the occurrence book as their own type@(Model.Property != null ? " at " + Model.Property.Name : "").</p>
+</div>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>
+}
+@if (Model.Property == null)
+{
+    <div class="alert alert-secondary">You have no property assigned yet, so a complaint cannot be filed against a site.</div>
+}
+else
+{
+    <form method="post" class="card mb-3"><div class="card-body">
+        <label class="form-label small fw-semibold" for="Description">What was the complaint?</label>
+        <textarea class="form-control mb-2" id="Description" name="Description" rows="3" maxlength="1000" required>@Model.Description</textarea>
+        <label class="form-label small fw-semibold" for="Priority">Priority</label>
+        <select class="form-select mb-3" id="Priority" name="Priority" style="max-width:220px;">
+            <option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option>
+        </select>
+        <button class="btn btn-primary" type="submit">Record complaint</button>
+    </div></form>
+}
+@if (Model.Rows.Count == 0)
+{
+    <p class="text-secondary small">No complaints recorded by you yet.</p>
+}
+else
+{
+    <div class="list-group">
+    @foreach (var d in Model.Rows)
+    {
+        <div class="list-group-item">
+            <div class="d-flex justify-content-between gap-2">
+                <b>@d.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</b>
+                <span class="badge bg-secondary">@d.Status</span>
+            </div>
+            <div class="small">@d.Description</div>
+            <div class="small text-secondary">@d.Priority · @(d.Property?.Name ?? "")</div>
+        </div>
+    }
+    </div>
+}

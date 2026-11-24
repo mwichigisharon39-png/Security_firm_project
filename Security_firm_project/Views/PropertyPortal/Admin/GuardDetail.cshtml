@@ -1,0 +1,101 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@using Security_firm_project.Controllers
+@{
+    Layout = "_PortalLayout";
+    var g = Model.Guard!;
+}
+<p class="mb-1"><a class="ops-muted small" href="@Model.Base/users/guards">&larr; Guards</a></p>
+<h1>@g.Id</h1>
+<p class="ops-sub">Activity at this property only.</p>
+<partial name="Admin/_PaFlash" model="Model" />
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <section class="ops-card">
+            <h2>Guard</h2>
+            <div class="pa-kv">
+                <div class="k">Name</div><div>@(g.User.Username ?? "-")</div>
+                <div class="k">Work ID</div><div>@(g.User.WorkId ?? "-")</div>
+                <div class="k">Phone</div><div>@(g.User.PhoneNumber ?? "-")</div>
+                <div class="k">Home property</div><div>@(g.HomeProperty ?? "-")</div>
+                <div class="k">Status</div><div><span class="ops-badge @(g.OnDuty ? "on" : "idle")">@(g.OnDuty ? "On duty" + (g.OnDutyProperty != null ? " · " + g.OnDutyProperty : "") : "Off duty")</span></div>
+                <div class="k">Last check-in</div><div>@PatrolService.Eat(g.LastCheckIn)</div>
+            </div>
+        </section>
+        <section class="ops-card">
+            <h2>Roster</h2>
+            @if (Model.GuardRoster.Count == 0) { <p class="ops-muted mb-0">Not rostered at this property.</p> }
+            else
+            {
+                <table class="ops-table">
+                    <thead><tr><th>Date</th><th>Property</th><th>Shift</th></tr></thead>
+                    <tbody>
+                        @foreach (var a in Model.GuardRoster)
+                        {
+                            <tr><td>@a.Date.ToString("ddd dd MMM")</td><td>@a.Property?.Name</td><td>@a.ShiftName @(a.IsCover ? "(cover)" : "")</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    </div>
+    <div class="col-lg-7">
+        <section class="ops-card">
+            <h2>Check-ins (30 days)</h2>
+            @if (Model.GuardAttendance.Count == 0) { <p class="ops-muted mb-0">No check-ins.</p> }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="ops-table">
+                        <thead><tr><th>Check in</th><th>Property</th><th>Shift</th><th>Check out</th><th>Worked</th><th>Geofence</th></tr></thead>
+                        <tbody>
+                            @foreach (var a in Model.GuardAttendance)
+                            {
+                                <tr>
+                                    <td>@PatrolService.Eat(a.Timestamp)</td><td>@a.Property?.Name</td><td>@a.Shift</td>
+                                    <td>@(a.CheckOutTimestamp.HasValue ? PatrolService.Eat(a.CheckOutTimestamp) : "On duty")</td>
+                                    <td>@PatrolService.FormatDuration(PropertyPortalController.Worked(a))</td>
+                                    <td><span class="ops-badge @(a.IsWithinGeofence ? "covered" : "short")">@(a.IsWithinGeofence ? "In" : "Outside")</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+        <section class="ops-card">
+            <h2>Patrol rounds (30 days)</h2>
+            @if (Model.GuardRounds.Count == 0) { <p class="ops-muted mb-0">No patrol rounds.</p> }
+            else
+            {
+                <table class="ops-table">
+                    <thead><tr><th>When</th><th>Property</th><th>Route</th><th>Points</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in Model.GuardRounds)
+                        {
+                            <tr><td>@PatrolService.Eat(r.StartedAt ?? r.ScheduledFor)</td><td>@r.Property?.Name</td><td>@r.RouteName</td><td>@r.DonePoints / @r.TotalPoints</td>
+                                <td><span class="ops-badge @r.Status.ToLowerInvariant()">@r.Status</span></td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+        <section class="ops-card">
+            <h2>Incidents reported (30 days)</h2>
+            @if (Model.GuardIncidents.Count == 0) { <p class="ops-muted mb-0">None.</p> }
+            else
+            {
+                <table class="ops-table">
+                    <thead><tr><th>When</th><th>Property</th><th>Type</th><th>Priority</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var d in Model.GuardIncidents)
+                        {
+                            <tr><td>@PatrolService.Eat(d.Timestamp)</td><td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(d.Property)" /></td><td>@d.IncidentType</td><td>@d.Priority</td>
+                                <td><span class="ops-badge @(d.Status == "Resolved" ? "resolved" : "open")">@d.Status</span></td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    </div>
+</div>

@@ -1,0 +1,9 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@if (!string.IsNullOrEmpty(Model.Ok))
+{
+    <div class="alert alert-success py-2 small">@Model.Ok</div>
+}
+@if (!string.IsNullOrEmpty(Model.Err))
+{
+    <div class="alert alert-danger py-2 small">@Model.Err</div>
+}

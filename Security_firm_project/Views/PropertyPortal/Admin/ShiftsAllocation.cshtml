@@ -1,0 +1,92 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{
+    Layout = "_PortalLayout";
+    var prev = Model.WeekStart.AddDays(-7).ToString("yyyy-MM-dd");
+    var next = Model.WeekStart.AddDays(7).ToString("yyyy-MM-dd");
+    var wk = Model.WeekStart.ToString("yyyy-MM-dd");
+    bool Night(Security_firm_project.Services.ShiftRoster.SlotInfo s) => s.Name.Contains("night", StringComparison.OrdinalIgnoreCase) || s.Start >= new TimeSpan(17, 0, 0) || s.Start < new TimeSpan(4, 0, 0);
+}
+<h1>Shifts</h1>
+<p class="ops-sub">Who works which shift on each property this week. Uses the same roster as the security company; rest-time and double-booking checks apply.</p>
+<partial name="Admin/_ShiftTabs" model="Model" />
+<partial name="Admin/_PaFlash" model="Model" />
+
+<div class="d-flex align-items-center gap-2 mb-3">
+    <a class="ops-btn-ghost" href="@Model.Base/shifts/allocation?week=@prev">&larr; Previous</a>
+    <strong>Week of @Model.WeekStart.ToString("dd MMM yyyy")</strong>
+    <a class="ops-btn-ghost" href="@Model.Base/shifts/allocation?week=@next">Next &rarr;</a>
+    <a class="ops-btn-ghost" href="@Model.Base/shifts/allocation">This week</a>
+</div>
+
+@foreach (var property in Model.Properties)
+{
+    <section class="ops-card pa-grid">
+        <h2>@property.Name <span class="ops-muted small">needs @property.DayGuardsRequired day / @property.NightGuardsRequired night</span></h2>
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th style="width:9rem">Shift</th>@foreach (var d in Model.Days) { <th>@d.ToString("ddd dd")</th> }</tr></thead>
+                <tbody>
+                    @{
+                        var names = Model.SlotsByDay.Values.SelectMany(x => x).Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    }
+                    @foreach (var name in names)
+                    {
+                        <tr>
+                            <td>@name</td>
+                            @foreach (var d in Model.Days)
+                            {
+                                var slot = Model.SlotsByDay[d].FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+                                var rows = Model.Assignments.Where(a => a.PropertyId == property.Id && a.Date == d && string.Equals(a.ShiftName, name, StringComparison.OrdinalIgnoreCase)).ToList();
+                                var need = slot == null ? 0 : Night(slot) ? property.NightGuardsRequired : property.DayGuardsRequired;
+                                <td>
+                                    @if (slot == null) { <span class="ops-muted">-</span> }
+                                    else
+                                    {
+                                        @foreach (var a in rows)
+                                        {
+                                            <form method="post" action="@Model.Base/shifts/allocation/@a.Id/remove" class="d-inline" onsubmit="return confirm('Remove from roster?');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="week" value="@wk" />
+                                                <span class="pa-chip @(a.IsCover ? "cover" : "")">@(a.GuardUser?.Username ?? "#" + a.GuardUserId) <button type="submit" class="btn btn-link p-0 small" title="Remove">&times;</button></span>
+                                            </form>
+                                        }
+                                        @if (rows.Count < need) { <span class="pa-chip gap">@(need - rows.Count) short</span> }
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@if (Model.Properties.Count > 0)
+{
+    <section class="ops-card">
+        <h2>Allocate a guard</h2>
+        @if (Model.TiedGuards.Count == 0)
+        {
+            <p class="ops-muted mb-0">No guards are tied to this property yet. Ask the security company to assign guards.</p>
+        }
+        else
+        {
+            <form method="post" action="@Model.Base/shifts/allocation/assign" class="row g-2 align-items-end">
+                @Html.AntiForgeryToken()
+                <div class="col-md-3"><label class="form-label small">Property</label>
+                    <select name="propertyId" class="form-select form-select-sm">@foreach (var s in Model.Properties) { <option value="@s.Id">@s.Name</option> }</select></div>
+                <div class="col-md-2"><label class="form-label small">Date</label>
+                    <input type="date" name="date" class="form-control form-control-sm" value="@(KenyaTime.Today() >= Model.WeekStart && KenyaTime.Today() < Model.WeekStart.AddDays(7) ? KenyaTime.Today().ToString("yyyy-MM-dd") : wk)" required /></div>
+                <div class="col-md-2"><label class="form-label small">Shift</label>
+                    <select name="shiftName" class="form-select form-select-sm">@foreach (var n in Model.SlotsByDay.Values.SelectMany(x => x).Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase)) { <option>@n</option> }</select></div>
+                <div class="col-md-3"><label class="form-label small">Guard</label>
+                    <select name="guardUserId" class="form-select form-select-sm">@foreach (var g in Model.TiedGuards) { <option value="@g.Id">@(g.Username ?? g.WorkId ?? "#" + g.Id)@(Security_firm_project.Services.PropertyAllocation.HomeName(g) is string hp5 ? " · " + hp5 : "")</option> }</select></div>
+                <div class="col-md-1"><div class="form-check small"><input class="form-check-input" type="checkbox" name="asCover" value="true" id="asCover" /><label class="form-check-label" for="asCover">Cover</label></div></div>
+                <div class="col-md-1"><button type="submit" class="ops-btn w-100">Add</button></div>
+                <div class="col-12"><input name="notes" maxlength="200" class="form-control form-control-sm" placeholder="Note (optional)" /></div>
+            </form>
+            <p class="ops-muted small mt-2 mb-0">Only guards already working at this property are listed. For other guards, ask the security company.</p>
+        }
+    </section>
+}

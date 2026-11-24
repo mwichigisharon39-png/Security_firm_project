@@ -1,0 +1,41 @@
+@page
+@model Security_firm_project.Pages.Supervisor.ShiftsModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Shifts & Deployment";
+}
+<h3 class="mb-1"><i class="bi bi-calendar2-week me-2"></i>Shifts &amp; Deployment</h3>
+<p class="text-muted small mb-3">Who is rostered on your properties for the next 14 days. A night shift is measured against the property's night requirement; every other shift name uses the day requirement.</p>
+@if (Model.Groups.Count == 0)
+{
+    <div class="alert alert-secondary">No shift assignments in the next 14 days.</div>
+}
+else
+{
+    @foreach (var g in Model.Groups)
+    {
+        <div class="card mb-2">
+            <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+                <b>@g.PropertyName</b>
+                <span>@g.Date.ToString("ddd dd MMM")</span>
+                <span>@g.ShiftName</span>
+                <span class="ms-auto badge @(g.Met ? "bg-success" : "bg-danger")">@g.Assigned.Count / @g.Required @(g.Met ? "covered" : "short")</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Guard</th><th>Hours</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var a in g.Assigned)
+                    {
+                        <tr>
+                            <td>@SupervisorPortal.GuardLabel(a.GuardUser)</td>
+                            <td>@a.StartTime.ToString(@"hh\:mm") – @a.EndTime.ToString(@"hh\:mm")</td>
+                            <td>@if (a.IsCover) { <span class="badge bg-info text-dark">Cover</span> }</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+}

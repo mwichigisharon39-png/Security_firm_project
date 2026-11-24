@@ -1,0 +1,174 @@
+@page
+@model Security_firm_project.Pages.Handovers.SubmitModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Shift handover";
+    var cx = Model.Cx;
+    var mine = cx?.Mine;
+}
+<div class="mx-auto" style="max-width:860px;">
+    <h1 class="h4 mb-1"><i class="bi bi-arrow-left-right me-2"></i>Shift handover</h1>
+    <p class="text-secondary small mb-3">Hand your post over to the next guard. Check the summary, mark each key and item, and add a short note. Times are Kenya time (EAT).</p>
+
+    @if (!string.IsNullOrEmpty(Model.StatusMessage))
+    {
+        <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2 small">@Model.StatusMessage</div>
+    }
+
+    @if (cx?.Open == null || cx.Window == null)
+    {
+        <div class="alert alert-secondary">You are not checked in. Check in at the start of your shift; the handover is done at the end of it.</div>
+        <a class="btn btn-primary" href="/AttendancePages/CheckIn">Go to check-in</a>
+    }
+    else if (mine?.SubmittedAt != null)
+    {
+        <div class="card mb-3"><div class="card-body">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="me-auto">
+                    <div class="fw-semibold">Handover submitted @ShiftHandoverService.Eat(mine.SubmittedAt, "HH:mm") EAT · @(cx.Open.Property?.Name)</div>
+                    <div class="small text-secondary">
+                        Status: <span class="badge @ShiftHandoverService.StatusBadge(mine.Status)">@ShiftHandoverService.StatusText(mine)</span>
+                        @if (mine.IncomingGuardId != null) { <span> · relief: <b>@mine.IncomingGuardId</b></span> }
+                        else { <span> · waiting for the next guard to check in</span> }
+                    </div>
+                </div>
+                @if (mine.TakenOverAt != null || mine.OverriddenAt != null)
+                {
+                    <a class="btn btn-danger" href="/AttendancePages/CheckOut"><i class="bi bi-box-arrow-right me-1"></i>Check out</a>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-secondary" disabled><i class="bi bi-lock-fill me-1"></i>Check-out locked</button>
+                }
+            </div>
+            @if (mine.TakenOverAt == null && mine.OverriddenAt == null)
+            {
+                <div class="alert alert-warning small mt-2 mb-0"><i class="bi bi-lock-fill me-1"></i>
+                    @if (mine.IncomingGuardId != null) { <span>You can check out once <b>@mine.IncomingGuardId</b> accepts the handover. If they do not accept, your supervisor can approve it.</span> }
+                    else { <span>You stay on duty until your relief checks in and accepts the handover, or your supervisor approves it.</span> }
+                </div>
+                <form method="post" asp-page-handler="RequestRelease" class="mt-2" onsubmit="return confirm('Alert your supervisor and admin to release you?');">
+                    <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-megaphone me-1"></i>Relief left &mdash; ask supervisor to release</button>
+                </form>
+            }
+            else if (mine.TakenOverAt != null)
+            {
+                <div class="alert alert-success small mt-2 mb-0"><i class="bi bi-check2-circle me-1"></i>@mine.IncomingGuardId accepted the handover at @ShiftHandoverService.Eat(mine.TakenOverAt, "HH:mm") EAT. You can check out.</div>
+            }
+            else
+            {
+                <div class="alert alert-success small mt-2 mb-0"><i class="bi bi-check2-circle me-1"></i>Your supervisor approved the handover. You can check out.</div>
+            }
+            @if (mine.Status == ShiftHandoverService.NoRelief)
+            {
+                <div class="alert alert-danger small mt-2 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>No relief yet. Your supervisor has been alerted. Stay on site if you can; your extra time (@ShiftHandoverService.Mins(mine.ExtraMinutes)) is being recorded.</div>
+            }
+        </div></div>
+        @if (Model.Incoming.Count > 0)
+        {
+            <div class="small mb-2">Rostered next: @string.Join(", ", Model.Incoming.Select(g => g.GuardUser?.WorkId ?? g.GuardUser?.Username ?? ("#" + g.GuardUserId)))</div>
+        }
+        @if (Model.Tasks.Count > 0)
+        {
+            <div class="small mb-2"><b>Pending tasks:</b> @string.Join("; ", Model.Tasks.Select(t => t.Title + (t.Acknowledged ? " (acknowledged)" : "")))</div>
+        }
+        @if (Model.IncidentAcks.Count > 0)
+        {
+            <div class="small mb-2"><b>Outstanding incidents recorded:</b> @Model.IncidentAcks.Count (@Model.IncidentAcks.Count(a => a.Acknowledged) acknowledged)</div>
+        }
+        <partial name="_HandoverDetailBody" model="mine" />
+    }
+    else
+    {
+        var endEat = ShiftHandoverService.Eat(cx.Window.EndUtc, "HH:mm");
+        if (mine?.Status == ShiftHandoverService.Pending && mine.IncomingGuardId != null)
+        {
+            <div class="card mb-3" style="border-left:4px solid #2563eb;"><div class="card-body py-2">
+                <div class="fw-semibold"><i class="bi bi-person-check me-1"></i>@mine.IncomingGuardId checked in at @ShiftHandoverService.Eat(mine.IncomingCheckedInAt, "HH:mm") EAT@(mine.SecurityPost != null ? " · " + mine.SecurityPost.Name : "")</div>
+                <div class="small text-secondary">Your relief is waiting. Tick off the keys and equipment you are passing on, then submit. You can check out once they accept it.</div>
+            </div></div>
+        }
+        <div class="alert @(cx.MinutesToEnd < 0 ? "alert-warning" : "alert-info") py-2 small">
+            <b>@(cx.Open.Property?.Name)</b> · @cx.Window.Name shift ends <b>@endEat EAT</b>
+            (@(cx.MinutesToEnd >= 0 ? "in " + ShiftHandoverService.Mins(Math.Max(cx.MinutesToEnd, 1)) : ShiftHandoverService.Mins(-cx.MinutesToEnd) + " ago")).
+            @if (mine?.Status == ShiftHandoverService.NoRelief) { <span class="text-danger fw-semibold"> No relief has checked in; your supervisor was alerted. Submit the handover anyway.</span> }
+        </div>
+
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h6">This shift (auto summary, read-only)</h2>
+            @if (Model.Summary != null)
+            {
+                <div class="small mb-2">
+                    <span class="badge bg-secondary">OB entries @Model.Summary.ObEntries.Count</span>
+                    <span class="badge @(Model.Summary.OpenIncidents.Count > 0 ? "bg-warning text-dark" : "bg-secondary")">Open incidents @Model.Summary.OpenIncidents.Count</span>
+                    <span class="badge bg-success">Patrols done @Model.Summary.PatrolsDone</span>
+                    <span class="badge @(Model.Summary.PatrolsMissed > 0 ? "bg-danger" : "bg-secondary")">Missed @Model.Summary.PatrolsMissed</span>
+                    <span class="badge bg-info text-dark">Visitors on site @Model.Summary.VisitorsOnProperty.Count</span>
+                </div>
+                <partial name="_HandoverSummaryLists" model="Model.Summary" />
+            }
+        </div></div>
+
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h6">Incoming guards</h2>
+            @if (Model.Incoming.Count == 0)
+            {
+                <p class="small text-secondary mb-0">Nobody is rostered on the next shift at this property yet. The relief will see this handover when they check in.</p>
+            }
+            else
+            {
+                <ul class="small mb-0">
+                @foreach (var g in Model.Incoming)
+                {
+                    <li>@(g.GuardUser?.WorkId ?? g.GuardUser?.Username ?? ("guard #" + g.GuardUserId)) · @g.Date.ToString("ddd dd MMM") @g.ShiftName @g.StartTime.ToString(@"hh\:mm")–@g.EndTime.ToString(@"hh\:mm")</li>
+                }
+                </ul>
+            }
+        </div></div>
+
+        <form method="post" class="card"><div class="card-body">
+            <h2 class="h6">Property status</h2>
+            <div class="btn-group mb-3" role="group">
+                <input type="radio" class="btn-check" name="PropertyStatus" id="ssN" value="Normal" required checked="@(Model.PropertyStatus != "Issues" ? "checked" : null)" />
+                <label class="btn btn-outline-success" for="ssN"><i class="bi bi-check-circle me-1"></i>All normal</label>
+                <input type="radio" class="btn-check" name="PropertyStatus" id="ssI" value="Issues" checked="@(Model.PropertyStatus == "Issues" ? "checked" : null)" />
+                <label class="btn btn-outline-danger" for="ssI"><i class="bi bi-exclamation-triangle me-1"></i>Issues</label>
+            </div>
+            <label class="form-label small fw-semibold" for="Notes">Note for the next guard</label>
+            <textarea class="form-control mb-3" id="Notes" name="Notes" rows="2" maxlength="1000" placeholder="e.g. Back gate lock is stiff; contractor expected 8am">@Model.Notes</textarea>
+
+            <h2 class="h6">Outstanding incidents</h2>
+            @if (Model.Summary == null || Model.Summary.OpenIncidents.Count == 0)
+            {
+                <p class="small text-secondary">No open incidents on this shift.</p>
+            }
+            else
+            {
+                <p class="small text-secondary">These stay open for the next guard. Add a note where they need to know more. They must acknowledge each one.</p>
+                @foreach (var inc in Model.Summary.OpenIncidents)
+                {
+                    <div class="border rounded p-2 mb-2 small">
+                        <div><b>@inc.Time</b> · @inc.Type · @inc.Priority · @inc.Status</div>
+                        <div class="mb-1">@inc.Text</div>
+                        <input class="form-control form-control-sm" name="incidentNote-@inc.Id" maxlength="500" placeholder="Note for the next guard (optional)" />
+                    </div>
+                }
+            }
+
+            <h2 class="h6">Pending tasks</h2>
+            <p class="small text-secondary">Leave work the next guard must finish. They acknowledge each task before they can accept the handover.</p>
+            @for (var i = 0; i < 3; i++)
+            {
+                <div class="row g-2 mb-2">
+                    <div class="col-md-5"><input class="form-control form-control-sm" name="taskTitle" maxlength="200" placeholder="Task @(i + 1)" /></div>
+                    <div class="col-md-7"><input class="form-control form-control-sm" name="taskDetail" maxlength="500" placeholder="Detail (optional)" /></div>
+                </div>
+            }
+
+            <h2 class="h6">Keys and equipment</h2>
+            <partial name="_HandoverChecklistInputs" model="new ShiftHandoverService.ChecklistVm { Items = Model.Items, Prefill = Model.Prefill }" />
+            <button type="submit" class="btn btn-primary btn-lg w-100 mt-2"><i class="bi bi-send me-1"></i>Submit handover</button>
+            <div class="small text-secondary mt-2">After submitting you can check out. If nobody comes to relieve you, your supervisor is alerted @Model.Set.NoReliefMinutes minutes after the shift ends.</div>
+        </div></form>
+    }
+</div>

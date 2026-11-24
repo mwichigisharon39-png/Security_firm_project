@@ -1,0 +1,64 @@
+@{
+    Layout = null;
+    var error = ViewBag.Error as string;
+    var notice = ViewBag.Notice as string;
+    var returnUrl = ViewBag.ReturnUrl as string;
+}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nanosec — Super admin sign-in</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/ops-portal.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/password-toggle.css" asp-append-version="true" />
+</head>
+<body class="ops-portal">
+    <main class="rl-wrap">
+        <div class="text-center pt-brand">
+            <span class="wordmark" title="Nanosec"><span class="wordmark-mark"><i class="bi bi-shield-lock-fill"></i></span></span>
+        </div>
+        <div class="text-center head-block">
+            <h2>Nanosec</h2>
+            <p class="rl-muted subtitle">Super admin sign-in</p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(notice))
+        {
+            <div class="alert alert-info py-2 small" role="status"><i class="bi bi-info-circle me-1"></i>@notice</div>
+        }
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="alert alert-danger py-2 small" role="alert"><i class="bi bi-exclamation-triangle-fill me-1"></i>@error</div>
+        }
+
+        <div class="rl-card">
+            <form method="post" action="/nanosec" autocomplete="off">
+                @Html.AntiForgeryToken()
+                @if (!string.IsNullOrEmpty(returnUrl))
+                {
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                }
+                <label class="form-label" for="sa-user">Email</label>
+                <input id="sa-user" name="username" type="email" class="form-control mb-3" required value="" autocapitalize="none" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" data-no-autofill readonly onfocus="this.removeAttribute('readonly');" />
+                <label class="form-label" for="sa-pass">Password</label>
+                <input id="sa-pass" name="password" type="password" data-pw-toggle value="" class="form-control mb-3" required autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" data-no-autofill readonly onfocus="this.removeAttribute('readonly');" />
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" name="rememberMe" value="true" id="saRemember" />
+                    <label class="form-check-label small rl-muted" for="saRemember">Keep me signed in</label>
+                </div>
+                <button type="submit" class="btn rl-submit">Sign in <i class="bi bi-arrow-right"></i></button>
+            </form>
+            <div class="text-center mt-3 small"><a href="/Account/ForgotPassword" class="rl-muted">Forgot password?</a></div>
+        </div>
+        <div class="foot">
+            <div><i class="bi bi-lock-fill"></i> Platform administrators only</div>
+            <div class="copyright">&copy; @DateTime.Now.Year Nanosec</div>
+        </div>
+    </main>
+    <script src="~/js/password-toggle.js" asp-append-version="true"></script>
+    <script src="~/js/no-autofill.js" asp-append-version="true"></script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+@model Security_firm_project.Controllers.PropertyPortalSettingsVm
+@{
+    Layout = "_OpsLayout";
+    var p = Model.Property;
+    var link = string.IsNullOrEmpty(p.Slug) ? null : PropertyPortal.Url(p);
+    var fullLink = link == null ? null : $"{Context.Request.Scheme}://{Context.Request.Host}{link}";
+    var color = string.IsNullOrEmpty(Model.BrandColor) ? PropertyPortal.DefaultColor : Model.BrandColor;
+    var ok = ViewBag.Success as string;
+}
+<p class="mb-1"><a href="/Ops/Properties/@p.Id" class="ops-muted">&larr; Back to property</a></p>
+<h1>Sign-in page: @p.Name</h1>
+<p class="ops-sub">The property's own sign-in page and dashboard. The property owner, its property admins, its allocated guards and its supervisors can sign in there.</p>
+
+@if (!string.IsNullOrEmpty(ok))
+{
+    <div class="alert alert-success py-2" role="status"><i class="bi bi-check-circle me-1"></i>@ok</div>
+}
+@if (Model.Errors.Count > 0)
+{
+    <div class="alert alert-danger py-2">
+        @foreach (var e in Model.Errors) { <div>@e</div> }
+    </div>
+}
+
+<div class="ops-card" style="max-width:720px;">
+    <h2>Status</h2>
+    @if (p.IsLoginEnabled && fullLink != null)
+    {
+        <p class="mb-1"><span class="ops-badge on">On</span> The page is live at:</p>
+        <p class="mb-2"><a href="@link" target="_blank" rel="noopener">@fullLink</a></p>
+        <p class="ops-muted small mb-0">Sign-in: <a href="@link/login" target="_blank" rel="noopener">@fullLink/login</a></p>
+    }
+    else
+    {
+        <p class="mb-0"><span class="ops-badge off">Off</span> Nobody can sign in at this property's page.</p>
+        @if (fullLink != null)
+        {
+            <p class="ops-muted small mt-1 mb-0">Link when switched on: @fullLink</p>
+        }
+    }
+    <hr />
+    <p class="mb-1 small">Owner who can sign in: <strong>@(Model.OwnerName ?? "none set")</strong></p>
+    <p class="mb-0 small">Property admins who can sign in: <strong>@Model.AdminCount</strong> <a href="/Ops/Properties/@p.Id" class="ms-1">manage</a></p>
+    @if (Model.OwnerName == null && Model.AdminCount == 0)
+    {
+        <p class="text-warning small mt-2 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>Set an owner or add a property admin, otherwise nobody can use the page.</p>
+    }
+    @if (!p.IsActive)
+    {
+        <p class="text-warning small mt-2 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>This property is inactive, so its page stays closed even when switched on.</p>
+    }
+</div>
+
+<form method="post" enctype="multipart/form-data" class="ops-card" style="max-width:720px;" autocomplete="off">
+    @Html.AntiForgeryToken()
+    <h2>Page settings</h2>
+    <div class="mb-3">
+        <div class="form-label mb-1">Link</div>
+        @if (fullLink != null)
+        {
+            <div class="mb-1"><a href="@link" target="_blank" rel="noopener">@fullLink</a></div>
+        }
+        else
+        {
+            <div class="ops-muted mb-1">Created from the property name when you save.</div>
+        }
+        <div class="form-text">Set automatically from the property name (a number like -2 is added if that link is taken). It stays the same if the property is renamed.</div>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="logo">Logo <span class="ops-muted small">(optional)</span></label>
+        @if (!string.IsNullOrEmpty(p.LogoPath))
+        {
+            <div class="d-flex align-items-center gap-3 mb-2">
+                <img src="@p.LogoPath" alt="Current logo" style="height:56px;width:56px;object-fit:contain;border-radius:10px;background:#182230;" />
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="removeLogo" value="true" id="removeLogo" />
+                    <label class="form-check-label" for="removeLogo">Remove the current logo</label>
+                </div>
+            </div>
+        }
+        <input class="form-control" type="file" id="logo" name="logo" accept="image/png,image/jpeg,image/webp,image/gif" />
+        <div class="form-text">Optional - without a logo the pages show the property name and its initial. PNG, JPG, WEBP or GIF, up to 2 MB; a new file replaces the current logo.</div>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="brandColorText">Brand colour</label>
+        <div class="d-flex gap-2 align-items-center">
+            <input type="color" class="form-control form-control-color" id="brandColorPicker" value="@color" title="Pick a colour" />
+            <input class="form-control" id="brandColorText" name="brandColor" value="@Model.BrandColor" maxlength="7" placeholder="#6b9ac4" style="max-width:140px;" />
+        </div>
+        <div class="form-text">Leave empty for the neutral default.</div>
+    </div>
+    <div class="form-check form-switch mb-3">
+        <input class="form-check-input" type="checkbox" role="switch" name="isLoginEnabled" value="true" id="isLoginEnabled" checked="@(Model.IsLoginEnabled ? "checked" : null)" />
+        <label class="form-check-label" for="isLoginEnabled">Sign-in page is on</label>
+    </div>
+    <button type="submit" class="ops-btn"><i class="bi bi-check-lg"></i> Save</button>
+</form>
+
+@section Scripts {
+    <script>
+        (function () {
+            var picker = document.getElementById('brandColorPicker');
+            var text = document.getElementById('brandColorText');
+            picker.addEventListener('input', function () { text.value = picker.value; });
+            text.addEventListener('input', function () { if (/^#[0-9a-fA-F]{6}$/.test(text.value)) picker.value = text.value; });
+        })();
+    </script>
+}

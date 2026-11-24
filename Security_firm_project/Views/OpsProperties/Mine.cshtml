@@ -1,0 +1,37 @@
+@model List<Property>
+@{
+    Layout = "_Layout";
+    ViewData["PropertyPortal"] = true;
+    ViewData["PropertyName"] = ViewData["PropertyName"] as string ?? "Properties";
+    ViewData["PropertyUrl"] = "/Ops/Properties";
+    ViewData["Title"] = "Properties";
+}
+<style>
+    .role-header { background:linear-gradient(135deg,#1c0a00 0%,#3d1a00 100%); border-radius:14px; padding:1.25rem 1.75rem; margin-bottom:1.5rem; }
+    .role-header h2 { font-size:1.3rem; font-weight:700; margin:0; color:#f38b1c; }
+    .role-header p { font-size:.8rem; color:#6b7280; margin:.2rem 0 0; }
+    .data-card { background:#1e1e1e; border:1px solid #2a2a2a; border-radius:12px; overflow:hidden; }
+    .prop-link { display:flex; justify-content:space-between; gap:12px; padding:.9rem 1rem; color:#e5e7eb; text-decoration:none; border-bottom:1px solid #2e2e2e; }
+    .prop-link:hover { background:rgba(243,139,28,.08); color:#f38b1c; }
+    .empty-msg { color:#6b7280; font-size:.82rem; padding:1.25rem; }
+</style>
+<div class="role-header">
+    <h2><i class="bi bi-shield-fill-check me-2"></i>Your properties</h2>
+    <p>Open a property to use its portal.</p>
+</div>
+<div class="data-card">
+    @if (Model.Count == 0)
+    {
+        <div class="empty-msg">No property is assigned to this account yet.</div>
+    }
+    else
+    {
+        @foreach (var p in Model)
+        {
+            <a class="prop-link" href="/Ops/Properties/@p.Id">
+                <span>@p.Name</span>
+                <span class="text-secondary">@(string.IsNullOrWhiteSpace(p.Address) ? "Open" : p.Address)</span>
+            </a>
+        }
+    }
+</div>

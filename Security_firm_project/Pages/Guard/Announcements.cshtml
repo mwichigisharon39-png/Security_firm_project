@@ -1,0 +1,47 @@
+@page
+@model Security_firm_project.Pages.Guard.AnnouncementsModel
+@{
+    ViewData["Title"] = "Announcements";
+}
+<div class="role-header mb-3" style="background:linear-gradient(135deg,#1a2433,#1e293b);border-radius:14px;padding:1.25rem 1.75rem;">
+    <h2 class="h4 mb-0" style="color:#93c5fd;"><i class="bi bi-megaphone me-2"></i>Announcements</h2>
+    <p class="small text-secondary mb-0 mt-1">Notices from your company and your property. Opening this page marks them as read.</p>
+</div>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>
+}
+@if (Model.CanManage)
+{
+    <form method="post" class="card mb-3"><div class="card-body">
+        <h2 class="h6">Post an announcement</h2>
+        <label class="form-label small">Title</label>
+        <input class="form-control mb-2" name="Title" maxlength="160" required />
+        <label class="form-label small">Message</label>
+        <textarea class="form-control mb-2" name="Body" rows="3" maxlength="2000" required></textarea>
+        <label class="form-label small">Who sees it</label>
+        <select class="form-select mb-3" name="PropertyId" style="max-width:360px;">
+            <option value="">Whole company</option>
+            @foreach (var p in Model.Properties) { <option value="@p.Id">@p.Name only</option> }
+        </select>
+        <button class="btn btn-primary" type="submit">Post</button>
+    </div></form>
+}
+@if (Model.Rows.Count == 0)
+{
+    <div class="alert alert-secondary">No announcements right now.</div>
+}
+else
+{
+    @foreach (var r in Model.Rows)
+    {
+        <div class="card mb-2"><div class="card-body">
+            <div class="d-flex justify-content-between gap-2">
+                <b>@r.Item.Title</b>
+                @if (!r.Read) { <span class="badge bg-warning text-dark">New</span> }
+            </div>
+            <div class="small text-secondary">@r.Item.CreatedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")@(r.Item.Property != null ? " · " + r.Item.Property.Name : " · whole company")</div>
+            <div class="mt-1">@r.Item.Body</div>
+        </div></div>
+    }
+}

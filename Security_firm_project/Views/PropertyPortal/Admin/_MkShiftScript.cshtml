@@ -1,0 +1,28 @@
+<script>
+(function () {
+    // Guard dropdowns: show the ticked names, comma separated.
+    document.querySelectorAll('.mk-dd').forEach(function (dd) {
+        var sum = dd.querySelector('summary');
+        function sync() {
+            var names = Array.prototype.map.call(dd.querySelectorAll('input[type=checkbox]:checked'), function (c) { return c.dataset.name; });
+            sum.textContent = names.length ? names.join(', ') : dd.dataset.ph;
+            sum.classList.toggle('ph', names.length === 0);
+            sum.title = names.join(', ');
+        }
+        dd.addEventListener('change', sync); sync();
+    });
+    document.addEventListener('click', function (e) {
+        document.querySelectorAll('.mk-dd[open]').forEach(function (dd) { if (!dd.contains(e.target)) dd.open = false; });
+    });
+    // Shift Any: day and night pickers; Day: only day guards; Night: only night guards.
+    document.querySelectorAll('select.mk-shift').forEach(function (sel) {
+        var scope = sel.closest('.mk-scope') || sel.closest('form');
+        function sync() {
+            var v = sel.value;
+            scope.querySelectorAll('.gl-day').forEach(function (e) { e.hidden = !(v === 'Any' || v === 'Day'); });
+            scope.querySelectorAll('.gl-night').forEach(function (e) { e.hidden = !(v === 'Any' || v === 'Night'); });
+        }
+        sel.addEventListener('change', sync); sync();
+    });
+})();
+</script>

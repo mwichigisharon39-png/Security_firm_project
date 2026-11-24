@@ -45,7 +45,7 @@
             <div class="d-flex align-items-start">
                 <div class="me-2 text-truncate">
                     <div class="fw-semibold text-truncate">@round.RouteName</div>
-                    <div class="small text-secondary text-truncate">@Model.RoundSiteName · started @PatrolService.Eat(round.StartedAt, "HH:mm") EAT · @allowed min allowed</div>
+                    <div class="small text-secondary text-truncate">@Model.RoundPropertyName · started @PatrolService.Eat(round.StartedAt, "HH:mm") EAT · @allowed min allowed</div>
                 </div>
                 <div class="ms-auto text-end">
                     <div class="pr-timer" id="prTimer">00:00</div>
@@ -110,26 +110,30 @@
     else
     {
         <div class="pr-head mb-3">
-            <div class="fw-semibold">@(Model.Site?.Name ?? "No site assigned")</div>
+            <div class="fw-semibold">@(Model.Property?.Name ?? "No property assigned")</div>
             <div class="small text-secondary">@Model.CurrentShift shift now</div>
         </div>
-        @if (Model.Site == null)
+        @if (!Model.Routes.Any())
         {
-            <div class="alert alert-info">You need an assigned site (or an open check-in) to start a patrol.</div>
-        }
-        else if (!Model.Routes.Any())
-        {
-            <div class="alert alert-info">No patrol routes are set up for @Model.Site.Name yet. Your supervisor adds them.</div>
+            if (Model.Property == null)
+            {
+                <div class="alert alert-info">You need an assigned property (or an open check-in) to start a patrol.</div>
+            }
+            else
+            {
+                <div class="alert alert-info">No patrol route is available to you at @Model.Property.Name. Your property admin or supervisor allocates routes to guards.</div>
+            }
         }
         @foreach (var r in Model.Routes)
         {
+            var startedBy = Model.StartedBy.GetValueOrDefault(r.Route.Id);
             <form method="post" asp-page-handler="Start" class="mb-2">
                 <input type="hidden" name="routeId" value="@r.Route.Id" />
-                <button class="btn @(r.ShiftOk ? "btn-primary" : "btn-outline-secondary") w-100 pr-big text-start d-flex align-items-center">
-                    <i class="bi bi-play-circle-fill me-2 fs-4"></i>
+                <button @(startedBy != null ? "disabled" : "") class="btn @(startedBy != null ? "btn-outline-secondary" : r.ShiftOk ? "btn-primary" : "btn-outline-secondary") w-100 pr-big text-start d-flex align-items-center">
+                    <i class="bi @(startedBy != null ? "bi-person-check-fill" : "bi-play-circle-fill") me-2 fs-4"></i>
                     <span class="flex-grow-1">
-                        Start patrol · @r.Route.Name
-                        <span class="d-block small fw-normal">@r.Points point(s) · @r.Route.AllowedMinutes min@(r.Next.HasValue ? " · scheduled " + PatrolService.Eat(r.Next, "HH:mm") : "")@(r.ShiftOk ? "" : " · " + r.Route.Shift + " shift route")</span>
+                        @(startedBy != null ? "Already started by " + startedBy : "Start patrol") · @r.Route.Name
+                        <span class="d-block small fw-normal">@r.Points point(s) · @r.Route.AllowedMinutes min@(r.Next.HasValue ? " · scheduled " + PatrolService.Eat(r.Next, "HH:mm") : "")@(r.ShiftOk ? "" : " · " + r.Route.Shift + " shift route")@(Model.SharedRoutes.Contains(r.Route.Id) ? " · shared route (first guard to start covers it)" : "")</span>
                     </span>
                 </button>
             </form>
@@ -177,7 +181,13 @@
             }
             tick(); setInterval(tick, 1000);
             var sm = sessionStorage.getItem('patrolScanMsg');
-            if (sm) { sessionStorage.removeItem('patrolScanMsg'); setTimeout(function () { show(/checked\./i.test(sm), sm); }, 0); }
+            if (sm) {
+                var smOk = sessionStorage.getItem('patrolScanOk');
+                sessionStorage.removeItem('patrolScanMsg'); sessionStorage.removeItem('patrolScanOk');
+                // Success messages read "Patrol on checkpoint ... done" / "... already done"; fall back to that wording when no flag was stored.
+                var smGood = smOk === null ? /\bdone\b/i.test(sm) : smOk === '1';
+                setTimeout(function () { show(smGood, sm); }, 0);
+            }
 
             // Location: captured silently and sent with each check. Coordinates are never displayed.
             var pos = null;

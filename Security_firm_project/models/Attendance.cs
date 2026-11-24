@@ -9,8 +9,8 @@ namespace Security_firm_project.Models
         [Required]
         public string GuardId { get; set; } = string.Empty;
 
-        public int? SiteId { get; set; }
-        public Site? Site { get; set; }
+        public int? PropertyId { get; set; }
+        public Property? Property { get; set; }
 
         public double Latitude { get; set; }
         public double Longitude { get; set; }
@@ -28,13 +28,16 @@ namespace Security_firm_project.Models
 
         public string? PhotoPath { get; set; }
 
+        /// <summary>Set when the check-in photo was deleted after the property's retention period. The attendance row is kept.</summary>
+        public bool PhotoRemoved { get; set; }
+
         /// <summary>GPS latitude captured at check-out (null until the guard checks out).</summary>
         public double? CheckOutLatitude { get; set; }
 
         /// <summary>GPS longitude captured at check-out.</summary>
         public double? CheckOutLongitude { get; set; }
 
-        /// <summary>Geofence result at check-out against the check-in site (null = not checked out / unknown).</summary>
+        /// <summary>Geofence result at check-out against the check-in property (null = not checked out / unknown).</summary>
         public bool? CheckOutWithinGeofence { get; set; }
 
         /// <summary>Optional on-site verification photo taken at check-out (/uploads/attendance/...).</summary>

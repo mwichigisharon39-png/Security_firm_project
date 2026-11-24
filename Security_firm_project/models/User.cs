@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace Security_firm_project.Models
 {
@@ -21,7 +21,11 @@ namespace Security_firm_project.Models
         public string Role { get; set; } = null!;
 
         // Optional extra info preserved from the old static dictionary
-        public string? AssignedSite { get; set; }
+        // Display mirror of the allocated property's name (real link: AssignedPropertyId; refreshed on rename).
+        public string? AssignedProperty { get; set; }
+
+        // Property this user is allocated to. NULL = unallocated. FK -> Properties, ON DELETE SET NULL.
+        public int? AssignedPropertyId { get; set; }
         public string? Region { get; set; }
 
         // Work ID / guard number, e.g. "202" for login "Ronoo.202". Unique per organization when set.
@@ -39,5 +43,8 @@ namespace Security_firm_project.Models
 
         // When true, user must set a new password before using the app (admin-issued temp password).
         public bool MustChangePassword { get; set; }
+
+        // When true, ordinary (non-urgent) browser pushes are sent. Urgent pushes do not use this switch.
+        public bool OrdinaryPush { get; set; }
     }
 }

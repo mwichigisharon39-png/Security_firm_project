@@ -1,0 +1,38 @@
+@using Security_firm_project.Services
+@model Security_firm_project.ViewComponents.HandoverOpsCardViewComponent.Vm
+@{
+    var t = Model.Today;
+    var b = Model.BaseUrl;
+    var day = KenyaTime.Today().ToString("yyyy-MM-dd");
+    var listUrl = Model.Ops ? b : b;
+}
+@if (Model.Ops)
+{
+    <div class="ops-card mb-3" id="handovers-card">
+        <div class="d-flex align-items-center mb-2"><h2 class="mb-0 me-auto">Shift handovers today</h2><a class="ops-btn-ghost" style="padding:4px 10px;font-size:.8rem;" href="@b">Open handovers</a></div>
+        <div class="ops-kpis" style="margin-bottom:.5rem;">
+            <div class="ops-kpi @(Model.PendingReviewAll > 0 ? "warn" : "ok")"><a href="@b?status=review"><div class="lbl">Pending sign-off (7 days)</div><div class="val">@Model.PendingReviewAll</div></a></div>
+            <div class="ops-kpi @(t.WithIssues > 0 ? "warn" : "")"><a href="@b?status=issues&amp;from=@day&amp;to=@day"><div class="lbl">With issues</div><div class="val">@t.WithIssues</div></a></div>
+            <div class="ops-kpi @(t.NoReliefOpen > 0 ? "bad" : "")"><a href="@b?status=norelief&amp;from=@day&amp;to=@day"><div class="lbl">No relief (open now)</div><div class="val">@t.NoReliefOpen <span class="ops-muted" style="font-size:.9rem;">/ @t.NoReliefCount today</span></div></a></div>
+            <div class="ops-kpi"><div class="lbl">Extra time worked</div><div class="val">@ShiftHandoverService.Mins(t.ExtraMinutes)</div></div>
+            <div class="ops-kpi"><div class="lbl">Handovers / on time</div><div class="val">@t.Total <span class="ops-muted" style="font-size:.9rem;">/ @t.OnTimePct%</span></div></div>
+        </div>
+        @foreach (var h in Model.NoReliefOpen)
+        {
+            <div class="ops-muted" style="font-size:.85rem;"><span class="ops-badge critical">No relief</span> <a href="@b/@h.Id">@h.Property?.Name</a> · @h.ShiftName ended @ShiftHandoverService.Eat(h.ShiftEndUtc, "HH:mm") EAT · @h.OutgoingGuardId extra @ShiftHandoverService.Mins(h.ExtraMinutes)@(h.UrgentAlertedAt != null ? " · escalated" : "")</div>
+        }
+    </div>
+}
+else
+{
+    <div class="card mb-3" id="handovers-card"><div class="card-body py-2">
+        <div class="d-flex align-items-center mb-1"><span class="fw-semibold me-auto"><i class="bi bi-arrow-left-right me-1"></i>Shift handovers today</span><a class="small" href="@b">Open</a></div>
+        <div class="d-flex flex-wrap gap-2 small">
+            <a class="badge bg-secondary text-decoration-none" href="@b?status=review">Pending sign-off @Model.PendingReviewAll</a>
+            <a class="badge @(t.WithIssues > 0 ? "bg-warning text-dark" : "bg-secondary") text-decoration-none" href="@b?status=issues">With issues @t.WithIssues</a>
+            <a class="badge @(t.NoReliefOpen > 0 ? "bg-danger" : "bg-secondary") text-decoration-none" href="@b?status=norelief">No relief @t.NoReliefOpen open / @t.NoReliefCount today</a>
+            <span class="badge bg-secondary">Extra time @ShiftHandoverService.Mins(t.ExtraMinutes)</span>
+            <span class="badge bg-secondary">@t.Total handovers · @t.OnTimePct% on time</span>
+        </div>
+    </div></div>
+}

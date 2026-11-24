@@ -62,44 +62,40 @@ namespace Security_firm_project.Services
                 "Client" => await CreateClientAsync(organizationId, request, options, actor, result),
                 "Admin" => await CreateStaffRoleAsync(organizationId, request, "Admin", actor, result,
                     "Administration", "Admin Created",
-                    $"Admin account {{0}} created",
-                    "Admin {0} created. They must change the temporary password on first login at /staff/login.",
-                    "admin",
-                    "Your staff admin account has been created. Click the button below to set your own password and sign in at the Staff & Admin login."),
+                    "Admin account {0} created",
+                    "Admin {0} created. They must change the temporary password on first login at /staff/login."),
                 "Office" => await CreateStaffRoleAsync(organizationId, request, "Office", actor, result,
                     "Administration", "Office User Created",
-                    $"Office account {{0}} created",
-                    "Office user {0} created. They must change the temporary password on first login at /staff/login. Access follows the Roles & permissions grid.",
-                    "office",
-                    "Your nanosec office account has been created. Click the button below to set your own password and sign in at the Staff & Admin login."),
+                    "Office account {0} created",
+                    "Office user {0} created. They must change the temporary password on first login at /staff/login. Access follows the Roles & permissions grid."),
                 _ => Fail(result, "You are not allowed to create that role.")
             };
         }
 
-        public async Task<string?> ScopePreviewTextAsync(int organizationId, string? kind, int? regionId, int? zoneId, int? siteId)
+        public async Task<string?> ScopePreviewTextAsync(int organizationId, string? kind, int? regionId, int? zoneId, int? propertyId)
         {
             kind = (kind ?? "region").Trim().ToLowerInvariant();
-            if (kind == "none" || kind == "") return "No sites assigned yet. You can add scope later.";
+            if (kind == "none" || kind == "") return "No properties assigned yet. You can add scope later.";
             if (kind == "region" && regionId is int rid && rid > 0)
             {
                 var region = await _db.Regions.AsNoTracking().FirstOrDefaultAsync(r => r.Id == rid && r.OrganizationId == organizationId);
                 if (region == null) return null;
                 var zoneCount = await _db.Zones.CountAsync(z => z.RegionId == rid && z.OrganizationId == organizationId);
-                var siteCount = await _db.Site.CountAsync(s => s.OrganizationId == organizationId && s.Zone != null && s.Zone.RegionId == rid);
-                return $"{zoneCount} zone(s) — {siteCount} site(s) under {region.Name} are covered automatically.";
+                var propertyCount = await _db.Properties.CountAsync(s => s.OrganizationId == organizationId && s.Zone != null && s.Zone.RegionId == rid);
+                return $"{zoneCount} zone(s) — {propertyCount} properties under {region.Name} are covered automatically.";
             }
             if (kind == "zone" && zoneId is int zid && zid > 0)
             {
                 var zone = await _db.Zones.AsNoTracking().FirstOrDefaultAsync(z => z.Id == zid && z.OrganizationId == organizationId);
                 if (zone == null) return null;
-                var siteCount = await _db.Site.CountAsync(s => s.ZoneId == zid && s.OrganizationId == organizationId);
-                return $"{siteCount} site(s) in {zone.Name} are covered automatically.";
+                var propertyCount = await _db.Properties.CountAsync(s => s.ZoneId == zid && s.OrganizationId == organizationId);
+                return $"{propertyCount} properties in {zone.Name} are covered automatically.";
             }
-            if (kind == "site" && siteId is int sid && sid > 0)
+            if (kind == "property" && propertyId is int sid && sid > 0)
             {
-                var site = await _db.Site.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sid && s.OrganizationId == organizationId);
-                if (site == null) return null;
-                return $"This supervisor will head {site.Name} only.";
+                var property = await _db.Properties.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sid && s.OrganizationId == organizationId);
+                if (property == null) return null;
+                return $"This supervisor will head {property.Name} only.";
             }
             return "";
         }
@@ -127,11 +123,12 @@ namespace Security_firm_project.Services
             if (mail != null && mail.StartsWith("invalid:", StringComparison.Ordinal))
                 result.Errors.Add("Enter a valid email address, or leave Email empty.");
 
-            if (input.SiteId.HasValue && input.SiteId.Value > 0
-                && options.SiteAllowedAsync != null && !await options.SiteAllowedAsync(input.SiteId.Value))
-                result.Errors.Add("You can only assign a guard to a site within your scope.");
+            if (input.PropertyId.HasValue && input.PropertyId.Value > 0
+                && options.PropertyAllowedAsync != null && !await options.PropertyAllowedAsync(input.PropertyId.Value))
+                result.Errors.Add("You can only assign a guard to a property within your scope.");
 
             var password = input.Password;
+            if (PasswordPolicy.IsSharedDefault(password)) password = null;
             if (!string.IsNullOrWhiteSpace(password))
             {
                 var pwError = PasswordPolicy.Validate(password);
@@ -148,20 +145,22 @@ namespace Security_firm_project.Services
                 return result;
             }
 
-            string? assignedSite = null;
+            string? assignedProperty = null;
+            int? assignedPropertyId = null;
             var regionName = string.Empty;
-            if (input.SiteId.HasValue && input.SiteId.Value > 0)
+            if (input.PropertyId.HasValue && input.PropertyId.Value > 0)
             {
-                var site = await _db.Site.Include(s => s.Zone).ThenInclude(z => z!.Region)
-                    .FirstOrDefaultAsync(s => s.Id == input.SiteId.Value && s.OrganizationId == orgId);
-                if (site == null || !_db.IsInCurrentTenant(site))
+                var property = await _db.Properties.Include(s => s.Zone).ThenInclude(z => z!.Region)
+                    .FirstOrDefaultAsync(s => s.Id == input.PropertyId.Value && s.OrganizationId == orgId);
+                if (property == null || !_db.IsInCurrentTenant(property))
                 {
-                    result.Errors.Add("Selected site does not exist.");
+                    result.Errors.Add("Selected property does not exist.");
                     return result;
                 }
 
-                assignedSite = site.Name;
-                regionName = site.Zone?.Region?.Name ?? string.Empty;
+                assignedProperty = property.Name;
+                assignedPropertyId = property.Id;
+                regionName = property.Zone?.Region?.Name ?? string.Empty;
                 if (string.IsNullOrWhiteSpace(regionName) && input.RegionId is int rid && rid > 0)
                 {
                     regionName = await _db.Regions.Where(r => r.Id == rid && r.OrganizationId == orgId)
@@ -177,29 +176,30 @@ namespace Security_firm_project.Services
                 Email = email,
                 PasswordHash = Hasher.HashPassword(null!, pwd),
                 Role = "Guard",
-                AssignedSite = assignedSite,
+                AssignedProperty = assignedProperty,
+                AssignedPropertyId = assignedPropertyId,
                 Region = string.IsNullOrWhiteSpace(regionName) ? null : regionName,
                 WorkId = wid,
                 OrganizationId = orgId,
-                MustChangePassword = input.MustChangePassword ?? true
+                MustChangePassword = false
             };
             _db.Users.Add(newUser);
             await _db.SaveChangesAsync();
 
-            RememberUser(newUser, phoneNorm!, "Guard", assignedSite ?? string.Empty, regionName);
-            var siteNote = assignedSite != null
-                ? $"created for site {assignedSite}"
-                : "created with no site assigned yet";
+            RememberUser(newUser, phoneNorm!, "Guard", assignedProperty ?? string.Empty, regionName);
+            var propertyNote = assignedProperty != null
+                ? $"created for property {assignedProperty}"
+                : "created with no property assigned yet";
             await LogAuditAsync(actor, "Administration", "Guard Created",
-                $"Guard {uName} {siteNote} (must change password on first login)");
+                $"Guard {uName} {propertyNote}");
 
             result.User = newUser;
             result.Email = email;
             result.Role = "Guard";
-            var assignLater = assignedSite == null
-                ? " No property or site has been assigned yet; you can assign one later."
+            var assignLater = assignedProperty == null
+                ? " No property or property has been assigned yet; you can assign one later."
                 : "";
-            result.SuccessMessage = "Guard '" + uName + "' created successfully. Login: Username '" + uName + "' and Phone '" + phoneNorm + "'." + assignLater + (newUser.MustChangePassword ? " They must change their password on first login." : "");
+            result.SuccessMessage = "Guard '" + uName + "' created successfully. Login: Username '" + uName + "' and Phone '" + phoneNorm + "'." + assignLater;
             return result;
         }
 
@@ -211,28 +211,28 @@ namespace Security_firm_project.Services
             if (emailError != null) result.Errors.Add(emailError);
 
             var kind = (input.ScopeKind ?? (options.SupervisorScopeRequired ? "region" : "none")).Trim().ToLowerInvariant();
-            if (kind is not ("region" or "zone" or "site" or "multi" or "none" or ""))
+            if (kind is not ("region" or "zone" or "property" or "multi" or "none" or ""))
                 kind = options.SupervisorScopeRequired ? "region" : "none";
             if (kind == "") kind = "none";
 
             int? regionId = kind == "region" ? input.ScopeRegionId : null;
             int? zoneId = kind == "zone" ? input.ScopeZoneId : null;
-            int? siteId = kind == "site" ? input.ScopeSiteId : null;
+            int? propertyId = kind == "property" ? input.ScopePropertyId : null;
             if (kind == "region" && (regionId is null or <= 0))
                 result.Errors.Add("Pick the region this supervisor heads.");
             if (kind == "zone" && (zoneId is null or <= 0))
                 result.Errors.Add("Pick the zone this supervisor heads.");
-            if (kind == "site" && (siteId is null or <= 0))
-                result.Errors.Add("Pick the site this supervisor heads.");
+            if (kind == "property" && (propertyId is null or <= 0))
+                result.Errors.Add("Pick the property this supervisor heads.");
             if (kind == "none" && options.SupervisorScopeRequired)
-                result.Errors.Add("Pick the region, zone or site this supervisor heads.");
+                result.Errors.Add("Pick the region, zone or property this supervisor heads.");
             var multiRegionIds = (input.ScopeRegionIds ?? new()).Where(i => i > 0).Distinct().ToList();
             var multiZoneIds = (input.ScopeZoneIds ?? new()).Where(i => i > 0).Distinct().ToList();
-            var multiSiteIds = (input.ScopeSiteIds ?? new()).Where(i => i > 0).Distinct().ToList();
-            if (kind == "multi" && options.SupervisorScopeRequired && multiRegionIds.Count + multiZoneIds.Count + multiSiteIds.Count == 0)
-                result.Errors.Add("Pick at least one region, zone or site this supervisor heads.");
+            var multiPropertyIds = (input.ScopePropertyIds ?? new()).Where(i => i > 0).Distinct().ToList();
+            if (kind == "multi" && options.SupervisorScopeRequired && multiRegionIds.Count + multiZoneIds.Count + multiPropertyIds.Count == 0)
+                result.Errors.Add("Pick at least one region, zone or property this supervisor heads.");
 
-            var (password, sendLink, credError) = ResolveStaffCredentials(input.TemporaryPassword);
+            var (password, mustChange, credError) = ResolveStaffCredentials(input.TemporaryPassword, input.MustChangePassword ?? true);
             if (credError != null) result.Errors.Add(credError);
             if (!result.Succeeded) return result;
 
@@ -247,11 +247,12 @@ namespace Security_firm_project.Services
                 return result;
             }
 
-            string assignedSite = string.Empty;
+            string assignedProperty = string.Empty;
+            int? supervisorPropertyId = null;
             string regionName = string.Empty;
             Region? region = null;
             Zone? zone = null;
-            Site? site = null;
+            Property? property = null;
             if (kind == "region")
             {
                 region = await _db.Regions.FirstOrDefaultAsync(r => r.Id == regionId && r.OrganizationId == orgId);
@@ -264,32 +265,34 @@ namespace Security_firm_project.Services
                 if (zone == null) return Fail(result, "Selected zone does not exist.");
                 regionName = zone.Region?.Name ?? string.Empty;
             }
-            else if (kind == "site")
+            else if (kind == "property")
             {
-                site = await _db.Site.Include(s => s.Zone).ThenInclude(z => z!.Region)
-                    .FirstOrDefaultAsync(s => s.Id == siteId && s.OrganizationId == orgId);
-                if (site == null || !_db.IsInCurrentTenant(site))
-                    return Fail(result, "Selected site does not exist.");
-                assignedSite = site.Name;
-                regionName = site.Zone?.Region?.Name ?? string.Empty;
+                property = await _db.Properties.Include(s => s.Zone).ThenInclude(z => z!.Region)
+                    .FirstOrDefaultAsync(s => s.Id == propertyId && s.OrganizationId == orgId);
+                if (property == null || !_db.IsInCurrentTenant(property))
+                    return Fail(result, "Selected property does not exist.");
+                assignedProperty = property.Name;
+                supervisorPropertyId = property.Id;
+                regionName = property.Zone?.Region?.Name ?? string.Empty;
             }
             List<Region> multiRegions = new();
             List<Zone> multiZones = new();
-            List<Site> multiSites = new();
+            List<Property> multiProperties = new();
             if (kind == "multi")
             {
                 multiRegions = multiRegionIds.Count == 0 ? new() : await _db.Regions.Where(r => multiRegionIds.Contains(r.Id) && r.OrganizationId == orgId).ToListAsync();
                 multiZones = multiZoneIds.Count == 0 ? new() : await _db.Zones.Include(z => z.Region).Where(z => multiZoneIds.Contains(z.Id) && z.OrganizationId == orgId).ToListAsync();
-                multiSites = multiSiteIds.Count == 0 ? new() : await _db.Site.Include(s => s.Zone).ThenInclude(z => z!.Region)
-                    .Where(s => multiSiteIds.Contains(s.Id) && s.OrganizationId == orgId).ToListAsync();
-                if (multiRegions.Count != multiRegionIds.Count || multiZones.Count != multiZoneIds.Count || multiSites.Count != multiSiteIds.Count)
-                    return Fail(result, "One of the selected regions, zones or sites does not exist.");
-                if (multiSites.Any(x => !_db.IsInCurrentTenant(x)))
-                    return Fail(result, "Selected site does not exist.");
-                assignedSite = multiSites.FirstOrDefault()?.Name ?? string.Empty;
+                multiProperties = multiPropertyIds.Count == 0 ? new() : await _db.Properties.Include(s => s.Zone).ThenInclude(z => z!.Region)
+                    .Where(s => multiPropertyIds.Contains(s.Id) && s.OrganizationId == orgId).ToListAsync();
+                if (multiRegions.Count != multiRegionIds.Count || multiZones.Count != multiZoneIds.Count || multiProperties.Count != multiPropertyIds.Count)
+                    return Fail(result, "One of the selected regions, zones or properties does not exist.");
+                if (multiProperties.Any(x => !_db.IsInCurrentTenant(x)))
+                    return Fail(result, "Selected property does not exist.");
+                assignedProperty = multiProperties.FirstOrDefault()?.Name ?? string.Empty;
+                supervisorPropertyId = multiProperties.FirstOrDefault()?.Id;
                 regionName = multiRegions.FirstOrDefault()?.Name
                     ?? multiZones.Select(z => z.Region?.Name).FirstOrDefault(n => !string.IsNullOrEmpty(n))
-                    ?? multiSites.Select(x => x.Zone?.Region?.Name).FirstOrDefault(n => !string.IsNullOrEmpty(n))
+                    ?? multiProperties.Select(x => x.Zone?.Region?.Name).FirstOrDefault(n => !string.IsNullOrEmpty(n))
                     ?? string.Empty;
             }
 
@@ -298,12 +301,13 @@ namespace Security_firm_project.Services
                 Username = string.IsNullOrEmpty(name) ? null : name,
                 Email = email,
                 PhoneNumber = string.IsNullOrWhiteSpace(input.Phone) ? null : input.Phone.Trim(),
-                PasswordHash = sendLink ? string.Empty : Hasher.HashPassword(null!, password!),
+                PasswordHash = Hasher.HashPassword(null!, password!),
                 Role = "Supervisor",
-                AssignedSite = assignedSite,
+                AssignedProperty = assignedProperty,
+                AssignedPropertyId = supervisorPropertyId,
                 Region = regionName,
                 OrganizationId = orgId,
-                MustChangePassword = !sendLink && (input.MustChangePassword ?? true)
+                MustChangePassword = mustChange
             };
             _db.Users.Add(user);
             await _db.SaveChangesAsync();
@@ -312,32 +316,29 @@ namespace Security_firm_project.Services
                 _db.SupervisorRegions.Add(new SupervisorRegion { UserId = user.Id, RegionId = region.Id, AssignedAt = DateTime.UtcNow });
             else if (kind == "zone" && zone != null)
                 _db.SupervisorZones.Add(new SupervisorZone { UserId = user.Id, ZoneId = zone.Id, AssignedAt = DateTime.UtcNow });
-            else if (kind == "site" && site != null)
-                site.SupervisorUserId = user.Id;
+            else if (kind == "property" && property != null)
+                property.SupervisorUserId = user.Id;
             else if (kind == "multi")
             {
                 foreach (var r in multiRegions)
                     _db.SupervisorRegions.Add(new SupervisorRegion { UserId = user.Id, RegionId = r.Id, AssignedAt = DateTime.UtcNow });
                 foreach (var z in multiZones)
                     _db.SupervisorZones.Add(new SupervisorZone { UserId = user.Id, ZoneId = z.Id, AssignedAt = DateTime.UtcNow });
-                foreach (var x in multiSites)
+                foreach (var x in multiProperties)
                     x.SupervisorUserId = user.Id;
             }
             await _db.SaveChangesAsync();
 
-            RememberUser(user, user.PhoneNumber ?? string.Empty, "Supervisor", assignedSite, regionName);
+            RememberUser(user, user.PhoneNumber ?? string.Empty, "Supervisor", assignedProperty, regionName);
             await LogAuditAsync(actor, "Administration", "Supervisor Created",
                 kind == "multi"
-                    ? $"Supervisor {email} created heading {multiRegions.Count} region(s), {multiZones.Count} zone(s), {multiSites.Count} site(s)"
+                    ? $"Supervisor {email} created heading {multiRegions.Count} region(s), {multiZones.Count} zone(s), {multiProperties.Count} properties"
                     : $"Supervisor {email} created with {kind} scope");
 
             result.User = user;
             result.Email = email;
             result.Role = "Supervisor";
-            result.SendSetPasswordLink = sendLink;
-            result.SetPasswordKind = "supervisor";
-            result.SetPasswordIntro = "Your nanosec supervisor account has been created. Click the button below to set your own password and sign in.";
-            result.SuccessMessage = user.MustChangePassword || sendLink
+            result.SuccessMessage = user.MustChangePassword
                 ? $"Supervisor {email} created. They must change the temporary password on first login at /supervisor/login."
                 : $"Supervisor {email} created. They can sign in at /supervisor/login.";
             return result;
@@ -349,9 +350,9 @@ namespace Security_firm_project.Services
             var email = RequiredEmail(input.Email, out var emailError);
             if (emailError != null) result.Errors.Add(emailError);
 
-            var siteIds = (input.SiteIds ?? new List<int>()).Where(id => id > 0).Distinct().ToList();
-            if (siteIds.Count == 0 && options.ClientSitesRequired && !input.InviteClient)
-                result.Errors.Add("Pick at least one site this client owns, or send a registration invitation instead.");
+            var propertyIds = (input.PropertyIds ?? new List<int>()).Where(id => id > 0).Distinct().ToList();
+            if (propertyIds.Count == 0 && options.ClientPropertiesRequired && !input.InviteClient)
+                result.Errors.Add("Pick at least one property this client owns, or send a registration invitation instead.");
 
             if (input.InviteClient)
             {
@@ -363,8 +364,8 @@ namespace Security_firm_project.Services
 
                 var token = ClientOnboarding.NewToken();
                 var senderEmail = string.IsNullOrWhiteSpace(input.SentByEmail) ? "ops@local" : input.SentByEmail.Trim();
-                var preSite = siteIds.Count > 0 && await _db.Site.AnyAsync(s => s.Id == siteIds[0] && s.OrganizationId == orgId)
-                    ? siteIds[0] : (int?)null;
+                var preProperty = propertyIds.Count > 0 && await _db.Properties.AnyAsync(s => s.Id == propertyIds[0] && s.OrganizationId == orgId)
+                    ? propertyIds[0] : (int?)null;
                 var invitation = new ClientInvitation
                 {
                     Token = token,
@@ -374,7 +375,7 @@ namespace Security_firm_project.Services
                     ExpiresAt = DateTime.UtcNow + ClientOnboarding.LinkLifetime,
                     IsUsed = false,
                     OrganizationId = orgId > 0 ? orgId : null,
-                    SiteId = preSite,
+                    PropertyId = preProperty,
                     DayGuardsRequired = GuardCoverage.Clamp(input.DayGuardsRequired),
                     NightGuardsRequired = GuardCoverage.Clamp(input.NightGuardsRequired)
                 };
@@ -390,73 +391,67 @@ namespace Security_firm_project.Services
                 return result;
             }
 
-            var (password, sendLink, credError) = ResolveStaffCredentials(input.TemporaryPassword);
+            var (password, mustChange, credError) = ResolveStaffCredentials(input.TemporaryPassword, input.MustChangePassword ?? true);
             if (credError != null) result.Errors.Add(credError);
             if (!result.Succeeded) return result;
 
             if (await EmailTakenAsync(email!))
                 return Fail(result, "An account for this email already exists.");
 
-            var sites = siteIds.Count == 0
-                ? new List<Site>()
-                : await _db.Site.Where(s => siteIds.Contains(s.Id) && s.OrganizationId == orgId).ToListAsync();
-            if (options.ClientSitesRequired && sites.Count == 0)
-                return Fail(result, "Pick at least one site this client owns.");
+            var properties = propertyIds.Count == 0
+                ? new List<Property>()
+                : await _db.Properties.Where(s => propertyIds.Contains(s.Id) && s.OrganizationId == orgId).ToListAsync();
+            if (options.ClientPropertiesRequired && properties.Count == 0)
+                return Fail(result, "Pick at least one property this client owns.");
 
-            var assignedName = sites.Count > 0 ? sites[0].Name : string.Empty;
+            var assignedName = properties.Count > 0 ? properties[0].Name : string.Empty;
             var user = new User
             {
                 Email = email,
                 Username = string.IsNullOrWhiteSpace(input.Company) ? null : input.Company.Trim(),
                 PhoneNumber = string.IsNullOrWhiteSpace(input.Phone) ? null : input.Phone.Trim(),
-                PasswordHash = sendLink ? string.Empty : Hasher.HashPassword(null!, password!),
+                PasswordHash = Hasher.HashPassword(null!, password!),
                 Role = "Client",
-                AssignedSite = assignedName,
+                AssignedProperty = assignedName,
+                AssignedPropertyId = properties.Count > 0 ? properties[0].Id : (int?)null,
                 OrganizationId = orgId,
-                MustChangePassword = !sendLink && (input.MustChangePassword ?? true)
+                MustChangePassword = mustChange
             };
             _db.Users.Add(user);
             await _db.SaveChangesAsync();
 
-            foreach (var site in sites)
+            foreach (var property in properties)
             {
-                site.ClientUserId = user.Id;
-                if (input.DayGuardsRequired > 0) site.DayGuardsRequired = GuardCoverage.Clamp(input.DayGuardsRequired);
-                if (input.NightGuardsRequired > 0) site.NightGuardsRequired = GuardCoverage.Clamp(input.NightGuardsRequired);
+                property.ClientUserId = user.Id;
+                if (input.DayGuardsRequired > 0) property.DayGuardsRequired = GuardCoverage.Clamp(input.DayGuardsRequired);
+                if (input.NightGuardsRequired > 0) property.NightGuardsRequired = GuardCoverage.Clamp(input.NightGuardsRequired);
             }
-            if (sites.Count > 0) await _db.SaveChangesAsync();
-
-            var propertyIds = (input.PropertyIds ?? new()).Where(i => i > 0).Distinct().ToList();
-            var properties = propertyIds.Count == 0
-                ? new List<Property>()
-                : await _db.Properties.Where(pr => propertyIds.Contains(pr.Id) && pr.OrganizationId == orgId).ToListAsync();
-            foreach (var pr in properties) pr.ClientUserId = user.Id;
             if (properties.Count > 0) await _db.SaveChangesAsync();
 
             RememberUser(user, user.PhoneNumber ?? string.Empty, "Client", assignedName, "");
             await LogAuditAsync(actor, "Client", "Client Created",
                 properties.Count > 0
-                    ? $"Client {email} created and linked to {sites.Count} site(s) and {properties.Count} propert(ies)"
-                    : $"Client {email} created and linked to {sites.Count} site(s)");
+                    ? $"Client {email} created and linked to {properties.Count} property(ies)"
+                    : $"Client {email} created and linked to {properties.Count} property(ies)");
 
             result.User = user;
             result.Email = email;
             result.Role = "Client";
-            result.SendSetPasswordLink = sendLink;
             result.ClientPortal = true;
-            result.SuccessMessage = $"Client {email} created. They must change the temporary password on first login at /client/login.";
+            result.SuccessMessage = user.MustChangePassword
+                ? $"Client {email} created. They must change the temporary password on first login at /client/login."
+                : $"Client {email} created. They can sign in at /client/login.";
             return result;
         }
 
         private async Task<UserProvisionResult> CreateStaffRoleAsync(
             int orgId, UserProvisionRequest input, string role, string actor, UserProvisionResult result,
-            string auditCategory, string auditAction, string auditDetailFmt, string successFmt,
-            string setPasswordKind, string setPasswordIntro)
+            string auditCategory, string auditAction, string auditDetailFmt, string successFmt)
         {
             var name = (input.FullName ?? "").Trim();
             var email = RequiredEmail(input.Email, out var emailError);
             if (emailError != null) result.Errors.Add(emailError);
-            var (password, sendLink, credError) = ResolveStaffCredentials(input.TemporaryPassword);
+            var (password, mustChange, credError) = ResolveStaffCredentials(input.TemporaryPassword, input.MustChangePassword ?? true);
             if (credError != null) result.Errors.Add(credError);
             if (!result.Succeeded) return result;
 
@@ -470,10 +465,10 @@ namespace Security_firm_project.Services
                 Username = string.IsNullOrEmpty(name) ? null : name,
                 Email = email,
                 PhoneNumber = string.IsNullOrWhiteSpace(input.Phone) ? null : input.Phone.Trim(),
-                PasswordHash = sendLink ? string.Empty : Hasher.HashPassword(null!, password!),
+                PasswordHash = Hasher.HashPassword(null!, password!),
                 Role = role,
                 OrganizationId = orgId,
-                MustChangePassword = !sendLink && (input.MustChangePassword ?? true)
+                MustChangePassword = mustChange
             };
             _db.Users.Add(user);
             await _db.SaveChangesAsync();
@@ -483,22 +478,16 @@ namespace Security_firm_project.Services
             result.User = user;
             result.Email = email;
             result.Role = role;
-            result.SendSetPasswordLink = sendLink;
-            result.SetPasswordKind = setPasswordKind;
-            result.SetPasswordIntro = setPasswordIntro;
-            result.SuccessMessage = string.Format(successFmt, email);
+            result.SuccessMessage = user.MustChangePassword
+                ? string.Format(successFmt, email)
+                : $"{role} {email} created. They can sign in at /staff/login.";
             return result;
         }
 
-        private static (string? Password, bool SendLink, string? Error) ResolveStaffCredentials(string? temporaryPassword)
+        private static (string? Password, bool MustChange, string? Error) ResolveStaffCredentials(string? temporaryPassword, bool mustChangeIfCustom)
         {
-            var temp = temporaryPassword?.Trim() ?? "";
-            if (temp.Length > 0)
-            {
-                var pwErr = PasswordPolicy.Validate(temp);
-                return pwErr != null ? (null, false, pwErr) : (temp, false, null);
-            }
-            return (null, true, null);
+            var (password, mustChange, error) = PasswordPolicy.ResolveIssuedPassword(temporaryPassword, mustChangeIfCustom);
+            return error != null ? (null, false, error) : (password, mustChange, null);
         }
 
         private async Task<bool> EmailTakenAsync(string email)
@@ -586,19 +575,19 @@ namespace Security_firm_project.Services
             return normalized;
         }
 
-        private void RememberUser(User user, string phone, string role, string assignedSite, string region)
+        private void RememberUser(User user, string phone, string role, string assignedProperty, string region)
         {
             var orgId = user.OrganizationId ?? 0;
             if (!string.IsNullOrEmpty(user.Username))
             {
                 var key = user.Username.ToLower();
-                AccountController.Users[key] = (string.Empty, role, assignedSite, region);
+                AccountController.Users[key] = (string.Empty, role, assignedProperty, region);
                 AccountController.UserOrganizations[key] = orgId;
             }
             if (!string.IsNullOrEmpty(user.Email))
             {
                 var key = user.Email.ToLower();
-                AccountController.Users[key] = (string.Empty, role, assignedSite, region);
+                AccountController.Users[key] = (string.Empty, role, assignedProperty, region);
                 AccountController.UserOrganizations[key] = orgId;
             }
             if (role == "Guard" && !string.IsNullOrEmpty(user.Username))
@@ -608,7 +597,7 @@ namespace Security_firm_project.Services
                     Username = user.Username,
                     PhoneNumber = phone,
                     Email = user.Email ?? string.Empty,
-                    AssignedSite = assignedSite,
+                    AssignedProperty = assignedProperty,
                     Region = region
                 };
             }
@@ -618,15 +607,7 @@ namespace Security_firm_project.Services
         {
             try
             {
-                _db.AuditLogs.Add(new AuditLog
-                {
-                    Timestamp = DateTime.UtcNow,
-                    Actor = string.IsNullOrWhiteSpace(actor) ? "user" : actor,
-                    Category = category,
-                    Action = action,
-                    Detail = detail,
-                    Status = status
-                });
+                AuditTrail.Add(_db, category, action, actor, detail, status);
                 await _db.SaveChangesAsync();
             }
             catch { }

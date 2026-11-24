@@ -1,0 +1,175 @@
+@page
+@model Security_firm_project.Pages.Supervisor.GuardsModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Guards";
+    var revealUrl = Url.Page("/Supervisor/GuardDetails", "RevealNok");
+    string BadgeCls(string? s) => s switch { "Day" => "nan-shift-day", "Night" => "nan-shift-night", "Both" => "nan-shift-both", _ => "nan-shift-none" };
+    string BadgeText(string? s) => s switch { "Day" => "☀ Day shift", "Night" => "☾ Night shift", "Both" => "Day & night", _ => "Unassigned" };
+}
+<style>
+    .nan-shift{display:inline-block;padding:.1rem .55rem;border-radius:1rem;font-size:.72rem;font-weight:600;border:1px solid;white-space:nowrap}
+    .nan-shift-day{background:rgba(243,139,28,.14);color:#f5a524;border-color:#f38b1c}
+    .nan-shift-night{background:rgba(99,102,241,.16);color:#a5b4fc;border-color:#6366f1}
+    .nan-shift-both{background:rgba(56,189,248,.12);color:#7dd3fc;border-color:#38bdf8}
+    .nan-shift-none{background:rgba(100,116,139,.15);color:#94a3b8;border-color:#475569}
+    .nan-seg{display:inline-flex;margin-top:.25rem}
+    .nan-seg .btn{padding:.05rem .5rem;font-size:.72rem;line-height:1.4}
+    .nan-seg .btn.on-day{background:#f38b1c;border-color:#f38b1c;color:#111}
+    .nan-seg .btn.on-night{background:#6366f1;border-color:#6366f1;color:#fff}
+    .nan-seg .btn.on-both{background:#0ea5e9;border-color:#0ea5e9;color:#fff}
+    .nan-post-lbl{font-size:.7rem;color:var(--text-secondary,#94a3b8);margin-top:.3rem}
+    .nan-nok dl{display:grid;grid-template-columns:8rem 1fr;gap:.45rem .75rem;margin:0}
+    .nan-nok dt{font-weight:500;color:var(--text-secondary,#94a3b8)}
+    .nan-nok dd{margin:0}
+</style>
+<h3 class="mb-1"><i class="bi bi-people me-2"></i>Guards</h3>
+<p class="text-muted small mb-3">Guards allocated to your properties. Use Day / Night / Both under a name to set the guard's regular shift at their post (saves straight away). Next-of-kin phone and email stay masked until you press Reveal.</p>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>
+}
+@if (Model.Rows.Count == 0)
+{
+    <div class="alert alert-secondary">No guards are allocated to your properties.</div>
+}
+else
+{
+    <div class="table-responsive" style="overflow:visible">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Guard / shift</th><th>Property</th><th>Phone</th><th>On duty</th><th>Next of kin</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.Rows)
+            {
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="fw-semibold">@SupervisorPortal.GuardLabel(r.Guard)</span>
+                            <span class="nan-shift @BadgeCls(r.Shift)" title="@(r.ShiftDetail ?? "No roster today and not stationed at a post")">@BadgeText(r.Shift)@if (r.ShiftSource == "roster") { <span class="fw-normal"> · today</span> }</span>
+                        </div>
+                        @if (r.Posts.Count == 0)
+                        {
+                            <div class="small text-secondary mt-1">No post yet · <a href="/Supervisor/SecurityPosts">Station at a post</a></div>
+                        }
+                        else
+                        {
+                            foreach (var p in r.Posts)
+                            {
+                                if (r.Posts.Count > 1) { <div class="nan-post-lbl">@p.PostName</div> }
+                                <form method="post" asp-page-handler="Shift" class="m-0">
+                                    <input type="hidden" name="postId" value="@p.PostId" />
+                                    <input type="hidden" name="guardId" value="@r.Guard.Id" />
+                                    <div class="btn-group nan-seg" role="group" aria-label="Shift at @p.PostName" title="@(r.Posts.Count == 1 ? "Regular shift at " + p.PostName : "")">
+                                        @foreach (var opt in new[] { "Day", "Night", "Both" })
+                                        {
+                                            var allowed = opt switch { "Day" => p.PostCovers != "Night", "Night" => p.PostCovers != "Day", _ => p.PostCovers == "Any" };
+                                            var on = p.Current == opt;
+                                            <button type="submit" name="shift" value="@opt"
+                                                    class="btn btn-outline-secondary @(on ? "on-" + opt.ToLowerInvariant() : "")"
+                                                    disabled="@(!allowed)" aria-pressed="@(on ? "true" : "false")"
+                                                    title="@(allowed ? "" : p.PostName + " is a " + p.PostCovers.ToLowerInvariant() + "-only post")">@(opt == "Day" ? "☀ Day" : opt == "Night" ? "☾ Night" : "Both")</button>
+                                        }
+                                    </div>
+                                </form>
+                            }
+                        }
+                    </td>
+                    <td>@(r.PropertyName ?? "—")</td>
+                    <td>@(string.IsNullOrWhiteSpace(r.Guard.PhoneNumber) ? "—" : r.Guard.PhoneNumber)</td>
+                    <td>@if (r.OnDuty) { <span class="badge bg-success">On duty</span> } else { <span class="text-secondary">Off</span> }</td>
+                    <td class="small">
+                        @if (r.Kin == null)
+                        {
+                            <span class="text-secondary">None on file</span>
+                        }
+                        else
+                        {
+                            <div>@r.Kin.FullName@if (!string.IsNullOrWhiteSpace(r.Kin.Relationship)) { <span class="text-secondary"> · @r.Kin.Relationship</span> }</div>
+                            <div>@NextOfKinMasking.MaskPhone(r.Kin.PhoneNumber)</div>
+                            @if (!string.IsNullOrWhiteSpace(r.Kin.Email)) { <div>@NextOfKinMasking.MaskEmail(r.Kin.Email)</div> }
+                        }
+                    </td>
+                    <td class="text-end">
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Details</button>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><a class="dropdown-item" asp-page="/Supervisor/GuardDetails" asp-route-guard="@r.Key"><i class="bi bi-person-badge me-2"></i>Guard profile</a></li>
+                                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#nok-@r.Guard.Id"><i class="bi bi-people-fill me-2"></i>Next of kin</button></li>
+                            </ul>
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+
+    @foreach (var r in Model.Rows)
+    {
+        var k = r.Kin;
+        <div class="modal fade" id="nok-@r.Guard.Id" tabindex="-1" aria-labelledby="nok-title-@r.Guard.Id" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content nan-nok" data-nok-card data-reveal-url="@revealUrl">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" data-nok-post name="guard" value="@r.Key" />
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="nok-title-@r.Guard.Id"><i class="bi bi-people-fill me-2"></i>Next of kin · @SupervisorPortal.GuardLabel(r.Guard)</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3"><span class="nan-shift @BadgeCls(r.Shift)">@BadgeText(r.Shift)</span>
+                            <div class="small text-secondary mt-1">@(r.ShiftDetail ?? "No roster today and not stationed at a post.")@(r.PropertyName != null ? " · " + r.PropertyName : "")</div>
+                        </div>
+                        @if (k == null)
+                        {
+                            <p class="text-secondary fst-italic mb-0">None on file. Ask an admin to add a next of kin for this guard.</p>
+                        }
+                        else
+                        {
+                            <dl>
+                                <dt>Name</dt><dd>@k.FullName</dd>
+                                <dt>Relationship</dt><dd>@(string.IsNullOrWhiteSpace(k.RelationshipDisplay) ? "-" : k.RelationshipDisplay)</dd>
+                                <dt>Phone</dt><dd class="font-monospace" data-nok-field="phone" data-masked="@NextOfKinMasking.MaskPhone(k.PhoneNumber)">@NextOfKinMasking.MaskPhone(k.PhoneNumber)</dd>
+                                <dt>Email</dt><dd class="text-break" data-nok-field="email" data-masked="@NextOfKinMasking.MaskEmail(k.Email)">@(string.IsNullOrWhiteSpace(k.Email) ? "-" : NextOfKinMasking.MaskEmail(k.Email))</dd>
+                            </dl>
+                        }
+                    </div>
+                    <div class="modal-footer">
+                        @if (k != null)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-warning nok-reveal" aria-pressed="false"><i class="bi bi-unlock me-1"></i><span>Reveal contact details</span></button>
+                            <button type="button" class="btn btn-sm btn-info nan-nok-call"><i class="bi bi-telephone me-1"></i>Call</button>
+                        }
+                        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+@section Scripts {
+<script>
+(function () {
+    // Call: the full number only reaches the page through the audited Reveal; reveal first if needed, then dial.
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest && e.target.closest('.nan-nok-call');
+        if (!btn) return;
+        var card = btn.closest('[data-nok-card]');
+        var link = function () { return card.querySelector('[data-nok-field="phone"] a'); };
+        if (link()) { window.location.href = link().href; return; }
+        var rev = card.querySelector('.nok-reveal');
+        if (!rev) return;
+        rev.click();
+        var tries = 0, t = setInterval(function () {
+            if (link()) { clearInterval(t); window.location.href = link().href; }
+            else if (++tries > 30) clearInterval(t);
+        }, 100);
+    });
+    // Closing the pop-up hides the revealed details again.
+    document.addEventListener('hidden.bs.modal', function (e) {
+        var rev = e.target.querySelector('.nok-reveal[aria-pressed="true"]');
+        if (rev) rev.click();
+    });
+})();
+</script>
+}

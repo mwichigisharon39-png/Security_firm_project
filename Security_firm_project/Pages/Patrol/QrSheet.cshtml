@@ -18,13 +18,13 @@
     }
 </style>
 <div class="no-print d-flex align-items-center flex-wrap gap-2 mb-3">
-    <a class="btn btn-outline-secondary btn-sm" href="/Patrol/Routes?siteId=@Model.Site!.Id"><i class="bi bi-arrow-left me-1"></i>Back to routes</a>
-    <h5 class="mb-0">QR codes · @Model.Site.Name <span class="badge bg-secondary">@Model.Items.Count</span></h5>
+    <a class="btn btn-outline-secondary btn-sm" href="/Patrol/Routes?propertyId=@Model.Property!.Id"><i class="bi bi-arrow-left me-1"></i>Back to routes</a>
+    <h5 class="mb-0">QR codes · @Model.Property.Name <span class="badge bg-secondary">@Model.Items.Count</span></h5>
     <button class="btn btn-primary btn-sm ms-auto" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print</button>
 </div>
 @if (!Model.Items.Any())
 {
-    <div class="alert alert-info">No active checkpoints on this site yet.</div>
+    <div class="alert alert-info">No active checkpoints on this property yet.</div>
 }
 <div class="qr-grid">
     @foreach (var it in Model.Items)
@@ -33,8 +33,9 @@
             <div class="st">NanoSec patrol checkpoint</div>
             <img src="@it.Qr" alt="QR code for @it.Cp.Name" />
             <div class="nm">@it.Cp.Name</div>
-            <div class="st">@Model.Site.Name</div>
-            <div class="mt-1"><code>@it.Cp.Token</code></div>
+            @if (Model.CheckpointPosts.GetValueOrDefault(it.Cp.Id) is { IsActive: true } lp) { <div class="st" style="font-weight:700">Post: @lp.Name</div> }
+            <div class="st">@Model.Property.Name</div>
+            <div class="mt-1"><code>Code: @it.Cp.Token</code></div>
         </div>
     }
 </div>

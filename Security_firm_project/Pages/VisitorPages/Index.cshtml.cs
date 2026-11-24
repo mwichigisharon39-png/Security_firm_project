@@ -16,8 +16,8 @@ namespace Security_firm_project.Pages.VisitorPages
     /// <summary>
     /// Guard (and supervisor) visitor log. Visitor credentials are captured here only;
     /// admins view them read-only under /Admin/Visitors.
-    /// Scope: a guard sees only their assigned site (or all of their org's sites if none assigned);
-    /// a supervisor sees their org's sites. Enforced server-side on every handler.
+    /// Scope: a guard sees only their assigned property (or all of their org's properties if none assigned);
+    /// a supervisor sees their org's properties. Enforced server-side on every handler.
     /// </summary>
     [Authorize(Roles = "Guard,Supervisor")]
     public class IndexModel : PageModel
@@ -49,9 +49,9 @@ namespace Security_firm_project.Pages.VisitorPages
         [BindProperty] public string? NotifyToken { get; set; }
 
         /// <summary>Active staff-directory hosts the guard may pick (serialised to the page for the linked dropdowns).</summary>
-        public record HostOption(int Id, string Name, string Position, string? Office, int? SiteId, int? ZoneId, bool HasEmail);
-        /// <summary>Site id -> zone id (null = standalone) for the caller's sites, so the page can apply the zone rule.</summary>
-        public Dictionary<int, int?> SiteZones { get; set; } = new();
+        public record HostOption(int Id, string Name, string Position, string? Office, int? PropertyId, int? ZoneId, bool HasEmail);
+        /// <summary>Property id -> zone id (null = standalone) for the caller's properties, so the page can apply the zone rule.</summary>
+        public Dictionary<int, int?> PropertyZones { get; set; } = new();
         public List<HostOption> Hosts { get; set; } = new();
         public bool EmailConfigured => _email.IsConfigured;
 
@@ -94,9 +94,9 @@ namespace Security_firm_project.Pages.VisitorPages
             [StringLength(256, ErrorMessage = "Host email must be at most 256 characters.")]
             public string? HostEmail { get; set; }
 
-            [Required(ErrorMessage = "Site is required.")]
-            [Range(1, int.MaxValue, ErrorMessage = "Select a site.")]
-            public int? SiteId { get; set; }
+            [Required(ErrorMessage = "Property is required.")]
+            [Range(1, int.MaxValue, ErrorMessage = "Select a property.")]
+            public int? PropertyId { get; set; }
 
             [StringLength(20, ErrorMessage = "Vehicle reg must be at most 20 characters.")]
             public string? VehicleReg { get; set; }
@@ -128,7 +128,7 @@ namespace Security_firm_project.Pages.VisitorPages
             return null;
         }
 
-        public SelectList SiteList { get; set; } = default!;
+        public SelectList PropertyList { get; set; } = default!;
         public List<Visitor> Entries { get; set; } = new();
 
         [BindProperty(SupportsGet = true)] public DateTime? FilterFrom { get; set; }
@@ -138,15 +138,15 @@ namespace Security_firm_project.Pages.VisitorPages
         [TempData] public string StatusMessage { get; set; } = string.Empty;
         [TempData] public bool IsSuccess { get; set; }
 
-        private List<int> _allowedSiteIds = new();
+        private List<int> _allowedPropertyIds = new();
 
-        /// <summary>Guards only: the site they log visitors for (open check-in site, else assigned site). Null = none.</summary>
-        public Site? GuardSite { get; set; }
+        /// <summary>Guards only: the property they log visitors for (open check-in property, else assigned property). Null = none.</summary>
+        public Property? GuardProperty { get; set; }
         public bool IsGuard => User.IsInRole("Guard");
-        public const string NoGuardSiteMessage = "You have no assigned site and are not checked in at a site, so you cannot log visitors. Check in at your site or ask your supervisor to assign you one.";
+        public const string NoGuardPropertyMessage = "You have no assigned property and are not checked in at a property, so you cannot log visitors. Check in at your property or ask your supervisor to assign you one.";
 
-        /// <summary>Resolves the caller's org and the site ids they may use. Empty list = no access.</summary>
-        private async Task<List<Site>> ResolveScopeAsync()
+        /// <summary>Resolves the caller's org and the property ids they may use. Empty list = no access.</summary>
+        private async Task<List<Property>> ResolveScopeAsync()
         {
             var name = User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? string.Empty;
             User? me;
@@ -159,40 +159,40 @@ namespace Security_firm_project.Pages.VisitorPages
                         ((u.Email != null && u.Email.ToLower() == key) || (u.Username != null && u.Username.ToLower() == key)));
             }
 
-            if (me?.OrganizationId == null) { _allowedSiteIds = new(); return new(); }
-            var orgSites = await _context.Site.Where(s => s.OrganizationId == me.OrganizationId).OrderBy(s => s.Name).ToListAsync();
-            var sites = orgSites;
+            if (me?.OrganizationId == null) { _allowedPropertyIds = new(); return new(); }
+            var orgProperties = await _context.Properties.Where(s => s.OrganizationId == me.OrganizationId).OrderBy(s => s.Name).ToListAsync();
+            var properties = orgProperties;
             if (User.IsInRole("Guard"))
             {
-                // Guard site = current open check-in site, else assigned site. Never a free choice.
+                // Guard property = current open check-in property, else assigned property. Never a free choice.
                 var keys = new List<string> { name.Trim().ToLower(), GuardIdentity.CanonicalId(me).ToLower() };
                 if (!string.IsNullOrWhiteSpace(me.Email)) keys.Add(me.Email.Trim().ToLower());
                 if (!string.IsNullOrWhiteSpace(me.Username)) { keys.Add(me.Username.Trim().ToLower()); keys.Add(me.Username.Trim().ToLower() + "@security.com"); }
-                var orgIds = orgSites.Select(s => s.Id).ToList();
+                var orgIds = orgProperties.Select(s => s.Id).ToList();
                 var since = DateTime.UtcNow.AddHours(-24);
-                var openSiteId = await _context.Attendance
-                    .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= since && a.SiteId != null && orgIds.Contains(a.SiteId.Value) && keys.Contains(a.GuardId.ToLower()))
-                    .OrderByDescending(a => a.Timestamp).Select(a => a.SiteId).FirstOrDefaultAsync();
-                GuardSite = openSiteId != null ? orgSites.FirstOrDefault(s => s.Id == openSiteId)
-                    : string.IsNullOrWhiteSpace(me.AssignedSite) ? null
-                    : orgSites.FirstOrDefault(s => string.Equals(s.Name, me.AssignedSite.Trim(), StringComparison.OrdinalIgnoreCase));
-                sites = GuardSite != null ? new List<Site> { GuardSite } : new List<Site>();
+                var openPropertyId = await _context.Attendance
+                    .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= since && a.PropertyId != null && orgIds.Contains(a.PropertyId.Value) && keys.Contains(a.GuardId.ToLower()))
+                    .OrderByDescending(a => a.Timestamp).Select(a => a.PropertyId).FirstOrDefaultAsync();
+                GuardProperty = openPropertyId != null ? orgProperties.FirstOrDefault(s => s.Id == openPropertyId)
+                    : me.AssignedPropertyId == null ? null
+                    : orgProperties.FirstOrDefault(s => s.Id == me.AssignedPropertyId);
+                properties = GuardProperty != null ? new List<Property> { GuardProperty } : new List<Property>();
             }
-            else if (!string.IsNullOrWhiteSpace(me.AssignedSite))
-                DefaultSiteId = orgSites.FirstOrDefault(s => string.Equals(s.Name, me.AssignedSite.Trim(), StringComparison.OrdinalIgnoreCase))?.Id;
-            _allowedSiteIds = sites.Select(s => s.Id).ToList();
-            return sites;
+            else if (me.AssignedPropertyId != null)
+                DefaultPropertyId = orgProperties.FirstOrDefault(s => s.Id == me.AssignedPropertyId)?.Id;
+            _allowedPropertyIds = properties.Select(s => s.Id).ToList();
+            return properties;
         }
 
-        private int? DefaultSiteId;
+        private int? DefaultPropertyId;
 
-        /// <summary>Guards: ignore any posted SiteId and use the resolved site. Returns false when the guard has none.</summary>
-        private bool ApplyGuardSite()
+        /// <summary>Guards: ignore any posted PropertyId and use the resolved property. Returns false when the guard has none.</summary>
+        private bool ApplyGuardProperty()
         {
             if (!IsGuard) return true;
-            ModelState.Remove("NewEntry.SiteId");
-            NewEntry.SiteId = GuardSite?.Id;
-            if (GuardSite == null) { ModelState.AddModelError("NewEntry.SiteId", NoGuardSiteMessage); return false; }
+            ModelState.Remove("NewEntry.PropertyId");
+            NewEntry.PropertyId = GuardProperty?.Id;
+            if (GuardProperty == null) { ModelState.AddModelError("NewEntry.PropertyId", NoGuardPropertyMessage); return false; }
             return true;
         }
 
@@ -206,18 +206,18 @@ namespace Security_firm_project.Pages.VisitorPages
         {
             await LoadAsync();
             NewEntry.TimeIn = KenyaTime.NowMinute();
-            if (IsGuard) NewEntry.SiteId = GuardSite?.Id;
-            else if (SiteList.Count() == 1) NewEntry.SiteId = _allowedSiteIds.FirstOrDefault();
-            else if (DefaultSiteId.HasValue && _allowedSiteIds.Contains(DefaultSiteId.Value)) NewEntry.SiteId = DefaultSiteId;
-            SiteList = new SelectList(SiteList.Items, "Id", "Name", NewEntry.SiteId);
+            if (IsGuard) NewEntry.PropertyId = GuardProperty?.Id;
+            else if (PropertyList.Count() == 1) NewEntry.PropertyId = _allowedPropertyIds.FirstOrDefault();
+            else if (DefaultPropertyId.HasValue && _allowedPropertyIds.Contains(DefaultPropertyId.Value)) NewEntry.PropertyId = DefaultPropertyId;
+            PropertyList = new SelectList(PropertyList.Items, "Id", "Name", NewEntry.PropertyId);
         }
 
         public async Task<IActionResult> OnPostAddAsync()
         {
             await ResolveScopeAsync();
-            ApplyGuardSite();
-            if (NewEntry.SiteId.HasValue && !_allowedSiteIds.Contains(NewEntry.SiteId.Value))
-                ModelState.AddModelError("NewEntry.SiteId", "You can only log visitors for your own site(s).");
+            ApplyGuardProperty();
+            if (NewEntry.PropertyId.HasValue && !_allowedPropertyIds.Contains(NewEntry.PropertyId.Value))
+                ModelState.AddModelError("NewEntry.PropertyId", "You can only log visitors for your own properties.");
 
             var timeIn = NewEntry.TimeIn ?? KenyaTime.NowMinute();
             var eatNow = KenyaTime.Now();
@@ -274,7 +274,7 @@ namespace Security_firm_project.Pages.VisitorPages
             DateTime? notifiedAt = null; string? nonce = null; string loggerId = await LoggerIdAsync();
             if (ModelState.IsValid && resolved != null)
             {
-                var tokenError = ValidateNotifyToken(NotifyKey(loggerId, NewEntry.SiteId!.Value, resolved, NewEntry.VisitorName), out notifiedAt, out nonce);
+                var tokenError = ValidateNotifyToken(NotifyKey(loggerId, NewEntry.PropertyId!.Value, resolved, NewEntry.VisitorName), out notifiedAt, out nonce);
                 if (tokenError == null && !UsedNotifyNonces.TryAdd(nonce!, DateTime.UtcNow))
                     tokenError = "This host email was already used to log a visitor. Send the email to the host again.";
                 if (tokenError != null) { ModelState.AddModelError("NotifyToken", tokenError); NotifyToken = null; }
@@ -302,7 +302,7 @@ namespace Security_firm_project.Pages.VisitorPages
             var v = new Visitor
             {
                 GuardId = loggerId,
-                SiteId = NewEntry.SiteId!.Value,
+                PropertyId = NewEntry.PropertyId!.Value,
                 VisitorName = NewEntry.VisitorName.Trim(),
                 IdNumber = NewEntry.IdNumber.Trim(),
                 Phone = NewEntry.Phone.Trim(),
@@ -333,7 +333,7 @@ namespace Security_firm_project.Pages.VisitorPages
         public async Task<IActionResult> OnPostCheckOutAsync(int id)
         {
             await ResolveScopeAsync();
-            var entry = await _context.Visitors.FirstOrDefaultAsync(v => v.Id == id && _allowedSiteIds.Contains(v.SiteId));
+            var entry = await _context.Visitors.FirstOrDefaultAsync(v => v.Id == id && _allowedPropertyIds.Contains(v.PropertyId));
             if (entry == null) { IsSuccess = false; StatusMessage = "Visitor record not found."; return RedirectToPage(); }
             if (entry.TimeOut.HasValue) { IsSuccess = false; StatusMessage = $"{entry.VisitorName} is already signed out ({entry.TimeOut:dd MMM HH:mm})."; return RedirectToPage(); }
             var now = KenyaTime.Now();
@@ -358,13 +358,13 @@ namespace Security_firm_project.Pages.VisitorPages
             StaffMember? host = null;
             if (NewEntry.HostStaffId.HasValue)
             {
-                var siteInfo = await _context.Site.Where(s => s.Id == NewEntry.SiteId).Select(s => new { s.OrganizationId, s.ZoneId }).FirstOrDefaultAsync();
-                var orgId = siteInfo?.OrganizationId; var siteZoneId = siteInfo?.ZoneId;
+                var propertyInfo = await _context.Properties.Where(s => s.Id == NewEntry.PropertyId).Select(s => new { s.OrganizationId, s.ZoneId }).FirstOrDefaultAsync();
+                var orgId = propertyInfo?.OrganizationId; var propertyZoneId = propertyInfo?.ZoneId;
                 host = await _context.StaffMembers.FirstOrDefaultAsync(s => s.Id == NewEntry.HostStaffId.Value && s.IsActive
-                    && s.OrganizationId == orgId && (s.SiteId == NewEntry.SiteId || (s.SiteId == null && (s.ZoneId == null || s.ZoneId == siteZoneId))));
+                    && s.OrganizationId == orgId && (s.PropertyId == NewEntry.PropertyId || (s.PropertyId == null && (s.ZoneId == null || s.ZoneId == propertyZoneId))));
                 if (host == null || !_context.IsInCurrentTenant(host))
                 {
-                    ModelState.AddModelError("NewEntry.HostStaffId", "Select a host from the staff directory for this site, or choose Other.");
+                    ModelState.AddModelError("NewEntry.HostStaffId", "Select a host from the staff directory for this property, or choose Other.");
                     return null;
                 }
             }
@@ -395,9 +395,9 @@ namespace Security_firm_project.Pages.VisitorPages
                     string.IsNullOrWhiteSpace(NewEntry.HostOffice) ? null : NewEntry.HostOffice.Trim(), email);
         }
 
-        /// <summary>What a notify token is bound to: guard, site, host (id/name/email) and visitor name.</summary>
-        private static string NotifyKey(string guard, int siteId, HostResolution h, string? visitorName) =>
-            string.Join("\n", guard.Trim().ToLowerInvariant(), siteId, h.Staff?.Id.ToString() ?? "other",
+        /// <summary>What a notify token is bound to: guard, property, host (id/name/email) and visitor name.</summary>
+        private static string NotifyKey(string guard, int propertyId, HostResolution h, string? visitorName) =>
+            string.Join("\n", guard.Trim().ToLowerInvariant(), propertyId, h.Staff?.Id.ToString() ?? "other",
                 h.Name.Trim().ToLowerInvariant(), h.Email, (visitorName ?? "").Trim().ToLowerInvariant());
 
         private string IssueNotifyToken(string key, DateTime notifiedAtEat) =>
@@ -419,7 +419,7 @@ namespace Security_firm_project.Pages.VisitorPages
             if (parts.Length != 3 || !long.TryParse(parts[1], out var ticks))
                 return "The host email confirmation is invalid. Send the email to the host again.";
             if (!string.Equals(parts[2], key, StringComparison.Ordinal))
-                return "The visitor, host or site changed after the host was emailed. Send the email to the host again.";
+                return "The visitor, host or property changed after the host was emailed. Send the email to the host again.";
             foreach (var old in UsedNotifyNonces.Where(kv => kv.Value < DateTime.UtcNow.AddHours(-1)).Select(kv => kv.Key).ToList())
                 UsedNotifyNonces.TryRemove(old, out _);
             if (UsedNotifyNonces.ContainsKey(parts[0]))
@@ -438,15 +438,15 @@ namespace Security_firm_project.Pages.VisitorPages
             static JsonResult Fail(string m) => new(new { ok = false, message = m }) { StatusCode = 400 };
             await ResolveScopeAsync();
             ModelState.Clear(); // only the fields below matter for sending
-            if (!ApplyGuardSite()) return Fail(NoGuardSiteMessage);
-            if (!NewEntry.SiteId.HasValue || !_allowedSiteIds.Contains(NewEntry.SiteId.Value)) return Fail("Select your site first.");
+            if (!ApplyGuardProperty()) return Fail(NoGuardPropertyMessage);
+            if (!NewEntry.PropertyId.HasValue || !_allowedPropertyIds.Contains(NewEntry.PropertyId.Value)) return Fail("Select your property first.");
             if (string.IsNullOrWhiteSpace(NewEntry.VisitorName)) return Fail("Enter the visitor's name first.");
             var h = await ResolveHostAsync();
             if (h == null) return Fail(ModelState.Values.SelectMany(x => x.Errors).Select(e => e.ErrorMessage).FirstOrDefault() ?? "Select the host first.");
             if (!_email.IsConfigured)
                 return Fail("Email is not configured on the server, so the host cannot be emailed and the visitor cannot be logged. Ask an admin to set up SMTP.");
 
-            var site = await _context.Site.FirstAsync(s => s.Id == NewEntry.SiteId.Value);
+            var property = await _context.Properties.FirstAsync(s => s.Id == NewEntry.PropertyId.Value);
             var now = KenyaTime.Now();
             var draft = new Visitor
             {
@@ -454,22 +454,22 @@ namespace Security_firm_project.Pages.VisitorPages
                 Company = string.IsNullOrWhiteSpace(NewEntry.Company) ? null : NewEntry.Company.Trim(),
                 Purpose = NewEntry.Purpose?.Trim() ?? string.Empty,
                 TimeIn = NewEntry.TimeIn ?? KenyaTime.NowMinute(),
-                SiteId = site.Id, Site = site, HostName = h.Name
+                PropertyId = property.Id, Property = property, HostName = h.Name
             };
             try
             {
-                var orgName = site.OrganizationId is int oid
+                var orgName = property.OrganizationId is int oid
                     ? await _context.Organizations.Where(o => o.Id == oid).Select(o => o.Name).FirstOrDefaultAsync() : null;
                 await _email.SendAsync(h.Email, VisitorHostNotifier.Subject(draft), VisitorHostNotifier.Body(draft, orgName));
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Pre-log host email to staff {StaffId} at site {SiteId} failed", h.Staff?.Id, site.Id);
+                _logger.LogWarning(ex, "Pre-log host email to staff {StaffId} at property {PropertyId} failed", h.Staff?.Id, property.Id);
                 return Fail($"Could not send the email to {h.Name}. Check the address and try again; the visitor cannot be logged until the email is sent.");
             }
 
             var guard = await LoggerIdAsync();
-            var token = IssueNotifyToken(NotifyKey(guard, site.Id, h, NewEntry.VisitorName), now);
+            var token = IssueNotifyToken(NotifyKey(guard, property.Id, h, NewEntry.VisitorName), now);
             return new JsonResult(new { ok = true, token, host = h.Name, sentAt = now.ToString("HH:mm"),
                 message = $"Email sent to {h.Name} at {now:HH:mm} EAT." });
         }
@@ -481,8 +481,8 @@ namespace Security_firm_project.Pages.VisitorPages
         public async Task<IActionResult> OnPostNotifyHostAsync(int id)
         {
             await ResolveScopeAsync();
-            var v = await _context.Visitors.Include(x => x.Site).Include(x => x.HostStaff)
-                .FirstOrDefaultAsync(x => x.Id == id && _allowedSiteIds.Contains(x.SiteId));
+            var v = await _context.Visitors.Include(x => x.Property).Include(x => x.HostStaff)
+                .FirstOrDefaultAsync(x => x.Id == id && _allowedPropertyIds.Contains(x.PropertyId));
             IsSuccess = false;
             if (v == null) { StatusMessage = "Visitor record not found."; return RedirectToPage(); }
             if (v.HostNotifiedAt.HasValue) { StatusMessage = $"{v.HostName} was already notified at {v.HostNotifiedAt:dd MMM HH:mm} EAT."; return RedirectToPage(); }
@@ -498,7 +498,7 @@ namespace Security_firm_project.Pages.VisitorPages
 
             try
             {
-                var orgName = v.Site?.OrganizationId is int oid
+                var orgName = v.Property?.OrganizationId is int oid
                     ? await _context.Organizations.Where(o => o.Id == oid).Select(o => o.Name).FirstOrDefaultAsync() : null;
                 await _email.SendAsync(to, VisitorHostNotifier.Subject(v), VisitorHostNotifier.Body(v, orgName));
             }
@@ -521,23 +521,23 @@ namespace Security_firm_project.Pages.VisitorPages
 
         private async Task LoadAsync()
         {
-            var sites = await ResolveScopeAsync();
-            SiteList = new SelectList(sites, "Id", "Name", NewEntry?.SiteId);
+            var properties = await ResolveScopeAsync();
+            PropertyList = new SelectList(properties, "Id", "Name", NewEntry?.PropertyId);
             NewEntry ??= new VisitorInput();
 
-            if (sites.Count > 0)
+            if (properties.Count > 0)
             {
-                var orgId = sites[0].OrganizationId;
-                SiteZones = sites.ToDictionary(s => s.Id, s => s.ZoneId);
-                var zoneIds = sites.Where(s => s.ZoneId != null).Select(s => s.ZoneId!.Value).Distinct().ToList();
+                var orgId = properties[0].OrganizationId;
+                PropertyZones = properties.ToDictionary(s => s.Id, s => s.ZoneId);
+                var zoneIds = properties.Where(s => s.ZoneId != null).Select(s => s.ZoneId!.Value).Distinct().ToList();
                 Hosts = await _context.StaffMembers
-                    .Where(s => s.IsActive && s.OrganizationId == orgId && (s.SiteId != null ? _allowedSiteIds.Contains(s.SiteId.Value) : (s.ZoneId == null || zoneIds.Contains(s.ZoneId.Value))))
+                    .Where(s => s.IsActive && s.OrganizationId == orgId && (s.PropertyId != null ? _allowedPropertyIds.Contains(s.PropertyId.Value) : (s.ZoneId == null || zoneIds.Contains(s.ZoneId.Value))))
                     .OrderBy(s => s.Name)
-                    .Select(s => new HostOption(s.Id, s.Name, s.Position, s.OfficeLocation, s.SiteId, s.ZoneId, s.Email != null && s.Email != ""))
+                    .Select(s => new HostOption(s.Id, s.Name, s.Position, s.OfficeLocation, s.PropertyId, s.ZoneId, s.Email != null && s.Email != ""))
                     .ToListAsync();
             }
 
-            var q = _context.Visitors.Include(v => v.Site).Include(v => v.HostStaff).Where(v => _allowedSiteIds.Contains(v.SiteId));
+            var q = _context.Visitors.Include(v => v.Property).Include(v => v.HostStaff).Where(v => _allowedPropertyIds.Contains(v.PropertyId));
 
             if (User.IsInRole("Guard"))
             {

@@ -18,7 +18,7 @@
 <div class="page-hdr d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div>
         <h2><i class="bi bi-clipboard2-check me-2"></i>Supervisor Visit Logs</h2>
-        <p>Record and review all supervisor site visits</p>
+        <p>Record and review all supervisor property visits</p>
     </div>
     <button class="btn btn-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#newVisitForm">
         <i class="bi bi-plus-lg me-1"></i>Log Visit
@@ -44,9 +44,9 @@
                         <input asp-for="NewVisit.SupervisorId" class="form-control form-control-sm" placeholder="supervisor@security.com" required />
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label lbl">Site</label>
-                        <select asp-for="NewVisit.SiteId" asp-items="Model.SiteList" class="form-select form-select-sm" required>
-                            <option value="">-- Select site --</option>
+                        <label class="form-label lbl">Property</label>
+                        <select asp-for="NewVisit.PropertyId" asp-items="Model.PropertyList" class="form-select form-select-sm" required>
+                            <option value="">-- Select property --</option>
                         </select>
                     </div>
                     <div class="col-md-2">
@@ -55,8 +55,8 @@
                     </div>
                     <div class="col-md-2 d-flex align-items-end">
                         <div class="form-check mb-1">
-                            <input asp-for="NewVisit.IsSiteSatisfactory" class="form-check-input" type="checkbox" checked />
-                            <label class="form-check-label lbl" asp-for="NewVisit.IsSiteSatisfactory">Satisfactory</label>
+                            <input asp-for="NewVisit.IsPropertySatisfactory" class="form-check-input" type="checkbox" checked />
+                            <label class="form-check-label lbl" asp-for="NewVisit.IsPropertySatisfactory">Satisfactory</label>
                         </div>
                     </div>
                 </div>
@@ -85,17 +85,17 @@
         <div class="table-responsive">
             <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
                 <thead>
-                    <tr><th>Supervisor</th><th>Site</th><th>Guards</th><th>Satisfactory</th><th>Remarks</th><th>Date</th><th></th></tr>
+                    <tr><th>Supervisor</th><th>Property</th><th>Guards</th><th>Satisfactory</th><th>Remarks</th><th>Date</th><th></th></tr>
                 </thead>
                 <tbody>
                     @foreach (var v in Model.Visits)
                     {
                         <tr>
                             <td>@v.SupervisorId</td>
-                            <td>@(v.Site?.Name ?? "—")</td>
+                            <td>@(v.Property?.Name ?? "—")</td>
                             <td>@v.GuardsOnDuty</td>
                             <td>
-                                @if (v.IsSiteSatisfactory)
+                                @if (v.IsPropertySatisfactory)
                                 { <span class="badge-yes">✓ Yes</span> }
                                 else
                                 { <span class="badge-no">✗ No</span> }

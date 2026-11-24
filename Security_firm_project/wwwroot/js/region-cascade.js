@@ -1,16 +1,16 @@
 ﻿/**
- * Region → Zone → Site cascade.
- * Markup: selects with data-cascade="region|zone|site" sharing data-cascade-group="…".
+ * Region → Zone → Property cascade.
+ * Markup: selects with data-cascade="region|zone|property" sharing data-cascade-group="…".
  * Zone options: <option value="id" data-region="regionId|0">…
- * Site options: <option value="id" data-zone="zoneId|0" data-region="regionId|0">…
+ * Property options: <option value="id" data-zone="zoneId|0" data-region="regionId|0">…
  * region "" = all; region "0" = unassigned; zone "" = all in region; zone "0" = standalone.
  */
 (function (global) {
   function applyGroup(root) {
     var region = root.querySelector('[data-cascade="region"]');
     var zone = root.querySelector('[data-cascade="zone"]');
-    var site = root.querySelector('[data-cascade="site"]');
-    if (!zone && !site) return;
+    var property = root.querySelector('[data-cascade="property"]');
+    if (!zone && !property) return;
 
     function filterOptions(select, pred) {
       if (!select) return;
@@ -33,7 +33,7 @@
         return zr === r;
       });
       var z = zone ? zone.value : "";
-      filterOptions(site, function (o) {
+      filterOptions(property, function (o) {
         var oz = o.getAttribute("data-zone") || "0";
         var or = o.getAttribute("data-region") || "0";
         if (z !== "") return oz === z;
@@ -44,20 +44,20 @@
 
     if (region) region.addEventListener("change", function () {
       if (zone) zone.value = "";
-      if (site) site.value = "";
+      if (property) property.value = "";
       refresh();
     });
     if (zone) zone.addEventListener("change", function () {
-      if (site) {
+      if (property) {
         var o = zone.selectedOptions[0];
         if (o && o.value && region && o.getAttribute("data-region") != null)
           region.value = o.getAttribute("data-region") || "0";
-        site.value = "";
+        property.value = "";
       }
       refresh();
     });
-    if (site) site.addEventListener("change", function () {
-      var o = site.selectedOptions[0];
+    if (property) property.addEventListener("change", function () {
+      var o = property.selectedOptions[0];
       if (!o || !o.value) return;
       if (zone && o.getAttribute("data-zone") != null) zone.value = o.getAttribute("data-zone") || "0";
       if (region && o.getAttribute("data-region") != null) region.value = o.getAttribute("data-region") || "0";
@@ -78,7 +78,7 @@
       var holder = el;
       while (holder && holder !== document.body) {
         if (holder.querySelectorAll('[data-cascade-group="' + g + '"]').length >= 1 &&
-            (holder.querySelector('[data-cascade="site"]') || holder.querySelector('[data-cascade="zone"]'))) {
+            (holder.querySelector('[data-cascade="property"]') || holder.querySelector('[data-cascade="zone"]'))) {
           applyGroup(holder);
           break;
         }

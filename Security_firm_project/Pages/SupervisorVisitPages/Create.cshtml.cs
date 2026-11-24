@@ -21,11 +21,11 @@ namespace Security_firm_project.Pages.SupervisorVisitPages
         [BindProperty]
         public SupervisorVisit SupervisorVisit { get; set; } = default!;
 
-        public SelectList SiteList { get; set; } = default!;
+        public SelectList PropertyList { get; set; } = default!;
 
         public async Task<IActionResult> OnGetAsync()
         {
-            SiteList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Site)).ToListAsync(), "Id", "SiteName");
+            PropertyList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Properties)).ToListAsync(), "Id", "PropertyName");
             return Page();
         }
 
@@ -33,11 +33,11 @@ namespace Security_firm_project.Pages.SupervisorVisitPages
         {
             if (!ModelState.IsValid)
             {
-                SiteList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Site)).ToListAsync(), "Id", "SiteName");
+                PropertyList = new SelectList(await (await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Properties)).ToListAsync(), "Id", "PropertyName");
                 return Page();
             }
 
-            if (!await Security_firm_project.Services.SupervisorScope.CanSeeSiteAsync(_context, User, SupervisorVisit.SiteId)) return Forbid();
+            if (!await Security_firm_project.Services.SupervisorScope.CanSeePropertyAsync(_context, User, SupervisorVisit.PropertyId)) return Forbid();
             SupervisorVisit.VisitTime = DateTime.UtcNow;
             _context.Supervisorvisits.Add(SupervisorVisit);
             await _context.SaveChangesAsync();

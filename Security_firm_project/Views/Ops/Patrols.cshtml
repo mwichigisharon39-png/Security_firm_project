@@ -5,10 +5,10 @@
     ViewData["PatrolTab"] = "today";
     var regions = ViewBag.Regions as List<Region> ?? new();
     var zones = ViewBag.Zones as List<Zone> ?? new();
-    var sites = ViewBag.Sites as List<Site> ?? new();
+    var properties = ViewBag.Properties as List<Property> ?? new();
     int? regionId = ViewBag.RegionId as int?;
     int? zoneId = ViewBag.ZoneId as int?;
-    int? siteId = ViewBag.SiteId as int?;
+    int? propertyId = ViewBag.PropertyId as int?;
     var status = ViewBag.Status as string;
 }
 <h1>Patrols today</h1>
@@ -33,12 +33,12 @@
         </select>
     </div>
     <div>
-        <label class="form-label" for="siteId">Site</label>
-        <select class="form-select" name="siteId" id="siteId">
-            <option value="">All sites</option>
-            @foreach (var s in sites)
+        <label class="form-label" for="propertyId">Property</label>
+        <select class="form-select" name="propertyId" id="propertyId">
+            <option value="">All properties</option>
+            @foreach (var s in properties)
             {
-                <option value="@s.Id" selected="@(siteId == s.Id ? "selected" : null)">@s.Name</option>
+                <option value="@s.Id" selected="@(propertyId == s.Id ? "selected" : null)">@s.Name</option>
             }
         </select>
     </div>
@@ -62,7 +62,7 @@
     else
     {
         <table class="ops-table">
-            <thead><tr><th>When</th><th>Site / route</th><th>Guard</th><th>Status</th><th>Checkpoints</th><th>Scans</th></tr></thead>
+            <thead><tr><th>When</th><th>Property / route</th><th>Guard</th><th>Status</th><th>Checkpoints</th><th>Scans</th></tr></thead>
             <tbody>
             @foreach (var r in Model)
             {
@@ -71,7 +71,7 @@
                 <tr>
                     <td><a href="/Ops/Patrols/Rounds/@r.Id">@PatrolService.Eat(when, "HH:mm")</a></td>
                     <td>
-                        <div>@(r.Site?.Name ?? "Site " + r.SiteId)</div>
+                        <div>@(r.Property?.Name ?? "Property " + r.PropertyId)</div>
                         <div class="ops-muted" style="font-size:.75rem;">@(r.RouteName ?? "Ad-hoc")</div>
                     </td>
                     <td>@(string.IsNullOrEmpty(r.GuardId) ? "—" : r.GuardId)</td>

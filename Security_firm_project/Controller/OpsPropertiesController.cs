@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -41,30 +42,37 @@ namespace Security_firm_project.Controllers
         public string? ContactEmail { get; set; }
 
         public bool IsActive { get; set; } = true;
-    }
 
-    public class OpsPropertySiteInput
-    {
-        [Required(ErrorMessage = "Site name is required.")]
-        [StringLength(150)]
-        public string Name { get; set; } = string.Empty;
+        /// <summary>Required in the UI (the DB column is nullable for older properties).</summary>
+        public int? RegionId { get; set; }
 
-        [StringLength(300)]
-        public string? Address { get; set; }
-
-        [Range(-90, 90, ErrorMessage = "Latitude must be between -90 and 90.")]
-        public double Latitude { get; set; }
-
-        [Range(-180, 180, ErrorMessage = "Longitude must be between -180 and 180.")]
-        public double Longitude { get; set; }
-
-        [Range(10, 5000, ErrorMessage = "Geofence radius must be between 10 and 5000 metres.")]
-        public double GeofenceRadiusMeters { get; set; } = 100;
-
-        [Range(0, 1000, ErrorMessage = "Geofence buffer must be between 0 and 1000 metres.")]
-        public double GeofenceBufferMeters { get; set; } = 50;
-
+        /// <summary>An existing zone under the region, or -1 to add a new zone named <see cref="NewZoneName"/>.</summary>
         public int? ZoneId { get; set; }
+
+        [StringLength(150)]
+        public string? NewZoneName { get; set; }
+
+        // ---- map location + geofence (required: guards check in against this) ----------------------------------
+
+        [Required(ErrorMessage = "Set the property's map location (latitude).")]
+        [Range(-90, 90, ErrorMessage = "Latitude must be between -90 and 90.")]
+        public double? Latitude { get; set; }
+
+        [Required(ErrorMessage = "Set the property's map location (longitude).")]
+        [Range(-180, 180, ErrorMessage = "Longitude must be between -180 and 180.")]
+        public double? Longitude { get; set; }
+
+        [Required(ErrorMessage = "Geofence radius is required.")]
+        [Range(10, 5000, ErrorMessage = "Geofence radius must be between 10 and 5000 metres.")]
+        public double? GeofenceRadiusMeters { get; set; } = 100;
+
+        [Required(ErrorMessage = "Geofence buffer is required.")]
+        [Range(0, 1000, ErrorMessage = "Geofence buffer must be between 0 and 1000 metres.")]
+        public double? GeofenceBufferMeters { get; set; } = 50;
+
+        // ---- security coverage -------------------------------------------------------------------------------
+
+        /// <summary>Optional direct supervisor (otherwise supervisors cover the property through its zone).</summary>
         public int? SupervisorUserId { get; set; }
 
         [Range(0, 50, ErrorMessage = "Day guards must be between 0 and 50.")]
@@ -72,6 +80,9 @@ namespace Security_firm_project.Controllers
 
         [Range(0, 50, ErrorMessage = "Night guards must be between 0 and 50.")]
         public int NightGuardsRequired { get; set; } = 1;
+
+        [Range(PhotoRetention.MinDays, PhotoRetention.MaxDays, ErrorMessage = "Keep photos for between 1 and 90 days.")]
+        public int PhotoRetentionDays { get; set; } = PhotoRetention.DefaultDays;
     }
 
     public class OpsPropertyRow
@@ -80,14 +91,59 @@ namespace Security_firm_project.Controllers
         public string TypeName { get; set; } = "";
         public string SubTypeName { get; set; } = "";
         public string? OwnerName { get; set; }
-        public int SiteCount { get; set; }
+        public string? RegionName { get; set; }
+        public string? ZoneName { get; set; }
+    }
+
+    /// <summary>One guard with an open check-in at the property being viewed.</summary>
+    public class PropertyOnDutyRow
+    {
+        public string Name { get; set; } = "";
+        public string Initials { get; set; } = "";
+        public DateTime CheckInUtc { get; set; }
+        /// <summary>Patrol route and shift name when those values are stored on the open round or the check-in.</summary>
+        public string? Assignment { get; set; }
+    }
+
+    public class PropertyPortalVm
+    {
+        public Property Property { get; set; } = null!;
+        public bool CanManage { get; set; }
+        public List<Property> Properties { get; set; } = new();
+        public List<User> Admins { get; set; } = new();
+        public List<User> AvailableAdmins { get; set; } = new();
+        public int TodayCheckIns { get; set; }
+        public int HighPriority { get; set; }
+        public int OpenComplaints { get; set; }
+        public List<DigitalOB> Incidents { get; set; } = new();
+        public List<Attendance> CheckIns { get; set; } = new();
+
+        /// <summary>Open check-ins at this property (no check-out yet).</summary>
+        public int GuardsOnDuty { get; set; }
+        /// <summary>Roster rows for this property on today's Kenya date.</summary>
+        public int ScheduledShiftsToday { get; set; }
+        /// <summary>Incident entries at this property that are not resolved.</summary>
+        public int OpenIncidents { get; set; }
+        /// <summary>Patrol rounds marked missed whose schedule or finish falls on today's Kenya date.</summary>
+        public int MissedPatrolsToday { get; set; }
+        public List<PropertyOnDutyRow> OnDuty { get; set; } = new();
+        /// <summary>Guards whose home property is this one (Ops admin view).</summary>
+        public List<OpsPropertyGuardRow> HomeGuards { get; set; } = new();
+        /// <summary>Guards of the organisation that can be added: unassigned, or at another property (flagged).</summary>
+        public List<User> GuardCandidates { get; set; } = new();
+    }
+
+    public class OpsPropertyGuardRow
+    {
+        public User User { get; set; } = null!;
+        public bool OnDuty { get; set; }
     }
 
     /// <summary>
-    /// Ops portal: properties (with types, owner, contact), sites under a property, property admins,
+    /// Ops portal: properties (with types, owner, contact), properties under a property, property admins,
     /// and property-type settings. OpsAdmin only; everything is scoped to the caller's organisation.
     /// </summary>
-    [Authorize(Roles = "OpsAdmin,PropertyAdmin")]
+    [Authorize(Roles = "OpsAdmin,PropertyAdmin,Admin,Office")]
     [Route("Ops")]
     public class OpsPropertiesController : Controller
     {
@@ -104,25 +160,33 @@ namespace Security_firm_project.Controllers
         };
 
         private readonly Security_firm_projectContext _db;
+        private readonly IUploadStorage _uploads;
 
-        public OpsPropertiesController(Security_firm_projectContext db)
+        public OpsPropertiesController(Security_firm_projectContext db, IUploadStorage uploads)
         {
             _db = db;
+            _uploads = uploads;
         }
 
         private int OrgId => OpsAccess.OrgId(User);
         private string Actor => OpsAccess.Actor(User);
+        private int UserId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
 
         public override void OnActionExecuting(ActionExecutingContext context)
         {
-            if (!OpsAccess.IsOpsAdmin(User))
+            var action = context.ActionDescriptor.RouteValues["action"];
+            if (!OpsAccess.IsOpsAdmin(User)
+                && !string.Equals(action, nameof(Index), StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(action, nameof(Detail), StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(action, nameof(SavePhotoDays), StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(action, nameof(DownloadPhotos), StringComparison.OrdinalIgnoreCase))
             {
-                context.Result = Redirect("/Ops/ComingSoon");
+                context.Result = Redirect("/Ops/Properties");
                 return;
             }
             ViewBag.OpsOrgName = OpsAccess.OrgName(User);
             ViewBag.OpsUserName = Actor;
-            ViewBag.OpsRole = "Operations Admin";
+            ViewBag.OpsRole = OpsAccess.IsOpsAdmin(User) ? "Operations Admin" : "Property Admin";
             ViewBag.OpsNav = "properties";
             base.OnActionExecuting(context);
         }
@@ -184,22 +248,28 @@ namespace Security_firm_project.Controllers
 
         private async Task<Property?> LoadPropertyAsync(int id)
         {
-            var p = await _db.Properties.Include(x => x.PropertyType).Include(x => x.PropertySubType).FirstOrDefaultAsync(x => x.Id == id);
+            var p = await _db.Properties.Include(x => x.Organization).Include(x => x.PropertyType).Include(x => x.PropertySubType).Include(x => x.Region).Include(x => x.Zone).FirstOrDefaultAsync(x => x.Id == id);
             return _db.IsInCurrentTenant(p) ? p : null;
         }
 
         /// <param name="keepSubTypeId">The property's saved sub type: still offered on edit even if it was switched off.</param>
-        private async Task FillPropertyFormAsync(int? keepSubTypeId = null)
+        private async Task FillPropertyFormAsync(int? keepSubTypeId = null, int? keepRegionId = null)
         {
             await EnsureDefaultTypesAsync();
             ViewBag.Types = await OrgTypesAsync();
             ViewBag.SubTypes = (await OrgSubTypesAsync())
                 .Where(s => s.IsActive || (keepSubTypeId is int k && s.Id == k)).ToList();
             ViewBag.Clients = await OrgUsersInRoleAsync("Client");
+            ViewBag.Supervisors = await OrgUsersInRoleAsync("Supervisor");
+            var orgId = OrgId;
+            ViewBag.Regions = await _db.Regions.AsNoTracking()
+                .Where(r => r.OrganizationId == orgId && (r.IsActive || r.Id == keepRegionId)).OrderBy(r => r.Name).ToListAsync();
+            ViewBag.Zones = await _db.Zones.AsNoTracking()
+                .Where(z => z.OrganizationId == orgId && z.RegionId != null).OrderBy(z => z.Name).ToListAsync();
         }
 
         /// <param name="currentSubTypeId">On edit, the saved sub type (allowed even if it has since been switched off).</param>
-        private async Task ValidatePropertyAsync(OpsPropertyInput input, int? currentSubTypeId = null)
+        private async Task ValidatePropertyAsync(OpsPropertyInput input, int? currentSubTypeId = null, int? currentRegionId = null)
         {
             var type = await _db.PropertyTypes.FirstOrDefaultAsync(t => t.Id == input.PropertyTypeId);
             if (input.PropertyTypeId is > 0 && !_db.IsInCurrentTenant(type))
@@ -216,6 +286,49 @@ namespace Security_firm_project.Controllers
             }
             if (input.ClientUserId is int cid && cid > 0 && !await IsOrgUserInRoleAsync(cid, "Client"))
                 ModelState.AddModelError(nameof(input.ClientUserId), "Owner must be a client in your organisation.");
+            if (input.SupervisorUserId is int sup && sup > 0 && !await IsOrgUserInRoleAsync(sup, "Supervisor"))
+                ModelState.AddModelError(nameof(input.SupervisorUserId), "Supervisor must be a supervisor in your organisation.");
+            if (User.IsInRole("Admin") && input.Latitude.HasValue && input.Longitude.HasValue && Math.Abs(input.Latitude.Value) < 0.000001 && Math.Abs(input.Longitude.Value) < 0.000001)
+                ModelState.AddModelError(nameof(input.Latitude), "Set the property's map location (latitude and longitude cannot both be 0).");
+
+            // Region and zone: both required in the form (DB columns stay nullable so older properties still load).
+            Region? region = null;
+            if (input.RegionId is not > 0)
+                ModelState.AddModelError(nameof(input.RegionId), "Choose a region.");
+            else
+            {
+                region = await _db.Regions.FirstOrDefaultAsync(r => r.Id == input.RegionId);
+                if (region == null || !_db.IsInCurrentTenant(region) || region.OrganizationId != OrgId)
+                {
+                    ModelState.AddModelError(nameof(input.RegionId), "Region not found.");
+                    region = null;
+                }
+                else if (!region.IsActive && region.Id != currentRegionId)
+                    ModelState.AddModelError(nameof(input.RegionId), $"Region '{region.Name}' is switched off. Choose another one.");
+            }
+            var zoneChoice = input.ZoneId ?? 0;
+            if (zoneChoice == 0)
+                ModelState.AddModelError(nameof(input.ZoneId), "Choose a zone or add a new one.");
+            else if (zoneChoice == -1)
+            {
+                var zname = input.NewZoneName?.Trim() ?? "";
+                if (zname.Length == 0)
+                    ModelState.AddModelError(nameof(input.NewZoneName), "Enter a name for the new zone.");
+                else if (zname.Length > 150)
+                    ModelState.AddModelError(nameof(input.NewZoneName), "Zone name is too long (150 characters at most).");
+                else if (region != null && await _db.Zones.AnyAsync(z => z.OrganizationId == OrgId && z.RegionId == region.Id && z.Name.ToLower() == zname.ToLower()))
+                    ModelState.AddModelError(nameof(input.NewZoneName), $"A zone called '{zname}' already exists in this region. Pick it from the list.");
+            }
+            else if (zoneChoice < -1)
+                ModelState.AddModelError(nameof(input.ZoneId), "Zone not found.");
+            else
+            {
+                var zone = await _db.Zones.FirstOrDefaultAsync(z => z.Id == zoneChoice);
+                if (zone == null || !_db.IsInCurrentTenant(zone) || zone.OrganizationId != OrgId)
+                    ModelState.AddModelError(nameof(input.ZoneId), "Zone not found.");
+                else if (region != null && zone.RegionId != region.Id)
+                    ModelState.AddModelError(nameof(input.ZoneId), "The zone does not belong to the chosen region.");
+            }
         }
 
         private static void Apply(OpsPropertyInput input, Property p)
@@ -229,16 +342,43 @@ namespace Security_firm_project.Controllers
             p.ContactPhone = string.IsNullOrWhiteSpace(input.ContactPhone) ? null : input.ContactPhone.Trim();
             p.ContactEmail = string.IsNullOrWhiteSpace(input.ContactEmail) ? null : input.ContactEmail.Trim();
             p.IsActive = input.IsActive;
+            p.Latitude = input.Latitude!.Value;
+            p.Longitude = input.Longitude!.Value;
+            p.GeofenceRadiusMeters = input.GeofenceRadiusMeters!.Value;
+            p.GeofenceBufferMeters = input.GeofenceBufferMeters!.Value;
+            p.SupervisorUserId = input.SupervisorUserId is > 0 ? input.SupervisorUserId : null;
+            p.DayGuardsRequired = GuardCoverage.Clamp(input.DayGuardsRequired);
+            p.NightGuardsRequired = GuardCoverage.Clamp(input.NightGuardsRequired);
+            p.PhotoRetentionDays = input.PhotoRetentionDays;
         }
+
+        /// <summary>Sets region and zone from a validated form. Returns the zone to be created when the form asked for a new one.</summary>
+        private Zone? ApplyArea(OpsPropertyInput input, Property p)
+        {
+            p.RegionId = input.RegionId;
+            if (input.ZoneId == -1)
+            {
+                var z = new Zone { Name = input.NewZoneName!.Trim(), OrganizationId = OrgId, RegionId = input.RegionId, CreatedAt = DateTime.UtcNow };
+                p.Zone = z;   // inserted together with the property in one SaveChanges
+                return z;
+            }
+            p.ZoneId = input.ZoneId;
+            return null;
+        }
+
+        private Task LogNewZoneAsync(Zone z, Property p) =>
+            OpsSupport.LogAuditAsync(_db, Actor, "Zone", "Zone Created", $"New zone: {z.Name} (ID {z.Id}) in region ID {z.RegionId}, created from property {p.Name} (ID {p.Id})");
 
         // ---- list ----------------------------------------------------------------------
 
         [HttpGet("Properties")]
         public async Task<IActionResult> Index(int? typeId, int? subTypeId, string? status)
         {
+            if (!OpsAccess.IsOpsAdmin(User))
+                return await AssignedPropertiesAsync();
             await EnsureDefaultTypesAsync();
             var orgId = OrgId;
-            var q = _db.Properties.AsNoTracking().Include(p => p.PropertyType).Include(p => p.PropertySubType).Where(p => p.OrganizationId == orgId);
+            var q = _db.Properties.AsNoTracking().Include(p => p.Organization).Include(p => p.PropertyType).Include(p => p.PropertySubType).Include(p => p.Region).Include(p => p.Zone).Where(p => p.OrganizationId == orgId);
             if (typeId is int t && t > 0) q = q.Where(p => p.PropertyTypeId == t);
             if (subTypeId is int st && st > 0) q = q.Where(p => p.PropertySubTypeId == st);
             if (status == "active") q = q.Where(p => p.IsActive);
@@ -246,9 +386,6 @@ namespace Security_firm_project.Controllers
             var props = await q.OrderBy(p => p.Name).ToListAsync();
 
             var ids = props.Select(p => p.Id).ToList();
-            var siteCounts = await _db.Site.Where(s => s.PropertyId != null && ids.Contains(s.PropertyId.Value))
-                .GroupBy(s => s.PropertyId!.Value).Select(g => new { g.Key, C = g.Count() })
-                .ToDictionaryAsync(x => x.Key, x => x.C);
             var ownerIds = props.Where(p => p.ClientUserId != null).Select(p => p.ClientUserId!.Value).Distinct().ToList();
             var owners = await _db.Users.AsNoTracking().Where(u => ownerIds.Contains(u.Id) && u.OrganizationId == orgId)
                 .ToDictionaryAsync(u => u.Id, u => Label(u));
@@ -259,7 +396,8 @@ namespace Security_firm_project.Controllers
                 TypeName = p.PropertyType?.Name ?? "",
                 SubTypeName = p.PropertySubType?.Name ?? "",
                 OwnerName = p.ClientUserId is int oid && owners.TryGetValue(oid, out var n) ? n : null,
-                SiteCount = siteCounts.TryGetValue(p.Id, out var c) ? c : 0
+                RegionName = p.Region?.Name,
+                ZoneName = p.Zone?.Name
             }).ToList();
 
             ViewBag.Types = await OrgTypesAsync();
@@ -275,6 +413,11 @@ namespace Security_firm_project.Controllers
         [HttpGet("Properties/Create")]
         public async Task<IActionResult> Create()
         {
+            if (!User.IsInRole("Admin"))
+            {
+                TempData["Error"] = "Only a company admin can place a property on the map.";
+                return RedirectToAction(nameof(Index));
+            }
             await FillPropertyFormAsync();
             return View("Edit", new OpsPropertyInput());
         }
@@ -283,6 +426,11 @@ namespace Security_firm_project.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(OpsPropertyInput input)
         {
+            if (!User.IsInRole("Admin"))
+            {
+                TempData["Error"] = "Only a company admin can place a property on the map.";
+                return RedirectToAction(nameof(Index));
+            }
             await ValidatePropertyAsync(input);
             if (!ModelState.IsValid)
             {
@@ -291,10 +439,14 @@ namespace Security_firm_project.Controllers
             }
             var p = new Property { OrganizationId = OrgId, CreatedAt = DateTime.UtcNow };
             Apply(input, p);
+            var newZone = ApplyArea(input, p);
+            p.IsLoginEnabled = true;   // every new property gets its own sign-in page; Ops can switch it off later
             _db.Properties.Add(p);
             await _db.SaveChangesAsync();
-            await OpsSupport.LogAuditAsync(_db, Actor, "Property", "Property Created", $"New property: {p.Name} (ID {p.Id})");
-            TempData["Success"] = $"Property '{p.Name}' created. Add its first site below.";
+            if (newZone != null) await LogNewZoneAsync(newZone, p);
+            await PropertyPortal.EnsureSlugAsync(_db, p);   // link name generated from the property name
+            await OpsSupport.LogAuditAsync(_db, Actor, "Property", "Property created", $"New property: {p.Name}", organizationId: p.OrganizationId, propertyId: p.Id);
+            TempData["Success"] = $"Property '{p.Name}' created.";
             return RedirectToAction(nameof(Detail), new { id = p.Id });
         }
 
@@ -303,12 +455,17 @@ namespace Security_firm_project.Controllers
         {
             var p = await LoadPropertyAsync(id);
             if (p == null) return NotFound();
-            await FillPropertyFormAsync(p.PropertySubTypeId);
+            await FillPropertyFormAsync(p.PropertySubTypeId, p.RegionId);
             return View(new OpsPropertyInput
             {
                 Id = p.Id, Name = p.Name, PropertyTypeId = p.PropertyTypeId, PropertySubTypeId = p.PropertySubTypeId, Address = p.Address,
                 ClientUserId = p.ClientUserId, ContactName = p.ContactName, ContactPhone = p.ContactPhone,
-                ContactEmail = p.ContactEmail, IsActive = p.IsActive
+                ContactEmail = p.ContactEmail, IsActive = p.IsActive,
+                RegionId = p.RegionId, ZoneId = p.ZoneId,
+                Latitude = p.Latitude, Longitude = p.Longitude,
+                GeofenceRadiusMeters = p.GeofenceRadiusMeters, GeofenceBufferMeters = p.GeofenceBufferMeters,
+                SupervisorUserId = p.SupervisorUserId, DayGuardsRequired = p.DayGuardsRequired, NightGuardsRequired = p.NightGuardsRequired,
+                PhotoRetentionDays = PhotoRetention.DaysOrDefault(p.PhotoRetentionDays)
             });
         }
 
@@ -319,15 +476,29 @@ namespace Security_firm_project.Controllers
             var p = await LoadPropertyAsync(id);
             if (p == null) return NotFound();
             input.Id = id;
-            await ValidatePropertyAsync(input, p.PropertySubTypeId);
+            if (!User.IsInRole("Admin"))
+            {
+                input.Latitude = p.Latitude;
+                input.Longitude = p.Longitude;
+                input.GeofenceRadiusMeters = p.GeofenceRadiusMeters;
+                input.GeofenceBufferMeters = p.GeofenceBufferMeters;
+                ModelState.Remove(nameof(input.Latitude));
+                ModelState.Remove(nameof(input.Longitude));
+                ModelState.Remove(nameof(input.GeofenceRadiusMeters));
+                ModelState.Remove(nameof(input.GeofenceBufferMeters));
+            }
+            await ValidatePropertyAsync(input, p.PropertySubTypeId, p.RegionId);
             if (!ModelState.IsValid)
             {
-                await FillPropertyFormAsync(p.PropertySubTypeId);
+                await FillPropertyFormAsync(p.PropertySubTypeId, p.RegionId);
                 return View(input);
             }
             Apply(input, p);
+            await Security_firm_project.Services.GuardAllocationService.SyncDefaultsAsync(_db, p); // keep the shift requirement rows in step
+            var newZone = ApplyArea(input, p);
             await _db.SaveChangesAsync();
-            await OpsSupport.LogAuditAsync(_db, Actor, "Property", "Property Updated", $"Property updated: {p.Name} (ID {p.Id})");
+            if (newZone != null) await LogNewZoneAsync(newZone, p);
+            await OpsSupport.LogAuditAsync(_db, Actor, "Property", "Property updated", $"Property updated: {p.Name}", organizationId: p.OrganizationId, propertyId: p.Id);
             TempData["Success"] = $"Property '{p.Name}' saved.";
             return RedirectToAction(nameof(Detail), new { id });
         }
@@ -340,20 +511,184 @@ namespace Security_firm_project.Controllers
             var p = await LoadPropertyAsync(id);
             if (p == null) return NotFound();
             var orgId = OrgId;
-            ViewBag.Owner = p.ClientUserId is int cid
-                ? await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == cid && u.OrganizationId == orgId)
-                : null;
-            ViewBag.Sites = await _db.Site.AsNoTracking()
+            var manage = OpsAccess.IsOpsAdmin(User);
+            if (!manage && !await _db.PropertyAdmins.AnyAsync(a => a.PropertyId == id && a.UserId == UserId))
+                return Forbid();
+
+            var properties = await _db.Properties.AsNoTracking()
                 .Include(s => s.Zone)!.ThenInclude(z => z!.Region)
                 .Include(s => s.SupervisorUser)
-                .Where(s => s.PropertyId == id).OrderBy(s => s.Name).ToListAsync();
+                .Where(s => s.Id == id).OrderBy(s => s.Name).ToListAsync();
+            var propertyIds = properties.Select(s => s.Id).ToList();
+            var today = DateTime.UtcNow.Date;
             var adminIds = await _db.PropertyAdmins.Where(a => a.PropertyId == id).Select(a => a.UserId).ToListAsync();
-            ViewBag.Admins = await _db.Users.AsNoTracking()
-                .Where(u => adminIds.Contains(u.Id) && u.OrganizationId == orgId)
-                .OrderBy(u => u.Username).ToListAsync();
-            ViewBag.AvailableAdmins = (await OrgUsersInRoleAsync(OpsAccess.PropertyAdmin))
-                .Where(u => !adminIds.Contains(u.Id)).ToList();
-            return View(p);
+            var checkIns = propertyIds.Count == 0 ? new List<Attendance>() : await _db.Attendance.AsNoTracking().Include(a => a.Property)
+                .Where(a => a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value)).OrderByDescending(a => a.Timestamp).Take(manage ? 8 : 200).ToListAsync();
+            var todayCheckIns = propertyIds.Count == 0 ? 0 : await _db.Attendance.CountAsync(a => a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value) && a.Timestamp >= today);
+            // Property admins only see guards allocated to this property. Operations admin still sees every check-in, including unallocated guards.
+            if (!manage && propertyIds.Count > 0)
+            {
+                var tied = orgId > 0 ? await PatrolAllocation.TiedGuardsAsync(_db, orgId, id) : new List<User>();
+                var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var g in tied)
+                    foreach (var k in EmergencyExitService.GuardKeys(g))
+                        if (!string.IsNullOrWhiteSpace(k)) keys.Add(k);
+                bool Allocated(string? guardId) => !string.IsNullOrWhiteSpace(guardId) && keys.Contains(guardId.Trim());
+                var todayIds = await _db.Attendance.AsNoTracking()
+                    .Where(a => a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value) && a.Timestamp >= today)
+                    .Select(a => a.GuardId).ToListAsync();
+                todayCheckIns = todayIds.Count(Allocated);
+                checkIns = checkIns.Where(a => Allocated(a.GuardId)).Take(8).ToList();
+            }
+            var vm = new PropertyPortalVm
+            {
+                Property = p,
+                CanManage = manage,
+                Properties = properties,
+                TodayCheckIns = todayCheckIns,
+                HighPriority = propertyIds.Count == 0 ? 0 : await _db.DigitalOB.CountAsync(o => propertyIds.Contains(o.PropertyId) && (o.Priority == "High" || o.Priority == "Critical")),
+                OpenComplaints = propertyIds.Count == 0 ? 0 : await _db.ClientComplaints.CountAsync(c => c.PropertyId != null && propertyIds.Contains(c.PropertyId.Value) && c.Status == "Open"),
+                Incidents = propertyIds.Count == 0 ? new() : await ObPropertyLocation.WithPlace(_db.DigitalOB.AsNoTracking())
+                    .Where(d => propertyIds.Contains(d.PropertyId)).OrderByDescending(d => d.Timestamp).Take(8).ToListAsync(),
+                CheckIns = checkIns,
+                Admins = await _db.Users.AsNoTracking()
+                    .Where(u => adminIds.Contains(u.Id) && u.OrganizationId == orgId)
+                    .OrderBy(u => u.Username).ToListAsync(),
+                AvailableAdmins = manage
+                    ? await _db.Users.AsNoTracking()
+                        .Where(u => u.OrganizationId == orgId && OpsAccess.PropertyAssignableRoles.Contains(u.Role) && !adminIds.Contains(u.Id))
+                        .OrderBy(u => u.Username).ThenBy(u => u.Email).ToListAsync()
+                    : new()
+            };
+            if (manage)
+            {
+                await FillPropertyDashboardAsync(vm, id, orgId);
+                await FillPropertyGuardsAsync(vm, id, orgId);
+            }
+            ViewData["PropertyPortal"] = true;
+            ViewData["PropertyName"] = p.Name;
+            ViewData["PropertyId"] = p.Id;
+            ViewData["PropertyUrl"] = "/Ops/Properties/" + p.Id;
+            ViewData["Title"] = p.Name;
+            ViewBag.CanDownloadPhotos = PhotoRetention.CanManagePhotos(User);
+            return View("Portal", vm);
+        }
+
+        /// <summary>
+        /// Overall figures for this one property. Counts stay on the property id already checked against the caller's organisation.
+        /// </summary>
+        private async Task FillPropertyDashboardAsync(PropertyPortalVm vm, int propertyId, int orgId)
+        {
+            var today = KenyaTime.Today();
+            var eatStart = OpsSupport.TodayUtcStartEat();
+            var eatEnd = OpsSupport.TodayUtcEndEat();
+
+            var openAtt = await _db.Attendance.AsNoTracking()
+                .Where(a => a.PropertyId == propertyId && a.CheckOutTimestamp == null)
+                .OrderByDescending(a => a.Timestamp)
+                .ToListAsync();
+            var guards = orgId > 0
+                ? await _db.Users.AsNoTracking().Where(u => u.OrganizationId == orgId && u.Role == "Guard").ToListAsync()
+                : new List<User>();
+            var openRounds = await _db.PatrolRounds.AsNoTracking()
+                .Where(r => r.PropertyId == propertyId && r.Status == PatrolService.InProgress)
+                .OrderByDescending(r => r.StartedAt)
+                .ToListAsync();
+
+            vm.GuardsOnDuty = openAtt.Count;
+            vm.ScheduledShiftsToday = await _db.ShiftAssignments.CountAsync(a => a.PropertyId == propertyId && a.Date == today);
+            vm.OpenIncidents = await _db.DigitalOB.CountAsync(o => o.PropertyId == propertyId && o.EntryType == "Incident" && o.Status != "Resolved");
+            vm.MissedPatrolsToday = await _db.PatrolRounds.CountAsync(r =>
+                r.PropertyId == propertyId && r.Status == PatrolService.Missed
+                && ((r.ScheduledFor >= eatStart && r.ScheduledFor < eatEnd) || (r.FinishedAt >= eatStart && r.FinishedAt < eatEnd)));
+
+            vm.OnDuty = openAtt.Select(a =>
+            {
+                var user = guards.FirstOrDefault(g => OpsSupport.MatchesGuard(OpsSupport.GuardKeys(g), a.GuardId));
+                var keys = (user != null ? OpsSupport.GuardKeys(user) : new[] { a.GuardId }).ToList();
+                var round = openRounds.FirstOrDefault(r => OpsSupport.MatchesGuard(keys, r.GuardId));
+                var parts = new List<string>();
+                if (round != null && !string.IsNullOrWhiteSpace(round.RouteName))
+                    parts.Add("Patrol: " + round.RouteName.Trim());
+                if (!string.IsNullOrWhiteSpace(a.Shift))
+                    parts.Add("Shift: " + a.Shift.Trim());
+                var name = user != null
+                    ? GuardIdentity.CanonicalId(user)
+                    : (string.IsNullOrWhiteSpace(a.GuardId) ? "Guard" : a.GuardId.Trim());
+                return new PropertyOnDutyRow
+                {
+                    Name = name,
+                    Initials = Initials(name),
+                    CheckInUtc = a.Timestamp,
+                    Assignment = parts.Count == 0 ? null : string.Join(" · ", parts)
+                };
+            }).ToList();
+        }
+
+        private static string Initials(string name)
+        {
+            var parts = name.Split(new[] { ' ', '.', '_', '-' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length == 0) return "?";
+            if (parts.Length == 1)
+            {
+                var one = parts[0];
+                return (one.Length >= 2 ? one[..2] : one).ToUpperInvariant();
+            }
+            return string.Concat(char.ToUpperInvariant(parts[0][0]), char.ToUpperInvariant(parts[^1][0]));
+        }
+
+        /// <summary>Property admin (assigned properties) and operations admin (their organisation) set how long photos are kept.</summary>
+        [HttpPost("Properties/{id:int}/PhotoDays")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SavePhotoDays(int id, int photoRetentionDays)
+        {
+            var p = await PhotoRetention.AuthorizedPropertyAsync(_db, User, id);
+            if (p == null) return Forbid();
+            if (photoRetentionDays < PhotoRetention.MinDays || photoRetentionDays > PhotoRetention.MaxDays)
+            {
+                TempData["Error"] = "Keep photos for between 1 and 90 days.";
+                return RedirectToAction(nameof(Detail), new { id });
+            }
+            p.PhotoRetentionDays = photoRetentionDays;
+            await OpsSupport.LogAuditAsync(_db, Actor, "Property", "Photo retention updated", $"{p.Name} (ID {p.Id}): keep photos for {photoRetentionDays} days.");
+            await _db.SaveChangesAsync();
+            TempData["Success"] = $"Photos for {p.Name} are kept for {photoRetentionDays} days.";
+            return RedirectToAction(nameof(Detail), new { id });
+        }
+
+        /// <summary>Builds a zip of check-in, incident, and resolution photos still on disk. The zip is not stored.</summary>
+        [HttpPost("Properties/{id:int}/Photos")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DownloadPhotos(int id, string? from, string? to)
+        {
+            var p = await PhotoRetention.AuthorizedPropertyAsync(_db, User, id);
+            if (p == null) return Forbid();
+            if (!PhotoRetention.TryRange(from, to, out var fromUtc, out var toUtc, out var error))
+            {
+                TempData["Error"] = error;
+                return RedirectToAction(nameof(Detail), new { id });
+            }
+            var zip = await PhotoRetention.BuildZipAsync(_db, _uploads, p, fromUtc, toUtc);
+            if (zip.Count == 0)
+            {
+                TempData["Error"] = "No photos are still on file for that date range.";
+                return RedirectToAction(nameof(Detail), new { id });
+            }
+            Response.Headers.CacheControl = "no-store";
+            return File(zip.Bytes, "application/zip", zip.FileName);
+        }
+
+        private async Task<IActionResult> AssignedPropertiesAsync()
+        {
+            var ids = await _db.PropertyAdmins.AsNoTracking().Where(a => a.UserId == UserId).Select(a => a.PropertyId).ToListAsync();
+            var props = await _db.Properties.AsNoTracking().Where(p => ids.Contains(p.Id) && p.OrganizationId == OrgId).OrderBy(p => p.Name).ToListAsync();
+            if (props.Count == 1)
+                return RedirectToAction(nameof(Detail), new { id = props[0].Id });
+            ViewData["PropertyPortal"] = true;
+            ViewData["PropertyName"] = OpsAccess.OrgName(User);
+            ViewData["PropertyUrl"] = "/Ops/Properties";
+            ViewData["Title"] = "Properties";
+            return View("Mine", props);
         }
 
         // ---- property admins -----------------------------------------------------------
@@ -364,9 +699,10 @@ namespace Security_firm_project.Controllers
         {
             var p = await LoadPropertyAsync(id);
             if (p == null) return NotFound();
-            if (!await IsOrgUserInRoleAsync(userId, OpsAccess.PropertyAdmin))
+            var admin = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.OrganizationId == OrgId);
+            if (admin == null || !OpsAccess.CanAssignProperty(admin.Role))
             {
-                TempData["Error"] = "Choose a Property Admin user from your organisation.";
+                TempData["Error"] = "Choose an existing admin from your organisation.";
                 return RedirectToAction(nameof(Detail), new { id });
             }
             if (!await _db.PropertyAdmins.AnyAsync(a => a.PropertyId == id && a.UserId == userId))
@@ -377,6 +713,72 @@ namespace Security_firm_project.Controllers
             }
             TempData["Success"] = "Property admin assigned.";
             return RedirectToAction(nameof(Detail), new { id });
+        }
+
+        /// <summary>Home-property guards (with on/off duty) and the guards that can be added, for the Guards section.</summary>
+        private async Task FillPropertyGuardsAsync(PropertyPortalVm vm, int propertyId, int orgId)
+        {
+            var guards = await _db.Users.AsNoTracking()
+                .Where(u => u.Role == "Guard" && u.OrganizationId == orgId)
+                .OrderBy(u => u.Username).ToListAsync();
+            var open = await _db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null).ToListAsync();
+            foreach (var g in guards.Where(g => g.AssignedPropertyId == propertyId))
+            {
+                var keys = OpsSupport.GuardKeys(g).ToList();
+                vm.HomeGuards.Add(new OpsPropertyGuardRow { User = g, OnDuty = open.Any(a => OpsSupport.MatchesGuard(keys, a.GuardId)) });
+            }
+            vm.GuardCandidates = guards.Where(g => g.AssignedPropertyId != propertyId).ToList();
+        }
+
+        /// <summary>Allocate guards to this property. Guards already at another property are only moved when the admin confirmed the warning.</summary>
+        [Authorize(Roles = "OpsAdmin")]
+        [HttpPost("Properties/{id:int}/Guards/Add")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AddGuards(int id, int[]? guardUserIds, bool confirmMove = false)
+        {
+            var p = await LoadPropertyAsync(id);
+            if (p == null || p.OrganizationId != OrgId) return NotFound();
+            IActionResult Back() => Redirect("/Ops/Properties/" + id + "#guards");
+            var wanted = (guardUserIds ?? Array.Empty<int>()).Distinct().ToList();
+            if (wanted.Count == 0) { TempData["Error"] = "Choose at least one guard."; return Back(); }
+            var guards = await _db.Users.Where(u => u.Role == "Guard" && u.OrganizationId == p.OrganizationId && wanted.Contains(u.Id)).ToListAsync();
+            var moving = guards.Where(g => g.AssignedPropertyId != null && g.AssignedPropertyId != id).ToList();
+            if (moving.Count > 0 && !confirmMove)
+            {
+                TempData["Error"] = "Nothing changed: " + string.Join(", ", moving.Select(g => g.Username ?? g.Email)) + " already belong to another property. Confirm the move to continue.";
+                return Back();
+            }
+            int added = 0, moved = 0;
+            foreach (var g in guards)
+            {
+                var wasElsewhere = g.AssignedPropertyId != null && g.AssignedPropertyId != id;
+                if (PropertyAllocation.Apply(_db, g, p, Actor)) { added++; if (wasElsewhere) moved++; }
+            }
+            if (added > 0) await _db.SaveChangesAsync();
+            var skipped = wanted.Count - guards.Count;
+            TempData["Success"] = $"{added} guard(s) added to {p.Name}" + (moved > 0 ? $" ({moved} moved from another property)" : "") + "."
+                + (guards.Count - added > 0 ? $" {guards.Count - added} already there." : "")
+                + (skipped > 0 ? $" {skipped} not found in your organisation." : "");
+            return Back();
+        }
+
+        /// <summary>Unallocate one guard from this property (home link only; roster rows are not changed).</summary>
+        [Authorize(Roles = "OpsAdmin")]
+        [HttpPost("Properties/{id:int}/Guards/{userId:int}/Remove")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RemoveGuard(int id, int userId)
+        {
+            var p = await LoadPropertyAsync(id);
+            if (p == null || p.OrganizationId != OrgId) return NotFound();
+            var g = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.Role == "Guard" && u.OrganizationId == p.OrganizationId);
+            if (g == null || g.AssignedPropertyId != id) TempData["Error"] = "That guard is not allocated to this property.";
+            else
+            {
+                PropertyAllocation.Apply(_db, g, null, Actor);
+                await _db.SaveChangesAsync();
+                TempData["Success"] = (g.Username ?? g.Email) + " removed from " + p.Name + ". Roster entries are not changed.";
+            }
+            return Redirect("/Ops/Properties/" + id + "#guards");
         }
 
         [HttpPost("Properties/{id:int}/Admins/Remove")]
@@ -393,67 +795,6 @@ namespace Security_firm_project.Controllers
                 await OpsSupport.LogAuditAsync(_db, Actor, "Property", "Property Admin Removed", $"User {userId} removed from property {p.Name} (ID {id})");
             }
             TempData["Success"] = "Property admin removed.";
-            return RedirectToAction(nameof(Detail), new { id });
-        }
-
-        // ---- create site under a property ----------------------------------------------
-
-        private async Task FillSiteFormAsync(Property p)
-        {
-            var orgId = OrgId;
-            ViewBag.Property = p;
-            ViewBag.Zones = await _db.Zones.Include(z => z.Region).Where(z => z.OrganizationId == orgId).OrderBy(z => z.Name).ToListAsync();
-            ViewBag.Supervisors = await OrgUsersInRoleAsync("Supervisor");
-        }
-
-        [HttpGet("Properties/{id:int}/Sites/Create")]
-        public async Task<IActionResult> CreateSite(int id)
-        {
-            var p = await LoadPropertyAsync(id);
-            if (p == null) return NotFound();
-            await FillSiteFormAsync(p);
-            return View(new OpsPropertySiteInput { Address = p.Address });
-        }
-
-        [HttpPost("Properties/{id:int}/Sites/Create")]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CreateSite(int id, OpsPropertySiteInput input)
-        {
-            var p = await LoadPropertyAsync(id);
-            if (p == null) return NotFound();
-            if (Math.Abs(input.Latitude) < 0.000001 && Math.Abs(input.Longitude) < 0.000001)
-                ModelState.AddModelError(nameof(input.Latitude), "Set the site's map location (latitude/longitude cannot both be 0).");
-            int? zid = input.ZoneId is > 0 ? input.ZoneId : null;
-            if (zid is int z && !_db.IsInCurrentTenant(await _db.Zones.FirstOrDefaultAsync(x => x.Id == z)))
-                ModelState.AddModelError(nameof(input.ZoneId), "Zone not found.");
-            int? sid = input.SupervisorUserId is > 0 ? input.SupervisorUserId : null;
-            if (sid is int su && !await IsOrgUserInRoleAsync(su, "Supervisor"))
-                ModelState.AddModelError(nameof(input.SupervisorUserId), "Supervisor must be a supervisor in your organisation.");
-            if (!ModelState.IsValid)
-            {
-                await FillSiteFormAsync(p);
-                return View(input);
-            }
-            var site = new Site
-            {
-                Name = input.Name.Trim(),
-                Address = input.Address?.Trim() ?? string.Empty,
-                Latitude = input.Latitude,
-                Longitude = input.Longitude,
-                GeofenceRadiusMeters = input.GeofenceRadiusMeters,
-                GeofenceBufferMeters = input.GeofenceBufferMeters,
-                ZoneId = zid,
-                SupervisorUserId = sid,
-                DayGuardsRequired = GuardCoverage.Clamp(input.DayGuardsRequired),
-                NightGuardsRequired = GuardCoverage.Clamp(input.NightGuardsRequired),
-                ClientUserId = p.ClientUserId ?? 0,
-                OrganizationId = OrgId,
-                PropertyId = p.Id
-            };
-            _db.Site.Add(site);
-            await _db.SaveChangesAsync();
-            await OpsSupport.LogAuditAsync(_db, Actor, "Site", "Site Created", $"New site {site.Name} (ID {site.Id}) under property {p.Name} (ID {p.Id})");
-            TempData["Success"] = $"Site '{site.Name}' added to {p.Name}.";
             return RedirectToAction(nameof(Detail), new { id });
         }
 

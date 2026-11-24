@@ -1,0 +1,11 @@
+@model Security_firm_project.Services.ObPropertyLocation.PlaceView
+@{
+    var place = Security_firm_project.Services.ObPropertyLocation.Describe(Model?.Property);
+}
+<div class="ob-place">
+    <div>@place.Name</div>
+    @if (!string.IsNullOrEmpty(place.ReportingFrom))
+    {
+        <div class="small text-muted" style="font-size:.75rem;line-height:1.35;">@place.ReportingFrom</div>
+    }
+</div>

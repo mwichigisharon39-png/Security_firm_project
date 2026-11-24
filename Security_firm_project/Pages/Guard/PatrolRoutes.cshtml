@@ -1,0 +1,57 @@
+@page
+@model Security_firm_project.Pages.Guard.PatrolRoutesModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "My Patrol Routes";
+    var open = Model.Data.OpenRound;
+}
+<div class="role-header mb-3" style="background:linear-gradient(135deg,#1a2e1a,#1f3d1f);border-radius:14px;padding:1.25rem 1.75rem;">
+    <h2 class="h4 mb-0" style="color:#86efac;"><i class="bi bi-signpost-split me-2"></i>My Patrol Routes</h2>
+    <p class="small text-secondary mb-0 mt-1">The patrol routes allocated to you, plus routes at your property that any guard on duty may run.</p>
+</div>
+@if (Model.Data.Me == null)
+{
+    <div class="alert alert-warning">Your guard account could not be found. Please sign in again.</div>
+}
+else if (Model.Data.Routes.Count == 0)
+{
+    <div class="alert alert-secondary">No patrol route is available to you yet. Your property admin or supervisor allocates routes to guards.</div>
+}
+else
+{
+    foreach (var route in Model.Data.Routes)
+    {
+        var pts = GuardPatrolData.Points(route);
+        var live = open != null && open.PatrolRouteId == route.Id;
+        <div class="card mb-3"><div class="card-body">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <b class="fs-6">@route.Name</b>
+                @if (live) { <span class="badge bg-info text-dark">Patrol in progress</span> }
+                <span class="ms-auto small text-secondary">@route.Property?.Name</span>
+            </div>
+            <div class="small mt-1"><i class="bi bi-clock me-1"></i>@PatrolService.ScheduleLabel(route)</div>
+            @if (Model.Data.Unallocated.GetValueOrDefault(route.Id))
+            {
+                <div class="small text-secondary"><i class="bi bi-people me-1"></i>Open route: any guard on duty at this property can run it.</div>
+            }
+            else if (Model.Data.Colleagues.GetValueOrDefault(route.Id)?.Count > 0)
+            {
+                <div class="small text-secondary"><i class="bi bi-people me-1"></i>Shared with @string.Join(", ", Model.Data.Colleagues[route.Id]). The first guard to start a round covers it.</div>
+            }
+            <div class="small mt-2 text-secondary">Checkpoints (@pts.Count):</div>
+            @if (pts.Count == 0)
+            {
+                <div class="small text-secondary">None added to this route yet, so it cannot be started.</div>
+            }
+            else
+            {
+                <div class="small">@string.Join("  ›  ", pts.Select(p => p.Name))</div>
+            }
+            <div class="mt-2">
+                <a class="btn btn-sm btn-outline-primary" href="/Guard/PatrolCheckpoints">Checkpoints</a>
+                <a class="btn btn-sm btn-outline-secondary" href="/Guard/PatrolSchedule">Schedule</a>
+                <a class="btn btn-sm btn-primary" href="/Patrol/Run">@(live ? "Continue patrol" : "Patrol")</a>
+            </div>
+        </div></div>
+    }
+}

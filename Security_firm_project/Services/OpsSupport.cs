@@ -9,17 +9,18 @@ namespace Security_firm_project.Services
     {
         public const int FeedTake = 25;
 
-        public sealed class SiteLiveRow
+        public sealed class PropertyLiveRow
         {
-            public int SiteId { get; set; }
-            public string SiteName { get; set; } = "";
+            public int PropertyId { get; set; }
+            public string PropertyName { get; set; } = "";
             public string Address { get; set; } = "";
             public int? RegionId { get; set; }
             public string RegionName { get; set; } = "Unassigned";
             public int? ZoneId { get; set; }
             public string ZoneName { get; set; } = "Unassigned";
-            public string? PropertyName { get; set; }
             public int Required { get; set; }
+            /// <summary>The property's own current shift (e.g. Morning, Night) that Required and Rostered refer to.</summary>
+            public string ShiftName { get; set; } = "";
             public int OnDuty { get; set; }
             public int Rostered { get; set; }
             public List<string> GuardsOnShift { get; set; } = new();
@@ -43,8 +44,8 @@ namespace Security_firm_project.Services
             !string.IsNullOrWhiteSpace(name) &&
             name.Contains("night", StringComparison.OrdinalIgnoreCase);
 
-        public static int RequiredFor(Site site, string? shiftName) =>
-            IsNightShift(shiftName) ? site.NightGuardsRequired : site.DayGuardsRequired;
+        public static int RequiredFor(Property property, string? shiftName) =>
+            IsNightShift(shiftName) ? property.NightGuardsRequired : property.DayGuardsRequired;
 
         public static IEnumerable<string> GuardKeys(User g)
         {
@@ -57,57 +58,71 @@ namespace Security_firm_project.Services
             !string.IsNullOrWhiteSpace(guardId) &&
             keys.Any(k => string.Equals(k, guardId.Trim(), StringComparison.OrdinalIgnoreCase));
 
-        public static async Task<List<Site>> OrgSitesAsync(Security_firm_projectContext db, int orgId) =>
-            await db.Site.AsNoTracking()
+        public static async Task<List<Property>> OrgPropertiesAsync(Security_firm_projectContext db, int orgId) =>
+            await db.Properties.AsNoTracking()
                 .Include(s => s.Zone)!.ThenInclude(z => z!.Region)
-                .Include(s => s.Property)
+                
                 .Where(s => s.OrganizationId == orgId)
                 .OrderBy(s => s.Name)
                 .ToListAsync();
 
-        public static async Task<List<SiteLiveRow>> LiveBoardAsync(
+        public static async Task<List<PropertyLiveRow>> LiveBoardAsync(
             Security_firm_projectContext db, int orgId, string shiftName, DateTime eatToday,
             int? regionId = null, int? zoneId = null)
         {
-            var sites = await OrgSitesAsync(db, orgId);
+            var properties = await OrgPropertiesAsync(db, orgId);
             if (regionId == 0)
-                sites = sites.Where(s => s.ZoneId == null || s.Zone?.RegionId == null).ToList();
+                properties = properties.Where(s => s.ZoneId == null || s.Zone?.RegionId == null).ToList();
             else if (regionId is int rid)
-                sites = sites.Where(s => s.Zone?.RegionId == rid).ToList();
+                properties = properties.Where(s => s.Zone?.RegionId == rid).ToList();
             if (zoneId == 0)
-                sites = sites.Where(s => s.ZoneId == null).ToList();
+                properties = properties.Where(s => s.ZoneId == null).ToList();
             else if (zoneId is int zid)
-                sites = sites.Where(s => s.ZoneId == zid).ToList();
+                properties = properties.Where(s => s.ZoneId == zid).ToList();
 
-            var siteIds = sites.Select(s => s.Id).ToList();
+            var propertyIds = properties.Select(s => s.Id).ToList();
             var openAtt = await db.Attendance.AsNoTracking()
-                .Where(a => a.CheckOutTimestamp == null && a.SiteId != null && siteIds.Contains(a.SiteId.Value))
+                .Where(a => a.CheckOutTimestamp == null && a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value))
                 .ToListAsync();
+
+            // Each property has its own shifts (Morning/Noon/Night, Day/Night...): resolve the current one per property, then read its
+            // required headcount from the Guard allocation requirements (shift + day type), falling back to the property's Day/Night counts.
+            var shiftByProp = new Dictionary<int, string>();
+            foreach (var s in properties)
+            {
+                try
+                {
+                    var cs = await ShiftResolver.ResolveForOrgAsync(db, orgId, null, s.Id);
+                    shiftByProp[s.Id] = string.IsNullOrWhiteSpace(cs.Name) ? shiftName : cs.Name;
+                }
+                catch { shiftByProp[s.Id] = shiftName; }
+            }
+            var requiredNow = await GuardAllocationService.RequiredNowAsync(db, properties, shiftByProp, eatToday);
 
             var roster = await db.ShiftAssignments.AsNoTracking()
                 .Include(a => a.GuardUser)
                 .Where(a => a.OrganizationId == orgId && a.Date == eatToday
-                    && a.ShiftName.ToLower() == shiftName.ToLower()
-                    && siteIds.Contains(a.SiteId))
+                    && propertyIds.Contains(a.PropertyId))
                 .ToListAsync();
 
             var openInc = await db.DigitalOB.AsNoTracking()
-                .Where(o => o.Status != "Resolved" && siteIds.Contains(o.SiteId))
-                .GroupBy(o => o.SiteId)
-                .Select(g => new { SiteId = g.Key, Count = g.Count() })
-                .ToDictionaryAsync(x => x.SiteId, x => x.Count);
+                .Where(o => o.Status != "Resolved" && propertyIds.Contains(o.PropertyId))
+                .GroupBy(o => o.PropertyId)
+                .Select(g => new { PropertyId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.PropertyId, x => x.Count);
 
             var lastScans = await db.PatrolScans.AsNoTracking()
-                .Where(s => s.PatrolRound != null && siteIds.Contains(s.PatrolRound.SiteId))
-                .GroupBy(s => s.PatrolRound!.SiteId)
-                .Select(g => new { SiteId = g.Key, At = g.Max(x => x.ScannedAt) })
-                .ToDictionaryAsync(x => x.SiteId, x => x.At);
+                .Where(s => s.PatrolRound != null && propertyIds.Contains(s.PatrolRound.PropertyId))
+                .GroupBy(s => s.PatrolRound!.PropertyId)
+                .Select(g => new { PropertyId = g.Key, At = g.Max(x => x.ScannedAt) })
+                .ToDictionaryAsync(x => x.PropertyId, x => x.At);
 
-            var rows = new List<SiteLiveRow>();
-            foreach (var s in sites)
+            var rows = new List<PropertyLiveRow>();
+            foreach (var s in properties)
             {
-                var attHere = openAtt.Where(a => a.SiteId == s.Id).ToList();
-                var rosHere = roster.Where(a => a.SiteId == s.Id && a.GuardUser != null).Select(a => a.GuardUser!).ToList();
+                var attHere = openAtt.Where(a => a.PropertyId == s.Id).ToList();
+                var myShift = shiftByProp.TryGetValue(s.Id, out var msn) ? msn : shiftName;
+                var rosHere = roster.Where(a => a.PropertyId == s.Id && a.GuardUser != null && string.Equals(a.ShiftName, myShift, StringComparison.OrdinalIgnoreCase)).Select(a => a.GuardUser!).ToList();
                 var names = new List<string>();
                 foreach (var a in attHere)
                 {
@@ -122,17 +137,17 @@ namespace Security_firm_project.Services
                         names.Add(label);
                 }
 
-                rows.Add(new SiteLiveRow
+                rows.Add(new PropertyLiveRow
                 {
-                    SiteId = s.Id,
-                    SiteName = s.Name,
+                    PropertyId = s.Id,
+                    PropertyName = s.Name,
                     Address = s.Address ?? "",
                     RegionId = s.Zone?.RegionId,
                     RegionName = s.Zone?.Region?.Name ?? "Unassigned",
                     ZoneId = s.ZoneId,
                     ZoneName = s.Zone?.Name ?? "Unassigned",
-                    PropertyName = s.Property?.Name,
-                    Required = RequiredFor(s, shiftName),
+                    Required = requiredNow.TryGetValue(s.Id, out var rq) ? rq : RequiredFor(s, myShift),
+                    ShiftName = myShift,
                     OnDuty = attHere.Select(a => a.GuardId).Where(x => !string.IsNullOrWhiteSpace(x))
                         .Distinct(StringComparer.OrdinalIgnoreCase).Count(),
                     Rostered = rosHere.Select(g => g.Id).Distinct().Count(),
@@ -163,7 +178,7 @@ namespace Security_firm_project.Services
             }
 
             var problem = PatrolService.ProblemStatuses;
-            var rounds = await db.PatrolRounds.AsNoTracking().Include(r => r.Site)
+            var rounds = await db.PatrolRounds.AsNoTracking().Include(r => r.Property)
                 .Where(r => r.OrganizationId == orgId && problem.Contains(r.Status)
                     && ((r.StartedAt ?? r.ScheduledFor ?? r.FinishedAt) >= todayUtcFrom
                         && (r.StartedAt ?? r.ScheduledFor ?? r.FinishedAt) < todayUtcTo))
@@ -177,14 +192,14 @@ namespace Security_firm_project.Services
                 {
                     AtUtc = at,
                     Kind = "Patrol" + r.Status,
-                    Message = $"{r.Status} patrol at {r.Site?.Name ?? "site"} ({r.RouteName ?? "round"})" +
+                    Message = $"{r.Status} patrol at {r.Property?.Name ?? "property"} ({r.RouteName ?? "round"})" +
                               (string.IsNullOrWhiteSpace(r.GuardId) ? "" : $" — {r.GuardId}"),
                     Href = "/Ops/Patrols"
                 });
             }
 
-            var critical = await db.DigitalOB.AsNoTracking().Include(o => o.Site)
-                .Where(o => o.Priority == "Critical" && o.Status != "Resolved" && o.Site != null && o.Site.OrganizationId == orgId)
+            var critical = await db.DigitalOB.AsNoTracking().Include(o => o.Property)
+                .Where(o => o.Priority == "Critical" && o.Status != "Resolved" && o.Property != null && o.Property.OrganizationId == orgId)
                 .OrderByDescending(o => o.Timestamp)
                 .Take(10)
                 .ToListAsync();
@@ -194,7 +209,7 @@ namespace Security_firm_project.Services
                 {
                     AtUtc = o.Timestamp,
                     Kind = "CriticalIncident",
-                    Message = $"Critical {o.IncidentType} at {o.Site?.Name} (#{o.Id})",
+                    Message = $"Critical {o.IncidentType} at {o.Property?.Name} (#{o.Id})",
                     Href = "/Ops/Incidents/" + o.Id
                 });
             }
@@ -218,17 +233,9 @@ namespace Security_firm_project.Services
             return "/Ops/Home";
         }
 
-        public static async Task LogAuditAsync(Security_firm_projectContext db, string actor, string category, string action, string detail, string status = "Success")
+        public static async Task LogAuditAsync(Security_firm_projectContext db, string actor, string category, string action, string detail, string status = "Success", int? organizationId = null, int? propertyId = null)
         {
-            db.AuditLogs.Add(new AuditLog
-            {
-                Actor = EmergencyExitService.Trunc(actor, 256),
-                Category = category,
-                Action = action,
-                Detail = detail,
-                Status = status,
-                Timestamp = DateTime.UtcNow
-            });
+            AuditTrail.Add(db, category, action, actor, detail, status, organizationId, propertyId);
             await db.SaveChangesAsync();
         }
 

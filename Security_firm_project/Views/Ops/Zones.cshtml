@@ -6,7 +6,7 @@
 }
 <p class="mb-1"><a href="/Ops/Settings" class="ops-muted">&larr; Settings</a></p>
 <h1>Zones</h1>
-<p class="ops-sub">A zone belongs to one region and can contain many sites.</p>
+<p class="ops-sub">A zone belongs to one region and can contain many properties.</p>
 
 <div class="ops-card">
     <h2>Add zone</h2>
@@ -33,7 +33,7 @@
 
 <div class="ops-card">
     <table class="ops-table">
-        <thead><tr><th>Name</th><th>Sites</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Properties</th><th></th></tr></thead>
         <tbody>
         @foreach (var z in Model)
         {
@@ -52,9 +52,9 @@
                         <button type="submit" class="ops-btn-ghost" style="padding:4px 10px;font-size:.8rem;">Save</button>
                     </form>
                 </td>
-                <td>@(z.Sites?.Count ?? 0)</td>
+                <td>@(z.Properties?.Count ?? 0)</td>
                 <td>
-                    <form method="post" action="/Ops/Settings/Zones/Delete" onsubmit="return confirm('Delete this zone? Sites will become unassigned.');">
+                    <form method="post" action="/Ops/Settings/Zones/Delete" onsubmit="return confirm('Delete this zone? Properties will become unassigned.');">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="zoneId" value="@z.Id" />
                         <button type="submit" class="ops-btn-ghost" style="padding:4px 10px;font-size:.8rem;">Delete</button>

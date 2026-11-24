@@ -10,7 +10,7 @@
         <h4 class="mb-0"><i class="bi bi-person-badge me-1"></i>@Model.GuardName - messages &amp; warnings</h4>
         @if (Model.Guard != null) { <a class="btn btn-sm btn-primary" href="/Messages?To=@Model.Guard.Id@(Model.IsSupervisor ? "&tab=supervisors" : "")"><i class="bi bi-send me-1"></i>New message</a> }
     </div>
-    @if (Model.Guard?.AssignedSite != null) { <div class="text-muted small">Assigned site: @Model.Guard.AssignedSite</div> }
+    @if (Model.Guard != null && Security_firm_project.Services.PropertyAllocation.HomeName(Model.Guard) is string hp3) { <div class="text-muted small">Assigned property: @hp3</div> }
 
     <div class="row g-2 my-3">
         @foreach (var t in GuardMessaging.Types)

@@ -11,14 +11,14 @@
         else
         {
     <table class="table table-sm mb-0">
-        <thead><tr><th>OB #</th><th>Priority</th><th>Site</th><th>Description</th><th>Media</th><th>Status</th><th>Logged</th></tr></thead>
+        <thead><tr><th>OB #</th><th>Priority</th><th>Property</th><th>Description</th><th>Media</th><th>Status</th><th>Logged</th></tr></thead>
         <tbody>
         @foreach (var e in __sec.Items)
         {
             <tr data-ob-id="@e.Id">
                 <td>@e.Id</td>
                 <td><span class="badge @(e.Priority is "High" or "Critical" ? "bg-danger" : e.Priority == "Medium" ? "bg-warning text-dark" : "bg-secondary")">@e.Priority</span></td>
-                <td>@e.Site?.Name</td>
+                <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(e.Property)" /></td>
                 <td>@e.Description@if (!string.IsNullOrEmpty(e.HandlingInstructions)) { <div class="small text-muted"><b>How to handle:</b> @e.HandlingInstructions</div> }</td>
                 <td>
                     @if (!string.IsNullOrEmpty(e.PhotoPath))
@@ -27,13 +27,17 @@
                             <img src="/@e.PhotoPath" alt="photo" style="width:30px;height:30px;object-fit:cover;border-radius:4px;border:1px solid #444;" />
                         </a>
                     }
+                    else if (e.PhotoRemoved)
+                    {
+                        <span class="text-muted small">Photo removed after the retention period.</span>
+                    }
                     @if (!string.IsNullOrEmpty(e.VoiceNotePath))
                     {
                         <a href="/@e.VoiceNotePath" target="_blank" class="btn btn-sm btn-outline-info py-0 px-1 ms-1" title="Listen to voice note">
                             <i class="bi bi-volume-up"></i>
                         </a>
                     }
-                    @if (string.IsNullOrEmpty(e.PhotoPath) && string.IsNullOrEmpty(e.VoiceNotePath))
+                    @if (string.IsNullOrEmpty(e.PhotoPath) && !e.PhotoRemoved && string.IsNullOrEmpty(e.VoiceNotePath))
                     {
                         <span class="text-muted small">—</span>
                     }

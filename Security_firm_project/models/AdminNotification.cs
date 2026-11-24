@@ -9,7 +9,7 @@ namespace Security_firm_project.Models
 
         public int OrganizationId { get; set; }
 
-        /// <summary>ClientAdded, SiteCreated or SiteChangeRequested.</summary>
+        /// <summary>ClientAdded, PropertyCreated or PropertyChangeRequested.</summary>
         [Required, StringLength(40)]
         public string Type { get; set; } = string.Empty;
 

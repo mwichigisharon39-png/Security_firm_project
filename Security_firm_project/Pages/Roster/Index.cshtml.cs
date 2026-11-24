@@ -24,7 +24,7 @@ namespace Security_firm_project.Pages.Roster
 
         public List<Region> Regions { get; set; } = new();
         public List<Zone> Zones { get; set; } = new();
-        public List<Site> Sites { get; set; } = new();
+        public List<Property> Properties { get; set; } = new();
         public List<ShiftRoster.SlotInfo> Slots { get; set; } = new();
         public List<ShiftRoster.GuardStatus> Candidates { get; set; } = new();
         public List<ShiftAssignment> Rows { get; set; } = new();
@@ -32,7 +32,7 @@ namespace Security_firm_project.Pages.Roster
 
         [BindProperty(SupportsGet = true)] public int? RegionId { get; set; }
         [BindProperty(SupportsGet = true)] public int? ZoneId { get; set; }
-        [BindProperty(SupportsGet = true)] public int? SiteId { get; set; }
+        [BindProperty(SupportsGet = true)] public int? PropertyId { get; set; }
         [BindProperty(SupportsGet = true)] public string? ShiftName { get; set; }
         [BindProperty(SupportsGet = true)] public DateTime? Date { get; set; }
 
@@ -44,28 +44,28 @@ namespace Security_firm_project.Pages.Roster
             await LoadAsync();
         }
 
-        public async Task<IActionResult> OnPostAssignAsync(int siteId, string shiftName, DateTime date, int[]? guardUserIds, bool asCover, string? notes)
+        public async Task<IActionResult> OnPostAssignAsync(int propertyId, string shiftName, DateTime date, int[]? guardUserIds, bool asCover, string? notes)
         {
-            var (ok, msg, _) = await ShiftRoster.AssignAsync(_db, User, _config, siteId, date, shiftName,
+            var (ok, msg, _) = await ShiftRoster.AssignAsync(_db, User, _config, propertyId, date, shiftName,
                 guardUserIds ?? Array.Empty<int>(), asCover, notes);
             IsSuccess = ok;
             StatusMessage = msg;
-            return RedirectToPage(new { siteId, shiftName, date = date.ToString("yyyy-MM-dd") });
+            return RedirectToPage(new { propertyId, shiftName, date = date.ToString("yyyy-MM-dd") });
         }
 
-        public async Task<IActionResult> OnPostRemoveAsync(int id, int? siteId, string? shiftName, DateTime? date)
+        public async Task<IActionResult> OnPostRemoveAsync(int id, int? propertyId, string? shiftName, DateTime? date)
         {
             var (ok, msg) = await ShiftRoster.RemoveAsync(_db, User, id);
             IsSuccess = ok;
             StatusMessage = msg;
-            return RedirectToPage(new { siteId, shiftName, date = date?.ToString("yyyy-MM-dd") });
+            return RedirectToPage(new { propertyId, shiftName, date = date?.ToString("yyyy-MM-dd") });
         }
 
         private async Task LoadAsync()
         {
             MinRestHours = ShiftRoster.MinRestHours(_config);
             var orgId = await ShiftResolver.ResolveOrgIdAsync(_db, User);
-            var scopeSites = await SupervisorScope.VisibleSiteIdsAsync(_db, User);
+            var scopeProperties = await SupervisorScope.VisiblePropertyIdsAsync(_db, User);
 
             Regions = await _db.Regions.AsNoTracking()
                 .Where(r => r.OrganizationId == orgId && r.IsActive)
@@ -79,27 +79,27 @@ namespace Security_firm_project.Pages.Roster
             if (await SupervisorScope.VisibleZoneIdsAsync(_db, User) is { } zids)
                 Zones = Zones.Where(z => zids.Contains(z.Id)).ToList();
 
-            var sitesQ = _db.Site.AsNoTracking().Include(s => s.Zone)
+            var propertiesQ = _db.Properties.AsNoTracking().Include(s => s.Zone)
                 .Where(s => s.OrganizationId == orgId);
-            if (scopeSites != null)
-                sitesQ = sitesQ.Where(s => scopeSites.Contains(s.Id));
-            Sites = await sitesQ.OrderBy(s => s.Name).ToListAsync();
+            if (scopeProperties != null)
+                propertiesQ = propertiesQ.Where(s => scopeProperties.Contains(s.Id));
+            Properties = await propertiesQ.OrderBy(s => s.Name).ToListAsync();
 
             var day = (Date ?? KenyaTime.Today()).Date;
             Date = day;
-            Slots = await ShiftRoster.SlotsForDateAsync(_db, orgId, day);
+            Slots = await ShiftRoster.SlotsForDateAsync(_db, orgId, day, PropertyId);
             if (string.IsNullOrWhiteSpace(ShiftName) || ShiftRoster.FindSlot(Slots, ShiftName) == null)
                 ShiftName = Slots.FirstOrDefault()?.Name ?? "Day";
 
-            if (SiteId is int sid && Sites.Any(s => s.Id == sid))
+            if (PropertyId is int sid && Properties.Any(s => s.Id == sid))
             {
-                var site = Sites.First(s => s.Id == sid);
-                // Sync cascade selects from the chosen site.
-                ZoneId ??= site.ZoneId;
-                RegionId ??= site.Zone?.RegionId;
+                var property = Properties.First(s => s.Id == sid);
+                // Sync cascade selects from the chosen property.
+                ZoneId ??= property.ZoneId;
+                RegionId ??= property.Zone?.RegionId;
                 var slot = ShiftRoster.FindSlot(Slots, ShiftName)!;
-                Candidates = await ShiftRoster.CandidatesAsync(_db, orgId, site, day, slot, MinRestHours);
-                Rows = await ShiftRoster.ForSiteDateAsync(_db, sid, day);
+                Candidates = await ShiftRoster.CandidatesAsync(_db, orgId, property, day, slot, MinRestHours);
+                Rows = await ShiftRoster.ForPropertyDateAsync(_db, sid, day);
             }
         }
     }

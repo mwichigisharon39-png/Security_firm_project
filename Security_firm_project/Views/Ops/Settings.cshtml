@@ -4,7 +4,7 @@
     ViewData["Title"] = "Settings";
 }
 <h1>Settings</h1>
-<p class="ops-sub">Organisation profile is read-only here. Use the links to manage regions, zones, sites and the permissions grid.</p>
+<p class="ops-sub">Organisation profile is read-only here. Use the links to manage regions, zones, properties and the permissions grid.</p>
 
 <div class="ops-card">
     <h2>Organisation profile</h2>
@@ -29,7 +29,7 @@
 <div class="ops-kpis">
     <a class="ops-kpi" href="/Ops/Settings/Regions"><div class="lbl">Regions</div><div class="val">@ViewBag.RegionCount</div><div class="ops-muted" style="font-size:.8rem;">Manage</div></a>
     <a class="ops-kpi" href="/Ops/Settings/Zones"><div class="lbl">Zones</div><div class="val">@ViewBag.ZoneCount</div><div class="ops-muted" style="font-size:.8rem;">Manage</div></a>
-    <a class="ops-kpi" href="/Ops/Settings/Sites"><div class="lbl">Sites</div><div class="val">@ViewBag.SiteCount</div><div class="ops-muted" style="font-size:.8rem;">Zone &amp; guard requirements</div></a>
+    <a class="ops-kpi" href="/Ops/Settings/Properties"><div class="lbl">Properties</div><div class="val">@ViewBag.PropertyCount</div><div class="ops-muted" style="font-size:.8rem;">Zone &amp; guard requirements</div></a>
     <a class="ops-kpi" href="/Ops/Settings/PropertyTypes"><div class="lbl">Property types</div><div class="val" style="font-size:1.1rem;padding-top:8px;">Types</div><div class="ops-muted" style="font-size:.8rem;">Add or rename</div></a>
     <a class="ops-kpi" href="/Ops/Settings/Permissions"><div class="lbl">Roles &amp; permissions</div><div class="val" style="font-size:1.1rem;padding-top:8px;">Grid</div><div class="ops-muted" style="font-size:.8rem;">Open the grid</div></a>
 </div>

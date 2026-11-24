@@ -2,11 +2,7 @@
     if (!(User.IsInRole("Supervisor")) || User.IsInRole("Admin")) { return; }
 
     var path = (Context.Request.Path.Value ?? "").ToLowerInvariant();
-    var qs = Context.Request.Query;
-    var recording = string.Equals(qs["record"].ToString(), "true", StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(qs["log"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
-
-    var supInc = 0;
+    var unread = 0;
     try
     {
         var dbx = Context.RequestServices.GetService(typeof(Security_firm_project.Data.Security_firm_projectContext)) as Security_firm_project.Data.Security_firm_projectContext;
@@ -14,31 +10,32 @@
         {
             var nm = (User.Identity?.Name ?? "").Trim().ToLower();
             var su = dbx.Users.FirstOrDefault(u => u.Role == "Supervisor" && ((u.Email != null && u.Email.ToLower() == nm) || (u.Username != null && u.Username.ToLower() == nm)));
-            var ks = Security_firm_project.Services.IncidentAssignment.SupervisorKeys(su);
-            if (su != null && ks.Count > 0)
-            {
-                supInc = dbx.DigitalOB.Count(o => o.Status != "Resolved" && o.EscalatedToAdminAt == null && o.AssignedSupervisor != null && ks.Contains(o.AssignedSupervisor.Trim().ToLower()) && o.Site != null && o.Site.OrganizationId == su.OrganizationId);
-            }
+            if (su != null) unread = dbx.UserNotifications.Count(n => n.UserId == su.Id && n.ReadAt == null);
         }
     }
     catch { }
 
+    bool Has(params string[] keys) => keys.Any(k => A(k) == "active");
     string A(string key)
     {
         var on = key switch
         {
-            "dashboard" => path.StartsWith("/supervisor/dashboard") || path == "/supervisor" || path == "/supervisor/index",
-            "incidents" => path.StartsWith("/supervisor/incidents"),
-            "sites" => path.StartsWith("/sitepages"),
-            "checkin" => path.StartsWith("/attendancepages"),
-            "dob" => (path.StartsWith("/supervisor/digitalob") || path.StartsWith("/digitalobpages")) && !recording,
-            "record" => path.StartsWith("/digitalobpages") && recording,
-            "patrol" => path.StartsWith("/patrol"),
-            "roster" => path.StartsWith("/roster"),
-            "coverage" => path.StartsWith("/supervisor/coverage"),
+            "dashboard" => path.StartsWith("/supervisor/dashboard") || path == "/supervisor" || path == "/supervisor/",
+            "guards" => path.StartsWith("/supervisor/guards") || path.StartsWith("/supervisor/guarddetails"),
+            "properties" => path.StartsWith("/supervisor/properties") || path.StartsWith("/propertypages"),
+            "posts" => path.StartsWith("/supervisor/securityposts"),
+            "attendance" => path.StartsWith("/supervisor/attendance") || path.StartsWith("/attendancepages"),
+            "shifts" => path.StartsWith("/supervisor/shifts"),
+            "allocation" => path.StartsWith("/supervisor/allocation"),
+            "shiftalloc" => path.StartsWith("/supervisor/shiftallocation"),
+            "ob" => path.StartsWith("/supervisor/digitalob") || path.StartsWith("/supervisor/incidents") || path.StartsWith("/digitalobpages"),
+            "patrols" => path.StartsWith("/supervisor/patrols"),
+            "inspections" => path.StartsWith("/supervisor/inspections"),
+            "handovers" => path.StartsWith("/supervisor/handovers") || path.StartsWith("/handovers"),
             "emergency" => path.StartsWith("/emergencyexits"),
-            "verify" => path.StartsWith("/incidents/verify"),
-            "messages" => path.StartsWith("/supervisor/mymessages") || path.StartsWith("/supervisor/guardmessages"),
+            "reports" => path.StartsWith("/supervisor/reports"),
+            "activity" => path.StartsWith("/supervisor/activitylog"),
+            "notifications" => path.StartsWith("/supervisor/notifications"),
             _ => false
         };
         return on ? "active" : "";
@@ -50,60 +47,95 @@
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#supervisorSidebar" aria-label="Close"></button>
     </div>
     <div class="offcanvas-body admin-sidebar-body p-2">
-        <nav aria-label="Supervisor sidebar">
-            <div class="admin-side-label">Digital OB</div>
-            <a class="admin-side-link @A("incidents")" href="/Supervisor/Incidents">
-                <i class="bi bi-person-gear"></i><span>Incidents</span>@if (supInc > 0) { <span class="badge bg-warning text-dark" id="supIncBadge">@supInc</span> }
+        <nav aria-label="Supervisor sidebar" data-nav-accordion>
+            <a class="admin-side-link @A("dashboard")" href="/Supervisor/Dashboard">
+                <i class="bi bi-speedometer2"></i><span>Dashboard</span>
             </a>
-            <a class="admin-side-link @A("dob")" href="/Supervisor/DigitalOB">
-                <i class="bi bi-journal-text"></i><span>Open Digital OB</span>
-            </a>
-            <a class="admin-side-link @A("record")" href="/DigitalOBPages/Index?record=true#newEntryForm">
-                <i class="bi bi-plus-circle"></i><span>Record incident</span>
-            </a>
-            <a class="admin-side-link @A("verify")" href="/Incidents/Verify">
-                <i class="bi bi-patch-check"></i><span>Verify</span><partial name="_IncidentVerifyBadge" />
-            </a>
-
-            <div class="admin-side-group">
-                <div class="admin-side-label">Operations</div>
-                <a class="admin-side-link @A("sites")" href="/SitePages/Index">
-                    <i class="bi bi-building"></i><span>Sites</span>
+            <div class="nav-acc @(Has("guards", "properties", "posts") ? "open" : "")">
+                <button type="button" class="admin-side-link nav-acc-head" aria-expanded="@(Has("guards", "properties", "posts") ? "true" : "false")" aria-controls="supg-gp"><i class="bi bi-people"></i><span>Guards &amp; posts</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+                <div class="nav-acc-panel" id="supg-gp">
+                <a class="admin-side-link @A("guards")" href="/Supervisor/Guards">
+                    <i class="bi bi-people"></i><span>Guards</span>
                 </a>
-                <a class="admin-side-link @A("checkin")" href="/AttendancePages/CheckIn">
-                    <i class="bi bi-geo-alt"></i><span>Guard Check-In</span>
+                <a class="admin-side-link @A("properties")" href="/Supervisor/Properties">
+                    <i class="bi bi-building"></i><span>Properties</span>
                 </a>
-                <a class="admin-side-link @A("patrol")" href="/Patrol">
-                    <i class="bi bi-signpost-split"></i><span>Patrol</span>
+                <a class="admin-side-link @A("posts")" href="/Supervisor/SecurityPosts">
+                    <i class="bi bi-geo-alt"></i><span>Security Posts</span>
                 </a>
-                <a class="admin-side-link @A("roster")" href="/Roster">
-                    <i class="bi bi-calendar2-week"></i><span>Roster</span>
-                </a>
-                <a class="admin-side-link @A("coverage")" href="/Supervisor/Coverage">
-                    <i class="bi bi-people"></i><span>Shift cover</span>
-                </a>
+                </div>
             </div>
-
-            <div class="admin-side-group">
-                <div class="admin-side-label">People</div>
-                <a class="admin-side-link @(path.StartsWith("/admin/createuser") ? "active" : "")" href="/Admin/CreateUser?role=Guard">
-                    <i class="bi bi-person-plus"></i><span>Create guard</span>
+            <div class="nav-acc @(Has("shifts", "allocation", "shiftalloc", "attendance", "handovers") ? "open" : "")">
+                <button type="button" class="admin-side-link nav-acc-head" aria-expanded="@(Has("shifts", "allocation", "shiftalloc", "attendance", "handovers") ? "true" : "false")" aria-controls="supg-ss"><i class="bi bi-calendar2-week"></i><span>Shifts &amp; staffing</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+                <div class="nav-acc-panel" id="supg-ss">
+                <a class="admin-side-link @A("shifts")" href="/Supervisor/Shifts">
+                    <i class="bi bi-calendar2-week"></i><span>Shifts &amp; Deployment</span>
                 </a>
+                <a class="admin-side-link @A("allocation")" href="/Supervisor/Allocation">
+                    <i class="bi bi-person-check"></i><span>Guard allocation</span>
+                </a>
+                <a class="admin-side-link @A("shiftalloc")" href="/Supervisor/ShiftAllocation">
+                    <i class="bi bi-diagram-3"></i><span>Shift allocation</span>
+                </a>
+                <a class="admin-side-link @A("attendance")" href="/Supervisor/Attendance">
+                    <i class="bi bi-clock-history"></i><span>Attendance</span>
+                </a>
+                <a class="admin-side-link @A("handovers")" href="/Supervisor/Handovers">
+                    <i class="bi bi-arrow-left-right"></i><span>Shift Handovers</span>
+                </a>
+                </div>
             </div>
-
-            <div class="admin-side-group">
-                <div class="admin-side-label">Communication</div>
-                <a class="admin-side-link @A("messages")" href="/Supervisor/MyMessages">
-                    <i class="bi bi-envelope-paper"></i><span>Messages</span><partial name="_MyMessagesBadge" /><partial name="_GuardMessagesBadge" />
+            <div class="nav-acc @(Has("patrols", "inspections", "ob") ? "open" : "")">
+                <button type="button" class="admin-side-link nav-acc-head" aria-expanded="@(Has("patrols", "inspections", "ob") ? "true" : "false")" aria-controls="supg-pc"><i class="bi bi-signpost-split"></i><span>Patrols &amp; checks</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+                <div class="nav-acc-panel" id="supg-pc">
+                <a class="admin-side-link @A("patrols")" href="/Supervisor/Patrols">
+                    <i class="bi bi-signpost-split"></i><span>Patrol Monitoring</span>
                 </a>
+                <a class="admin-side-link @A("inspections")" href="/Supervisor/Inspections">
+                    <i class="bi bi-clipboard-check"></i><span>Inspections</span>
+                </a>
+                <a class="admin-side-link @A("ob")" href="/Supervisor/DigitalOB">
+                    <i class="bi bi-journal-text"></i><span>Digital OB</span>
+                </a>
+                </div>
             </div>
-
-            <div class="admin-side-group">
-                <div class="admin-side-label">Safety</div>
-                <a class="admin-side-link side-link-danger @A("emergency")" href="/EmergencyExits/Review">
-                    <i class="bi bi-exclamation-octagon"></i><span>Emergency Exits</span><partial name="_EmergencyExitBadge" />
+            <a class="admin-side-link side-link-danger @A("emergency")" href="/EmergencyExits/Review">
+                <i class="bi bi-exclamation-octagon"></i><span>Emergency Management</span><partial name="_EmergencyExitBadge" />
+            </a>
+            <div class="nav-acc @(Has("reports", "activity", "notifications") ? "open" : "")">
+                <button type="button" class="admin-side-link nav-acc-head" aria-expanded="@(Has("reports", "activity", "notifications") ? "true" : "false")" aria-controls="supg-ra"><i class="bi bi-bar-chart-line"></i><span>Reports &amp; activity</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+                <div class="nav-acc-panel" id="supg-ra">
+                <a class="admin-side-link @A("reports")" href="/Supervisor/Reports">
+                    <i class="bi bi-bar-chart-line"></i><span>Reports</span>
                 </a>
+                <a class="admin-side-link @A("activity")" href="/Supervisor/ActivityLog">
+                    <i class="bi bi-list-check"></i><span>Activity log</span>
+                </a>
+                <a class="admin-side-link @A("notifications")" href="/Supervisor/Notifications">
+                    <i class="bi bi-bell"></i><span>Notifications</span>@if (unread > 0) { <span class="badge bg-danger">@unread</span> }
+                </a>
+                </div>
             </div>
         </nav>
     </div>
 </aside>
+    <script>
+        (function () {
+            document.querySelectorAll('nav[data-nav-accordion]').forEach(function (nav) {
+                var groups = nav.querySelectorAll('.nav-acc');
+                groups.forEach(function (g) {
+                    var head = g.querySelector('.nav-acc-head');
+                    if (!head) return;
+                    head.addEventListener('click', function () {
+                        var wasOpen = g.classList.contains('open');
+                        groups.forEach(function (o) {
+                            o.classList.remove('open');
+                            var h = o.querySelector('.nav-acc-head');
+                            if (h) h.setAttribute('aria-expanded', 'false');
+                        });
+                        if (!wasOpen) { g.classList.add('open'); head.setAttribute('aria-expanded', 'true'); }
+                    });
+                });
+            });
+        })();
+    </script>

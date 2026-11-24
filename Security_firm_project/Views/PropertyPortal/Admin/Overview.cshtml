@@ -1,0 +1,136 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{
+    Layout = "_PortalLayout";
+    var b = Model.Base;
+    var eat = KenyaTime.Now();
+    var clientIsNewer = Model.LatestClientComplaint != null
+        && (Model.LatestComplaint == null || Model.LatestClientComplaint.CreatedAt >= Model.LatestComplaint.Timestamp);
+    var roundDone = Model.RoundsDoneShown;
+    var roundTotal = Model.RoundsTotalToday;
+    var roundPct = roundTotal == 0 ? 0 : (int)Math.Round(100.0 * roundDone / roundTotal);
+}
+<link rel="stylesheet" href="~/css/role-home.css" asp-append-version="true" />
+<partial name="Admin/_PaFlash" model="Model" />
+
+<div class="rh">
+    <header class="rh-welcome">
+        <div>
+            <p class="rh-kicker">@Model.Property.Name</p>
+            <h1>Welcome, @Model.UserName</h1>
+            <p class="rh-when">@eat.ToString("dddd, d MMMM yyyy") · <time data-rh-clock="@eat.ToString("HH:mm:ss")">@eat.ToString("HH:mm:ss")</time> EAT</p>
+        </div>
+    </header>
+
+    <div class="rh-stats">
+        <div class="rh-stat"><span class="k">Security posts</span><span class="v">@Model.PostCount</span></div>
+        <a class="rh-stat" href="@b/operations/checklog">
+            <span class="k">Guards on duty</span>
+            <span class="v">@Model.OnDutyGuards</span>
+            @if (Model.ScheduledToday > 0) { <span class="s">/ @Model.ScheduledToday scheduled today</span> }
+        </a>
+        <div class="rh-stat @(Model.OpenIncidentEntries > 0 ? "warn" : null)"><span class="k">Open incidents</span><span class="v">@Model.OpenIncidentEntries</span></div>
+    </div>
+
+    <div class="rh-grid three">
+        <section class="rh-panel">
+            <h2>Digital OB monitoring <a href="@b/complaints">Review complaints</a></h2>
+            @if (Model.LatestIncident == null && Model.LatestComplaint == null && Model.LatestOccurrence == null && Model.LatestClientComplaint == null)
+            {
+                <p class="rh-empty">There is nothing in that list yet.</p>
+            }
+            else
+            {
+                @if (Model.LatestIncident != null)
+                {
+                    <div class="rh-item"><span class="rh-tag inc">Incident</span> #@Model.LatestIncident.Id
+                        <div class="t">@Model.LatestIncident.IncidentType</div>
+                        <div class="d">@PatrolService.Eat(Model.LatestIncident.Timestamp) · @Model.LatestIncident.Status</div>
+                        <div>@Model.LatestIncident.Description</div>
+                    </div>
+                }
+                @if (clientIsNewer && Model.LatestClientComplaint != null)
+                {
+                    <a class="rh-item" href="@b/complaints"><span class="rh-tag comp">Complaint</span> #@Model.LatestClientComplaint.Id
+                        <div class="t">@Model.LatestClientComplaint.Subject</div>
+                        <div class="d">@PatrolService.Eat(Model.LatestClientComplaint.CreatedAt) · @Model.LatestClientComplaint.Status</div>
+                    </a>
+                }
+                else if (Model.LatestComplaint != null)
+                {
+                    <div class="rh-item"><span class="rh-tag comp">Complaint</span> #@Model.LatestComplaint.Id
+                        <div class="t">@Model.LatestComplaint.IncidentType</div>
+                        <div class="d">@PatrolService.Eat(Model.LatestComplaint.Timestamp) · @Model.LatestComplaint.GuardId</div>
+                        <div>@Model.LatestComplaint.Description</div>
+                    </div>
+                }
+                @if (Model.LatestOccurrence != null)
+                {
+                    <div class="rh-item"><span class="rh-tag occ">Occurrence</span> #@Model.LatestOccurrence.Id
+                        <div class="d">@PatrolService.Eat(Model.LatestOccurrence.Timestamp)</div>
+                        <div>@Model.LatestOccurrence.Description</div>
+                    </div>
+                }
+            }
+        </section>
+        <section class="rh-panel">
+            <h2>Patrol progress <a href="@b/security/schedule">Schedule</a></h2>
+            @if (roundTotal == 0)
+            {
+                <p class="rh-empty">There is nothing in that list yet.</p>
+            }
+            else
+            {
+                <p class="rh-empty">@roundDone of @roundTotal done today</p>
+                <div class="rh-bar" title="@roundDone of @roundTotal"><span style="width:@(roundPct)%"></span></div>
+                @foreach (var r in Model.RoundsTodayList.Take(6))
+                {
+                    <div class="rh-item">
+                        <div class="t">@(string.IsNullOrWhiteSpace(r.RouteName) ? "Round" : r.RouteName)</div>
+                        <div class="d">@r.Status@if (r.TotalPoints > 0) { <span> · @r.DonePoints/@r.TotalPoints</span> } · @PatrolService.Eat(r.StartedAt ?? r.ScheduledFor, "HH:mm")</div>
+                    </div>
+                }
+            }
+        </section>
+        <section class="rh-panel rh-alert">
+            <h2>Critical notifications</h2>
+            @if (Model.Critical.Count == 0)
+            {
+                <p class="rh-empty">There are no critical notifications.</p>
+            }
+            else
+            {
+                @foreach (var n in Model.Critical)
+                {
+                    <div class="rh-item">
+                        <div class="t">@n.Title</div>
+                        <div>@n.Text</div>
+                    </div>
+                }
+            }
+        </section>
+    </div>
+
+    <section class="rh-panel">
+        <h2>Security post staffing</h2>
+        @if (Model.Posts.Count == 0)
+        {
+            <p class="rh-empty">There is nothing in that list yet.</p>
+        }
+        else
+        {
+            <table class="rh-table">
+                <thead><tr><th>Post</th><th>Shift</th></tr></thead>
+                <tbody>
+                @foreach (var p in Model.Posts)
+                {
+                    <tr>
+                        <td>@p.Name@if (!string.IsNullOrWhiteSpace(p.Instructions)) { <div class="rh-empty">@p.Instructions</div> }</td>
+                        <td>@p.Shift</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
+</div>
+<script src="~/js/role-home.js" asp-append-version="true"></script>

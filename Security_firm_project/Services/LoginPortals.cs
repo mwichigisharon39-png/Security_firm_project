@@ -12,10 +12,10 @@ namespace Security_firm_project.Services
 
         public static readonly Portal Guard = new("guard", "/guard/login", "Guard", "Guard Portal", "Sign in to start your shift",
             "On-duty guards: check-in, OB, incidents", "#ff7a00", "shield-fill-check", false, "#0b1630", "#12204a", "#fff", "#9fb0d0", "#ff7a00");
-        public static readonly Portal Supervisor = new("supervisor", "/supervisor/login", "Supervisor", "Supervisor Portal", "Oversee sites, guards and incidents",
-            "Site oversight and guard management", "#14b8a6", "binoculars-fill", false, "#0c1f1d", "#12302c", "#fff", "#9cc9c2", "#14b8a6");
-        public static readonly Portal Client = new("client", "/client/login", "Client", "Client Portal", "View your site's service and raise requests",
-            "Your site's service and requests", "#0d6efd", "building", true, "#f4f7fc", "#fff", "#1a2b49", "#5a6b85", "#0d6efd");
+        public static readonly Portal Supervisor = new("supervisor", "/supervisor/login", "Supervisor", "Supervisor Portal", "Oversee properties, guards and incidents",
+            "Property oversight and guard management", "#14b8a6", "binoculars-fill", false, "#0c1f1d", "#12302c", "#fff", "#9cc9c2", "#14b8a6");
+        public static readonly Portal Client = new("client", "/client/login", "Client", "Client Portal", "View your property's service and raise requests",
+            "Your property's service and requests", "#0d6efd", "building", true, "#f4f7fc", "#fff", "#1a2b49", "#5a6b85", "#0d6efd");
         public static readonly Portal Staff = new("staff", "/staff/login", "Staff/Admin", "Staff & Admin Login", "Operations, HR and administration",
             "Operations, HR and administration", "#8b5cf6", "gear-wide-connected", false, "#1b1b1f", "#26262c", "#eee", "#a1a1aa", "#b197fc");
         public static readonly Portal Ops = new("ops", "/ops/login", "Security Operations", "Security Operations", "Sign in. We'll open the right workspace for your account.",
@@ -59,7 +59,8 @@ namespace Security_firm_project.Services
             if (Under("/Supervisor") || Under("/SupervisorVisitPages")) return Supervisor.Path;
             if (Under("/Client")) return Client.Path;
             if (Under("/Ops")) return Ops.Path;
-            if (Under("/Admin") || Under("/SuperAdmin")) return Staff.Path;
+            if (Under("/SuperAdmin")) return CompanyUrls.SuperAdminLogin;   // /nanosec; /staff/login still signs a super admin in too
+            if (Under("/Admin")) return Staff.Path;
             return ChooserPath;
         }
     }

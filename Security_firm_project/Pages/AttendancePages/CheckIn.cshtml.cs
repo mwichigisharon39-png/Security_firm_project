@@ -53,9 +53,9 @@ namespace Security_firm_project.Pages.AttendancePages
 
         public List<User> AvailableGuards { get; set; } = new();
 
-        public SelectList SiteList { get; set; } = default!;
-        public int? AssignedSiteId { get; set; }
-        public string? AssignedSiteName { get; set; }
+        public SelectList PropertyList { get; set; } = default!;
+        public int? AssignedPropertyId { get; set; }
+        public string? AssignedPropertyName { get; set; }
         public List<Attendance> TodayAttendance { get; set; } = new();
 
         /// <summary>Open check-in from the last 24 h (blocks a new check-in until checked out).</summary>
@@ -95,16 +95,16 @@ namespace Security_firm_project.Pages.AttendancePages
             if (guard == null)
                 return new JsonResult(new { success = false, message = "Guard not found" });
 
-            var sites = await _context.Site.ToListAsync();
-            int? siteId = null;
-            string? siteName = null;
-            if (!string.IsNullOrWhiteSpace(guard.AssignedSite))
+            var properties = await _context.Properties.ToListAsync();
+            int? propertyId = null;
+            string? propertyName = null;
+            if (guard.AssignedPropertyId != null)
             {
-                var matched = sites.FirstOrDefault(s => string.Equals(s.Name, guard.AssignedSite, StringComparison.OrdinalIgnoreCase));
+                var matched = properties.FirstOrDefault(s => s.Id == guard.AssignedPropertyId);
                 if (matched != null)
                 {
-                    siteId = matched.Id;
-                    siteName = matched.Name;
+                    propertyId = matched.Id;
+                    propertyName = matched.Name;
                 }
             }
 
@@ -112,7 +112,7 @@ namespace Security_firm_project.Pages.AttendancePages
             var gIdLower = canonical.ToLower();
             var cutoff = DateTime.UtcNow - CheckOutModel.MaxShiftLength;
             var open = await _context.Attendance
-                .Include(a => a.Site)
+                .Include(a => a.Property)
                 .Where(a => a.CheckOutTimestamp == null && a.GuardId.ToLower() == gIdLower && a.Timestamp >= cutoff)
                 .FirstOrDefaultAsync();
 
@@ -122,10 +122,10 @@ namespace Security_firm_project.Pages.AttendancePages
                 guardId = canonical,
                 username = guard.Username,
                 phone = guard.PhoneNumber,
-                assignedSiteId = siteId,
-                assignedSiteName = siteName,
+                assignedPropertyId = propertyId,
+                assignedPropertyName = propertyName,
                 hasOpenShift = open != null,
-                openSiteName = open?.Site?.Name,
+                openPropertyName = open?.Property?.Name,
                 openSince = open?.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")
             });
         }
@@ -198,28 +198,28 @@ namespace Security_firm_project.Pages.AttendancePages
             {
                 IsSuccess = false;
                 ShowCheckOutLink = true;
-                StatusMessage = $"Guard '{targetGuardId}' is already checked in at {OpenCheckIn.Site?.Name ?? "their site"} since " +
+                StatusMessage = $"Guard '{targetGuardId}' is already checked in at {OpenCheckIn.Property?.Name ?? "their property"} since " +
                                 $"{OpenCheckIn.Timestamp.ToLocalTime():dd MMM HH:mm}. Check out first before checking in again.";
                 return RedirectToPage();
             }
 
-            var site = await _context.Site.FindAsync(CheckInForm.SiteId);
-            if (site == null)
+            var property = await _context.Properties.FindAsync(CheckInForm.PropertyId);
+            if (property == null)
             {
-                StatusMessage = "Selected site not found.";
+                StatusMessage = "Selected property not found.";
                 IsSuccess = false;
                 await LoadDataAsync(targetGuardId);
                 return Page();
             }
 
             double distance = _geofenceService.CalculateDistanceMeters(
-                site.Latitude, site.Longitude,
+                property.Latitude, property.Longitude,
                 CheckInForm.Latitude, CheckInForm.Longitude);
 
             var zone = _geofenceService.ClassifyZone(
-                site.Latitude, site.Longitude,
+                property.Latitude, property.Longitude,
                 CheckInForm.Latitude, CheckInForm.Longitude,
-                site.GeofenceRadiusMeters, site.GeofenceBufferMeters);
+                property.GeofenceRadiusMeters, property.GeofenceBufferMeters);
 
             // Always persist the canonical username so email/phone login never splits attendance.
             CheckInForm.GuardId = await GuardIdentity.ResolveCanonicalGuardIdAsync(_context, targetGuardId);
@@ -227,7 +227,7 @@ namespace Security_firm_project.Pages.AttendancePages
             CheckInForm.IsWithinGeofence = zone != GeofenceZone.Outside;
 
             // Recompute at save time; guards never choose their shift (any posted value is ignored).
-            CurrentShift = await ShiftResolver.ResolveForOrgAsync(_context, await ShiftResolver.ResolveOrgIdAsync(_context, User), ShiftResolver.EarlyCheckInTolerance);
+            CurrentShift = await ShiftResolver.ResolveForOrgAsync(_context, await ShiftResolver.ResolveOrgIdAsync(_context, User), ShiftResolver.EarlyCheckInTolerance, property.Id);
             if (!IsSupervisorOrAdmin) ChosenShift = null;
             var allowedShift = CurrentShift.AvailableShifts?.FirstOrDefault(s => string.Equals(s.Name, ChosenShift?.Trim(), StringComparison.OrdinalIgnoreCase))?.Name
                 ?? (ChosenShift?.Trim() is "Day" or "Night" ? ChosenShift.Trim() : null);
@@ -238,6 +238,16 @@ namespace Security_firm_project.Pages.AttendancePages
             if (imageBytes == null)
             {
                 StatusMessage = "A verification photo is required to check in. Please open the camera, snap a clear photo on site, then submit again.";
+                IsSuccess = false;
+                await LoadDataAsync(targetGuardId);
+                return Page();
+            }
+
+            // Shrink and burn this check-in time (EAT) into the JPEG. The original camera frame is not stored.
+            var stampedPhoto = CheckInPhoto.Prepare(imageBytes, CheckInForm.Timestamp);
+            if (stampedPhoto == null)
+            {
+                StatusMessage = "Your photo could not be saved, so the check-in was not recorded. Please retake the photo and try again.";
                 IsSuccess = false;
                 await LoadDataAsync(targetGuardId);
                 return Page();
@@ -255,7 +265,7 @@ namespace Security_firm_project.Pages.AttendancePages
             {
                 var fileName = $"guard_{safeGuardId}_{DateTime.UtcNow:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..6]}.jpg";
                 var fullPath = Path.Combine(uploadDir, fileName);
-                await System.IO.File.WriteAllBytesAsync(fullPath, imageBytes);
+                await System.IO.File.WriteAllBytesAsync(fullPath, stampedPhoto);
                 if (System.IO.File.Exists(fullPath) && new FileInfo(fullPath).Length >= 800)
                 {
                     savedPhotoPath = $"/uploads/attendance/{fileName}";
@@ -275,11 +285,15 @@ namespace Security_firm_project.Pages.AttendancePages
             }
 
             CheckInForm.PhotoPath = savedPhotoPath;
+            CheckInForm.PhotoRemoved = false;
 
             _context.Attendance.Add(CheckInForm);
+            AuditTrail.Add(_context, "Attendance", "Check-in", targetGuardId,
+                $"Property: {property.Name}" + (CheckInForm.IsWithinGeofence ? "" : " | Outside geofence"),
+                CheckInForm.IsWithinGeofence ? "Success" : "Warning", property.OrganizationId, property.Id);
             await _context.SaveChangesAsync();
 
-            // Emergency cover: if this guard is the assigned replacement for an approved emergency exit at this site
+            // Emergency cover: if this guard is the assigned replacement for an approved emergency exit at this property
             if (targetGuardUser != null)
             {
                 var log = HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>();
@@ -290,6 +304,11 @@ namespace Security_firm_project.Pages.AttendancePages
                 catch (Exception ex) { log.LogWarning(ex, "Linking emergency cover check-in for attendance {Id} failed", CheckInForm.Id); }
             }
 
+            // Shift handover: this check-in becomes the relief for an open handover at the property (closes a no-relief one).
+            if (targetGuardUser != null)
+                await ShiftHandoverService.OnGuardCheckedInAsync(_context, HttpContext.RequestServices.GetService<IConfiguration>(),
+                    HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>(), targetGuardUser, CheckInForm);
+
             // Late check-in: minutes after the recorded shift's start (EAT clock), beyond the configured grace.
             var lateNote = "";
             try
@@ -299,20 +318,20 @@ namespace Security_firm_project.Pages.AttendancePages
                 var minsLate = LateCheckIn.MinutesLate(slot, CurrentShift.At, grace);
                 if (slot != null && minsLate is int late)
                 {
-                    lateNote = " Late: " + LateCheckIn.Message(targetGuardUser?.Username ?? CheckInForm.GuardId, site.Name, slot, late, CurrentShift.At, CurrentShift.OnHolidayHours);
+                    lateNote = " Late: " + LateCheckIn.Message(targetGuardUser?.Username ?? CheckInForm.GuardId, property.Name, slot, late, CurrentShift.At, CurrentShift.OnHolidayHours);
                     await LateCheckIn.NotifyAsync(_context, HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>(),
-                        CheckInForm, site, targetGuardUser, slot, late, CurrentShift.OnHolidayHours, User.Identity?.Name ?? targetGuardId, CurrentShift.At);
+                        CheckInForm, property, targetGuardUser, slot, late, CurrentShift.OnHolidayHours, User.Identity?.Name ?? targetGuardId, CurrentShift.At);
                 }
             }
             catch (Exception ex) { HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>().LogWarning(ex, "Late check-in evaluation for attendance {Id} failed", CheckInForm.Id); }
-            var photoVerifiedNote = " with site photo verified";
+            var photoVerifiedNote = " with property photo verified";
             var staleNote = StaleOpenCheckIn != null
                 ? $" Note: earlier check-in from {StaleOpenCheckIn.Timestamp.ToLocalTime():dd MMM HH:mm} was never checked out."
                 : "";
 
             var actorPrefix = IsSupervisorOrAdmin ? $"Guard '{targetGuardId}' (supervised by {User.Identity?.Name}): " : "";
 
-            // Roster soft-warn: if this site has a roster for today+shift and this guard is not on it, note it (never block).
+            // Roster soft-warn: if this property has a roster for today+shift and this guard is not on it, note it (never block).
             var rosterNote = "";
             try
             {
@@ -320,9 +339,9 @@ namespace Security_firm_project.Pages.AttendancePages
                 {
                     var eatDay = KenyaTime.Today();
                     var shiftNm = CheckInForm.Shift ?? CurrentShift?.Name ?? "Day";
-                    var siteRoster = await ShiftRoster.ForSiteDateAsync(_context, site.Id, eatDay, shiftNm);
-                    if (siteRoster.Count > 0 && siteRoster.All(r => r.GuardUserId != targetGuardUser.Id))
-                        rosterNote = $" Note: you are not on today's {shiftNm} roster for {site.Name} (check-in still recorded).";
+                    var propertyRoster = await ShiftRoster.ForPropertyDateAsync(_context, property.Id, eatDay, shiftNm);
+                    if (propertyRoster.Count > 0 && propertyRoster.All(r => r.GuardUserId != targetGuardUser.Id))
+                        rosterNote = $" Note: you are not on today's {shiftNm} roster for {property.Name} (check-in still recorded).";
                 }
             }
             catch { /* soft-warn only */ }
@@ -331,11 +350,11 @@ namespace Security_firm_project.Pages.AttendancePages
             StatusMessage = actorPrefix + (zone switch
             {
                 GeofenceZone.WithinBase =>
-                    $"✓ Check-in recorded{photoVerifiedNote} — within base zone ({Math.Round(distance, 1)} m, limit {site.GeofenceRadiusMeters} m).",
+                    $"✓ Check-in recorded{photoVerifiedNote} — within base zone ({Math.Round(distance, 1)} m, limit {property.GeofenceRadiusMeters} m).",
                 GeofenceZone.WithinBuffer =>
-                    $"⚠ Check-in recorded{photoVerifiedNote} — within tolerance buffer ({Math.Round(distance, 1)} m, base {site.GeofenceRadiusMeters} m + buffer {site.GeofenceBufferMeters} m).",
+                    $"⚠ Check-in recorded{photoVerifiedNote} — within tolerance buffer ({Math.Round(distance, 1)} m, base {property.GeofenceRadiusMeters} m + buffer {property.GeofenceBufferMeters} m).",
                 _ =>
-                    $"✗ Check-in recorded{photoVerifiedNote} — OUTSIDE geofence ({Math.Round(distance, 1)} m, effective limit {site.EffectiveRadiusMeters} m)."
+                    $"✗ Check-in recorded{photoVerifiedNote} — OUTSIDE geofence ({Math.Round(distance, 1)} m, effective limit {property.EffectiveRadiusMeters} m)."
             }) + lateNote + staleNote + rosterNote;
 
             return RedirectToPage();
@@ -377,7 +396,7 @@ namespace Security_firm_project.Pages.AttendancePages
             var cutoff = DateTime.UtcNow - CheckOutModel.MaxShiftLength;
 
             var open = await _context.Attendance
-                .Include(a => a.Site)
+                .Include(a => a.Property)
                 .Where(a => a.CheckOutTimestamp == null && (
                     a.GuardId.ToLower() == gIdLower ||
                     a.GuardId.ToLower() == gEmailLower ||
@@ -417,7 +436,7 @@ namespace Security_firm_project.Pages.AttendancePages
                 StaleOpenCheckIn = null;
             }
 
-            var sites = await _context.Site.ToListAsync();
+            var properties = await _context.Properties.ToListAsync();
 
             User? guardUser = null;
             if (!string.IsNullOrWhiteSpace(effectiveGuardId))
@@ -425,19 +444,18 @@ namespace Security_firm_project.Pages.AttendancePages
                 guardUser = await GuardIdentity.FindGuardAsync(_context, effectiveGuardId);
             }
 
-            if (guardUser != null && !string.IsNullOrWhiteSpace(guardUser.AssignedSite))
+            if (guardUser != null && guardUser.AssignedPropertyId != null)
             {
-                var matchedSite = sites.FirstOrDefault(s =>
-                    string.Equals(s.Name, guardUser.AssignedSite, StringComparison.OrdinalIgnoreCase));
+                var matchedProperty = properties.FirstOrDefault(s => s.Id == guardUser.AssignedPropertyId);
 
-                if (matchedSite != null)
+                if (matchedProperty != null)
                 {
-                    AssignedSiteId = matchedSite.Id;
-                    AssignedSiteName = matchedSite.Name;
+                    AssignedPropertyId = matchedProperty.Id;
+                    AssignedPropertyName = matchedProperty.Name;
                 }
             }
 
-            SiteList = new SelectList(sites, "Id", "Name", AssignedSiteId);
+            PropertyList = new SelectList(properties, "Id", "Name", AssignedPropertyId);
 
             if (!string.IsNullOrWhiteSpace(effectiveGuardId))
             {
@@ -445,7 +463,7 @@ namespace Security_firm_project.Pages.AttendancePages
                 var gEmailLower = gIdLower.Contains("@") ? gIdLower : gIdLower + "@security.com";
 
                 TodayAttendance = await _context.Attendance
-                    .Include(a => a.Site)
+                    .Include(a => a.Property)
                     .Where(a => a.GuardId.ToLower() == gIdLower || a.GuardId.ToLower() == gEmailLower)
                     .OrderByDescending(a => a.Timestamp)
                     .Take(10)
@@ -454,14 +472,14 @@ namespace Security_firm_project.Pages.AttendancePages
             else
             {
                 TodayAttendance = await _context.Attendance
-                    .Include(a => a.Site)
+                    .Include(a => a.Property)
                     .Where(a => a.Timestamp.Date == DateTime.UtcNow.Date)
                     .OrderByDescending(a => a.Timestamp)
                     .Take(10)
                     .ToListAsync();
             }
 
-            CurrentShift = await ShiftResolver.ResolveForOrgAsync(_context, orgId, ShiftResolver.EarlyCheckInTolerance);
+            CurrentShift = await ShiftResolver.ResolveForOrgAsync(_context, orgId, ShiftResolver.EarlyCheckInTolerance, AssignedPropertyId);
         }
     }
 }

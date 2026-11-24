@@ -3,7 +3,7 @@
 @using Security_firm_project.Services
 @{
     ViewData["Title"] = "Create user";
-    var sites = ViewBag.AvailableSites as List<Site> ?? new();
+    var properties = ViewBag.AvailableProperties as List<Property> ?? new();
     var zones = ViewBag.AvailableZones as List<Zone> ?? new();
     var regions = ViewBag.AvailableRegions as List<Region> ?? new();
     var allowed = ViewBag.AllowedRoles as List<string> ?? new List<string> { "Guard" };
@@ -113,8 +113,8 @@
                 </div>
                 <div class="col-md-6" data-roles="Supervisor,Client,Office">
                     <label class="form-label" for="TemporaryPassword">Temporary password</label>
-                    <input type="password" class="form-control" id="TemporaryPassword" name="TemporaryPassword" autocomplete="new-password" placeholder="Leave blank to email a set-password link" />
-                    <div class="form-text">If you set a temporary password they must change it on first login. If blank, they get a set-password link (valid 72 hours).</div>
+                    <input type="password" class="form-control" id="TemporaryPassword" name="TemporaryPassword" value="@(string.IsNullOrEmpty(input?.TemporaryPassword) ? PasswordPolicy.SharedDefault : input.TemporaryPassword)" autocomplete="new-password" />
+                    <div class="form-text">Filled in for every new account. They must change it the first time they sign in. You can type a different password before saving.</div>
                     <partial name="_PasswordChecklist" model='new PasswordChecklistModel("TemporaryPassword")' />
                 </div>
             </div>
@@ -148,11 +148,11 @@
                 <div class="col-md-4">
                     <label class="form-label" for="password">Password <span class="text-muted">(optional fallback)</span></label>
                     <input type="password" class="form-control" id="password" name="Password" placeholder="Defaults to phone number" autocomplete="new-password" />
-                    <div class="form-text">Leave blank to use the phone number. The guard must change it on first login.</div>
+                    <div class="form-text">Leave blank to use the phone number. Guards sign in with that number and are not asked to change it.</div>
                     <partial name="_PasswordChecklist" model='new PasswordChecklistModel("password")' />
                 </div>
                 <div class="col-12">
-                    <div class="section-title text-warning text-uppercase small fw-bold mb-2">Site (optional)</div>
+                    <div class="section-title text-warning text-uppercase small fw-bold mb-2">Property (optional)</div>
                     <div class="row g-3" data-cascade-group="cugua">
                         <div class="col-md-4">
                             <label class="form-label" for="guard-region">Region</label>
@@ -169,18 +169,18 @@
                             </select>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label" for="guard-site">Site <span class="text-muted">(optional)</span></label>
-                            <select id="guard-site" name="SiteId" data-cascade="site" data-cascade-group="cugua" class="form-select">
-                                <option value="">Select site</option>
-                                @foreach (var s in sites)
+                            <label class="form-label" for="guard-site">Property <span class="text-muted">(optional)</span></label>
+                            <select id="guard-site" name="PropertyId" data-cascade="property" data-cascade-group="cugua" class="form-select">
+                                <option value="">Select property</option>
+                                @foreach (var s in properties)
                                 {
                                     <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))">@s.Name</option>
                                 }
                             </select>
                         </div>
                     </div>
-                    <div class="form-text">You can leave the site empty and assign the guard later.</div>
-                    <div class="form-text">The guard's region is taken from the region of the site you pick, not typed in.</div>
+                    <div class="form-text">You can leave the property empty and assign the guard later.</div>
+                    <div class="form-text">The guard's region is taken from the region of the property you pick, not typed in.</div>
                     <div class="form-text">A standing default shift is not stored here — assign the first shift on the Roster after the guard is created.</div>
                 </div>
             </div>
@@ -194,7 +194,7 @@
             <div class="cu-pills" id="scopePills">
                 <label class="cu-pill"><input type="radio" name="ScopeKind" value="region" checked /> <i class="bi bi-globe2"></i> A whole region</label>
                 <label class="cu-pill"><input type="radio" name="ScopeKind" value="zone" /> A zone</label>
-                <label class="cu-pill"><input type="radio" name="ScopeKind" value="site" /> A single site</label>
+                <label class="cu-pill"><input type="radio" name="ScopeKind" value="property" /> A single property</label>
             </div>
             <div class="row g-3" id="scopeRegionRow">
                 <div class="col-md-6">
@@ -207,7 +207,7 @@
                 <div class="col-md-6">
                     <label class="form-label">Covered as a result</label>
                     <input class="form-control" id="scopePreview" readonly value="" />
-                    <div class="cu-hint" id="scopeHint">All zones and sites under the region are covered automatically.</div>
+                    <div class="cu-hint" id="scopeHint">All zones and properties under the region are covered automatically.</div>
                 </div>
             </div>
             <div class="row g-3 d-none" id="scopeZoneRow" data-cascade-group="cusupz">
@@ -230,7 +230,7 @@
                     <input class="form-control" id="scopePreviewZone" readonly />
                 </div>
             </div>
-            <div class="row g-3 d-none" id="scopeSiteRow" data-cascade-group="cusups">
+            <div class="row g-3 d-none" id="scopePropertyRow" data-cascade-group="cusups">
                 <div class="col-md-4">
                     <label class="form-label">Region (filter)</label>
                     <select data-cascade="region" data-cascade-group="cusups" class="form-select">
@@ -246,10 +246,10 @@
                     </select>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="ScopeSiteId">Site they head <span class="cu-req">*</span></label>
-                    <select class="form-select" id="ScopeSiteId" name="ScopeSiteId" data-cascade="site" data-cascade-group="cusups">
-                        <option value="">Select site</option>
-                        @foreach (var s in sites)
+                    <label class="form-label" for="ScopePropertyId">Property they head <span class="cu-req">*</span></label>
+                    <select class="form-select" id="ScopePropertyId" name="ScopePropertyId" data-cascade="property" data-cascade-group="cusups">
+                        <option value="">Select property</option>
+                        @foreach (var s in properties)
                         {
                             <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))">@s.Name</option>
                         }
@@ -274,14 +274,14 @@
                     </div>
                 </div>
                 <div class="col-12">
-                    <label class="form-label">Sites owned</label>
-                    <select class="form-select" name="SiteIds" id="SiteIds" multiple size="6">
-                        @foreach (var s in sites)
+                    <label class="form-label">Properties owned</label>
+                    <select class="form-select" name="PropertyIds" id="PropertyIds" multiple size="6">
+                        @foreach (var s in properties)
                         {
                             <option value="@s.Id">@s.Name</option>
                         }
                     </select>
-                    <div class="form-text">Required when creating the client manually. The client is set as the owner of each selected site. For an invitation, the first selected site is pre-selected on the registration form.</div>
+                    <div class="form-text">Required when creating the client manually. The client is set as the owner of each selected property. For an invitation, the first selected property is pre-selected on the registration form.</div>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Day guards</label>
@@ -341,7 +341,7 @@
     function setScope(kind) {
         document.getElementById('scopeRegionRow').classList.toggle('d-none', kind !== 'region');
         document.getElementById('scopeZoneRow').classList.toggle('d-none', kind !== 'zone');
-        document.getElementById('scopeSiteRow').classList.toggle('d-none', kind !== 'site');
+        document.getElementById('scopePropertyRow').classList.toggle('d-none', kind !== 'property');
         document.querySelectorAll('#scopePills .cu-pill').forEach(function (p) {
             var inp = p.querySelector('input');
             p.classList.toggle('is-on', inp && inp.value === kind && inp.checked);
@@ -358,7 +358,7 @@
         var params = new URLSearchParams({ kind: kind });
         if (kind === 'region') params.set('regionId', document.getElementById('ScopeRegionId').value || '');
         if (kind === 'zone') params.set('zoneId', document.getElementById('ScopeZoneId').value || '');
-        if (kind === 'site') params.set('siteId', document.getElementById('ScopeSiteId').value || '');
+        if (kind === 'property') params.set('propertyId', document.getElementById('ScopePropertyId').value || '');
         fetch('/Admin/CreateUser/scope-preview?' + params.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (res) { return res.json(); })
             .then(function (data) {
@@ -366,10 +366,10 @@
                 var el = kind === 'zone' ? document.getElementById('scopePreviewZone') : document.getElementById('scopePreview');
                 if (el) el.value = text;
                 var hint = document.getElementById('scopeHint');
-                if (hint && kind === 'region') hint.textContent = text || 'All zones and sites under the region are covered automatically.';
+                if (hint && kind === 'region') hint.textContent = text || 'All zones and properties under the region are covered automatically.';
             }).catch(function () {});
     }
-    ['ScopeRegionId', 'ScopeZoneId', 'ScopeSiteId'].forEach(function (id) {
+    ['ScopeRegionId', 'ScopeZoneId', 'ScopePropertyId'].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) el.addEventListener('change', refreshPreview);
     });

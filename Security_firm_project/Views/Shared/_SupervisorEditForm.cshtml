@@ -1,0 +1,64 @@
+@model Security_firm_project.Services.SupervisorEditVm
+@{
+    // Shared by the Ops and Admin supervisor edit modal / page. All form targets come from the model.
+    ViewData["NokBare"] = true;
+    ViewData["NokIdMasked"] = Model.NokIdMasked;
+}
+@if (Model.Errors.Count > 0)
+{
+    <div class="alert alert-danger py-2 small"><ul class="mb-0 ps-3">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+}
+<form method="post" action="@Model.EditUrl" autocomplete="off">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label" for="supPhone">Phone</label>
+            <input type="tel" class="form-control" id="supPhone" name="phone" value="@Model.Phone" maxlength="20" placeholder="e.g. 0712 345 678" />
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="supEmail">Email <span class="text-muted small">(sign-in)</span></label>
+            <input type="email" class="form-control" id="supEmail" name="email" value="@Model.Email" maxlength="150" required />
+        </div>
+        <div class="col-12"><hr class="my-1" /><div class="fw-semibold"><i class="bi bi-people-fill me-1"></i>Next of kin <span class="text-muted small fw-normal">(optional; clearing every field removes it)</span></div></div>
+        <partial name="_NextOfKinFields" model="Model.Nok" />
+    </div>
+    <div class="mt-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Save changes</button>
+    </div>
+</form>
+
+<hr />
+<div class="fw-semibold mb-1"><i class="bi bi-building me-1"></i>Properties in charge</div>
+@if (Model.InCharge.Count == 0)
+{
+    <p class="text-muted small mb-2">None directly. Use Allocate on the list to add properties (zone or region cover is managed on the zone or region).</p>
+}
+else
+{
+    <ul class="list-unstyled mb-2">
+    @foreach (var x in Model.InCharge)
+    {
+        <li class="d-flex align-items-center gap-2 mb-1">
+            <span>@x.Property.Name</span>
+            <span class="badge @(x.Main ? "bg-primary" : "bg-secondary")">@(x.Main ? "Main" : "Covering")</span>
+            <form method="post" action="@Model.RemoveUrl" class="ms-auto m-0" onsubmit="return confirm('Remove @Model.DisplayName from @x.Property.Name?');">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="supervisorUserId" value="@Model.User.Id" />
+                <input type="hidden" name="propertyId" value="@x.Property.Id" />
+                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+            </form>
+        </li>
+    }
+    </ul>
+}
+
+<hr />
+<div class="fw-semibold mb-1"><i class="bi bi-key me-1"></i>Password</div>
+<p class="text-muted small mb-2">@(Model.User.MustChangePassword ? "They must change their password at next sign-in." : "Password is set.") Resetting issues a new temporary password, shown once to you, and they must change it at next sign-in.</p>
+<form method="post" action="@Model.ResetUrl" class="m-0" onsubmit="return confirm('Reset the password for @Model.DisplayName? Their current password stops working.');">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+    <button type="submit" class="btn btn-outline-warning btn-sm"><i class="bi bi-arrow-repeat me-1"></i>Reset password</button>
+</form>

@@ -64,16 +64,16 @@ namespace Security_firm_project.Controllers
             public string? Password { get; set; }
             public int? RegionId { get; set; }
             public int? ZoneId { get; set; }
-            public int? SiteId { get; set; }
+            public int? PropertyId { get; set; }
 
             public string? ScopeKind { get; set; }
             public int? ScopeRegionId { get; set; }
             public int? ScopeZoneId { get; set; }
-            public int? ScopeSiteId { get; set; }
+            public int? ScopePropertyId { get; set; }
 
             public string? Company { get; set; }
             public bool InviteClient { get; set; }
-            public List<int>? SiteIds { get; set; }
+            public List<int>? PropertyIds { get; set; }
             public int DayGuardsRequired { get; set; } = 1;
             public int NightGuardsRequired { get; set; } = 1;
         }
@@ -108,9 +108,9 @@ namespace Security_firm_project.Controllers
             {
                 AllowedRoles = allowed,
                 SupervisorScopeRequired = true,
-                ClientSitesRequired = true,
+                ClientPropertiesRequired = true,
                 AllowClientInvitation = true,
-                SiteAllowedAsync = SiteAllowedAsync
+                PropertyAllowedAsync = PropertyAllowedAsync
             };
             var result = await _provisioning.CreateAsync(CurrentOrgId, request, options,
                 User.Identity?.Name ?? "user");
@@ -172,10 +172,10 @@ namespace Security_firm_project.Controllers
         }
 
         [HttpGet("CreateUser/scope-preview")]
-        public async Task<IActionResult> ScopePreview(string? kind, int? regionId, int? zoneId, int? siteId)
+        public async Task<IActionResult> ScopePreview(string? kind, int? regionId, int? zoneId, int? propertyId)
         {
             if (!CanAccessCreateUser()) return Forbid();
-            var text = await _provisioning.ScopePreviewTextAsync(CurrentOrgId, kind, regionId, zoneId, siteId);
+            var text = await _provisioning.ScopePreviewTextAsync(CurrentOrgId, kind, regionId, zoneId, propertyId);
             if (text == null) return Json(new { ok = false });
             return Json(new { ok = true, text });
         }
@@ -223,7 +223,7 @@ namespace Security_firm_project.Controllers
                 grid[role] = inner;
             }
             await _permissions.SaveGridAsync(orgId, grid);
-            await LogAuditAsync("Administration", "Role Permissions Updated", $"Permissions grid saved for organisation #{orgId}");
+            await LogAuditAsync(AuditTrail.Security, "Role Permissions Updated", $"Permissions grid saved");
             TempData["Success"] = "Permissions saved for your organisation.";
             return RedirectToAction(nameof(RolePermissions));
         }
@@ -257,21 +257,21 @@ namespace Security_firm_project.Controllers
             var orgId = CurrentOrgId;
             var regionsQ = _context.Regions.Where(r => r.OrganizationId == orgId && r.IsActive).OrderBy(r => r.Name);
             var zonesQ = _context.Zones.Where(z => z.OrganizationId == orgId).OrderBy(z => z.Name);
-            var sitesQ = _context.Site.Include(s => s.Zone).Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name);
+            var propertiesQ = _context.Properties.Include(s => s.Zone).Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name);
 
             if (IsSupervisorOnly)
             {
                 var regionIds = await SupervisorScope.VisibleRegionIdsAsync(_context, User) ?? new List<int>();
                 var zoneIds = await SupervisorScope.VisibleZoneIdsAsync(_context, User) ?? new List<int>();
-                var siteIds = await SupervisorScope.VisibleSiteIdsAsync(_context, User) ?? new List<int>();
+                var propertyIds = await SupervisorScope.VisiblePropertyIdsAsync(_context, User) ?? new List<int>();
                 regionsQ = regionsQ.Where(r => regionIds.Contains(r.Id)).OrderBy(r => r.Name);
                 zonesQ = zonesQ.Where(z => zoneIds.Contains(z.Id)).OrderBy(z => z.Name);
-                sitesQ = sitesQ.Where(s => siteIds.Contains(s.Id)).OrderBy(s => s.Name);
+                propertiesQ = propertiesQ.Where(s => propertyIds.Contains(s.Id)).OrderBy(s => s.Name);
             }
 
             ViewBag.AvailableRegions = await regionsQ.ToListAsync();
             ViewBag.AvailableZones = await zonesQ.ToListAsync();
-            ViewBag.AvailableSites = await sitesQ.ToListAsync();
+            ViewBag.AvailableProperties = await propertiesQ.ToListAsync();
             ViewBag.IsSupervisor = IsSupervisorOnly;
         }
 
@@ -288,14 +288,14 @@ namespace Security_firm_project.Controllers
             Password = input.Password,
             RegionId = input.RegionId,
             ZoneId = input.ZoneId,
-            SiteId = input.SiteId,
+            PropertyId = input.PropertyId,
             ScopeKind = input.ScopeKind,
             ScopeRegionId = input.ScopeRegionId,
             ScopeZoneId = input.ScopeZoneId,
-            ScopeSiteId = input.ScopeSiteId,
+            ScopePropertyId = input.ScopePropertyId,
             Company = input.Company,
             InviteClient = input.InviteClient,
-            SiteIds = input.SiteIds,
+            PropertyIds = input.PropertyIds,
             DayGuardsRequired = input.DayGuardsRequired,
             NightGuardsRequired = input.NightGuardsRequired
         };
@@ -351,28 +351,20 @@ namespace Security_firm_project.Controllers
             return string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         }
 
-        private async Task<bool> SiteAllowedAsync(int siteId)
+        private async Task<bool> PropertyAllowedAsync(int propertyId)
         {
             var orgId = CurrentOrgId;
-            var site = await _context.Site.AsNoTracking().FirstOrDefaultAsync(s => s.Id == siteId && s.OrganizationId == orgId);
-            if (site == null) return false;
+            var property = await _context.Properties.AsNoTracking().FirstOrDefaultAsync(s => s.Id == propertyId && s.OrganizationId == orgId);
+            if (property == null) return false;
             if (!IsSupervisorOnly) return true;
-            return await SupervisorScope.CanSeeSiteAsync(_context, User, siteId);
+            return await SupervisorScope.CanSeePropertyAsync(_context, User, propertyId);
         }
 
         private async Task LogAuditAsync(string category, string action, string detail, string status = "Success")
         {
             try
             {
-                _context.AuditLogs.Add(new AuditLog
-                {
-                    Timestamp = DateTime.UtcNow,
-                    Actor = User.Identity?.Name ?? "user",
-                    Category = category,
-                    Action = action,
-                    Detail = detail,
-                    Status = status
-                });
+                AuditTrail.Add(_context, category, action, User.Identity?.Name, detail, status, CurrentOrgId > 0 ? CurrentOrgId : null);
                 await _context.SaveChangesAsync();
             }
             catch { }

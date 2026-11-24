@@ -22,7 +22,7 @@ public partial class Program
 
         // 1. Register DbContext
         // The context resolves the caller's tenant from HttpContext, so the accessor
-        // must be available for the per-organization Site query filter to work.
+        // must be available for the per-organization Property query filter to work.
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddDbContext<Security_firm_projectContext>(options =>
             options.UseSqlServer(builder.Configuration.GetConnectionString("Security_firm_projectContext")
@@ -44,8 +44,13 @@ public partial class Program
                 o.AddPolicy("Perm:" + key, p => p.Requirements.Add(new PermissionRequirement(key)));
         });
         builder.Services.AddSingleton<IUploadStorage, UploadStorage>();
+        builder.Services.AddScoped<IWebPushSender, WebPushSender>();
         // Patrol: missed / late round alerts (every Patrol:CheckMinutes, default 5).
         builder.Services.AddHostedService<PatrolMonitor>();
+        builder.Services.AddHostedService<HandoverMonitor>();
+        builder.Services.AddHostedService<TemporaryGuardMonitor>();
+        // Photo files older than each property's retention (PhotoRetention:CheckHours, default 24).
+        builder.Services.AddHostedService<PhotoRetentionMonitor>();
 
         // 3. Configure Cookie Authentication
         builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -115,6 +120,14 @@ public partial class Program
         {
             if (ctx.Request.Path.StartsWithSegments("/uploads", StringComparison.OrdinalIgnoreCase))
             {
+                // Company logos are shown on the public company page and its sign-in.
+                // Property logos are shown on the public property sign-in page (/nanosec/{company}/{property}).
+                if (ctx.Request.Path.StartsWithSegments("/uploads/company-logos", StringComparison.OrdinalIgnoreCase)
+                    || ctx.Request.Path.StartsWithSegments("/uploads/properties", StringComparison.OrdinalIgnoreCase))
+                {
+                    await next();
+                    return;
+                }
                 var auth = await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.AuthenticateAsync(ctx);
                 if (!auth.Succeeded || auth.Principal == null) { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
                 ctx.User = auth.Principal;
@@ -165,7 +178,15 @@ public partial class Program
             }
             await next();
         });
-        app.UseStaticFiles();
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Request.Path.Equals("/sw.js", StringComparison.OrdinalIgnoreCase))
+                ctx.Response.Headers.CacheControl = "no-cache";
+            await next();
+        });
+        var staticTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+        staticTypes.Mappings[".webmanifest"] = "application/manifest+json";
+        app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = staticTypes });
         // Canonical /uploads tree â€” always the project wwwroot/uploads, even when the
         // process ContentRoot is bin/Debug/netX.0 (see UploadStorage).
         var uploadsRoot = app.Services.GetRequiredService<IUploadStorage>().UploadsRoot;
@@ -175,6 +196,13 @@ public partial class Program
             RequestPath = "/uploads"
         });
         app.Logger.LogInformation("Serving /uploads from {UploadsRoot}", uploadsRoot);
+        app.Use(async (ctx, next) =>
+        {
+            var path = ctx.Request.Path.Value;
+            if (!string.IsNullOrEmpty(path) && path.Length > 1 && path.EndsWith('/'))
+                ctx.Request.Path = path.TrimEnd('/');
+            await next();
+        });
         app.UseRouting();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -188,11 +216,73 @@ public partial class Program
                 var ok =
                     path.Equals("/Account/ChangePassword", StringComparison.OrdinalIgnoreCase) ||
                     path.Equals("/Account/Logout", StringComparison.OrdinalIgnoreCase) ||
-                    path.Equals("/Logout", StringComparison.OrdinalIgnoreCase);
+                    path.Equals("/Logout", StringComparison.OrdinalIgnoreCase) ||
+                    path.EndsWith("/logout", StringComparison.OrdinalIgnoreCase);
                 if (!ok)
                 {
                     ctx.Response.Redirect("/Account/ChangePassword");
                     return;
+                }
+            }
+            await next();
+        });
+
+        // Property portal sessions (signed in at /nanosec/{company}/{property}) are locked to that property's pages.
+        // Normal sign-ins carry no portal claim and are not affected. Full staff access needs a normal sign-in.
+        // A portal session without a company claim was opened before the 3-level addresses existed: it is signed out
+        // (fail closed) and sent to the old /p/{slug} address, which redirects to the new sign-in page.
+        app.Use(async (ctx, next) =>
+        {
+            var portalSlug = PropertyPortal.PortalSessionSlug(ctx.User);
+            if (portalSlug != null)
+            {
+                var portalCompany = PropertyPortal.PortalSessionCompany(ctx.User);
+                if (portalCompany == null)
+                {
+                    await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(ctx);
+                    ctx.Response.Redirect("/p/" + Uri.EscapeDataString(portalSlug));
+                    return;
+                }
+                if (!PropertyPortal.IsAllowedInPortalSession(ctx.Request.Path, portalCompany, portalSlug))
+                {
+                    ctx.Response.Redirect(PropertyPortal.DashboardUrl(portalCompany, portalSlug));
+                    return;
+                }
+            }
+            await next();
+        });
+
+        // A suspended or deactivated company cannot keep using a session that was opened while it was active.
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.User?.Identity?.IsAuthenticated == true && !ctx.User.IsInRole("SuperAdmin"))
+            {
+                var path = ctx.Request.Path.Value ?? "";
+                // Company pages (/nanosec, /nanosec/{company}, .../guard, .../login, /nanosec/guard) stay reachable so the
+                // company's closed notice can be shown. Property portal pages (/nanosec/{company}/{property}/...) are NOT
+                // exempt: a suspended company's portal session is signed out there like on any other page.
+                var segs = path.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+                var onCompanyPage = path.StartsWith("/org/", StringComparison.OrdinalIgnoreCase)
+                    || (segs.Length >= 1 && segs[0].Equals("nanosec", StringComparison.OrdinalIgnoreCase)
+                        && (segs.Length <= 2
+                            || (segs.Length == 3 && (segs[2].Equals("guard", StringComparison.OrdinalIgnoreCase) || segs[2].Equals("login", StringComparison.OrdinalIgnoreCase)))));
+                var signingOut = path.Equals("/Account/Logout", StringComparison.OrdinalIgnoreCase)
+                    || path.Equals("/Logout", StringComparison.OrdinalIgnoreCase);
+                if (!onCompanyPage && !signingOut
+                    && int.TryParse(ctx.User.FindFirst("OrganizationId")?.Value, out var orgId) && orgId > 0)
+                {
+                    var db = ctx.RequestServices.GetRequiredService<Security_firm_projectContext>();
+                    var org = await db.Organizations.AsNoTracking()
+                        .Where(o => o.Id == orgId)
+                        .Select(o => new { o.AccountStatus, o.Slug })
+                        .FirstOrDefaultAsync();
+                    if (org != null && org.AccountStatus != OrganizationAccountStatus.Active)
+                    {
+                        await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(ctx);
+                        var target = string.IsNullOrEmpty(org.Slug) ? "/portal" : CompanyUrls.Login(org.Slug);
+                        ctx.Response.Redirect(target);
+                        return;
+                    }
                 }
             }
             await next();
@@ -233,7 +323,7 @@ public partial class Program
             }
             catch { }
 
-            // SEED_DEMO_DATA_DISABLED: local wipe Ã¢â‚¬â€ do not refill sites/attendance/OB/audit on startup
+            // SEED_DEMO_DATA_DISABLED: local wipe Ã¢â‚¬â€ do not refill properties/attendance/OB/audit on startup
 #if SEED_DEMO_DATA
             try
             {
@@ -255,29 +345,20 @@ public partial class Program
                 }
             }
             catch { }
-            if (!await db.Site.AnyAsync())
-            {
-                db.Site.AddRange(
-                    new Site { Name = "Nairobi Annex", Address = "1 Security Plaza, Nairobi CBD", Latitude = -1.28610, Longitude = 36.81720, GeofenceRadiusMeters = 150, ClientUserId = 1 },
-                    new Site { Name = "Street Plaza", Address = "14 Industrial Rd, Ruaraka", Latitude = -1.24840, Longitude = 36.85870, GeofenceRadiusMeters = 200, ClientUserId = 2 },
-                    new Site { Name = "Business District", Address = "Outer Ring Rd, Eastleigh", Latitude = -1.26950, Longitude = 36.85670, GeofenceRadiusMeters = 100, ClientUserId = 3 },
-                    new Site { Name = "Industrial Zone", Address = "Lang'ata Rd, Nairobi South", Latitude = -1.31820, Longitude = 36.78940, GeofenceRadiusMeters = 120, ClientUserId = 4 },
-                    new Site { Name = "Commercial Center", Address = "Waiyaki Way, Westlands", Latitude = -1.26570, Longitude = 36.80100, GeofenceRadiusMeters = 180, ClientUserId = 4 }
-                );
-                await db.SaveChangesAsync();
-            }
+            // The old dev-only sample sites were seeded here with no organisation. A property now always belongs to an
+            // organisation (and is the site), so no sample properties are seeded; create them from the Ops portal.
 
-            var sites = await db.Site.IgnoreQueryFilters().ToListAsync();
-            var nairobiAnnex = sites.FirstOrDefault(s => s.Name == "Nairobi Annex");
-            var streetPlaza = sites.FirstOrDefault(s => s.Name == "Street Plaza");
+            var properties = await db.Properties.IgnoreQueryFilters().ToListAsync();
+            var nairobiAnnex = properties.FirstOrDefault(s => s.Name == "Nairobi Annex");
+            var streetPlaza = properties.FirstOrDefault(s => s.Name == "Street Plaza");
 
             //  2. Guard Attendance
             if (!await db.Attendance.AnyAsync() && nairobiAnnex != null)
             {
                 var now = DateTime.UtcNow;
                 db.Attendance.AddRange(
-                    new Attendance { GuardId = "guard@security.com", SiteId = nairobiAnnex.Id, Latitude = nairobiAnnex.Latitude + 0.0001, Longitude = nairobiAnnex.Longitude + 0.0001, Timestamp = now.AddHours(-1), IsWithinGeofence = true },
-                    new Attendance { GuardId = "guard1@security.com", SiteId = nairobiAnnex.Id, Latitude = nairobiAnnex.Latitude - 0.0001, Longitude = nairobiAnnex.Longitude - 0.0001, Timestamp = now.AddHours(-2), IsWithinGeofence = true }
+                    new Attendance { GuardId = "guard@security.com", PropertyId = nairobiAnnex.Id, Latitude = nairobiAnnex.Latitude + 0.0001, Longitude = nairobiAnnex.Longitude + 0.0001, Timestamp = now.AddHours(-1), IsWithinGeofence = true },
+                    new Attendance { GuardId = "guard1@security.com", PropertyId = nairobiAnnex.Id, Latitude = nairobiAnnex.Latitude - 0.0001, Longitude = nairobiAnnex.Longitude - 0.0001, Timestamp = now.AddHours(-2), IsWithinGeofence = true }
                 );
                 await db.SaveChangesAsync();
             }
@@ -287,16 +368,16 @@ public partial class Program
             {
                 var now = DateTime.UtcNow;
                 db.DigitalOB.AddRange(
-                    new DigitalOB { GuardId = "guard@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Security Breach", Priority = "High", Timestamp = now.AddHours(-2), Description = "Unknown vehicle near perimeter gate 3. Plate noted and reported to management." },
-                    new DigitalOB { GuardId = "guard1@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Routine Log", Priority = "Low", Timestamp = now.AddHours(-3), Description = "End of shift handover complete. All sections secured. No incidents." },
-                    new DigitalOB { GuardId = "guard2@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Visitor", Priority = "Low", Timestamp = now.AddHours(-4), Description = "Authorised client visit Ã¢â‚¬â€ ID verified. Visitor signed out at 14:30." },
-                    new DigitalOB { GuardId = "guard3@security.com", SiteId = streetPlaza.Id, IncidentType = "Maintenance", Priority = "Medium", Timestamp = now.AddHours(-1), Description = "CCTV at north entrance offline. IT notified. Manual patrol increased." },
-                    new DigitalOB { GuardId = "guard4@security.com", SiteId = streetPlaza.Id, IncidentType = "Security Breach", Priority = "Critical", Timestamp = now.AddMinutes(-90), Description = "Attempted forced entry at warehouse loading bay. Police notified. Area secured." },
-                    new DigitalOB { GuardId = "guard5@security.com", SiteId = streetPlaza.Id, IncidentType = "Routine Log", Priority = "Low", Timestamp = now.AddHours(-6), Description = "Perimeter check completed. All gates locked. Lights operational." },
-                    new DigitalOB { GuardId = "guard6@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Visitor", Priority = "Low", Timestamp = now.AddHours(-5), Description = "Delivery personnel escorted to receiving bay. Packages logged." },
-                    new DigitalOB { GuardId = "guard7@security.com", SiteId = nairobiAnnex.Id, IncidentType = "Routine Log", Priority = "Low", Timestamp = now.AddHours(-2), Description = "South gate patrol completed. No suspicious activity observed." },
-                    new DigitalOB { GuardId = "guard8@security.com", SiteId = streetPlaza.Id, IncidentType = "Maintenance", Priority = "Medium", Timestamp = now.AddHours(-3), Description = "Faulty access card reader at west entrance reported to facilities team." },
-                    new DigitalOB { GuardId = "guard9@security.com", SiteId = streetPlaza.Id, IncidentType = "Security Breach", Priority = "High", Timestamp = now.AddHours(-1), Description = "Unauthorized person found in restricted zone. Escorted out. Incident report filed." }
+                    new DigitalOB { GuardId = "guard@security.com", PropertyId = nairobiAnnex.Id, IncidentType = "Security Breach", Priority = "High", Timestamp = now.AddHours(-2), Description = "Unknown vehicle near perimeter gate 3. Plate noted and reported to management." },
+                    new DigitalOB { GuardId = "guard1@security.com", PropertyId = nairobiAnnex.Id, IncidentType = "Routine Log", Priority = "Low", Timestamp = now.AddHours(-3), Description = "End of shift handover complete. All sections secured. No incidents." },
+                    new DigitalOB { GuardId = "guard2@security.com", PropertyId = nairobiAnnex.Id, IncidentType = "Visitor", Priority = "Low", Timestamp = now.AddHours(-4), Description = "Authorised client visit Ã¢â‚¬â€ ID verified. Visitor signed out at 14:30." },
+                    new DigitalOB { GuardId = "guard3@security.com", PropertyId = streetPlaza.Id, IncidentType = "Maintenance", Priority = "Medium", Timestamp = now.AddHours(-1), Description = "CCTV at north entrance offline. IT notified. Manual patrol increased." },
+                    new DigitalOB { GuardId = "guard4@security.com", PropertyId = streetPlaza.Id, IncidentType = "Security Breach", Priority = "Critical", Timestamp = now.AddMinutes(-90), Description = "Attempted forced entry at warehouse loading bay. Police notified. Area secured." },
+                    new DigitalOB { GuardId = "guard5@security.com", PropertyId = streetPlaza.Id, IncidentType = "Routine Log", Priority = "Low", Timestamp = now.AddHours(-6), Description = "Perimeter check completed. All gates locked. Lights operational." },
+                    new DigitalOB { GuardId = "guard6@security.com", PropertyId = nairobiAnnex.Id, IncidentType = "Visitor", Priority = "Low", Timestamp = now.AddHours(-5), Description = "Delivery personnel escorted to receiving bay. Packages logged." },
+                    new DigitalOB { GuardId = "guard7@security.com", PropertyId = nairobiAnnex.Id, IncidentType = "Routine Log", Priority = "Low", Timestamp = now.AddHours(-2), Description = "South gate patrol completed. No suspicious activity observed." },
+                    new DigitalOB { GuardId = "guard8@security.com", PropertyId = streetPlaza.Id, IncidentType = "Maintenance", Priority = "Medium", Timestamp = now.AddHours(-3), Description = "Faulty access card reader at west entrance reported to facilities team." },
+                    new DigitalOB { GuardId = "guard9@security.com", PropertyId = streetPlaza.Id, IncidentType = "Security Breach", Priority = "High", Timestamp = now.AddHours(-1), Description = "Unauthorized person found in restricted zone. Escorted out. Incident report filed." }
                 );
                 await db.SaveChangesAsync();
             }
@@ -318,7 +399,7 @@ public partial class Program
             }
 #else
             // Default build: demo seeding is not compiled in, so startup can never refill
-            // sites/attendance/OB/audit. Define SEED_DEMO_DATA to re-enable the restorer.
+            // properties/attendance/OB/audit. Define SEED_DEMO_DATA to re-enable the restorer.
             return;
 #endif
         }

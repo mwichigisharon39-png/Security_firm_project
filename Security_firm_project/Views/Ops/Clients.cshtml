@@ -1,13 +1,13 @@
 ﻿@model List<Security_firm_project.Controllers.OpsClientRow>
 @{
     Layout = "_OpsLayout";
-    ViewData["Title"] = "Clients & sites";
-    var unlinked = ViewBag.UnlinkedSites as List<Site> ?? new();
+    ViewData["Title"] = "Clients & properties";
+    var unlinked = ViewBag.UnlinkedProperties as List<Property> ?? new();
 }
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
     <div>
-        <h1>Clients &amp; sites</h1>
-        <p class="ops-sub mb-0">Each client's sites and the day / night guard requirement on those sites.</p>
+        <h1>Clients &amp; properties</h1>
+        <p class="ops-sub mb-0">Each client's properties and the day / night guard requirement on those properties.</p>
     </div>
     <a class="ops-btn" href="/Ops/Users/Create"><i class="bi bi-person-plus"></i> Add user</a>
 </div>
@@ -15,16 +15,16 @@
 {
     <div class="ops-card">
         <h2>@(c.User.Email ?? c.User.Username) <span class="ops-muted" style="font-size:.8rem;font-weight:500;">@c.User.PhoneNumber</span></h2>
-        @if (c.Sites.Count == 0)
+        @if (c.Properties.Count == 0)
         {
-            <p class="ops-muted mb-0">No sites linked to this client.</p>
+            <p class="ops-muted mb-0">No properties linked to this client.</p>
         }
         else
         {
             <table class="ops-table">
-                <thead><tr><th>Site</th><th>Region / zone</th><th>Day required</th><th>Night required</th></tr></thead>
+                <thead><tr><th>Property</th><th>Region / zone</th><th>Day required</th><th>Night required</th></tr></thead>
                 <tbody>
-                @foreach (var s in c.Sites)
+                @foreach (var s in c.Properties)
                 {
                     <tr>
                         <td>@s.Name <div class="ops-muted" style="font-size:.75rem;">@s.Address</div></td>
@@ -41,9 +41,9 @@
 @if (unlinked.Count > 0)
 {
     <div class="ops-card">
-        <h2>Sites without a linked client</h2>
+        <h2>Properties without a linked client</h2>
         <table class="ops-table">
-            <thead><tr><th>Site</th><th>Region / zone</th><th>Day required</th><th>Night required</th></tr></thead>
+            <thead><tr><th>Property</th><th>Region / zone</th><th>Day required</th><th>Night required</th></tr></thead>
             <tbody>
             @foreach (var s in unlinked)
             {
@@ -60,6 +60,6 @@
 }
 @if (Model.Count == 0 && unlinked.Count == 0)
 {
-    <div class="ops-card"><p class="ops-muted mb-0">No clients or sites in this organisation.</p></div>
+    <div class="ops-card"><p class="ops-muted mb-0">No clients or properties in this organisation.</p></div>
 }
 

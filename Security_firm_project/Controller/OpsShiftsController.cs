@@ -17,11 +17,27 @@ namespace Security_firm_project.Controllers
         public List<ShiftDefinition> DayShifts { get; set; } = new();
         public DayOfWeek SelectedDay { get; set; } = DayOfWeek.Monday;
         public ShiftResolver.CurrentShift Now { get; set; } = default!;
+        /// <summary>Every property with the shifts it defined for itself (empty = it uses the company default shifts).</summary>
+        public List<OpsPropertyShiftRow> PropertyRows { get; set; } = new();
         /// <summary>Definition id -> number of today/future roster assignments that use it.</summary>
         public Dictionary<int, int> InUse { get; set; } = new();
 
         public List<ShiftDefinition> ShiftsFor(DayOfWeek d) =>
             DayShifts.Where(s => s.DayOfWeek == d).OrderBy(s => s.DisplayOrder).ThenBy(s => s.StartTime).ToList();
+    }
+
+    public class OpsPropertyShiftRow
+    {
+        public Property Property { get; set; } = null!;
+        public List<ShiftDefinition> Shifts { get; set; } = new();
+    }
+
+    public class OpsPropertyShiftsVm
+    {
+        public Property Property { get; set; } = null!;
+        public List<ShiftDefinition> Shifts { get; set; } = new();
+        public List<ShiftResolver.ShiftSlotOption> DefaultSlots { get; set; } = new();
+        public Dictionary<int, int> InUse { get; set; } = new();
     }
 
     /// <summary>
@@ -45,7 +61,7 @@ namespace Security_firm_project.Controllers
         {
             if (!OpsAccess.IsOpsAdmin(User))
             {
-                context.Result = Redirect("/Ops/ComingSoon");
+                context.Result = Redirect("/Ops/Properties");
                 return;
             }
             ViewBag.OpsOrgName = OpsAccess.OrgName(User);
@@ -128,9 +144,120 @@ namespace Security_firm_project.Controllers
                 DayShifts = dayShifts,
                 SelectedDay = selected,
                 Now = await ShiftResolver.ResolveForOrgAsync(_db, orgId),
+                PropertyRows = await PropertyRowsAsync(orgId),
                 InUse = await UsageAsync(orgId, dayShifts.Concat(holidays.SelectMany(h => h.Shifts)))
             };
             return View(vm);
+        }
+
+        // ---- per-property shifts (ops can view every property's shifts and edit a specific property's own shifts) ----------
+
+        private async Task<List<OpsPropertyShiftRow>> PropertyRowsAsync(int orgId)
+        {
+            if (orgId <= 0) return new();
+            var props = await _db.Properties.AsNoTracking().Where(p => p.OrganizationId == orgId).OrderBy(p => p.Name).ToListAsync();
+            var own = await _db.ShiftDefinitions.AsNoTracking()
+                .Where(d => d.OrganizationId == orgId && d.PropertyId != null && d.HolidayId == null && d.DayOfWeek == null)
+                .OrderBy(d => d.DisplayOrder).ThenBy(d => d.StartTime).ToListAsync();
+            return props.Select(p => new OpsPropertyShiftRow { Property = p, Shifts = own.Where(d => d.PropertyId == p.Id).ToList() }).ToList();
+        }
+
+        private async Task<Property?> PropertyAsync(int propertyId)
+        {
+            var p = await _db.Properties.FirstOrDefaultAsync(x => x.Id == propertyId && x.OrganizationId == OrgId);
+            return _db.IsInCurrentTenant(p) ? p : null;
+        }
+
+        private IActionResult BackProperty(int propertyId) => Redirect("/Ops/Shifts/Property/" + propertyId);
+
+        private static bool TryHm(string? raw, out TimeSpan t)
+        {
+            t = default;
+            if (!TimeSpan.TryParseExact((raw ?? "").Trim(), new[] { @"hh\:mm", @"h\:mm", @"hh\:mm\:ss" }, System.Globalization.CultureInfo.InvariantCulture, out var v)) return false;
+            if (v < TimeSpan.Zero || v >= TimeSpan.FromDays(1)) return false;
+            t = new TimeSpan(v.Hours, v.Minutes, 0);
+            return true;
+        }
+
+        /// <summary>Roster assignments from today on that use this property's shift name (blocks rename / delete).</summary>
+        private async Task<Dictionary<int, int>> PropertyUsageAsync(int propertyId, IEnumerable<ShiftDefinition> defs)
+        {
+            var today = KenyaTime.Today();
+            var rows = await _db.ShiftAssignments.AsNoTracking().Where(a => a.PropertyId == propertyId && a.Date >= today).Select(a => a.ShiftName).ToListAsync();
+            return defs.ToDictionary(d => d.Id, d => rows.Count(n => string.Equals(n, d.ShiftName, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        [HttpGet("Shifts/Property/{propertyId:int}")]
+        public async Task<IActionResult> PropertyShifts(int propertyId)
+        {
+            var p = await PropertyAsync(propertyId);
+            if (p == null) { TempData["Error"] = "Property not found."; return Back(); }
+            var shifts = await ShiftResolver.PropertyShiftsAsync(_db, OrgId, p.Id);
+            var slots = await ShiftRoster.SlotsForDateAsync(_db, OrgId, KenyaTime.Today());
+            return View("Property", new OpsPropertyShiftsVm
+            {
+                Property = p,
+                Shifts = shifts,
+                DefaultSlots = slots.Select(x => new ShiftResolver.ShiftSlotOption(x.Name, x.Start, x.End)).ToList(),
+                InUse = await PropertyUsageAsync(p.Id, shifts)
+            });
+        }
+
+        [HttpPost("Shifts/Property/{propertyId:int}/Save")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SavePropertyShift(int propertyId, int? id, string? shiftName, string? startTime, string? endTime, int displayOrder = 0)
+        {
+            var p = await PropertyAsync(propertyId);
+            if (p == null) { TempData["Error"] = "Property not found."; return Back(); }
+            var name = (shiftName ?? "").Trim();
+            if (name.Length == 0 || name.Length > 60) { TempData["Error"] = "Shift name is required (up to 60 characters)."; return BackProperty(p.Id); }
+            if (!TryHm(startTime, out var start) || !TryHm(endTime, out var end)) { TempData["Error"] = "Enter start and end times as HH:mm, e.g. 07:00."; return BackProperty(p.Id); }
+            if (start == end) { TempData["Error"] = "Start and end time cannot be the same."; return BackProperty(p.Id); }
+            var mine = await _db.ShiftDefinitions.Where(s => s.OrganizationId == OrgId && s.PropertyId == p.Id && s.HolidayId == null && s.DayOfWeek == null).ToListAsync();
+            if (mine.Any(s => s.Id != id && string.Equals(s.ShiftName, name, StringComparison.OrdinalIgnoreCase))) { TempData["Error"] = $"{p.Name} already has a shift named '{name}'."; return BackProperty(p.Id); }
+            ShiftDefinition? shift; string? oldName = null;
+            if (id.HasValue)
+            {
+                shift = mine.FirstOrDefault(s => s.Id == id);
+                if (shift == null) { TempData["Error"] = "Shift not found for this property."; return BackProperty(p.Id); }
+                oldName = shift.ShiftName;
+                if (!string.Equals(oldName, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    var used = (await PropertyUsageAsync(p.Id, new[] { shift })).GetValueOrDefault(shift.Id);
+                    if (used > 0) { TempData["Error"] = $"Can't rename '{oldName}': {used} roster assignment(s) from today on use it. Move or remove them on the Roster first."; return BackProperty(p.Id); }
+                }
+            }
+            else
+            {
+                if (mine.Count >= 6) { TempData["Error"] = "A property can have up to 6 shifts."; return BackProperty(p.Id); }
+                shift = new ShiftDefinition { OrganizationId = OrgId, PropertyId = p.Id, DayOfWeek = null, HolidayId = null, CreatedAt = DateTime.UtcNow };
+                _db.ShiftDefinitions.Add(shift);
+            }
+            shift.ShiftName = name; shift.StartTime = start; shift.EndTime = end; shift.DisplayOrder = Math.Clamp(displayOrder, 0, 99);
+            await _db.SaveChangesAsync();
+            await Audit(id.HasValue ? "Property Shift Updated" : "Property Shift Added", $"{p.Name}: {name} {Hm(start)}-{Hm(end)}" + (oldName != null && oldName != name ? $" (was {oldName})" : ""));
+            TempData["Success"] = $"Shift '{name}' saved for {p.Name}. It replaces the company default shifts there.";
+            return BackProperty(p.Id);
+        }
+
+        [HttpPost("Shifts/Property/{propertyId:int}/{id:int}/Delete")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeletePropertyShift(int propertyId, int id)
+        {
+            var p = await PropertyAsync(propertyId);
+            if (p == null) { TempData["Error"] = "Property not found."; return Back(); }
+            var shift = await _db.ShiftDefinitions.FirstOrDefaultAsync(s => s.Id == id && s.OrganizationId == OrgId && s.PropertyId == p.Id);
+            if (shift == null) { TempData["Error"] = "Shift not found for this property."; return BackProperty(p.Id); }
+            var used = (await PropertyUsageAsync(p.Id, new[] { shift })).GetValueOrDefault(shift.Id);
+            if (used > 0) { TempData["Error"] = $"Can't delete '{shift.ShiftName}': {used} roster assignment(s) from today on use it. Move or remove them on the Roster first."; return BackProperty(p.Id); }
+            var routes = await _db.PatrolRoutes.Where(r => r.PropertyId == p.Id && r.ShiftDefinitionId == id).Select(r => r.Name).ToListAsync();
+            if (routes.Count > 0) { TempData["Error"] = $"'{shift.ShiftName}' is used by patrol route(s) {string.Join(", ", routes)}. Change their schedule first."; return BackProperty(p.Id); }
+            _db.ShiftDefinitions.Remove(shift);
+            await _db.SaveChangesAsync();
+            await Audit("Property Shift Deleted", $"{p.Name}: {shift.ShiftName}");
+            var left = await _db.ShiftDefinitions.CountAsync(s => s.OrganizationId == OrgId && s.PropertyId == p.Id);
+            TempData["Success"] = $"Shift '{shift.ShiftName}' removed from {p.Name}." + (left == 0 ? " It now uses the company default shifts." : "");
+            return BackProperty(p.Id);
         }
 
         // ---- default shift clock -----------------------------------------------------------

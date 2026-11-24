@@ -1,17 +1,24 @@
-@model Security_firm_project.Controllers.SuperAdminController.OrganizationDetailsViewModel
+﻿@model Security_firm_project.Controllers.SuperAdminController.OrganizationDetailsViewModel
 @{
     ViewData["Title"] = $"Organization - {Model.Organization.Name}";
-    var tenantUrl = $"/org/{Model.Organization.Slug}";
     var inviteEmail = TempData["AdminInviteEmail"] as string;
     var inviteEmailed = TempData["AdminInviteEmailed"] is bool ie && ie;
     var inviteLink = TempData["AdminInviteLink"] as string;
     var inviteError = TempData["AdminInviteError"] as string;
     var saError = TempData["Error"] as string;
+    var saSuccess = TempData["Success"] as string;
+    var org = Model.Organization;
+    var companyUrl = CompanyUrls.Portal(org.Slug);
+    var loginUrl = CompanyUrls.Login(org.Slug);
 }
 
 @if (!string.IsNullOrEmpty(saError))
 {
     <div class="alert alert-danger">@saError</div>
+}
+@if (!string.IsNullOrEmpty(saSuccess))
+{
+    <div class="alert alert-success">@saSuccess</div>
 }
 @if (!string.IsNullOrEmpty(inviteEmail))
 {
@@ -38,45 +45,69 @@
             <a asp-action="Index" class="btn btn-sm btn-outline-secondary mb-2">
                 <i class="bi bi-arrow-left me-1"></i>Back to SuperAdmin Dashboard
             </a>
-            <h2 class="fw-bold mb-1 text-white">
-                <i class="bi bi-building me-2 text-warning"></i>@Model.Organization.Name
+            <h2 class="fw-bold mb-1 text-white d-flex align-items-center gap-2">
+                @if (!string.IsNullOrEmpty(org.LogoPath))
+                {
+                    <img src="@org.LogoPath" alt="" style="height:40px;width:40px;object-fit:contain;border-radius:8px;background:#111;" />
+                }
+                @org.Name
             </h2>
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="badge bg-secondary font-monospace">@Model.Organization.BusinessRegistrationNumber</span>
-                <a href="@tenantUrl" target="_blank" class="badge text-decoration-none py-1 px-2" style="background: rgba(13, 202, 240, 0.15); color: #0dcaf0; border: 1px solid rgba(13, 202, 240, 0.3);">
-                    <i class="bi bi-globe me-1"></i><code>@tenantUrl</code>
+                <span class="badge bg-secondary font-monospace">@(string.IsNullOrEmpty(org.CompanyCode) ? "No company ID" : org.CompanyCode)</span>
+                @if (!string.IsNullOrEmpty(org.BusinessRegistrationNumber))
+                {
+                    <span class="badge bg-dark border border-secondary font-monospace">@org.BusinessRegistrationNumber</span>
+                }
+                <a href="@companyUrl" target="_blank" class="badge text-decoration-none py-1 px-2" style="background: rgba(13, 202, 240, 0.15); color: #0dcaf0; border: 1px solid rgba(13, 202, 240, 0.3);">
+                    <i class="bi bi-globe me-1"></i><code>@companyUrl</code>
                     <i class="bi bi-box-arrow-up-right ms-1"></i>
                 </a>
-                @if (Model.Organization.IsActive)
+                @if (org.AccountStatus == "Suspended")
                 {
-                    <span class="badge bg-success-subtle text-success border border-success">Active Firm</span>
+                    <span class="badge bg-warning-subtle text-warning border border-warning">Suspended</span>
+                }
+                else if (org.AccountStatus == "Deactivated" || !org.IsActive && org.AccountStatus != "Active")
+                {
+                    <span class="badge bg-danger-subtle text-danger border border-danger">Deactivated</span>
                 }
                 else
                 {
-                    <span class="badge bg-danger-subtle text-danger border border-danger">Suspended / Inactive</span>
+                    <span class="badge bg-success-subtle text-success border border-success">Active</span>
                 }
             </div>
         </div>
 
-        <div class="d-flex gap-2">
-            <form method="post" asp-action="ToggleStatus" class="d-inline">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="organizationId" value="@Model.Organization.Id" />
-                @if (Model.Organization.IsActive)
-                {
-                    <button type="submit" class="btn btn-outline-danger btn-sm">
-                        <i class="bi bi-pause-circle me-1"></i>Suspend Firm
-                    </button>
-                }
-                else
-                {
-                    <button type="submit" class="btn btn-outline-success btn-sm">
-                        <i class="bi bi-play-circle me-1"></i>Activate Firm
-                    </button>
-                }
-            </form>
-            <a href="@tenantUrl" target="_blank" class="btn btn-primary btn-sm">
-                <i class="bi bi-box-arrow-up-right me-1"></i>Visit Tenant Portal
+        <div class="d-flex gap-2 flex-wrap">
+            <a asp-action="Edit" asp-route-id="@org.Id" class="btn btn-outline-light btn-sm"><i class="bi bi-pencil me-1"></i>Edit company</a>
+            @if (org.AccountStatus != "Active")
+            {
+                <form method="post" asp-action="SetAccountStatus" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="organizationId" value="@org.Id" />
+                    <input type="hidden" name="status" value="Active" />
+                    <button type="submit" class="btn btn-outline-success btn-sm"><i class="bi bi-play-circle me-1"></i>Activate</button>
+                </form>
+            }
+            @if (org.AccountStatus != "Suspended")
+            {
+                <form method="post" asp-action="SetAccountStatus" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="organizationId" value="@org.Id" />
+                    <input type="hidden" name="status" value="Suspended" />
+                    <button type="submit" class="btn btn-outline-warning btn-sm"><i class="bi bi-pause-circle me-1"></i>Suspend</button>
+                </form>
+            }
+            @if (org.AccountStatus != "Deactivated")
+            {
+                <form method="post" asp-action="SetAccountStatus" class="d-inline" onsubmit="return confirm('Deactivate @org.Name? Staff cannot sign in until you activate the company.');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="organizationId" value="@org.Id" />
+                    <input type="hidden" name="status" value="Deactivated" />
+                    <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-slash-circle me-1"></i>Deactivate</button>
+                </form>
+            }
+            <a href="@loginUrl" target="_blank" class="btn btn-primary btn-sm">
+                <i class="bi bi-box-arrow-up-right me-1"></i>Open company sign-in
             </a>
         </div>
     </div>
@@ -87,10 +118,18 @@
             <div class="card bg-dark border-secondary h-100">
                 <div class="card-body">
                     <h6 class="text-muted text-uppercase" style="font-size: 0.75rem;">Contact Information</h6>
-                    <div class="mt-2 text-white"><i class="bi bi-envelope me-2 text-warning"></i>@Model.Organization.ContactEmail</div>
-                    <div class="mt-1 text-white"><i class="bi bi-telephone me-2 text-warning"></i>@(string.IsNullOrEmpty(Model.Organization.Phone) ? "Not provided" : Model.Organization.Phone)</div>
+                    <div class="mt-2 text-white"><i class="bi bi-envelope me-2 text-warning"></i>@org.ContactEmail</div>
+                    <div class="mt-1 text-white"><i class="bi bi-telephone me-2 text-warning"></i>@(string.IsNullOrEmpty(org.Phone) ? "Not provided" : org.Phone)</div>
+                    <div class="mt-1 text-white"><i class="bi bi-geo-alt me-2 text-warning"></i>@(string.IsNullOrEmpty(org.Address) ? "No address" : org.Address)</div>
                     <div class="mt-2 text-muted" style="font-size: 0.8rem;">
-                        <i class="bi bi-calendar3 me-1"></i>Registered: @Model.Organization.CreatedAt.ToString("MMM dd, yyyy HH:mm") UTC
+                        <i class="bi bi-calendar3 me-1"></i>Registered: @org.CreatedAt.ToString("MMM dd, yyyy HH:mm") UTC
+                    </div>
+                    <div class="mt-2 text-white" style="font-size: 0.9rem;">
+                        Subscription: <strong>@(org.SubscriptionStatus == "PastDue" ? "Past due" : (string.IsNullOrEmpty(org.SubscriptionStatus) ? "None" : org.SubscriptionStatus))</strong>
+                        @if (org.SubscriptionRenewsOn is DateTime renews)
+                        {
+                            <span class="text-muted"> · renews @renews.ToString("dd MMM yyyy")</span>
+                        }
                     </div>
                 </div>
             </div>
@@ -98,11 +137,8 @@
         <div class="col-md-4">
             <div class="card bg-dark border-secondary h-100">
                 <div class="card-body">
-                    <h6 class="text-muted text-uppercase" style="font-size: 0.75rem;">Assigned Security Sites</h6>
-                    <h3 class="fw-bold text-white mt-1">@Model.AssignedSites.Count</h3>
-                    <button class="btn btn-sm btn-outline-info mt-2" data-bs-toggle="modal" data-bs-target="#assignSiteModal">
-                        <i class="bi bi-plus-lg me-1"></i>Assign Site
-                    </button>
+                    <h6 class="text-muted text-uppercase" style="font-size: 0.75rem;">Security Properties</h6>
+                    <h3 class="fw-bold text-white mt-1">@Model.AssignedProperties.Count</h3>
                 </div>
             </div>
         </div>
@@ -110,8 +146,9 @@
             <div class="card bg-dark border-secondary h-100">
                 <div class="card-body">
                     <h6 class="text-muted text-uppercase" style="font-size: 0.75rem;">Firm Staff</h6>
-                    <div class="mt-2 text-white"><i class="bi bi-person-badge me-2 text-warning"></i><strong>@Model.AssignedAdmins.Count</strong> Tenant Admins</div>
-                    <div class="mt-1 text-white"><i class="bi bi-shield-check me-2 text-warning"></i><strong>@Model.AssignedGuards.Count</strong> Assigned Guards</div>
+                    <div class="mt-2 text-white"><i class="bi bi-grid-1x2 me-2 text-warning"></i><strong>@Model.AssignedOpsAdmins.Count</strong> Operations admins</div>
+                    <div class="mt-1 text-white"><i class="bi bi-person-badge me-2 text-warning"></i><strong>@Model.AssignedAdmins.Count</strong> Tenant admins</div>
+                    <div class="mt-1 text-white"><i class="bi bi-shield-check me-2 text-warning"></i><strong>@Model.AssignedGuards.Count</strong> Assigned guards</div>
                     <button class="btn btn-sm btn-outline-warning mt-2" data-bs-toggle="modal" data-bs-target="#assignAdminModal">
                         <i class="bi bi-person-plus me-1"></i>Assign Administrator
                     </button>
@@ -120,27 +157,19 @@
         </div>
     </div>
 
-    <!-- Assigned Sites Card -->
+    <!-- Assigned Properties Card -->
     <div class="card bg-dark border-secondary mb-4 shadow-sm">
         <div class="card-header bg-dark border-secondary py-3 d-flex justify-content-between align-items-center">
             <h5 class="mb-0 fw-semibold text-white">
-                <i class="bi bi-shield-shaded me-2 text-warning"></i>Security Sites Under @Model.Organization.Name
+                <i class="bi bi-shield-shaded me-2 text-warning"></i>Security Properties Under @Model.Organization.Name
             </h5>
-            <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#assignSiteModal">
-                <i class="bi bi-link-45deg me-1"></i>Assign Site to Firm
-            </button>
         </div>
         <div class="card-body p-0">
-            @if (!Model.AssignedSites.Any())
+            @if (!Model.AssignedProperties.Any())
             {
                 <div class="text-center py-4 text-muted">
                     <i class="bi bi-geo-alt fs-2 d-block mb-2 text-secondary"></i>
-                    No sites currently assigned to this security firm.
-                    <div class="mt-2">
-                        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#assignSiteModal">
-                            Assign an existing site now
-                        </button>
-                    </div>
+                    No properties registered for this security firm yet.
                 </div>
             }
             else
@@ -149,37 +178,70 @@
                     <table class="table table-dark table-hover align-middle mb-0" style="background-color: transparent;">
                         <thead class="table-dark text-muted" style="border-bottom: 1px solid #374151; font-size: 0.8rem; text-transform: uppercase;">
                             <tr>
-                                <th class="ps-4">Site Name</th>
+                                <th class="ps-4">Property Name</th>
                                 <th>Address</th>
                                 <th>Coordinates</th>
                                 <th>Geofence Radius</th>
-                                <th class="pe-4 text-end">Action</th>
+                                
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var site in Model.AssignedSites)
+                            @foreach (var property in Model.AssignedProperties)
                             {
                                 <tr style="border-bottom: 1px solid #2d3748;">
-                                    <td class="ps-4 py-3 fw-bold text-white">@site.Name</td>
-                                    <td>@site.Address</td>
-                                    <td><small class="text-muted"><code>@site.Latitude.ToString("F4"), @site.Longitude.ToString("F4")</code></small></td>
-                                    <td><span class="badge bg-secondary">@site.GeofenceRadiusMeters m</span></td>
-                                    <td class="pe-4 text-end">
-                                        <form method="post" asp-action="RemoveSiteFromOrganization" class="d-inline">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="organizationId" value="@Model.Organization.Id" />
-                                            <input type="hidden" name="siteId" value="@site.Id" />
-                                            <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Remove site from this organization?');">
-                                                <i class="bi bi-x-circle me-1"></i>Unassign
-                                            </button>
-                                        </form>
-                                    </td>
+                                    <td class="ps-4 py-3 fw-bold text-white">@property.Name</td>
+                                    <td>@property.Address</td>
+                                    <td><small class="text-muted"><code>@property.Latitude.ToString("F4"), @property.Longitude.ToString("F4")</code></small></td>
+                                    <td><span class="badge bg-secondary">@property.GeofenceRadiusMeters m</span></td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
             }
+        </div>
+    </div>
+
+    <div class="card bg-dark border-secondary shadow-sm mb-4">
+        <div class="card-header bg-dark border-secondary py-3 d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 fw-semibold text-white"><i class="bi bi-grid-1x2 me-2 text-warning"></i>Operations admin</h5>
+        </div>
+        <div class="card-body">
+            <p class="text-muted small">This person runs @org.Name in Security Operations. The company address is <code>@companyUrl</code>. They sign in at <code>@loginUrl</code>.</p>
+            @if (!Model.AssignedOpsAdmins.Any())
+            {
+                <p class="text-muted mb-3">No operations admin yet.</p>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush bg-transparent mb-3">
+                    @foreach (var email in Model.AssignedOpsAdmins)
+                    {
+                        <li class="list-group-item bg-transparent text-white border-secondary px-0">
+                            <i class="bi bi-person-check me-2 text-success"></i>@email
+                            <span class="badge bg-primary-subtle text-primary border border-primary ms-2">Operations admin</span>
+                        </li>
+                    }
+                </ul>
+            }
+            <form method="post" asp-action="CreateOpsAdmin" class="row g-2 align-items-end">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="organizationId" value="@org.Id" />
+                <div class="col-md-5">
+                    <label class="form-label text-muted small mb-1">New operations admin email</label>
+                    <input type="email" name="adminEmail" class="form-control bg-black text-white border-secondary" placeholder="ops@company.com" required />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label text-muted small mb-1">Temporary password</label>
+                    <input type="password" name="temporaryPassword" value="@Security_firm_project.Services.PasswordPolicy.SharedDefault" class="form-control bg-black text-white border-secondary" autocomplete="new-password" />
+                </div>
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-warning w-100">Create operations admin</button>
+                </div>
+                <div class="col-12">
+                    <small class="text-muted">The password is filled in. They must change it the first time they sign in at this company's URL.</small>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -203,7 +265,7 @@
                             @foreach (var a in Model.AwaitingPassword)
                             {
                                 <div class="d-flex justify-content-between align-items-center small py-1">
-                                    <span>@a.Email <span class="badge @(a.LinkActive ? "bg-warning text-dark" : "bg-secondary") ms-1">@(a.LinkActive ? "Awaiting password" : "Link expired")</span>
+                                    <span>@a.Email <span class="badge bg-dark border border-secondary ms-1">@(a.Role == "OpsAdmin" ? "Operations admin" : "Admin")</span> <span class="badge @(a.LinkActive ? "bg-warning text-dark" : "bg-secondary") ms-1">@(a.LinkActive ? "Awaiting password" : "Link expired")</span>
                                         @if (a.LinkExpiresUtc.HasValue) { <span class="text-muted ms-1">expires @a.LinkExpiresUtc.Value.AddHours(3).ToString("dd MMM HH:mm") EAT</span> }</span>
                                     <form method="post" asp-action="ResendAdminSetPassword" class="d-inline" onsubmit="return confirm('Send a new set-password link to @a.Email? Any previous link stops working.');">
                                         @Html.AntiForgeryToken()
@@ -274,50 +336,6 @@
     </div>
 </div>
 
-<!-- Assign Site Modal -->
-<div class="modal fade" id="assignSiteModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content bg-dark text-white border-secondary">
-            <div class="modal-header border-secondary">
-                <h5 class="modal-title fw-bold"><i class="bi bi-geo-alt me-2 text-warning"></i>Assign Site to @Model.Organization.Name</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <form method="post" asp-action="AssignSiteToOrganization">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="organizationId" value="@Model.Organization.Id" />
-                <div class="modal-body">
-                    @if (!Model.AvailableSites.Any())
-                    {
-                        <div class="alert alert-secondary mb-0">
-                            There are currently no unassigned sites. All registered sites in the system are already linked to an organization.
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="mb-3">
-                            <label class="form-label text-muted">Select Unassigned Site</label>
-                            <select name="siteId" class="form-select bg-black text-white border-secondary" required>
-                                <option value="">-- Select an unassigned site --</option>
-                                @foreach (var s in Model.AvailableSites)
-                                {
-                                    <option value="@s.Id">@s.Name (@s.Address)</option>
-                                }
-                            </select>
-                        </div>
-                    }
-                </div>
-                <div class="modal-footer border-secondary">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                    @if (Model.AvailableSites.Any())
-                    {
-                        <button type="submit" class="btn btn-primary">Assign Site</button>
-                    }
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
 <!-- Assign Admin Modal -->
 <div class="modal fade" id="assignAdminModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -333,7 +351,12 @@
                     <div class="mb-3">
                         <label class="form-label text-muted">Admin Email Address</label>
                         <input type="email" name="adminEmail" class="form-control bg-black text-white border-secondary" placeholder="admin@firm.com" required />
-                        <small class="text-muted">If the user exists, their role is set to Admin for this organization (password unchanged). If new, the account is created with no password and a "Set your password" e-mail is sent (link valid 72 hours, single use).</small>
+                        <small class="text-muted">If the user exists, their role is set to Admin for this organization and their password is left unchanged.</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-muted">Temporary password <span class="fw-normal">(new accounts only)</span></label>
+                        <input type="password" name="temporaryPassword" value="@Security_firm_project.Services.PasswordPolicy.SharedDefault" class="form-control bg-black text-white border-secondary" autocomplete="new-password" />
+                        <small class="text-muted">Filled in when this email is new. They must change it the first time they sign in. An existing admin keeps their current password.</small>
                     </div>
                 </div>
                 <div class="modal-footer border-secondary">

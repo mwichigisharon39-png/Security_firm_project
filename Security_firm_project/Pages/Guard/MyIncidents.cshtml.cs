@@ -31,7 +31,7 @@ namespace Security_firm_project.Pages.Guard
         public async Task OnGetAsync()
         {
             var me = await ResolveMeAsync();
-            Entries = await _db.DigitalOB.Include(o => o.Site)
+            Entries = await ObPropertyLocation.WithPlace(_db.DigitalOB)
                 .Where(o => o.AssignedGuardId == me)
                 .OrderBy(o => o.GuardStatus == "Resolved").ThenByDescending(o => o.GuardAssignedAt)
                 .Take(100).ToListAsync();
@@ -42,7 +42,7 @@ namespace Security_firm_project.Pages.Guard
         public async Task<IActionResult> OnPostUpdateAsync(int id, string? status, string? note, IFormFile? resolutionPhoto)
         {
             var me = await ResolveMeAsync();
-            var e = await _db.DigitalOB.Include(o => o.Site).FirstOrDefaultAsync(o => o.Id == id && o.AssignedGuardId == me);
+            var e = await _db.DigitalOB.Include(o => o.Property).FirstOrDefaultAsync(o => o.Id == id && o.AssignedGuardId == me);
             if (e == null)
             {
                 IncidentAssignment.Audit(_db, me, "Update assigned incident", $"Denied: OB #{id} is not assigned to {me}", "Failed");
@@ -58,7 +58,7 @@ namespace Security_firm_project.Pages.Guard
                 if (e.GuardStatus == "InProgress") return Done(false, $"OB #{e.Id} is already in progress.");
                 e.GuardStatus = "InProgress";
                 if (note.Length > 0) e.GuardResolutionNote = note;
-                IncidentAssignment.Audit(_db, me, "Start assigned incident", $"OB #{e.Id} ({e.Site?.Name}) marked In progress");
+                IncidentAssignment.Audit(_db, me, AuditTrail.ObAction(e.EntryType, "updated"), $"OB #{e.Id} ({e.Property?.Name}) marked in progress", "Success", e.Property?.OrganizationId, e.PropertyId);
                 await CriticalIncidents.AddTimelineAsync(_db, e, me, "Guard", "Update", note.Length > 0 ? $"In progress: {note}" : "Marked in progress.");
                 await _db.SaveChangesAsync();
                 return Done(true, $"OB #{e.Id} marked in progress.");
@@ -72,17 +72,18 @@ namespace Security_firm_project.Pages.Guard
                     return Done(false, CriticalIncidents.OnlyAdminResolves);
                 }
                 if (note.Length < 5) return Done(false, "Add a short resolution note (at least 5 characters).");
-                var (photo, photoErr) = await IncidentVerification.SavePhotoAsync(_uploads, resolutionPhoto);
+                var now = DateTime.UtcNow;
+                var (photo, photoErr) = await IncidentVerification.SavePhotoAsync(_uploads, resolutionPhoto, now);
                 if (photoErr != null) return Done(false, photoErr);
                 e.GuardStatus = "Resolved";
                 e.GuardResolutionNote = note;
-                e.GuardResolvedAt = DateTime.UtcNow;
+                e.GuardResolvedAt = now;
                 e.Status = "Resolved";
-                e.ResolvedAt = DateTime.UtcNow;
+                e.ResolvedAt = now;
                 e.ResolutionNotes = $"Resolved by guard {me}: {note}";
-                IncidentVerification.MarkResolved(e, me, e.ResolvedAt.Value, photo);
+                IncidentVerification.MarkResolved(e, me, now, photo);
                 await CriticalIncidents.AddTimelineAsync(_db, e, me, "Guard", "Resolved", note, photo);
-                IncidentAssignment.Audit(_db, me, "Resolve assigned incident", $"OB #{e.Id} ({e.Site?.Name}) resolved: {note}{(photo != null ? " (proof photo attached)" : "")}");
+                IncidentAssignment.Audit(_db, me, AuditTrail.ObAction(e.EntryType, "resolved"), $"OB #{e.Id} ({e.Property?.Name}) resolved: {note}", "Success", e.Property?.OrganizationId, e.PropertyId);
                 await _db.SaveChangesAsync();
                 await IncidentVerification.OnResolvedAsync(_db, _email, _logger, e, me);
                 return Done(true, $"OB #{e.Id} resolved - pending verification by a supervisor.");

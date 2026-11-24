@@ -11,8 +11,8 @@ namespace Security_firm_project.Models
         public string GuardId { get; set; } = string.Empty;
 
         [Required]
-        public int SiteId { get; set; }
-        public Site? Site { get; set; }
+        public int PropertyId { get; set; }
+        public Property? Property { get; set; }
 
         [Required]
         [StringLength(120)]

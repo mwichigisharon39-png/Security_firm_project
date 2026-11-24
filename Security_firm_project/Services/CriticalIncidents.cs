@@ -43,9 +43,9 @@ namespace Security_firm_project.Services
 
         private static async Task<int> OrgOfAsync(Security_firm_projectContext db, DigitalOB e)
         {
-            if (e.Site?.OrganizationId != null) return e.Site.OrganizationId.Value;
-            var org = await db.Site.IgnoreQueryFilters().Where(s => s.Id == e.SiteId).Select(s => s.OrganizationId).FirstOrDefaultAsync();
-            return org ?? 0;
+            if (e.Property != null) return e.Property.OrganizationId;
+            var org = await db.Properties.IgnoreQueryFilters().Where(s => s.Id == e.PropertyId).Select(s => s.OrganizationId).FirstOrDefaultAsync();
+            return org;
         }
 
         /// <summary>Add a timeline entry (caller saves).</summary>
@@ -81,19 +81,44 @@ namespace Security_firm_project.Services
         {
             var org = await OrgOfAsync(db, e);
             if (org <= 0) return;
-            var site = e.Site?.Name ?? await db.Site.IgnoreQueryFilters().Where(s => s.Id == e.SiteId).Select(s => s.Name).FirstOrDefaultAsync();
+            var property = e.Property?.Name ?? await db.Properties.IgnoreQueryFilters().Where(s => s.Id == e.PropertyId).Select(s => s.Name).FirstOrDefaultAsync();
             // Admin bell no longer carries critical-incident events (dashboard banner + email remain).
             await db.SaveChangesAsync();
             var admins = await db.Users.IgnoreQueryFilters().Where(u => u.Role == "Admin" && u.OrganizationId == org).Select(u => u.Email).ToListAsync();
             var html = EmergencyExitService.Html(heading, new (string, string?)[]
             {
                 ("Incident", $"OB #{e.Id} ({e.Priority}) {e.EntryType} / {e.IncidentType}"),
-                ("Site", site),
+                ("Property", property),
                 ("Reported", $"{EmergencyExitService.Eat(e.Timestamp)} by {e.GuardId}"),
                 ("Description", EmergencyExitService.Trunc(e.Description ?? "", 400)),
                 (extraLabel ?? "", extra),
             }, "Open the app: Digital OB > incident timeline.");
             await EmergencyExitService.EmailAsync(email, logger, admins, subject, html);
+        }
+
+        /// <summary>
+        /// High or Critical: a short urgent bell row for the property's supervisors and the organisation's OpsAdmins.
+        /// Involved guards already get CriticalIncident rows from later timeline updates. Do not add those here.
+        /// </summary>
+        private static async Task AddHighCriticalNoticesAsync(Security_firm_projectContext db, DigitalOB e)
+        {
+            if (!IsCritical(e) && !string.Equals(e.Priority, "High", StringComparison.OrdinalIgnoreCase)) return;
+            var org = await OrgOfAsync(db, e);
+            if (org <= 0 || e.Id <= 0) return;
+            var sups = await IncidentVerification.SupervisorVerifiersAsync(db, e);
+            var ops = await db.Users.IgnoreQueryFilters().Where(u => u.Role == "OpsAdmin" && u.OrganizationId == org).ToListAsync();
+            var where = string.IsNullOrWhiteSpace(e.Property?.Name) ? "" : $" at {e.Property.Name}";
+            var msg = EmergencyExitService.Trunc($"{e.Priority} incident OB #{e.Id} ({e.IncidentType}){where} was reported.", 300);
+            var link = DetailLink(e.Id);
+            foreach (var u in sups.Concat(ops).GroupBy(x => x.Id).Select(g => g.First()))
+            {
+                if (u.Role == "Guard") continue;
+                if (db.UserNotifications.Local.Any(n => n.UserId == u.Id && n.Type == NotifType && n.Link == link && n.Id == 0)) continue;
+                db.UserNotifications.Add(new UserNotification
+                {
+                    OrganizationId = org, UserId = u.Id, Type = NotifType, Message = msg, Link = link, IsUrgent = true
+                });
+            }
         }
 
         /// <summary>After a new incident is saved: "Reported" timeline entry; Critical => immediate admin bell + email and start the 2h escalation clock. Never throws.</summary>
@@ -108,8 +133,9 @@ namespace Security_firm_project.Services
                     var now = DateTime.UtcNow;
                     e.CriticalAlertedAt = now;
                     if (role == "Admin") e.LastAdminActionAt = now;
-                    Audit(db, actor, "Critical incident reported", $"OB #{e.Id} at site #{e.SiteId} reported as Critical by {actor} ({role})");
+                    Audit(db, actor, "Critical incident reported", $"OB #{e.Id} at property #{e.PropertyId} reported as Critical by {actor} ({role})");
                 }
+                await AddHighCriticalNoticesAsync(db, e);
                 await db.SaveChangesAsync();
                 if (IsCritical(e))
                     await NotifyAdminsAsync(db, email, logger, e, $"CRITICAL incident OB #{e.Id} reported by {actor}: {e.Description}",
@@ -126,8 +152,8 @@ namespace Security_firm_project.Services
             {
                 var now = DateTime.UtcNow;
                 var cutoff = now - EscalateAfter;
-                var due = await db.DigitalOB.Include(o => o.Site)
-                    .Where(o => o.Site != null && o.Site.OrganizationId == orgId && o.Priority == Critical && o.Status != "Resolved"
+                var due = await db.DigitalOB.Include(o => o.Property)
+                    .Where(o => o.Property != null && o.Property.OrganizationId == orgId && o.Priority == Critical && o.Status != "Resolved"
                              && o.CriticalAlertedAt != null && o.CriticalAlertedAt < cutoff && o.CriticalEscalatedAt == null && o.AcknowledgedAt == null)
                     .Take(50).ToListAsync();
                 foreach (var e in due.Where(x => IsEscalationDue(x, now)))
@@ -137,9 +163,9 @@ namespace Security_firm_project.Services
                     if (rows == 0) continue;
                     e.CriticalEscalatedAt = now;
                     await AddTimelineAsync(db, e, "System", "System", "Escalated", $"No admin action within {EscalateAfter.TotalHours:0} hours of the Critical alert.");
-                    Audit(db, "System", "Critical incident escalated", $"OB #{e.Id} ({e.Site?.Name}): no admin acknowledge/update/assign within {EscalateAfter.TotalHours:0}h", "Warning");
+                    Audit(db, "System", "Critical incident escalated", $"OB #{e.Id} ({e.Property?.Name}): no admin acknowledge/update/assign within {EscalateAfter.TotalHours:0}h", "Warning");
                     await db.SaveChangesAsync();
-                    await NotifyAdminsAsync(db, email, logger, e, $"ESCALATED: Critical OB #{e.Id} at {e.Site?.Name} has had no admin action for {EscalateAfter.TotalHours:0} hours.",
+                    await NotifyAdminsAsync(db, email, logger, e, $"ESCALATED: Critical OB #{e.Id} at {e.Property?.Name} has had no admin action for {EscalateAfter.TotalHours:0} hours.",
                         $"ESCALATED: Critical incident OB #{e.Id} unattended", "A Critical incident has had no admin action for 2 hours", "System");
                 }
             }

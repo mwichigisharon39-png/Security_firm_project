@@ -61,7 +61,27 @@ namespace Security_firm_project.Services
             return userRow?.OrganizationId ?? -1;
         }
 
-        public static async Task<CurrentShift> ResolveForOrgAsync(Security_firm_projectContext db, int organizationId, TimeSpan? earlyTolerance = null)
+        /// <summary>Every-day shifts a property set for itself (ShiftDefinition.PropertyId), in display order. Empty when none.</summary>
+        public static async Task<List<ShiftDefinition>> PropertyShiftsAsync(Security_firm_projectContext db, int organizationId, int? propertyId)
+        {
+            if (organizationId <= 0 || propertyId is not int pid || pid <= 0) return new List<ShiftDefinition>();
+            return await db.ShiftDefinitions.AsNoTracking()
+                .Where(s => s.OrganizationId == organizationId && s.PropertyId == pid && s.HolidayId == null && s.DayOfWeek == null)
+                .OrderBy(s => s.DisplayOrder).ThenBy(s => s.StartTime)
+                .ToListAsync();
+        }
+
+        /// <summary>Property shifts for the property a property belongs to (empty when the property has no property or the property uses company shifts).</summary>
+        public static async Task<List<ShiftDefinition>> PropertyShiftsForPropertyAsync(Security_firm_projectContext db, int organizationId, int? propertyId)
+        {
+            return await PropertyShiftsAsync(db, organizationId, propertyId);
+        }
+
+        /// <summary>
+        /// Shift in progress for the organisation. With <paramref name="propertyId"/>, a property's own shifts (if it set any)
+        /// replace the company's day shifts for that property; company holiday shifts still win on a holiday.
+        /// </summary>
+        public static async Task<CurrentShift> ResolveForOrgAsync(Security_firm_projectContext db, int organizationId, TimeSpan? earlyTolerance = null, int? propertyId = null)
         {
             var today = KenyaTime.Today();
             var now = KenyaTime.Now();
@@ -82,6 +102,10 @@ namespace Security_firm_project.Services
                     .ThenBy(s => s.StartTime)
                     .ToListAsync()
                 : new List<ShiftDefinition>();
+
+            var propertyShifts = await PropertyShiftsForPropertyAsync(db, organizationId, propertyId);
+            // A property that defined its own shifts ignores the company default entirely (day-of-week AND holiday shifts).
+            if (propertyShifts.Count > 0) { dayShifts = propertyShifts; holiday = null; }
 
             var result = EvaluateAdvanced(schedule ?? new ShiftSchedule(), holiday, dayShifts, now, earlyTolerance);
             if (schedule == null && dayShifts.Count == 0 && !(holiday?.Shifts?.Any() ?? false))

@@ -1,0 +1,118 @@
+@model Security_firm_project.Controllers.PropertyPortalDashboardVm
+@{
+    Layout = "_PortalLayout";
+    var baseUrl = PropertyPortal.Url(Model.Property);
+}
+<h1>@Model.Property.Name</h1>
+<p class="ops-sub">@(Model.Property.PropertyType?.Name ?? "Property")@(Model.Property.PropertySubType == null ? "" : " · " + Model.Property.PropertySubType.Name) · @KenyaTime.Now().ToString("dddd dd MMM yyyy, HH:mm") EAT</p>
+
+<div class="ops-kpis">
+    <div class="ops-kpi ok"><a href="#guards"><div class="lbl">On duty now</div><div class="val">@Model.OnDutyNow</div></a></div>
+    <div class="ops-kpi"><a href="#attendance"><div class="lbl">Check-ins today</div><div class="val">@Model.CheckInsToday</div></a></div>
+    <div class="ops-kpi @(Model.OpenIncidents.Count > 0 ? "warn" : "")"><a href="#incidents"><div class="lbl">Open incidents</div><div class="val">@Model.OpenIncidents.Count</div></a></div>
+    <div class="ops-kpi @(Model.OpenComplaints > 0 ? "warn" : "")"><a href="@baseUrl/complaints"><div class="lbl">Open complaints</div><div class="val">@Model.OpenComplaints</div></a></div>
+</div>
+
+<section class="ops-card pp-anchor" id="properties">
+    <h2>Guard coverage</h2>
+    <partial name="_PropertiesTable" model="Model.Properties" />
+</section>
+
+@await Component.InvokeAsync("HandoverPropertySummary", new { propertyIds = Model.Properties.Select(c => c.Property.Id).ToList() })
+
+<section class="ops-card pp-anchor" id="guards">
+    <h2>Guards at this property</h2>
+    @if (Model.Guards.Count == 0)
+    {
+        <p class="ops-muted mb-0">No guards are assigned or rostered at this property today.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Guard</th><th>Property</th><th>Status</th><th>Checked in</th></tr></thead>
+                <tbody>
+                    @foreach (var g in Model.Guards)
+                    {
+                        <tr>
+                            <td>@g.Name</td>
+                            <td>@g.Property</td>
+                            <td><span class="ops-badge @(g.OnDuty ? "on" : "idle")">@(g.OnDuty ? "On duty" : "Off duty")</span></td>
+                            <td>@(g.CheckedInAt.HasValue ? PatrolService.ToEat(g.CheckedInAt.Value).ToString("dd MMM HH:mm") : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="ops-card pp-anchor" id="attendance">
+    <h2>Attendance today</h2>
+    @if (Model.AttendanceToday.Count == 0)
+    {
+        <p class="ops-muted mb-0">No check-ins today.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>Checked in</th><th>Checked out</th><th>In geofence</th></tr></thead>
+                <tbody>
+                    @foreach (var a in Model.AttendanceToday)
+                    {
+                        <tr>
+                            <td>@a.GuardId</td>
+                            <td>@a.Property?.Name</td>
+                            <td>@a.Shift</td>
+                            <td>@PatrolService.ToEat(a.Timestamp).ToString("HH:mm")</td>
+                            <td>@(a.CheckOutTimestamp.HasValue ? PatrolService.ToEat(a.CheckOutTimestamp.Value).ToString("HH:mm") : "On duty")</td>
+                            <td><span class="ops-badge @(a.IsWithinGeofence ? "covered" : "short")">@(a.IsWithinGeofence ? "Yes" : "No")</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="ops-card pp-anchor" id="incidents">
+    <h2>Open incidents</h2>
+    <partial name="_IncidentTable" model="Model.OpenIncidents" />
+</section>
+
+<section class="ops-card pp-anchor" id="patrols">
+    <h2>Patrol rounds</h2>
+    @if (Model.PatrolRounds.Count == 0)
+    {
+        <p class="ops-muted mb-0">No patrol rounds yet.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Started</th><th>Property</th><th>Route</th><th>Guard</th><th>Checkpoints</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach (var r in Model.PatrolRounds)
+                    {
+                        var when = r.StartedAt ?? r.ScheduledFor ?? r.DueAt;
+                        <tr>
+                            <td class="text-nowrap">@(when.HasValue ? PatrolService.ToEat(when.Value).ToString("dd MMM HH:mm") : "")</td>
+                            <td>@r.Property?.Name</td>
+                            <td>@r.RouteName</td>
+                            <td>@r.GuardId</td>
+                            <td>@r.DonePoints / @r.TotalPoints</td>
+                            <td><span class="ops-badge @r.Status.ToLowerInvariant()">@r.Status</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<section class="ops-card pp-anchor" id="complaints">
+    <h2>Recent complaints</h2>
+    <partial name="_ComplaintTable" model="Model.Complaints.Take(10).ToList()" />
+    <a class="ops-muted small d-inline-block mt-2" href="@baseUrl/complaints">All complaints &rarr;</a>
+</section>

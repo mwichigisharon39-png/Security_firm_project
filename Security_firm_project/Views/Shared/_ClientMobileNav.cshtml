@@ -1,0 +1,84 @@
+@using Microsoft.EntityFrameworkCore
+@using Security_firm_project.Models
+@inject Security_firm_project.Data.Security_firm_projectContext ClientNavDb
+@{
+    if (!User.IsInRole("Client") || User.IsInRole("Guard") || User.IsInRole("Supervisor") || StaffAccess.IsAdminShell(User)) { return; }
+
+    var path = (Context.Request.Path.Value ?? "").ToLowerInvariant();
+    var homeOn = path.StartsWith("/client/dashboard") || path == "/client" || path == "/client/" || path == "/client/index";
+    var name = (User.Identity?.Name ?? "Client").Trim();
+    if (name.Length == 0) name = "Client";
+    var initial = char.ToUpperInvariant(name[0]).ToString();
+    var org = User.FindFirst("OrganizationName")?.Value;
+    var property = User.FindFirst("AssignedProperty")?.Value;
+    var openComplaints = 0;
+    try
+    {
+        if (string.IsNullOrWhiteSpace(property))
+        {
+            var key = name.ToLowerInvariant();
+            var user = ClientNavDb.Users.AsNoTracking().FirstOrDefault(u => u.Role == "Client" && ((u.Username != null && u.Username.ToLower() == key) || (u.Email != null && u.Email.ToLower() == key)));
+            if (!string.IsNullOrWhiteSpace(user?.AssignedProperty)) property = user.AssignedProperty;
+        }
+        openComplaints = ClientNavDb.ClientComplaints.Count(c => c.ClientUserId == name && c.Status == "Open");
+    }
+    catch { }
+    var roleLine = string.IsNullOrWhiteSpace(org) ? "Property owner" : "Secured by " + org.Trim();
+    string Badge(int n) => n > 99 ? "99+" : n.ToString();
+}
+<div class="guard-phone-slot" data-pn-root>
+    <div class="pn-id">
+        <span class="pn-av" aria-hidden="true">@initial</span>
+        <span class="pn-id-text">
+            <span class="pn-id-name">@name</span>
+            <span class="pn-id-role">@roleLine</span>
+        </span>
+    </div>
+
+    <nav class="g-tabbar" aria-label="Client">
+        <a class="g-tab @(homeOn ? "is-on" : null)" data-pn-home href="/Client/Dashboard">
+            <i class="bi bi-grid-1x2"></i><span>Dashboard</span>
+        </a>
+        <a class="g-tab" data-pn-hash="coverage" href="/Client/Dashboard#coverage">
+            <i class="bi bi-shield-check"></i><span>Coverage</span>
+        </a>
+        <a class="g-tab" data-pn-hash="incidents" href="/Client/Dashboard#incidents">
+            <i class="bi bi-exclamation-triangle"></i><span>Incidents</span>
+        </a>
+        <a class="g-tab" data-pn-hash="complaints" href="/Client/Dashboard#complaints">
+            <i class="bi bi-chat-left-text"></i><span>Complaints</span>
+            @if (openComplaints > 0) { <span class="g-tab-badge">@Badge(openComplaints)</span> }
+        </a>
+        <button type="button" class="g-tab g-tab-more" data-g-open="more" aria-haspopup="dialog">
+            <i class="bi bi-grid-3x3-gap"></i><span>More</span>
+        </button>
+    </nav>
+
+    <div class="g-backdrop" data-pn-backdrop hidden></div>
+    <div class="g-sheet" data-pn-sheet="more" role="dialog" aria-modal="true" aria-labelledby="cMoreTitle" hidden>
+        <div class="g-more-hd">
+            <span class="g-avatar" aria-hidden="true">@initial</span>
+            <div class="g-who">
+                <div class="g-who-name" id="cMoreTitle">@name · Property owner</div>
+                @if (!string.IsNullOrWhiteSpace(property)) { <div class="g-sub">@property</div> }
+            </div>
+            <button type="button" class="g-x" data-g-close aria-label="Close">&times;</button>
+        </div>
+
+        <div class="g-sec">REQUESTS</div>
+        <div class="g-list">
+            <a class="g-row g-row-hot" href="/Client/Dashboard#complaintForm"><i class="bi bi-plus-lg"></i><span>Raise a complaint</span><i class="bi bi-chevron-right"></i></a>
+            <a class="g-row" href="/Client/PropertyChange"><i class="bi bi-arrow-left-right"></i><span>Property change</span><i class="bi bi-chevron-right"></i></a>
+            <a class="g-row" href="/Client/GuardRequirements"><i class="bi bi-people"></i><span>Guard requirements</span><i class="bi bi-chevron-right"></i></a>
+        </div>
+
+        <div class="g-sec">ACCOUNT</div>
+        <div class="g-list">
+            <button type="button" class="g-row-btn" data-theme-toggle><i class="bi bi-sun"></i><span>Switch theme</span><i class="bi bi-chevron-right"></i></button>
+            <form method="post" action="/Account/Logout" class="g-form-reset">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="g-row g-row-out"><i class="bi bi-box-arrow-right"></i><span>Sign out</span><i class="bi bi-chevron-right"></i></button>
+            </form>
+        </div>
+    </div>
+</div>

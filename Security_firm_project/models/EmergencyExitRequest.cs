@@ -5,7 +5,7 @@ namespace Security_firm_project.Models
 {
     /// <summary>
     /// A guard's request to leave their post early because of an injury or personal emergency.
-    /// Reviewed (approved/rejected) by an Admin or a Supervisor covering the site. Times are UTC
+    /// Reviewed (approved/rejected) by an Admin or a Supervisor covering the property. Times are UTC
     /// (same basis as Attendance); show them in EAT via EmergencyExitService.ToEat.
     /// </summary>
     public class EmergencyExitRequest
@@ -23,9 +23,9 @@ namespace Security_firm_project.Models
         /// <summary>Users.Id of the guard, used for in-app notifications (no FK so deleting a guard keeps history).</summary>
         public int? GuardUserId { get; set; }
 
-        /// <summary>Site from the guard's open check-in, else their assigned site. Null = unknown (admins only).</summary>
-        public int? SiteId { get; set; }
-        public Site? Site { get; set; }
+        /// <summary>Property from the guard's open check-in, else their assigned property. Null = unknown (admins only).</summary>
+        public int? PropertyId { get; set; }
+        public Property? Property { get; set; }
 
         /// <summary>Open Attendance row at the time of the request, if any.</summary>
         public int? AttendanceId { get; set; }
@@ -56,7 +56,7 @@ namespace Security_firm_project.Models
 
         /// <summary>Canonical id of the replacement (relief) guard covering the rest of the shift. Set on approval
         /// or later via "Assign replacement". There is no per-guard shift roster in the app, so the cover
-        /// assignment is recorded here (the replacement's permanent AssignedSite is not changed).</summary>
+        /// assignment is recorded here (the replacement's permanent AssignedProperty is not changed).</summary>
         [StringLength(120)]
         public string? ReliefGuardId { get; set; }
         public int? ReliefGuardUserId { get; set; }
@@ -64,7 +64,7 @@ namespace Security_firm_project.Models
         [StringLength(256)]
         public string? ReliefAssignedBy { get; set; }
 
-        /// <summary>When the replacement checked in at this request's site (UTC), and that Attendance row.
+        /// <summary>When the replacement checked in at this request's property (UTC), and that Attendance row.
         /// Linked automatically on check-in, or at assignment if they were already checked in there. Cleared on reassignment.</summary>
         public DateTime? ReliefCheckedInAt { get; set; }
         public int? ReliefAttendanceId { get; set; }

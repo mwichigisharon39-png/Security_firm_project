@@ -9,7 +9,7 @@ namespace Security_firm_project.Services
 {
     /// <summary>
     /// Patrol feature core: checkpoint tokens + QR images, route schedules (EAT), round finishing,
-    /// Digital OB entry for every finished round, and missed/late alerts (admin bell + site/zone/region
+    /// Digital OB entry for every finished round, and missed/late alerts (admin bell + property/zone/region
     /// supervisors + the guard), using the same notification tables as LateCheckIn.
     /// </summary>
     public static class PatrolService
@@ -65,8 +65,14 @@ namespace Security_firm_project.Services
             return s.Trim().ToUpperInvariant();
         }
 
-        public static string ScanUrl(HttpRequest req, string token) =>
-            $"{req.Scheme}://{req.Host}{req.PathBase}/Patrol/Scan?t={Uri.EscapeDataString(token)}";
+        public static string ScanUrl(HttpRequest req, string token)
+        {
+            // Optional override (appsettings "Nanosec:PublicBaseUrl", e.g. a tunnel/hosting URL); otherwise the current request's scheme + host.
+            var cfg = req.HttpContext.RequestServices.GetService(typeof(Microsoft.Extensions.Configuration.IConfiguration)) as Microsoft.Extensions.Configuration.IConfiguration;
+            var baseUrl = cfg?["Nanosec:PublicBaseUrl"]?.Trim().TrimEnd('/');
+            if (string.IsNullOrEmpty(baseUrl)) baseUrl = $"{req.Scheme}://{req.Host}{req.PathBase}";
+            return $"{baseUrl}/Patrol/Scan?t={Uri.EscapeDataString(token)}";
+        }
 
         /// <summary>PNG QR code as a data: URI (generated server-side with QRCoder; no CDN).</summary>
         public static string QrDataUri(string text, int pixelsPerModule = 8)
@@ -106,17 +112,47 @@ namespace Security_firm_project.Services
             var when = r.FrequencyMode == "Fixed"
                 ? "at " + string.Join(", ", ParseTimes(r.FixedTimes).Select(t => t.ToString(@"hh\:mm")))
                 : $"every {r.IntervalHours ?? 2} h from {(r.AnchorTime ?? TimeSpan.Zero):hh\\:mm}";
-            var shift = r.Shift == "Any" ? "any shift" : r.Shift.ToLower() + " shift";
-            return $"{when} · {shift} · {r.AllowedMinutes} min per round";
+            var shift = r.ShiftDefinitionId != null ? "property shift" : r.Shift == "Any" ? "any shift" : r.Shift.ToLower() + " shift";
+            var days = r.DaysOfWeek == 0 || (r.DaysOfWeek & AllDaysMask) == AllDaysMask ? "" : " · " + DaysLabel(r.DaysOfWeek);
+            var dates = r.StartDate == null && r.EndDate == null ? ""
+                : $" · {(r.StartDate.HasValue ? "from " + r.StartDate.Value.ToString("dd MMM yyyy") : "")}{(r.StartDate.HasValue && r.EndDate.HasValue ? " " : "")}{(r.EndDate.HasValue ? "until " + r.EndDate.Value.ToString("dd MMM yyyy") : "")}";
+            return $"{when} · {shift}{days}{dates} · {r.AllowedMinutes} min per round";
         }
 
-        public record ShiftClock(TimeSpan DayStart, TimeSpan DayEnd);
+        // ---------------------------------------------------------------- days of week (PatrolRoute.DaysOfWeek bitmask)
+        public const int AllDaysMask = 127;
+        public static int DayBit(DayOfWeek d) => 1 << (int)d;
+        public static bool DayAllowed(int mask, DayOfWeek d) => mask == 0 || (mask & DayBit(d)) != 0;
+        private static readonly DayOfWeek[] WeekOrder = { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday };
+        public static string DaysLabel(int mask)
+        {
+            if (mask == 0 || (mask & AllDaysMask) == AllDaysMask) return "Every day";
+            if (mask == 0b0111110) return "Mon–Fri";
+            if (mask == (DayBit(DayOfWeek.Saturday) | DayBit(DayOfWeek.Sunday))) return "Sat, Sun";
+            return string.Join(", ", WeekOrder.Where(d => (mask & DayBit(d)) != 0).Select(d => d.ToString()[..3]));
+        }
+
+        /// <summary>
+        /// Org day/night clock, plus the windows of property shifts (ShiftDefinition.PropertyId) by id so routes tied
+        /// to a property shift (PatrolRoute.ShiftDefinitionId) are scheduled inside that shift.
+        /// </summary>
+        public record ShiftClock(TimeSpan DayStart, TimeSpan DayEnd, IReadOnlyDictionary<int, (TimeSpan Start, TimeSpan End)>? Shifts = null);
 
         public static async Task<ShiftClock> ClockAsync(Security_firm_projectContext db, int orgId)
         {
             var s = orgId > 0 ? await db.ShiftSchedules.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.OrganizationId == orgId) : null;
-            return new ShiftClock(s?.DayStart ?? new TimeSpan(7, 0, 0), s?.DayEnd ?? new TimeSpan(19, 0, 0));
+            var shifts = new Dictionary<int, (TimeSpan Start, TimeSpan End)>();
+            if (orgId > 0)
+                foreach (var d in await db.ShiftDefinitions.IgnoreQueryFilters().AsNoTracking()
+                    .Where(d => d.OrganizationId == orgId && d.PropertyId != null && d.HolidayId == null)
+                    .Select(d => new { d.Id, d.StartTime, d.EndTime }).ToListAsync())
+                    shifts[d.Id] = (d.StartTime, d.EndTime);
+            return new ShiftClock(s?.DayStart ?? new TimeSpan(7, 0, 0), s?.DayEnd ?? new TimeSpan(19, 0, 0), shifts);
         }
+
+        /// <summary>EAT date the shift containing <paramref name="eat"/> started (after-midnight part of an overnight window counts for the day before).</summary>
+        public static DateTime ShiftDay(DateTime eat, TimeSpan start, TimeSpan end) =>
+            end <= start && eat.TimeOfDay < end ? eat.Date.AddDays(-1) : eat.Date;
 
         /// <summary>"Day" or "Night" for an EAT wall-clock time on the org's shift clock.</summary>
         public static string ShiftAt(ShiftClock clock, DateTime eat)
@@ -146,12 +182,28 @@ namespace Security_firm_project.Services
                 times = times.Distinct().OrderBy(t => t).ToList();
             }
             if (times.Count == 0) return result;
+            // Property shift window when the route is tied to one (unknown id = treated as not tied).
+            (TimeSpan Start, TimeSpan End)? win = r.ShiftDefinitionId is int sid && clock.Shifts != null && clock.Shifts.TryGetValue(sid, out var w) ? w : null;
             for (var day = fromEat.Date.AddDays(-1); day <= toEat.Date; day = day.AddDays(1))
                 foreach (var t in times)
                 {
                     var eat = day + t;
                     if (eat < fromEat || eat > toEat) continue;
-                    if (!ShiftMatches(r, ShiftAt(clock, eat))) continue;
+                    DateTime shiftDay;
+                    if (win is { } sw)
+                    {
+                        if (!ShiftResolver.InProgress(eat.TimeOfDay, sw.Start, sw.End)) continue;
+                        shiftDay = ShiftDay(eat, sw.Start, sw.End);
+                    }
+                    else
+                    {
+                        var shiftName = ShiftAt(clock, eat);
+                        if (!ShiftMatches(r, shiftName)) continue;
+                        shiftDay = shiftName == "Night" ? ShiftDay(eat, clock.DayEnd, clock.DayStart) : eat.Date;
+                    }
+                    if (!DayAllowed(r.DaysOfWeek, shiftDay.DayOfWeek)) continue;
+                    if (r.StartDate is DateTime d1 && shiftDay < d1.Date) continue;
+                    if (r.EndDate is DateTime d2 && shiftDay > d2.Date) continue;
                     result.Add(FromEat(eat));
                 }
             return result.OrderBy(x => x).ToList();
@@ -168,34 +220,33 @@ namespace Security_firm_project.Services
             SlotsBetween(r, clock, nowUtc, nowUtc.AddDays(1)).Cast<DateTime?>().FirstOrDefault();
 
         // ---------------------------------------------------------------- scope helpers
-        /// <summary>Sites the caller may manage (admin: whole org; supervisor: SupervisorScope).</summary>
-        public static async Task<List<Site>> ScopedSitesAsync(Security_firm_projectContext db, ClaimsPrincipal user)
+        /// <summary>Properties the caller may manage (admin: whole org; supervisor: SupervisorScope).</summary>
+        public static async Task<List<Property>> ScopedPropertiesAsync(Security_firm_projectContext db, ClaimsPrincipal user)
         {
-            var q = await SupervisorScope.ApplyAsync(db, user, db.Site.Include(s => s.Zone).AsNoTracking());
+            var q = await SupervisorScope.ApplyAsync(db, user, db.Properties.Include(s => s.Zone).AsNoTracking());
             return await q.OrderBy(s => s.Name).ToListAsync();
         }
 
-        /// <summary>The guard's patrol site: their assigned site, else the site of their open check-in.</summary>
-        public static async Task<Site?> GuardSiteAsync(Security_firm_projectContext db, User guard)
+        /// <summary>The guard's patrol property: their assigned property, else the property of their open check-in.</summary>
+        public static async Task<Property?> GuardPropertyAsync(Security_firm_projectContext db, User guard)
         {
-            if (!string.IsNullOrWhiteSpace(guard.AssignedSite))
+            if (guard.AssignedPropertyId is int hid)
             {
-                var name = guard.AssignedSite.Trim().ToLower();
-                var s = await db.Site.FirstOrDefaultAsync(x => x.Name.ToLower() == name && (guard.OrganizationId == null || x.OrganizationId == guard.OrganizationId));
+                var s = await db.Properties.FirstOrDefaultAsync(x => x.Id == hid && (guard.OrganizationId == null || x.OrganizationId == guard.OrganizationId));
                 if (s != null) return s;
             }
             var keys = EmergencyExitService.GuardKeys(guard);
             var open = await EmergencyExitService.OpenCheckInAsync(db, keys);
-            if (open?.SiteId is int sid) return await db.Site.FirstOrDefaultAsync(x => x.Id == sid);
+            if (open?.PropertyId is int sid) return await db.Properties.FirstOrDefaultAsync(x => x.Id == sid);
             return null;
         }
 
-        public static async Task<List<User>> GuardsForSitesAsync(Security_firm_projectContext db, int orgId, IEnumerable<Site> sites)
+        public static async Task<List<User>> GuardsForPropertiesAsync(Security_firm_projectContext db, int orgId, IEnumerable<Property> properties)
         {
-            var list = sites.ToList();
-            var names = list.Select(s => (s.Name ?? "").Trim().ToLower()).Where(n => n.Length > 0).ToList();
+            var list = properties.ToList();
+            var propIds = list.Select(s => s.Id).ToList();
             var home = await db.Users.AsNoTracking()
-                .Where(u => u.Role == "Guard" && u.OrganizationId == orgId && u.AssignedSite != null && names.Contains(u.AssignedSite.Trim().ToLower()))
+                .Where(u => u.Role == "Guard" && u.OrganizationId == orgId && u.AssignedPropertyId != null && propIds.Contains(u.AssignedPropertyId.Value))
                 .OrderBy(u => u.Username).ToListAsync();
             // Prefer rostered on-duty guards for today's current shift (simple merge; home still included).
             try
@@ -205,7 +256,7 @@ namespace Security_firm_project.Services
                 var rostered = new List<User>();
                 foreach (var s in list)
                 {
-                    var exp = await ShiftRoster.ExpectedGuardsAsync(db, s, today, shift.Name);
+                    var exp = await ShiftRoster.ExpectedGuardsAsync(db, s, today, (await ShiftResolver.ResolveForOrgAsync(db, orgId, null, s.Id)).Name);
                     foreach (var g in exp)
                         if (rostered.All(x => x.Id != g.Id)) rostered.Add(g);
                 }
@@ -220,8 +271,8 @@ namespace Security_firm_project.Services
             return home;
         }
 
-        /// <summary>Ordered active checkpoints for a route (or every active checkpoint on the site for an ad-hoc round).</summary>
-        public static async Task<List<PatrolCheckpoint>> RoutePointsAsync(Security_firm_projectContext db, int? routeId, int siteId)
+        /// <summary>Ordered active checkpoints for a route (or every active checkpoint on the property for an ad-hoc round).</summary>
+        public static async Task<List<PatrolCheckpoint>> RoutePointsAsync(Security_firm_projectContext db, int? routeId, int propertyId)
         {
             if (routeId is int rid)
             {
@@ -230,19 +281,35 @@ namespace Security_firm_project.Services
                     .OrderBy(l => l.Order).ThenBy(l => l.Id).ToListAsync();
                 return links.Select(l => l.PatrolCheckpoint!).ToList();
             }
-            return await db.PatrolCheckpoints.Where(c => c.SiteId == siteId && c.IsActive).OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
+            return await db.PatrolCheckpoints.Where(c => c.PropertyId == propertyId && c.IsActive).OrderBy(c => c.SortOrder).ThenBy(c => c.Name).ToListAsync();
+        }
+
+        /// <summary>
+        /// Shared routes (several guards, or no guard allocated): the first guard to start a slot's round covers it. Returns that other guard's
+        /// round (and display name) when someone else already started / did the slot this start would cover, otherwise null.
+        /// </summary>
+        public static async Task<(PatrolRound Round, string Name)?> StartedByOtherAsync(Security_firm_projectContext db, PatrolRoute route, User guard, DateTime? slot)
+        {
+            var q = db.PatrolRounds.AsNoTracking().Where(r => r.PatrolRouteId == route.Id && r.GuardUserId != guard.Id
+                && r.Status != Missed && r.Status != Abandoned);
+            q = slot.HasValue ? q.Where(r => r.ScheduledFor == slot.Value) : q.Where(r => r.Status == InProgress);
+            var other = await q.OrderBy(r => r.StartedAt).FirstOrDefaultAsync();
+            if (other == null) return null;
+            var gid = other.GuardUserId;
+            var user = gid == null ? null : await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == gid);
+            return (other, user != null ? GuardIdentity.CanonicalId(user) : (string.IsNullOrWhiteSpace(other.GuardId) ? "another guard" : other.GuardId));
         }
 
         /// <summary>Creates (does not save) a new in-progress round for a guard on a route.</summary>
-        public static async Task<PatrolRound> NewRoundAsync(Security_firm_projectContext db, PatrolRoute route, Site site, User guard, string actor)
+        public static async Task<PatrolRound> NewRoundAsync(Security_firm_projectContext db, PatrolRoute route, Property property, User guard, string actor)
         {
             var now = DateTime.UtcNow;
-            var orgId = site.OrganizationId ?? guard.OrganizationId ?? 0;
+            var orgId = property.OrganizationId;
             var clock = await ClockAsync(db, orgId);
-            var points = await RoutePointsAsync(db, route.Id, site.Id);
+            var points = await RoutePointsAsync(db, route.Id, property.Id);
             return new PatrolRound
             {
-                OrganizationId = orgId, SiteId = site.Id, PatrolRouteId = route.Id, RouteName = route.Name,
+                OrganizationId = orgId, PropertyId = property.Id, PatrolRouteId = route.Id, RouteName = route.Name,
                 GuardId = GuardIdentity.CanonicalId(guard), GuardUserId = guard.Id, StartedBy = EmergencyExitService.Trunc(actor, 120),
                 StartedAt = now, DueAt = now.AddMinutes(route.AllowedMinutes), ScheduledFor = SlotForStart(route, clock, now),
                 Status = InProgress, Shift = ShiftAt(clock, ToEat(now)), TotalPoints = points.Count
@@ -255,7 +322,7 @@ namespace Security_firm_project.Services
         {
             if (!round.IsOpen) return;
             var now = DateTime.UtcNow;
-            var points = await RoutePointsAsync(db, round.PatrolRouteId, round.SiteId);
+            var points = await RoutePointsAsync(db, round.PatrolRouteId, round.PropertyId);
             var scans = await db.PatrolScans.Where(s => s.PatrolRoundId == round.Id).ToListAsync();
             var doneIds = scans.Where(s => s.PatrolCheckpointId.HasValue).Select(s => s.PatrolCheckpointId!.Value).ToHashSet();
             var missed = points.Where(p => !doneIds.Contains(p.Id)).Select(p => p.Name).ToList();
@@ -268,9 +335,9 @@ namespace Security_firm_project.Services
                 : (round.DueAt.HasValue && now > round.DueAt.Value) ? Late
                 : Completed;
 
-            var site = await db.Site.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == round.SiteId);
+            var property = await db.Properties.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == round.PropertyId);
             var dur = FormatDuration(round.Duration);
-            var desc = $"Patrol round{(string.IsNullOrEmpty(round.RouteName) ? "" : " \"" + round.RouteName + "\"")} at {site?.Name ?? "site"} by {round.GuardId}: "
+            var desc = $"Patrol round{(string.IsNullOrEmpty(round.RouteName) ? "" : " \"" + round.RouteName + "\"")} at {property?.Name ?? "property"} by {round.GuardId}: "
                      + $"{round.DonePoints}/{round.TotalPoints} checkpoints in {dur} ({StatusLabel(round.Status)}).";
             if (missed.Count > 0) desc += " Missed: " + string.Join(", ", missed) + ".";
             var notes = scans.Where(s => !string.IsNullOrWhiteSpace(s.Note)).Select(s => $"{s.CheckpointName}: {s.Note}").ToList();
@@ -278,7 +345,7 @@ namespace Security_firm_project.Services
             var ob = new DigitalOB
             {
                 GuardId = string.IsNullOrEmpty(round.GuardId) ? "patrol" : round.GuardId,
-                SiteId = round.SiteId, IncidentType = "Patrol", EntryType = "Incident",
+                PropertyId = round.PropertyId, IncidentType = "Patrol", EntryType = "Incident",
                 Description = EmergencyExitService.Trunc(desc, 1000), Timestamp = now,
                 Priority = round.Status is Incomplete or Abandoned ? "Medium" : "Low",
                 Shift = round.Shift == "Night" ? "Night" : "Day",
@@ -287,11 +354,14 @@ namespace Security_firm_project.Services
                 ResolutionNotes = "Automatic patrol log."
             };
             db.DigitalOB.Add(ob);
+            AuditTrail.Add(db, "Patrol", "Patrol finished", actor,
+                $"{round.RouteName} at {property?.Name}: {round.Status}, {round.DonePoints}/{round.TotalPoints}",
+                round.Status == Completed ? "Success" : "Warning", round.OrganizationId, round.PropertyId);
             await db.SaveChangesAsync();
             round.DigitalOBId = ob.Id;
             await db.SaveChangesAsync();
 
-            if (round.Status != Completed && site != null)
+            if (round.Status != Completed && property != null)
             {
                 var what = round.Status switch
                 {
@@ -300,7 +370,7 @@ namespace Security_firm_project.Services
                     Abandoned => $"was left open and closed automatically ({round.DonePoints}/{round.TotalPoints} checkpoints)",
                     _ => round.Status
                 };
-                await NotifyAsync(db, logger, round, site, $"Patrol at {site.Name} by {round.GuardId} {what}.", "done", actor);
+                await NotifyAsync(db, logger, round, property, $"Patrol at {property.Name} by {round.GuardId} {what}.", "done", actor);
             }
         }
 
@@ -325,12 +395,13 @@ namespace Security_firm_project.Services
         };
 
         // ---------------------------------------------------------------- alerts
-        /// <summary>Supervisors responsible for a site: Site.SupervisorUserId + heads of its zone + heads of the zone's region.</summary>
-        public static async Task<List<User>> SupervisorsForSiteAsync(Security_firm_projectContext db, Site site, int orgId)
+        /// <summary>Supervisors responsible for a property: main + covering supervisors (PropertySupervisors) + heads of its zone + heads of the zone's region.</summary>
+        public static async Task<List<User>> SupervisorsForPropertyAsync(Security_firm_projectContext db, Property property, int orgId)
         {
             var ids = new HashSet<int>();
-            if (site.SupervisorUserId is int sid) ids.Add(sid);
-            if (site.ZoneId is int zid)
+            if (property.SupervisorUserId is int sid) ids.Add(sid);
+            foreach (var id in await PropertySupervisorLinks.SupervisorIdsAsync(db, property.Id)) ids.Add(id); // main + covering
+            if (property.ZoneId is int zid)
             {
                 foreach (var id in await db.SupervisorZones.IgnoreQueryFilters().Where(sz => sz.ZoneId == zid).Select(sz => sz.UserId).ToListAsync()) ids.Add(id);
                 var regionId = await db.Zones.IgnoreQueryFilters().Where(z => z.Id == zid).Select(z => z.RegionId).FirstOrDefaultAsync();
@@ -345,17 +416,17 @@ namespace Security_firm_project.Services
         /// Admin bell (AdminNotification) + supervisors in scope + the guard(s) (UserNotification), one per round+kind (dedup on Link),
         /// plus an audit entry. Never throws. Saves.
         /// </summary>
-        public static async Task NotifyAsync(Security_firm_projectContext db, ILogger logger, PatrolRound round, Site site, string msg, string kind, string actor, IEnumerable<User>? extraGuards = null)
+        public static async Task NotifyAsync(Security_firm_projectContext db, ILogger logger, PatrolRound round, Property property, string msg, string kind, string actor, IEnumerable<User>? extraGuards = null)
         {
             try
             {
-                var orgId = round.OrganizationId > 0 ? round.OrganizationId : site.OrganizationId ?? 0;
+                var orgId = round.OrganizationId > 0 ? round.OrganizationId : property.OrganizationId;
                 var text = EmergencyExitService.Trunc(msg, 300);
                 var adminLink = $"/Patrol/Round?id={round.Id}#{kind}";
                 if (orgId > 0 && !await db.AdminNotifications.IgnoreQueryFilters().AnyAsync(n => n.OrganizationId == orgId && n.Type == NotifType && n.Link == adminLink))
                     db.AdminNotifications.Add(new AdminNotification { OrganizationId = orgId, Type = NotifType, Message = text, Link = adminLink, CreatedBy = EmergencyExitService.Trunc(actor, 120), CreatedAt = DateTime.UtcNow });
 
-                var sups = await SupervisorsForSiteAsync(db, site, orgId);
+                var sups = await SupervisorsForPropertyAsync(db, property, orgId);
                 foreach (var s in sups)
                 {
                     if (await db.UserNotifications.IgnoreQueryFilters().AnyAsync(n => n.UserId == s.Id && n.Type == NotifType && n.Link == adminLink)) continue;
@@ -391,20 +462,26 @@ namespace Security_firm_project.Services
         }
 
         // ---------------------------------------------------------------- cleanup
-        /// <summary>Removes patrol data for a site that is being deleted (call before Site.Remove; caller saves).</summary>
-        public static async Task RemoveForSiteAsync(Security_firm_projectContext db, int siteId)
+        /// <summary>Removes patrol data for a property that is being deleted (call before Property.Remove; caller saves).</summary>
+        public static async Task RemoveForPropertyAsync(Security_firm_projectContext db, int propertyId)
         {
-            var roundIds = await db.PatrolRounds.IgnoreQueryFilters().Where(r => r.SiteId == siteId).Select(r => r.Id).ToListAsync();
+            var roundIds = await db.PatrolRounds.IgnoreQueryFilters().Where(r => r.PropertyId == propertyId).Select(r => r.Id).ToListAsync();
             if (roundIds.Count > 0)
             {
                 await db.PatrolScans.IgnoreQueryFilters().Where(s => roundIds.Contains(s.PatrolRoundId)).ExecuteDeleteAsync();
-                await db.PatrolRounds.IgnoreQueryFilters().Where(r => r.SiteId == siteId).ExecuteDeleteAsync();
+                await db.PatrolRounds.IgnoreQueryFilters().Where(r => r.PropertyId == propertyId).ExecuteDeleteAsync();
             }
-            var routeIds = await db.PatrolRoutes.IgnoreQueryFilters().Where(r => r.SiteId == siteId).Select(r => r.Id).ToListAsync();
+            var routeIds = await db.PatrolRoutes.IgnoreQueryFilters().Where(r => r.PropertyId == propertyId).Select(r => r.Id).ToListAsync();
             if (routeIds.Count > 0)
+            {
+                await db.PatrolRouteGuards.IgnoreQueryFilters().Where(g => routeIds.Contains(g.PatrolRouteId)).ExecuteDeleteAsync();
                 await db.PatrolRouteCheckpoints.Where(l => routeIds.Contains(l.PatrolRouteId)).ExecuteDeleteAsync();
-            await db.PatrolRoutes.IgnoreQueryFilters().Where(r => r.SiteId == siteId).ExecuteDeleteAsync();
-            await db.PatrolCheckpoints.IgnoreQueryFilters().Where(c => c.SiteId == siteId).ExecuteDeleteAsync();
+            }
+            // Posts that are also checkpoints: clear the link (NoAction FK) before the checkpoints go; the posts themselves cascade with the property.
+            await db.SecurityPosts.IgnoreQueryFilters().Where(p => p.PropertyId == propertyId && p.PatrolCheckpointId != null)
+                .ExecuteUpdateAsync(u => u.SetProperty(p => p.PatrolCheckpointId, (int?)null));
+            await db.PatrolRoutes.IgnoreQueryFilters().Where(r => r.PropertyId == propertyId).ExecuteDeleteAsync();
+            await db.PatrolCheckpoints.IgnoreQueryFilters().Where(c => c.PropertyId == propertyId).ExecuteDeleteAsync();
         }
     }
 }

@@ -1,0 +1,43 @@
+@model Security_firm_project.Services.HandoverPendingWork
+<div class="small handover-pending-work">
+    <div class="fw-semibold">Tasks for the incoming guard</div>
+    @if (Model.Tasks.Count == 0)
+    {
+        <div class="text-secondary">No tasks recorded.</div>
+    }
+    else
+    {
+        <ul class="mb-2 ps-3">
+            @foreach (var t in Model.Tasks)
+            {
+                <li>
+                    @t.Title
+                    @if (t.Acknowledged) { <span class="badge bg-success">Acknowledged</span> }
+                    else { <span class="badge bg-warning text-dark">Not acknowledged</span> }
+                    @if (!string.IsNullOrWhiteSpace(t.Detail)) { <span class="text-secondary"> — @t.Detail</span> }
+                    @if (!string.IsNullOrWhiteSpace(t.AckNote)) { <span class="text-secondary"> · note: @t.AckNote</span> }
+                </li>
+            }
+        </ul>
+    }
+    <div class="fw-semibold">Outstanding incidents</div>
+    @if (Model.Incidents.Count == 0)
+    {
+        <div class="text-secondary mb-0">No outstanding incidents recorded.</div>
+    }
+    else
+    {
+        <ul class="mb-0 ps-3">
+            @foreach (var a in Model.Incidents)
+            {
+                <li>
+                    OB #@a.DigitalOBId
+                    @if (a.DigitalOB != null) { <span>@a.DigitalOB.IncidentType — @a.DigitalOB.Description</span> }
+                    @if (a.Acknowledged) { <span class="badge bg-success">Acknowledged</span> }
+                    else { <span class="badge bg-warning text-dark">Not acknowledged</span> }
+                    @if (!string.IsNullOrWhiteSpace(a.Note)) { <span class="text-secondary"> · @a.Note</span> }
+                </li>
+            }
+        </ul>
+    }
+</div>

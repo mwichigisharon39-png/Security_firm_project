@@ -1,0 +1,29 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@if (Model.Inspections.Count == 0)
+{
+    <p class="ops-muted mb-0">No inspections yet.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="ops-table">
+            <thead><tr><th>When</th><th>Property</th><th>Supervisor</th><th>Guard on post</th><th>Status</th><th>Score</th><th>Remarks</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var r in Model.Inspections)
+                {
+                    var v = r.Visit;
+                    <tr>
+                        <td class="text-nowrap">@PatrolService.Eat(v.VisitTime)</td>
+                        <td>@v.Property?.Name</td>
+                        <td>@v.SupervisorId <span class="ops-muted small">@(v.InspectorRole ?? "Supervisor")</span></td>
+                        <td>@(v.GuardOnPost ?? "-")</td>
+                        <td><span class="ops-badge @(v.IsPropertySatisfactory ? "covered" : "short")">@(v.IsPropertySatisfactory ? "Satisfactory" : "Not satisfactory")</span></td>
+                        <td>@(r.HasChecklist ? $"{r.Passed}/{r.Checked}" : "—")</td>
+                        <td class="small">@(v.Remarks.Length > 80 ? v.Remarks[..80] + "…" : v.Remarks)</td>
+                        <td><a class="ops-btn-ghost small" href="@Model.Base/operations/inspections/@v.Id">View</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

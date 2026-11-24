@@ -1,0 +1,7 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{ var nav = ViewData["PortalNav"] as string; }
+<div class="pa-tabs">
+    <a class="@(nav == "operations-attendance" ? "on" : "")" href="@Model.Base/operations/attendance">Attendance</a>
+    <a class="@(nav == "operations-checklog" ? "on" : "")" href="@Model.Base/operations/checklog">Check in/out log</a>
+    <a class="@(nav == "operations-inspections" ? "on" : "")" href="@Model.Base/operations/inspections">Inspection status</a>
+</div>

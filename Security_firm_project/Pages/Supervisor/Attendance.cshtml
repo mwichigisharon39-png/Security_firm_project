@@ -1,0 +1,108 @@
+@page
+@model Security_firm_project.Pages.Supervisor.AttendanceModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Attendance";
+}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+    <h3 class="mb-0"><i class="bi bi-clock-history me-2"></i>Attendance</h3>
+    <a class="btn btn-sm btn-warning" href="/AttendancePages/CheckIn">Check a guard in</a>
+</div>
+<p class="text-muted small mb-3">Today and the last 7 days at your properties. Late flags come from the same late check-in audit as the guard dashboard. Times are East Africa Time. Sign out a guard who is still on duty and forgot to sign out, after they have submitted the shift handover for that check-in. The time recorded is now, and the row is marked as signed out by staff.</p>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>
+}
+
+<h2 class="h6" id="on-duty">On duty now <span class="badge bg-success">@Model.OnDuty.Count</span></h2>
+@if (Model.OnDuty.Count == 0) { <p class="text-secondary small">Nobody is checked in.</p> }
+else
+{
+    <div class="table-responsive mb-3">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>Checked in</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var a in Model.OnDuty)
+            {
+                <tr>
+                    <td>@a.GuardId</td>
+                    <td>@(a.Property?.Name ?? "—")</td>
+                    <td>@a.Shift</td>
+                    <td>@EmergencyExitService.Eat(a.Timestamp)</td>
+                    <td class="text-end">
+                        @if (Model.LateIds.Contains(a.Id)) { <span class="badge bg-warning text-dark">Late</span> }
+                        @if (Model.UnacceptedIncomingIds.Contains(a.Id))
+                        {
+                            <form method="post" asp-page-handler="SignOut" class="d-inline-flex gap-1 align-items-center" onsubmit="return confirm('Sign @a.GuardId out? Their handover was never accepted and will be marked Covered.');">
+                                <input type="hidden" name="id" value="@a.Id" />
+                                <input type="text" name="reason" class="form-control form-control-sm" style="width:12rem" placeholder="Reason (required)" required minlength="3" maxlength="500" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Sign out (relief left)</button>
+                            </form>
+                        }
+                        else if (Model.SubmittedHandoverIds.Contains(a.Id))
+                        {
+                            <form method="post" asp-page-handler="SignOut" class="d-inline" onsubmit="return confirm('Sign @a.GuardId out now? They forgot to sign out.');">
+                                <input type="hidden" name="id" value="@a.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Sign out</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="text-secondary small">Handover not submitted</span>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+<h2 class="h6">Rostered today with no check-in <span class="badge bg-secondary">@Model.Absences.Count</span></h2>
+@if (Model.Absences.Count == 0) { <p class="text-secondary small">Every rostered guard has a check-in today, or nobody is rostered.</p> }
+else
+{
+    <div class="table-responsive mb-3">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>Hours</th></tr></thead>
+            <tbody>
+            @foreach (var s in Model.Absences)
+            {
+                <tr>
+                    <td>@SupervisorPortal.GuardLabel(s.GuardUser)</td>
+                    <td>@(s.Property?.Name ?? "—")</td>
+                    <td>@s.ShiftName @if (s.IsCover) { <span class="badge bg-info text-dark">Cover</span> }</td>
+                    <td>@s.StartTime.ToString(@"hh\:mm") – @s.EndTime.ToString(@"hh\:mm")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+<h2 class="h6">Recent check-ins</h2>
+@if (Model.Recent.Count == 0) { <p class="text-secondary small">No check-ins in the last 7 days.</p> }
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>In</th><th>Out</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var a in Model.Recent)
+            {
+                <tr>
+                    <td>@a.GuardId</td>
+                    <td>@(a.Property?.Name ?? "—")</td>
+                    <td>@a.Shift</td>
+                    <td>@EmergencyExitService.Eat(a.Timestamp)</td>
+                    <td>@(a.CheckOutTimestamp == null ? "Still in" : EmergencyExitService.Eat(a.CheckOutTimestamp))@if (a.CheckOutByAdmin) { <span class="badge bg-secondary ms-1">Signed out by staff</span> }</td>
+                    <td>
+                        @if (Model.LateIds.Contains(a.Id)) { <span class="badge bg-warning text-dark">Late</span> }
+                        @if (!a.IsWithinGeofence) { <span class="badge bg-danger">Outside geofence</span> }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

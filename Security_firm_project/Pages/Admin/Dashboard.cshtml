@@ -64,8 +64,11 @@
         <h2><i class="bi bi-shield-fill-check me-2"></i>Admin Dashboard</h2>
         <p>System-wide operations overview &mdash; @DateTime.Now.ToString("dddd, dd MMMM yyyy, HH:mm")</p>
     </div>
+    <partial name="_PushEnable" />
 </div>
 <partial name="_CriticalIncidentBanner" />
+
+@await Component.InvokeAsync("HandoverOpsCard", new { ops = false })
 
 <!-- KPI row -->
 <div class="row g-3 mb-4">
@@ -74,7 +77,7 @@
             <div class="kpi-icon" style="background:rgba(3,105,161,.15);">
                 <i class="bi bi-building" style="color:#0ea5e9;"></i>
             </div>
-            <div><div class="kpi-val">@Model.TotalSites</div><div class="kpi-lbl">Sites</div></div>
+            <div><div class="kpi-val">@Model.TotalProperties</div><div class="kpi-lbl">Properties</div></div>
         </div>
     </div>
     <div class="col-6 col-sm-4 col-xl-2">
@@ -154,7 +157,7 @@
     <div class="tab-pane fade show active p-0" id="tabGuards">
         <div class="tab-section-label">
             <i class="bi bi-person-badge-fill" style="color:#22c55e;"></i>
-            Guard Name / Email &nbsp;Â·&nbsp; Assigned Site &nbsp;Â·&nbsp; Today's Check-In Status
+            Guard Name / Email &nbsp;Â·&nbsp; Assigned Property &nbsp;Â·&nbsp; Today's Check-In Status
             <span class="ms-auto badge bg-secondary">@Model.Guards.Count</span>
         </div>
         @if (!Model.Guards.Any())
@@ -168,7 +171,7 @@
                     <thead>
                         <tr>
                             <th>Guard Name / Email</th>
-                            <th>Assigned Site</th>
+                            <th>Assigned Property</th>
                             <th>Contact</th>
                             <th>Last Check-In</th>
                             <th>Today's Status</th>
@@ -183,7 +186,7 @@
                                     <i class="bi bi-person-circle me-1" style="color:#22c55e;"></i>
                                     @g.GuardId
                                 </td>
-                                <td>@(string.IsNullOrEmpty(g.AssignedSite) ? "Unassigned" : g.AssignedSite)</td>
+                                <td>@(string.IsNullOrEmpty(g.AssignedProperty) ? "Unassigned" : g.AssignedProperty)</td>
                                 <td>
                                     <a href="mailto:@g.Contact" style="color:#60a5fa;text-decoration:none;">
                                         @g.Contact
@@ -204,9 +207,9 @@
                                 </td>
                                 <td>
                                     <button type="button" class="assign-btn btn btn-link p-0"
-                                            data-bs-toggle="modal" data-bs-target="#assignSiteModal"
-                                            data-guardid="@g.GuardId" data-assignedsite="@g.AssignedSite">
-                                        <i class="bi bi-building me-1"></i>Assign Site
+                                            data-bs-toggle="modal" data-bs-target="#assignPropertyModal"
+                                            data-guardid="@g.GuardId" data-assignedsite="@g.AssignedProperty">
+                                        <i class="bi bi-building me-1"></i>Assign Property
                                     </button>
                                 </td>
                             </tr>
@@ -215,23 +218,23 @@
                 </table>
             </div>
 
-<!-- Assign Site Modal -->
-<div class="modal fade" id="assignSiteModal" tabindex="-1" aria-hidden="true">
+<!-- Assign Property Modal -->
+<div class="modal fade" id="assignPropertyModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">Assign Site to Guard</h5>
+                <h5 class="modal-title">Assign Property to Guard</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form method="post" asp-page-handler="AssignSite">
+            <form method="post" asp-page-handler="AssignProperty">
                 @Html.AntiForgeryToken()
                 <div class="modal-body">
                     <input type="hidden" id="assignGuardId" name="guardId" />
                     <div class="mb-3">
-                        <label class="form-label">Select site</label>
-                        <select id="assignSiteSelect" name="siteId" class="form-select" required>
-                            <option value="">-- Select site --</option>
-                            @foreach (var s in Model.AllSites)
+                        <label class="form-label">Select property</label>
+                        <select id="assignPropertySelect" name="propertyId" class="form-select" required>
+                            <option value="">-- Select property --</option>
+                            @foreach (var s in Model.AllProperties)
                             {
                                 <option value="@s.Id">@s.Name</option>
                             }
@@ -249,17 +252,17 @@
 
 @section Scripts {
     <script>
-        var assignModal = document.getElementById('assignSiteModal');
+        var assignModal = document.getElementById('assignPropertyModal');
         if (assignModal) {
             assignModal.addEventListener('show.bs.modal', function (event) {
                 var button = event.relatedTarget;
                 var guardId = button.getAttribute('data-guardid');
-                var assignedSite = button.getAttribute('data-assignedsite');
+                var assignedProperty = button.getAttribute('data-assignedsite');
                 document.getElementById('assignGuardId').value = guardId || '';
-                var sel = document.getElementById('assignSiteSelect');
-                if (assignedSite && sel) {
+                var sel = document.getElementById('assignPropertySelect');
+                if (assignedProperty && sel) {
                     for (var i = 0; i < sel.options.length; i++) {
-                        if (sel.options[i].text === assignedSite) { sel.selectedIndex = i; break; }
+                        if (sel.options[i].text === assignedProperty) { sel.selectedIndex = i; break; }
                     }
                 }
             });
@@ -273,12 +276,12 @@
     <div class="tab-pane fade p-0" id="tabSupervisors">
         <div class="tab-section-label">
             <i class="bi bi-person-video3" style="color:#60a5fa;"></i>
-            Supervisor Name / Email &nbsp;Â·&nbsp; Coverage Sites &nbsp;Â·&nbsp; Last Visit Log
+            Supervisor Name / Email &nbsp;Â·&nbsp; Coverage Properties &nbsp;Â·&nbsp; Last Visit Log
             <span class="ms-auto badge bg-secondary">@Model.Supervisors.Count</span>
         </div>
         @if (!Model.Supervisors.Any())
         {
-            <p class="empty-msg">No supervisor records yet â€” log a site visit to populate this table.</p>
+            <p class="empty-msg">No supervisor records yet â€” log a property visit to populate this table.</p>
         }
         else
         {
@@ -288,7 +291,7 @@
                         <tr>
                             <th>Supervisor Name / Email</th>
                             <th>Coverage Region</th>
-                            <th>Assigned Sites</th>
+                            <th>Assigned Properties</th>
                             <th>Contact</th>
                             <th>Last Visit</th>
                             <th>Total Visits</th>
@@ -306,7 +309,7 @@
                                 <td>
                                     <span class="audit-pill audit-supervision">@(string.IsNullOrEmpty(s.Region) ? "â€”" : s.Region)</span>
                                 </td>
-                                <td class="text-truncate" style="max-width:160px;">@s.SitesCovered</td>
+                                <td class="text-truncate" style="max-width:160px;">@s.PropertiesCovered</td>
                                 <td>
                                     <a href="mailto:@s.Contact" style="color:#60a5fa;text-decoration:none;">
                                         @s.Contact
@@ -326,9 +329,9 @@
                                     }
                                 </td>
                                 <td>
-                                    <a asp-page="/SitePages/Index" class="assign-btn"
+                                    <a asp-page="/PropertyPages/Index" class="assign-btn"
                                        style="background:rgba(96,165,250,.1);color:#60a5fa;border-color:rgba(96,165,250,.25);">
-                                        <i class="bi bi-building me-1"></i>Assign Site
+                                        <i class="bi bi-building me-1"></i>Assign Property
                                     </a>
                                 </td>
                             </tr>
@@ -343,12 +346,12 @@
     <div class="tab-pane fade p-0" id="tabClients">
         <div class="tab-section-label">
             <i class="bi bi-briefcase" style="color:#a78bfa;"></i>
-            Client Account &nbsp;Â·&nbsp; Assigned Sites &nbsp;Â·&nbsp; Complaint Summary
+            Client Account &nbsp;Â·&nbsp; Assigned Properties &nbsp;Â·&nbsp; Complaint Summary
             <span class="ms-auto badge bg-secondary">@Model.Clients.Count</span>
         </div>
         @if (!Model.Clients.Any())
         {
-            <p class="empty-msg">No client records yet â€” clients appear here once they submit a complaint or are linked to a site.</p>
+            <p class="empty-msg">No client records yet â€” clients appear here once they submit a complaint or are linked to a property.</p>
         }
         else
         {
@@ -358,7 +361,7 @@
                         <tr>
                             <th>Client Name / Email</th>
                             <th>Account Email</th>
-                            <th>Assigned Sites</th>
+                            <th>Assigned Properties</th>
                             <th>Contact Phone</th>
                             <th>Open / Total Complaints</th>
                             <th>Status</th>
@@ -378,7 +381,7 @@
                                     </a>
                                 </td>
                                 <td class="text-truncate" style="max-width:200px;">
-                                    @(string.IsNullOrEmpty(c.AssignedSites) ? "â€”" : c.AssignedSites)
+                                    @(string.IsNullOrEmpty(c.AssignedProperties) ? "â€”" : c.AssignedProperties)
                                 </td>
                                 <td>@c.ContactPhone</td>
                                 <td>
@@ -420,7 +423,7 @@
                 <table class="table table-sm table-hover mb-0" style="font-size:.82rem;">
                     <thead>
                         <tr>
-                            <th>Guard</th><th>Site</th><th>Latitude</th><th>Longitude</th><th>Geofence</th><th>Photo</th><th>Timestamp</th><th>Check-Out</th>
+                            <th>Guard</th><th>Property</th><th>Latitude</th><th>Longitude</th><th>Geofence</th><th>Photo</th><th>Timestamp</th><th>Check-Out</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -428,7 +431,7 @@
                         {
                             <tr>
                                 <td>@a.GuardId</td>
-                                <td>@(a.Site?.Name ?? "â€”")</td>
+                                <td>@(a.Property?.Name ?? "â€”")</td>
                                 <td>@a.Latitude.ToString("F5")</td>
                                 <td>@a.Longitude.ToString("F5")</td>
                                 <td>
@@ -454,6 +457,10 @@
                                                  style="width:28px; height:28px; object-fit:cover; border-radius:4px; border:1px solid #444; background:#111;"
                                                  onerror="this.onerror=null; this.style.display='none'; var s=document.createElement('span'); s.className='text-muted'; s.style.fontSize='0.7rem'; s.textContent='Missing'; this.parentNode.appendChild(s);" />
                                         </a>
+                                    }
+                                    else if (a.PhotoRemoved)
+                                    {
+                                        <span class="text-muted" style="font-size:0.75rem;">Photo removed after the retention period.</span>
                                     }
                                     else
                                     {

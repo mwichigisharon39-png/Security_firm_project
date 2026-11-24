@@ -11,7 +11,7 @@ namespace Security_firm_project.Pages.Patrol
     /// <summary>
     /// Target of the printed QR (…/Patrol/Scan?t=CODE) when it is scanned with the phone's own camera app.
     /// Guards: the page grabs a silent GPS fix and posts the code into their open round, then returns to /Patrol/Run.
-    /// Admins/supervisors: opens the checkpoint's site in Routes &amp; checkpoints.
+    /// Admins/supervisors: opens the checkpoint's property in Routes &amp; checkpoints.
     /// </summary>
     [Authorize(Roles = "Guard,Admin,Supervisor")]
     public class ScanModel : PageModel
@@ -28,7 +28,7 @@ namespace Security_firm_project.Pages.Patrol
             Code = PatrolService.ParseToken(t);
             var cp = Code.Length == 0 ? null : await _db.PatrolCheckpoints.AsNoTracking().FirstOrDefaultAsync(c => c.Token == Code);
             if (!User.IsInRole("Guard"))
-                return cp == null ? Redirect("/Patrol/Routes") : Redirect($"/Patrol/Routes?siteId={cp.SiteId}#checkpoints");
+                return cp == null ? Redirect("/Patrol/Routes") : Redirect($"/Patrol/Routes?propertyId={cp.PropertyId}#checkpoints");
             CheckpointName = cp?.Name;
             var me = await GuardIdentity.FindGuardAsync(_db, User.FindFirstValue(ClaimTypes.Name));
             var round = me == null ? null : await PatrolScanService.OpenRoundForGuardAsync(_db, me);

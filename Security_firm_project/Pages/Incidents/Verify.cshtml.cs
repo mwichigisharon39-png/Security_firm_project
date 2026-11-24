@@ -8,7 +8,7 @@ using Security_firm_project.Services;
 
 namespace Security_firm_project.Pages.Incidents
 {
-    /// <summary>Follow-up list: resolved incidents awaiting verification (admin = org, supervisor = covered sites), confirm / reopen, proof photo.</summary>
+    /// <summary>Follow-up list: resolved incidents awaiting verification (admin = org, supervisor = covered properties), confirm / reopen, proof photo.</summary>
     [Authorize]
     public class VerifyModel : PageModel
     {
@@ -34,8 +34,8 @@ namespace Security_firm_project.Pages.Incidents
             await IncidentVerification.CheckOverdueAsync(_db, _email, _logger, v.OrgId);
             Awaiting = await IncidentVerification.AwaitingAsync(_db, v);
             var since = DateTime.UtcNow.AddDays(-7);
-            Recent = (await _db.DigitalOB.Include(o => o.Site)
-                    .Where(o => o.Site != null && o.Site.OrganizationId == v.OrgId && o.VerifiedAt != null && o.VerifiedAt >= since
+            Recent = (await ObPropertyLocation.WithPlace(_db.DigitalOB)
+                    .Where(o => o.Property != null && o.Property.OrganizationId == v.OrgId && o.VerifiedAt != null && o.VerifiedAt >= since
                              && (o.VerificationStatus == IncidentVerification.Verified || o.VerificationStatus == IncidentVerification.Reopened)
                              && o.IncidentType != "Incident Reopened")
                     .OrderByDescending(o => o.VerifiedAt).Take(200).ToListAsync())
@@ -43,7 +43,7 @@ namespace Security_firm_project.Pages.Incidents
             return Page();
         }
 
-        private async Task<DigitalOB?> FindAsync(int id) => await _db.DigitalOB.Include(o => o.Site).FirstOrDefaultAsync(o => o.Id == id);
+        private async Task<DigitalOB?> FindAsync(int id) => await ObPropertyLocation.WithPlace(_db.DigitalOB).FirstOrDefaultAsync(o => o.Id == id);
 
         private IActionResult Back(string? returnUrl, bool ok, string msg)
         {

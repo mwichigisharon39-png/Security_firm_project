@@ -1,44 +1,111 @@
 ﻿@{
     var nav = ViewBag.OpsNav as string ?? "";
+    bool Has(params string[] keys) => keys.Any(k => string.Equals(nav, k, StringComparison.OrdinalIgnoreCase));
     string A(string key) => string.Equals(nav, key, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+    var companyLogo = User.FindFirst("OrganizationLogo")?.Value;
+    var companyName = User.FindFirst("OrganizationName")?.Value;
 }
 <aside class="ops-sidebar">
-    <a class="ops-brand" href="/Ops/Home" title="Security Operations">
-        <span class="wordmark-mark">SO</span>
+    <a class="ops-brand" href="/Ops/Home" title="@(companyName ?? "Security Operations")">
+        @if (!string.IsNullOrEmpty(companyLogo))
+        {
+            <img src="@companyLogo" alt="" style="height:32px;width:32px;object-fit:contain;border-radius:8px;" />
+        }
+        else
+        {
+            <span class="wordmark-mark">SO</span>
+        }
         <span class="wordmark-text">
             <span class="kicker">Portal</span>
-            <span class="name">Security Operations</span>
+            <span class="name">@(string.IsNullOrEmpty(companyName) ? "Security Operations" : companyName)</span>
         </span>
     </a>
-    <nav class="ops-nav">
+    <nav class="ops-nav" data-nav-accordion>
         <div class="ops-nav-group">Overview</div>
         <a class="ops-nav-link @A("dashboard")" href="/Ops/Home"><i class="bi bi-grid-1x2"></i> Dashboard</a>
-        <a class="ops-nav-link @A("sites")" href="/Ops/Sites"><i class="bi bi-geo-alt"></i> Live sites</a>
+        <a class="ops-nav-link @A("live")" href="/Ops/Live"><i class="bi bi-geo-alt"></i> Live properties</a>
 
-        <div class="ops-nav-group">Operations</div>
-        <a class="ops-nav-link @A("roster")" href="/Ops/Roster"><i class="bi bi-calendar-week"></i> Roster</a>
-        <a class="ops-nav-link @A("shifts")" href="/Ops/Shifts"><i class="bi bi-clock"></i> Shifts</a>
-        <a class="ops-nav-link @A("patrols")" href="/Ops/Patrols"><i class="bi bi-signpost-split"></i> Patrols</a>
-        <a class="ops-nav-link @A("patrolhistory")" href="/Ops/Patrols/History"><i class="bi bi-journal-check"></i> Patrol history</a>
-        <a class="ops-nav-link @A("incidents")" href="/Ops/Incidents"><i class="bi bi-exclamation-octagon"></i> Incidents</a>
-        <a class="ops-nav-link @A("complaints")" href="/Ops/Complaints"><i class="bi bi-chat-left-text"></i> Complaints</a>
-        <a class="ops-nav-link @A("inspections")" href="/Ops/Inspections"><i class="bi bi-clipboard-check"></i> Inspections</a>
-        <a class="ops-nav-link @A("attendance")" href="/Ops/Attendance"><i class="bi bi-clock-history"></i> Attendance</a>
+        <div class="nav-acc @(Has("roster", "shifts", "guardrequests", "handovers", "attendance") ? "open" : "")">
+            <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("roster", "shifts", "guardrequests", "handovers", "attendance") ? "true" : "false")" aria-controls="opsg-ops"><i class="bi bi-calendar-week"></i><span>Operations</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+            <div class="nav-acc-panel" id="opsg-ops">
+                <a class="ops-nav-link @A("roster")" href="/Ops/Roster"><i class="bi bi-calendar-week"></i> Roster</a>
+                <a class="ops-nav-link @A("shifts")" href="/Ops/Shifts"><i class="bi bi-clock"></i> Shifts</a>
+                <a class="ops-nav-link @A("guardrequests")" href="/Ops/GuardRequests"><i class="bi bi-person-plus"></i> Guard allocation</a>
+                <a class="ops-nav-link @A("handovers")" href="/Ops/Handovers"><i class="bi bi-arrow-left-right"></i> Shift handovers</a>
+                <a class="ops-nav-link @A("attendance")" href="/Ops/Attendance"><i class="bi bi-clock-history"></i> Attendance</a>
+            </div>
+        </div>
 
-        <div class="ops-nav-group">People</div>
-        <a class="ops-nav-link @A("users")" href="/Ops/Users"><i class="bi bi-people"></i> Users</a>
-        <a class="ops-nav-link @A("guards")" href="/Ops/Guards"><i class="bi bi-shield-check"></i> Guards</a>
-        <a class="ops-nav-link @A("supervisors")" href="/Ops/Supervisors"><i class="bi bi-binoculars"></i> Supervisors</a>
+        <div class="nav-acc @(Has("patrols", "patrolhistory", "incidents", "complaints", "inspections") ? "open" : "")">
+            <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("patrols", "patrolhistory", "incidents", "complaints", "inspections") ? "true" : "false")" aria-controls="opsg-pat"><i class="bi bi-signpost-split"></i><span>Patrols &amp; incidents</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+            <div class="nav-acc-panel" id="opsg-pat">
+                <a class="ops-nav-link @A("patrols")" href="/Ops/Patrols"><i class="bi bi-signpost-split"></i> Patrols</a>
+                <a class="ops-nav-link @A("patrolhistory")" href="/Ops/Patrols/History"><i class="bi bi-journal-check"></i> Patrol history</a>
+                <a class="ops-nav-link @A("incidents")" href="/Ops/Incidents"><i class="bi bi-exclamation-octagon"></i> Incidents</a>
+                <a class="ops-nav-link @A("complaints")" href="/Ops/Complaints"><i class="bi bi-chat-left-text"></i> Complaints</a>
+                <a class="ops-nav-link @A("inspections")" href="/Ops/Inspections"><i class="bi bi-clipboard-check"></i> Inspections</a>
+            </div>
+        </div>
 
-        <div class="ops-nav-group">Clients</div>
-        <a class="ops-nav-link @A("clients")" href="/Ops/Clients"><i class="bi bi-buildings"></i> Clients &amp; sites</a>
-        <a class="ops-nav-link @A("properties")" href="/Ops/Properties"><i class="bi bi-house-door"></i> Properties</a>
+        <div class="nav-acc @(Has("users", "guards", "supervisors") ? "open" : "")">
+            <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("users", "guards", "supervisors") ? "true" : "false")" aria-controls="opsg-ppl"><i class="bi bi-people"></i><span>People</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+            <div class="nav-acc-panel" id="opsg-ppl">
+                <a class="ops-nav-link @A("users")" href="/Ops/Users"><i class="bi bi-people"></i> Users</a>
+                <a class="ops-nav-link @A("guards")" href="/Ops/Guards"><i class="bi bi-shield-check"></i> Guards</a>
+                <a class="ops-nav-link @A("supervisors")" href="/Ops/Supervisors"><i class="bi bi-binoculars"></i> Supervisors</a>
+            </div>
+        </div>
 
-        <div class="ops-nav-group">Reports</div>
-        <a class="ops-nav-link @A("reports")" href="/Ops/Reports"><i class="bi bi-bar-chart"></i> Reports</a>
+        <div class="nav-acc @(Has("clients", "properties") ? "open" : "")">
+            <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("clients", "properties") ? "true" : "false")" aria-controls="opsg-cli"><i class="bi bi-buildings"></i><span>Clients &amp; properties</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+            <div class="nav-acc-panel" id="opsg-cli">
+                <a class="ops-nav-link @A("clients")" href="/Ops/Clients"><i class="bi bi-buildings"></i> Clients &amp; properties</a>
+                <a class="ops-nav-link @A("properties")" href="/Ops/Properties"><i class="bi bi-house-door"></i> Properties</a>
+                @if (ViewData["PropertyPortal"] as bool? == true && (ViewData["PropertyId"] as int? ?? 0) > 0 && User.IsInRole("OpsAdmin"))
+                {
+                    <a class="ops-nav-link" href="/Ops/Properties/@ViewData["PropertyId"]#guards"><i class="bi bi-shield-check"></i> Guards - @ViewData["PropertyName"]</a>
+                }
+            </div>
+        </div>
 
-        <div class="ops-nav-group">Settings</div>
-        <a class="ops-nav-link @A("settings")" href="/Ops/Settings"><i class="bi bi-sliders"></i> Settings</a>
+        <div class="nav-acc @(Has("reports", "handoverreport") ? "open" : "")">
+            <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("reports", "handoverreport") ? "true" : "false")" aria-controls="opsg-rep"><i class="bi bi-bar-chart"></i><span>Reports</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+            <div class="nav-acc-panel" id="opsg-rep">
+                <a class="ops-nav-link @A("reports")" href="/Ops/Reports"><i class="bi bi-bar-chart"></i> Reports</a>
+                <a class="ops-nav-link @A("handoverreport")" href="/Ops/Handovers/Report"><i class="bi bi-clipboard-data"></i> Shift handovers report</a>
+            </div>
+        </div>
+
+        <div class="nav-acc @(Has("settings", "securitylog", "activitylog") ? "open" : "")">
+            <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("settings", "securitylog", "activitylog") ? "true" : "false")" aria-controls="opsg-set"><i class="bi bi-sliders"></i><span>Settings &amp; logs</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+            <div class="nav-acc-panel" id="opsg-set">
+                <a class="ops-nav-link @A("settings")" href="/Ops/Settings"><i class="bi bi-sliders"></i> Settings</a>
+                @if (User.IsInRole("OpsAdmin"))
+                {
+                <a class="ops-nav-link @A("securitylog")" href="/Ops/SecurityLog"><i class="bi bi-shield-lock"></i> Security log</a>
+                <a class="ops-nav-link @A("activitylog")" href="/Ops/ActivityLog"><i class="bi bi-list-check"></i> Activity log</a>
+                }
+            </div>
+        </div>
     </nav>
 </aside>
-
+    <script>
+        (function () {
+            document.querySelectorAll('nav[data-nav-accordion]').forEach(function (nav) {
+                var groups = nav.querySelectorAll('.nav-acc');
+                groups.forEach(function (g) {
+                    var head = g.querySelector('.nav-acc-head');
+                    if (!head) return;
+                    head.addEventListener('click', function () {
+                        var wasOpen = g.classList.contains('open');
+                        groups.forEach(function (o) {
+                            o.classList.remove('open');
+                            var h = o.querySelector('.nav-acc-head');
+                            if (h) h.setAttribute('aria-expanded', 'false');
+                        });
+                        if (!wasOpen) { g.classList.add('open'); head.setAttribute('aria-expanded', 'true'); }
+                    });
+                });
+            });
+        })();
+    </script>

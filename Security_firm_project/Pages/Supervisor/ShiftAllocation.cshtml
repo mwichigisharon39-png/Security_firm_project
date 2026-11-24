@@ -1,0 +1,94 @@
+@page
+@model Security_firm_project.Pages.Supervisor.ShiftAllocationModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Shift allocation";
+    string Label(string o) => o == "Day" ? "☀ Day" : o == "Night" ? "☾ Night" : "Both";
+    bool Allowed(string covers, string o) => o switch { "Day" => covers != "Night", "Night" => covers != "Day", _ => covers == "Any" };
+}
+<style>
+    .nan-seg{display:inline-flex}
+    .nan-seg .btn{padding:.05rem .5rem;font-size:.72rem;line-height:1.4}
+    .nan-seg .btn.on-day{background:#f38b1c;border-color:#f38b1c;color:#111}
+    .nan-seg .btn.on-night{background:#6366f1;border-color:#6366f1;color:#fff}
+    .nan-seg .btn.on-both{background:#0ea5e9;border-color:#0ea5e9;color:#fff}
+    .sa-new{background:rgba(22,163,74,.08);box-shadow:inset 4px 0 0 #16a34a}
+    .sa-badge{display:inline-block;padding:.1rem .55rem;border-radius:1rem;font-size:.72rem;font-weight:600;background:rgba(22,163,74,.15);color:#22c55e;border:1px solid #16a34a}
+    .sa-post{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.15rem 0}
+    .sa-post .nm{font-size:.8rem;min-width:7rem}
+    .sa-add select{max-width:12rem;display:inline-block}
+</style>
+<h3 class="mb-1"><i class="bi bi-diagram-3 me-2"></i>Shift allocation</h3>
+<p class="text-muted small mb-3">Give each guard a post and a regular shift (saves straight away). New guards from a guard request are listed first. A guard received on a <b>permanent</b> request raises the property's required Day / Night headcount the first time you allocate them; temporary guards don't.</p>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>
+}
+@if (Model.Properties.Count > 1)
+{
+    <form method="get" class="mb-3 d-flex gap-2 align-items-center">
+        <select name="propertyId" class="form-select form-select-sm" style="max-width:18rem" onchange="this.form.submit()">
+            <option value="">All my properties</option>
+            @foreach (var p in Model.Properties) { <option value="@p.Id" selected="@(Model.PropertyId == p.Id)">@p.Name</option> }
+        </select>
+    </form>
+}
+@if (Model.Rows.Count == 0)
+{
+    <div class="alert alert-secondary">No guards are allocated to @(Model.PropertyId != null ? "this property" : "your properties").</div>
+}
+else
+{
+    <div class="table-responsive" style="overflow:visible">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Guard</th><th>Property</th><th>Post &amp; shift</th><th>Add to a post</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.Rows)
+            {
+                var posts = Model.PostsByProperty.GetValueOrDefault(r.Property.Id) ?? new();
+                var free = posts.Where(p => r.Posts.All(x => x.PostId != p.Id)).ToList();
+                <tr class="@(r.IsNew ? "sa-new" : "")">
+                    <td>
+                        <div class="fw-semibold">@SupervisorPortal.GuardLabel(r.Guard)</div>
+                        @if (r.IsNew) { <span class="sa-badge">New, assign shift</span> <span class="small text-secondary">@r.NewPeriod</span> }
+                    </td>
+                    <td>@r.Property.Name</td>
+                    <td>
+                        @if (r.Posts.Count == 0) { <span class="small text-secondary">No post yet</span> }
+                        @foreach (var p in r.Posts)
+                        {
+                            <form method="post" asp-page-handler="Station" asp-route-propertyId="@Model.PropertyId" class="m-0 sa-post">
+                                <input type="hidden" name="postId" value="@p.PostId" /><input type="hidden" name="guardId" value="@r.Guard.Id" />
+                                <span class="nm">@p.PostName</span>
+                                <div class="btn-group nan-seg" role="group" aria-label="Shift at @p.PostName">
+                                    @foreach (var o in new[] { "Day", "Night", "Both" })
+                                    {
+                                        var on = p.Current == o;
+                                        <button type="submit" name="shift" value="@o" class="btn btn-outline-secondary @(on ? "on-" + o.ToLowerInvariant() : "")" disabled="@(!Allowed(p.PostCovers, o))" aria-pressed="@(on ? "true" : "false")">@Label(o)</button>
+                                    }
+                                </div>
+                            </form>
+                        }
+                    </td>
+                    <td>
+                        @if (posts.Count == 0) { <span class="small text-secondary">No posts at this property · <a href="/Supervisor/SecurityPosts">Add one</a></span> }
+                        else if (free.Count == 0) { <span class="small text-secondary">On every post</span> }
+                        else
+                        {
+                            <form method="post" asp-page-handler="Station" asp-route-propertyId="@Model.PropertyId" class="m-0 sa-add d-flex gap-2 align-items-center flex-wrap">
+                                <input type="hidden" name="guardId" value="@r.Guard.Id" />
+                                <select name="postId" class="form-select form-select-sm">
+                                    @foreach (var p in free) { <option value="@p.Id">@p.Name@(p.Shift is "Day" or "Night" ? $" ({p.Shift} only)" : "")</option> }
+                                </select>
+                                <div class="btn-group nan-seg" role="group" aria-label="Shift">
+                                    @foreach (var o in new[] { "Day", "Night", "Both" }) { <button type="submit" name="shift" value="@o" class="btn btn-outline-secondary">@Label(o)</button> }
+                                </div>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

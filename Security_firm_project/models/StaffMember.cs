@@ -5,7 +5,7 @@ namespace Security_firm_project.Models
     /// <summary>
     /// Staff directory entry: a person visitors come to see (host). Hosts are usually not app
     /// users, so they live in their own table. Tenant-scoped by OrganizationId (query filter);
-    /// SiteId is optional (null = available at every site of the organization).
+    /// PropertyId is optional (null = available at every property of the organization).
     /// </summary>
     public class StaffMember
     {
@@ -14,14 +14,14 @@ namespace Security_firm_project.Models
         public int? OrganizationId { get; set; }
         public Organization? Organization { get; set; }
 
-        /// <summary>Optional zone. With no SiteId the person is offered at every site in this zone.
-        /// When SiteId is set this mirrors the site's zone (the site's current zone is authoritative).</summary>
+        /// <summary>Optional zone. With no PropertyId the person is offered at every property in this zone.
+        /// When PropertyId is set this mirrors the property's zone (the property's current zone is authoritative).</summary>
         public int? ZoneId { get; set; }
         public Zone? Zone { get; set; }
 
-        /// <summary>Optional site the person works at. Null (and no zone) = shown for every site.</summary>
-        public int? SiteId { get; set; }
-        public Site? Site { get; set; }
+        /// <summary>Optional property the person works at. Null (and no zone) = shown for every property.</summary>
+        public int? PropertyId { get; set; }
+        public Property? Property { get; set; }
 
         [Required, MaxLength(120)]
         public string Name { get; set; } = string.Empty;

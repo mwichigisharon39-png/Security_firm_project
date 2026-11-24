@@ -19,7 +19,7 @@
 
 <div class="ee-hdr">
     <h2><i class="bi bi-exclamation-octagon me-2"></i>Emergency Exit Requests</h2>
-    <p>@(Model.IsAdmin ? "All sites in your company." : "Sites in your zones and sites assigned to you.") Urgent (injury / medical) requests are shown first in red.</p>
+    <p>@(Model.IsAdmin ? "All properties in your company." : "Properties in your zones and properties assigned to you.") Urgent (injury / medical) requests are shown first in red.</p>
 </div>
 
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
@@ -28,11 +28,11 @@
 }
 @if (Model.NoScope)
 {
-    <div class="alert alert-secondary">You have no zones or sites assigned, so no requests are shown.</div>
+    <div class="alert alert-secondary">You have no zones or properties assigned, so no requests are shown.</div>
 }
 
 @functions {
-    string Who(Security_firm_project.Models.EmergencyExitRequest r) => $"{r.GuardId} at {r.Site?.Name ?? "unknown site"}";
+    string Who(Security_firm_project.Models.EmergencyExitRequest r) => $"{r.GuardId} at {r.Property?.Name ?? "unknown property"}";
 }
 
 @{
@@ -59,8 +59,8 @@
 }
 
 @{
-    // Replacement picker: off-duty guards at the request's site first; "Choose from nearby sites" reveals off-duty
-    // guards at other in-scope sites (same zone first, then by distance) and unassigned guards. On-duty guards are not offered.
+    // Replacement picker: off-duty guards at the request's property first; "Choose from nearby properties" reveals off-duty
+    // guards at other in-scope properties (same zone first, then by distance) and unassigned guards. On-duty guards are not offered.
     async Task CandidateSelect(string id, Security_firm_project.Models.EmergencyExitRequest r)
     {
         var cands = Model.CandidatesFor(r);
@@ -68,11 +68,11 @@
         var nearby = cands.Where(c => c.Group == "nearby").ToList();
         var unassigned = cands.Where(c => c.Group == "unassigned").ToList();
         var expand = same.Count == 0;
-        var siteName = r.Site?.Name ?? "this site";
+        var propertyName = r.Property?.Name ?? "this property";
         <div class="relief-picker">
             @if (same.Count == 0 && (nearby.Count + unassigned.Count) > 0)
             {
-                <div class="small text-warning mb-1">No off-duty guards at @siteName. Showing nearby sites.</div>
+                <div class="small text-warning mb-1">No off-duty guards at @propertyName. Showing nearby properties.</div>
             }
             else if (cands.Count == 0)
             {
@@ -82,13 +82,13 @@
                 <option value="">-- Replacement guard (optional) --</option>
                 @if (same.Any())
                 {
-                    <optgroup label="Off duty at @siteName">
+                    <optgroup label="Off duty at @propertyName">
                         @foreach (var c in same) { <option value="@c.Id" title="@c.Detail">@c.Name · @c.Detail</option> }
                     </optgroup>
                 }
                 @if (nearby.Any())
                 {
-                    <optgroup label="Nearby sites (off duty, same zone first, by distance)" class="relief-nearby" disabled="@(!expand)" hidden="@(!expand)">
+                    <optgroup label="Nearby properties (off duty, same zone first, by distance)" class="relief-nearby" disabled="@(!expand)" hidden="@(!expand)">
                         @foreach (var c in nearby) { <option value="@c.Id" title="@c.Detail">@c.Name · @c.Detail</option> }
                     </optgroup>
                 }
@@ -101,7 +101,7 @@
             </select>
             @if (nearby.Count + unassigned.Count > 0)
             {
-                <label class="small mt-1 d-block"><input type="checkbox" class="relief-toggle" checked="@expand" /> Choose from nearby sites (@(nearby.Count + unassigned.Count))</label>
+                <label class="small mt-1 d-block"><input type="checkbox" class="relief-toggle" checked="@expand" /> Choose from nearby properties (@(nearby.Count + unassigned.Count))</label>
             }
         </div>
     }
@@ -161,7 +161,7 @@
 <h5 class="mb-2 mt-4">History</h5>
 <div class="table-responsive">
     <table class="table table-hover align-middle" id="eeHistory">
-        <thead><tr><th>#</th><th>Requested</th><th>Guard / site</th><th>Type</th><th>Status</th><th>Reviewed</th><th>Checked out</th><th>Replacement</th><th></th></tr></thead>
+        <thead><tr><th>#</th><th>Requested</th><th>Guard / property</th><th>Type</th><th>Status</th><th>Reviewed</th><th>Checked out</th><th>Replacement</th><th></th></tr></thead>
         <tbody>
         @foreach (var r in Model.History)
         {

@@ -2,14 +2,14 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Security_firm_project.Models
 {
-    /// <summary>A named point on a site that guards must visit on patrol (scan its QR code, or check by GPS when within radius).</summary>
+    /// <summary>A named point on a property that guards must visit on patrol (scan its QR code, or check by GPS when within radius).</summary>
     public class PatrolCheckpoint
     {
         public int Id { get; set; }
         public int OrganizationId { get; set; }
 
-        public int SiteId { get; set; }
-        public Site? Site { get; set; }
+        public int PropertyId { get; set; }
+        public Property? Property { get; set; }
 
         [Required, StringLength(150)]
         public string Name { get; set; } = string.Empty;
@@ -17,7 +17,7 @@ namespace Security_firm_project.Models
         [StringLength(500)]
         public string? Description { get; set; }
 
-        /// <summary>Default order on the site (routes keep their own order).</summary>
+        /// <summary>Default order on the property (routes keep their own order).</summary>
         public int SortOrder { get; set; }
 
         /// <summary>Optional GPS fallback position (never shown to guards).</summary>
@@ -38,14 +38,14 @@ namespace Security_firm_project.Models
         public bool HasGps => Latitude.HasValue && Longitude.HasValue;
     }
 
-    /// <summary>An ordered set of checkpoints on one site, with a schedule (every N hours or fixed times) and time allowed per round.</summary>
+    /// <summary>An ordered set of checkpoints on one property, with a schedule (every N hours or fixed times) and time allowed per round.</summary>
     public class PatrolRoute
     {
         public int Id { get; set; }
         public int OrganizationId { get; set; }
 
-        public int SiteId { get; set; }
-        public Site? Site { get; set; }
+        public int PropertyId { get; set; }
+        public Property? Property { get; set; }
 
         [Required, StringLength(150)]
         public string Name { get; set; } = string.Empty;
@@ -72,10 +72,25 @@ namespace Security_firm_project.Models
         [Range(5, 600)]
         public int AllowedMinutes { get; set; } = 30;
 
+        /// <summary>Days the route is patrolled: bit (1 &lt;&lt; (int)DayOfWeek), 0 = every day. Night rounds after midnight count for the day the shift started.</summary>
+        public int DaysOfWeek { get; set; }
+
+        /// <summary>Optional property shift (ShiftDefinition with PropertyId) the route runs in. When set it replaces <see cref="Shift"/>.</summary>
+        public int? ShiftDefinitionId { get; set; }
+
+        /// <summary>Mirror of the FIRST guard in PatrolRouteGuards (kept for one release; PatrolRouteGuards is the source of truth).</summary>
+        public int? AssignedGuardUserId { get; set; }
+
+        /// <summary>Optional first / last day (EAT date) the schedule applies.</summary>
+        public DateTime? StartDate { get; set; }
+        public DateTime? EndDate { get; set; }
+
         public bool IsActive { get; set; } = true;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public ICollection<PatrolRouteCheckpoint> Checkpoints { get; set; } = new List<PatrolRouteCheckpoint>();
+        /// <summary>Guards allocated to the route (PatrolRouteGuards). Empty = any guard on duty at the property may run it.</summary>
+        public ICollection<PatrolRouteGuard> Guards { get; set; } = new List<PatrolRouteGuard>();
     }
 
     public class PatrolRouteCheckpoint
@@ -94,8 +109,8 @@ namespace Security_firm_project.Models
         public int Id { get; set; }
         public int OrganizationId { get; set; }
 
-        public int SiteId { get; set; }
-        public Site? Site { get; set; }
+        public int PropertyId { get; set; }
+        public Property? Property { get; set; }
 
         public int? PatrolRouteId { get; set; }
         public PatrolRoute? PatrolRoute { get; set; }
@@ -180,5 +195,16 @@ namespace Security_firm_project.Models
 
         [StringLength(300)]
         public string? PhotoPath { get; set; }
+    }
+
+    /// <summary>A guard allocated to a patrol route (several guards per route). The first guard to start a slot's round covers it.</summary>
+    public class PatrolRouteGuard
+    {
+        public int Id { get; set; }
+        public int PatrolRouteId { get; set; }
+        public PatrolRoute? PatrolRoute { get; set; }
+        public int GuardUserId { get; set; }
+        public User? GuardUser { get; set; }
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }

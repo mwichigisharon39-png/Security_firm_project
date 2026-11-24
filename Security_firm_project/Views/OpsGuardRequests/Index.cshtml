@@ -1,0 +1,13 @@
+@model Security_firm_project.Services.GuardAllocationService.Vm
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Guard allocation";
+}
+@if (Model.Property == null)
+{
+    <div class="ops-card">No active properties yet.</div>
+}
+else
+{
+    <partial name="_GuardAllocation" model="Model" />
+}

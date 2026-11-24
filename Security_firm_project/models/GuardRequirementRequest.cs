@@ -5,13 +5,13 @@ namespace Security_firm_project.Models
     /// <summary>
     /// A client's requested number of guards on site for the day and night shift.
     /// Created at invite acceptance (Source = "Registration") and from the client portal (Source = "Change").
-    /// Flow: Pending -> Approved (applied to Site.DayGuardsRequired/NightGuardsRequired) or Rejected.
+    /// Flow: Pending -> Approved (applied to Property.DayGuardsRequired/NightGuardsRequired) or Rejected.
     /// </summary>
     public class GuardRequirementRequest
     {
         public int Id { get; set; }
 
-        /// <summary>Client login name (same value SiteChangeRequest.ClientUserId uses).</summary>
+        /// <summary>Client login name (same value PropertyChangeRequest.ClientUserId uses).</summary>
         [Required, StringLength(256)]
         public string ClientUserId { get; set; } = string.Empty;
 
@@ -20,14 +20,14 @@ namespace Security_firm_project.Models
 
         public int? OrganizationId { get; set; }
 
-        /// <summary>Target site. Null for a registration request made before the client had a site; approval then uses the client's site.</summary>
-        public int? SiteId { get; set; }
-        public Site? Site { get; set; }
+        /// <summary>Target property. Null for a registration request made before the client had a property; approval then uses the client's property.</summary>
+        public int? PropertyId { get; set; }
+        public Property? Property { get; set; }
 
         [Range(0, 50)] public int DayGuards { get; set; } = 1;
         [Range(0, 50)] public int NightGuards { get; set; } = 1;
 
-        /// <summary>Site values when the request was made (null for registration without a site).</summary>
+        /// <summary>Property values when the request was made (null for registration without a property).</summary>
         public int? PreviousDayGuards { get; set; }
         public int? PreviousNightGuards { get; set; }
 

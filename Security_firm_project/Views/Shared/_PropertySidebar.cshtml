@@ -1,0 +1,67 @@
+@{
+    var propertyId = ViewData["PropertyId"] as int? ?? 0;
+    var propertyName = ViewData["PropertyName"] as string ?? "Property";
+    var path = (Context.Request.Path.Value ?? "").TrimEnd('/');
+    var here = propertyId > 0 && path.Equals("/Ops/Properties/" + propertyId, StringComparison.OrdinalIgnoreCase);
+    string A(bool on) => on ? "active" : "";
+}
+<aside class="offcanvas-lg offcanvas-start admin-sidebar" tabindex="-1" id="propertySidebar" aria-labelledby="propertySidebarLabel">
+    <div class="offcanvas-header border-bottom border-secondary d-lg-none">
+        <h2 class="offcanvas-title h6 mb-0" id="propertySidebarLabel">@propertyName</h2>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#propertySidebar" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body admin-sidebar-body p-2">
+        <nav aria-label="Property menu" data-nav-accordion>
+            <div class="nav-acc @(here ? "open" : "")">
+                <button type="button" class="admin-side-link nav-acc-head" aria-expanded="@(here ? "true" : "false")" aria-controls="psg-ob"><i class="bi bi-journal-text"></i><span>Digital OB</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+                <div class="nav-acc-panel" id="psg-ob">
+                    <a class="admin-side-link @A(here)" href="@(propertyId > 0 ? "/Ops/Properties/" + propertyId + "#incidents" : "/Ops/Properties")">
+                        <i class="bi bi-journal-text"></i><span>Overview OB</span>
+                    </a>
+                    <a class="admin-side-link" href="@(propertyId > 0 ? "/Ops/Properties/" + propertyId + "#incidents" : "/Ops/Properties")">
+                        <i class="bi bi-exclamation-triangle"></i><span>Incidents</span>
+                    </a>
+                </div>
+            </div>
+            <div class="nav-acc">
+                <button type="button" class="admin-side-link nav-acc-head" aria-expanded="false" aria-controls="psg-op"><i class="bi bi-building"></i><span>Operations</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+                <div class="nav-acc-panel" id="psg-op">
+                    <a class="admin-side-link" href="@(propertyId > 0 ? "/Ops/Properties/" + propertyId + "#properties" : "/Ops/Properties")">
+                        <i class="bi bi-building"></i><span>Properties</span>
+                    </a>
+                    <a class="admin-side-link" href="@(propertyId > 0 ? "/Ops/Properties/" + propertyId + "#attendance" : "/Ops/Properties")">
+                        <i class="bi bi-calendar-check"></i><span>Attendance</span>
+                    </a>
+                </div>
+            </div>
+            <div class="nav-acc">
+                <button type="button" class="admin-side-link nav-acc-head" aria-expanded="false" aria-controls="psg-adm"><i class="bi bi-speedometer2"></i><span>Admin</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+                <div class="nav-acc-panel" id="psg-adm">
+                    <a class="admin-side-link @A(here)" href="@(propertyId > 0 ? "/Ops/Properties/" + propertyId : "/Ops/Properties")">
+                        <i class="bi bi-speedometer2"></i><span>Overview</span>
+                    </a>
+                </div>
+            </div>
+        </nav>
+    </div>
+</aside>
+    <script>
+        (function () {
+            document.querySelectorAll('nav[data-nav-accordion]').forEach(function (nav) {
+                var groups = nav.querySelectorAll('.nav-acc');
+                groups.forEach(function (g) {
+                    var head = g.querySelector('.nav-acc-head');
+                    if (!head) return;
+                    head.addEventListener('click', function () {
+                        var wasOpen = g.classList.contains('open');
+                        groups.forEach(function (o) {
+                            o.classList.remove('open');
+                            var h = o.querySelector('.nav-acc-head');
+                            if (h) h.setAttribute('aria-expanded', 'false');
+                        });
+                        if (!wasOpen) { g.classList.add('open'); head.setAttribute('aria-expanded', 'true'); }
+                    });
+                });
+            });
+        })();
+    </script>

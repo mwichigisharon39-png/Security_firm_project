@@ -37,6 +37,13 @@ namespace Security_firm_project.Models
         public int? HolidayId { get; set; }
         public virtual Holiday? Holiday { get; set; }
 
+        /// <summary>
+        /// When set, an every-day shift for this property only (DayOfWeek and HolidayId stay null, so the company's
+        /// day-of-week and holiday screens never see it). At this property these shifts replace the company's
+        /// day shifts; company holiday shifts still apply on holidays.
+        /// </summary>
+        public int? PropertyId { get; set; }
+
         public int DisplayOrder { get; set; } = 0;
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

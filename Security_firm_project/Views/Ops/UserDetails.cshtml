@@ -12,6 +12,8 @@
     List<string> One(string? s) => string.IsNullOrWhiteSpace(s) ? new List<string>() : new List<string> { s! };
     var showKin = u.Role == "Guard" || u.Role == "Supervisor";
     var roleLabel = u.Role == "OpsAdmin" ? "Operations Admin" : u.Role == "PropertyAdmin" ? "Property Admin" : u.Role;
+    var canAssignProperty = OpsAccess.CanAssignProperty(u.Role);
+    var openProperties = ViewBag.AvailableProperties as List<Property> ?? new();
 }
 <style>
     .ud-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:12px 20px; }
@@ -60,24 +62,114 @@
     <section class="ops-card mb-3">
         <h2>Deployment</h2>
         <div class="ud-grid">
-            <div><div class="k">Property</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(Model.PropertyName), 99)" /></div></div>
             <div><div class="k">Region</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(Model.RegionName), 99)" /></div></div>
             <div><div class="k">Zone</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(Model.ZoneName), 99)" /></div></div>
-            <div><div class="k">Site</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(Model.SiteName), 99)" /></div></div>
-            <div><div class="k">On duty at</div><div class="v">@(Model.OnDuty ? D(Model.DutySiteName) : "Not checked in")</div></div>
+            <div><div class="k">Property</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(Model.PropertyName), 99)" /></div></div>
+            <div><div class="k">On duty at</div><div class="v">@(Model.OnDuty ? D(Model.DutyPropertyName) : "Not checked in")</div></div>
         </div>
     </section>
 }
 @if (u.Role == "Supervisor")
 {
+    var inCharge = ViewBag.SupInCharge as List<(Property Property, bool Main)> ?? new();
+    var supProps = ViewBag.SupAllProps as List<(int Id, string Name)> ?? new();
+    var detailsBack = "/Ops/Users/" + u.Id;
+    var heldIds = string.Join(",", inCharge.Select(x => x.Property.Id));
+    <partial name="_SupervisorModals" model='new SupervisorModalsVm { AllocateUrl = "/Ops/Supervisors/Allocate", ReturnUrl = detailsBack, Properties = supProps }' />
+    <section class="ops-card mb-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h2 class="mb-0">Properties in charge</h2>
+            <div class="d-flex gap-2">
+                <button type="button" class="ops-btn" data-bs-toggle="modal" data-bs-target="#supAllocModal" data-sup-id="@u.Id" data-sup-name="@Model.DisplayName" data-in-charge="@heldIds"><i class="bi bi-building-check"></i> Allocate</button>
+                <button type="button" class="ops-btn-ghost" data-bs-toggle="modal" data-bs-target="#supEditModal" data-sup-name="@Model.DisplayName" data-sup-edit="/Ops/Supervisors/@u.Id/Edit?partial=true&returnUrl=@Uri.EscapeDataString(detailsBack)"><i class="bi bi-pencil"></i> Edit details &amp; next of kin</button>
+            </div>
+        </div>
+        @if (inCharge.Count == 0)
+        {
+            <p class="ops-muted mt-2 mb-0" style="font-size:.85rem;">Not directly allocated to a property. Allocate one above (zone or region cover is shown under Coverage).</p>
+        }
+        else
+        {
+            <table class="ops-table mt-2">
+                <tbody>
+                @foreach (var x in inCharge)
+                {
+                    <tr>
+                        <td><a href="/Ops/Properties/@x.Property.Id">@x.Property.Name</a></td>
+                        <td><span class="ops-badge @(x.Main ? "on" : "")">@(x.Main ? "Main" : "Covering")</span></td>
+                        <td class="text-end">
+                            <form method="post" action="/Ops/Supervisors/Remove" class="m-0" onsubmit="return confirm('Remove this supervisor from @x.Property.Name?');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="supervisorUserId" value="@u.Id" />
+                                <input type="hidden" name="propertyId" value="@x.Property.Id" />
+                                <input type="hidden" name="returnUrl" value="@detailsBack" />
+                                <button type="submit" class="ops-btn-ghost small">Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
     <section class="ops-card mb-3">
         <h2>Coverage</h2>
         <div class="ud-grid">
-            <div><div class="k">Property</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)Model.Properties, 99)" /></div></div>
             <div><div class="k">Region</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)Model.Regions, 99)" /></div></div>
             <div><div class="k">Zone</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)Model.Zones, 99)" /></div></div>
-            <div><div class="k">Site</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)Model.Sites, 99)" /></div></div>
+            <div><div class="k">Property</div><div class="v"><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)Model.Properties, 99)" /></div></div>
         </div>
+    </section>
+}
+@if (canAssignProperty)
+{
+    <section class="ops-card mb-3">
+        <h2>Properties</h2>
+        @if (Model.AssignedProperties.Count == 0)
+        {
+            <p class="ops-muted">No property assigned.</p>
+        }
+        else
+        {
+            <table class="ops-table">
+                <tbody>
+                @foreach (var p in Model.AssignedProperties)
+                {
+                    <tr>
+                        <td><a href="/Ops/Properties/@p.Id">@p.Name</a>@if (!string.IsNullOrWhiteSpace(p.Address)) { <div class="ops-muted" style="font-size:.75rem;">@p.Address</div> }</td>
+                        <td class="text-end">
+                            <form method="post" action="/Ops/Users/@u.Id/Properties/Remove" onsubmit="return confirm('Remove this admin from the property?');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="propertyId" value="@p.Id" />
+                                <button type="submit" class="ops-btn-ghost" style="padding:4px 10px;font-size:.8rem;">Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+        @if (openProperties.Count > 0)
+        {
+            <form method="post" action="/Ops/Users/@u.Id/Properties/Assign" class="ops-filters mt-2" style="margin-bottom:0;">
+                @Html.AntiForgeryToken()
+                <div>
+                    <label class="form-label" for="propertyId">Assign a property</label>
+                    <select class="form-select" name="propertyId" id="propertyId" required>
+                        <option value="">Select property</option>
+                        @foreach (var p in openProperties)
+                        {
+                            <option value="@p.Id">@p.Name</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="ops-btn">Assign</button>
+            </form>
+        }
+        else if (Model.AssignedProperties.Count == 0)
+        {
+            <p class="ops-muted mb-0" style="font-size:.85rem;">No properties in this organisation yet.</p>
+        }
     </section>
 }
 @if (u.Role == "Client")
@@ -111,7 +203,6 @@
         <h2>Owns</h2>
         <div class="ud-grid">
             <div><div class="k">Properties</div><div class="v">@L(Model.Properties)</div></div>
-            <div><div class="k">Sites</div><div class="v">@L(Model.Sites)</div></div>
         </div>
     </section>
 }

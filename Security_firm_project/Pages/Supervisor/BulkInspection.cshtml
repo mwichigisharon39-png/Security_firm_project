@@ -1,0 +1,162 @@
+@page "/Supervisor/Inspections/Bulk"
+@model Security_firm_project.Pages.Supervisor.BulkInspectionModel
+@{
+    ViewData["Title"] = "Bulk inspection";
+}
+<style>
+    .bk-grid th, .bk-grid td { text-align:center; vertical-align:middle; }
+    .bk-grid th:first-child, .bk-grid td:first-child { text-align:left; min-width:11rem; }
+    .bk-cell { cursor:pointer; user-select:none; border-radius:.4rem; padding:.2rem .6rem; display:inline-block; min-width:4.8rem; }
+    .bk-cell.pass { color:#4cc38a; font-weight:700; }
+    .bk-cell.fail { background:#5a2330; color:#ff8a9b; border:1px solid #ff8a9b; font-weight:700; }
+    .bk-cell:hover { outline:1px solid #6b9ac4; }
+    .bk-row.absent td:not(:first-child):not(.bk-abs) { opacity:.25; pointer-events:none; }
+    .bk-row.absent { background:rgba(240,195,90,.08); }
+    .bk-note { position:fixed; right:1rem; bottom:1rem; width:22rem; z-index:1050; display:none; }
+    .bk-note.show { display:block; }
+    #bk-review { display:none; }
+    .chk-text { white-space:normal; overflow-wrap:anywhere; }
+</style>
+<h3 class="mb-1"><i class="bi bi-clipboard2-check me-2"></i>Bulk inspection</h3>
+<p class="text-muted small mb-3">Inspect every guard at a property in one go. All cells start as Pass. Click a cell to flag it as missing and add an optional note. Mark a guard Absent if they are not on duty.</p>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>
+}
+@if (Model.Properties.Count == 0)
+{
+    <div class="alert alert-secondary">No properties are assigned to you.</div>
+}
+else
+{
+    <form method="get" class="mb-3 d-flex flex-wrap gap-2 align-items-center">
+        <label class="small mb-0">Property</label>
+        <select class="form-select form-select-sm" name="propertyId" style="max-width:280px;" onchange="this.form.submit()">
+            @foreach (var p in Model.Properties)
+            {
+                if (Model.Selected?.Id == p.Id) { <option value="@p.Id" selected>@p.Name</option> }
+                else { <option value="@p.Id">@p.Name</option> }
+            }
+        </select>
+        <label class="small mb-0 ms-2">Shift today</label>
+        <select class="form-select form-select-sm" name="shift" style="max-width:200px;" onchange="this.form.submit()">
+            <option value="">All guards</option>
+            @foreach (var s in Model.ShiftNames)
+            {
+                if (Model.Shift == s) { <option selected>@s</option> } else { <option>@s</option> }
+            }
+        </select>
+        <a class="btn btn-sm btn-outline-secondary ms-auto" href="/Supervisor/Inspections?propertyId=@Model.Selected?.Id">Single inspection</a>
+    </form>
+    @if (Model.Selected != null && Model.Items.Count == 0)
+    {
+        <div class="alert alert-secondary small">This property has no checklist items yet, so there is nothing to put in the grid. Use the single inspection form.</div>
+    }
+    else if (Model.Selected != null && Model.Guards.Count == 0)
+    {
+        <div class="alert alert-secondary small">No guards are on duty or assigned to this property@(Model.Shift != null ? " for this shift" : "").</div>
+    }
+    else if (Model.Selected != null)
+    {
+        <form method="post" id="bk-form">
+            <input type="hidden" name="propertyId" value="@Model.Selected.Id" />
+            <input type="hidden" name="shift" value="@Model.Shift" />
+            <input type="hidden" name="count" value="@Model.Guards.Count" />
+            <div id="bk-main">
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                    <button type="button" class="btn btn-sm btn-primary" id="bk-allok"><i class="bi bi-check2-all me-1"></i>Mark all OK</button>
+                    <span class="small text-muted">Click a column header to mark that column OK. Click a cell to flag it missing.</span>
+                </div>
+                <div class="table-responsive card card-body p-2 mb-3">
+                    <table class="table table-sm align-middle bk-grid mb-0">
+                        <thead><tr>
+                            <th>Guard</th>
+                            @foreach (var i in Model.Items) { <th><button type="button" class="btn btn-link btn-sm p-0 bk-col chk-text" data-item="@i.Id" title="Mark column OK">@i.Name</button></th> }
+                            <th>Absent</th>
+                        </tr></thead>
+                        <tbody>
+                        @for (var gi = 0; gi < Model.Guards.Count; gi++)
+                        {
+                            var g = Model.Guards[gi];
+                            <tr class="bk-row" data-gi="@gi" data-name="@g.Label">
+                                <td><input type="hidden" name="u_@gi" value="@g.Id" /><input type="hidden" name="absent_@gi" value="0" class="bk-absent" />
+                                    <div class="fw-semibold">@g.Label</div>@if (g.Shift != null) { <div class="small text-muted">@g.Shift</div> }</td>
+                                @foreach (var i in Model.Items)
+                                {
+                                    <td><input type="hidden" name="r_@(gi)_@i.Id" value="Pass" /><input type="hidden" name="n_@(gi)_@i.Id" value="" />
+                                        <span class="bk-cell pass" data-gi="@gi" data-item="@i.Id" data-name="@i.Name" role="button" tabindex="0">✔ OK</span></td>
+                                }
+                                <td class="bk-abs"><div class="form-check d-inline-block"><input class="form-check-input bk-abs-chk" type="checkbox" aria-label="Absent" /></div>
+                                    <input class="form-control form-control-sm mt-1 bk-why" name="why_@gi" maxlength="60" placeholder="Reason" style="display:none;min-width:8rem" /></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                <label class="form-label small">Overall remarks (optional)</label>
+                <textarea class="form-control mb-3" name="remarks" rows="2" maxlength="600"></textarea>
+                <button type="button" class="btn btn-warning" id="bk-review-btn">Review &amp; submit</button>
+            </div>
+            <div id="bk-review">
+                <div class="card card-body mb-3">
+                    <h2 class="h6">Review</h2>
+                    <div id="bk-sum" class="mb-2"></div>
+                    <div class="table-responsive"><table class="table table-sm mb-2"><thead><tr><th>Guard</th><th>Item</th><th>Note</th></tr></thead><tbody id="bk-exc"></tbody></table></div>
+                    <div class="small text-muted">Saves one inspection per present guard under a shared batch. Guards with exceptions are notified. Absent guards are listed in the batch remarks and audit log.</div>
+                </div>
+                <button type="button" class="btn btn-outline-secondary me-2" id="bk-back">Back</button>
+                <button type="submit" class="btn btn-warning">Submit inspection</button>
+            </div>
+        </form>
+        <div class="card bk-note shadow" id="bk-notebox"><div class="card-body p-2">
+            <div class="small fw-semibold mb-1" id="bk-notetitle"></div>
+            <textarea class="form-control form-control-sm mb-2" id="bk-notetext" rows="2" maxlength="300" placeholder="Optional note (what is missing?)"></textarea>
+            <button type="button" class="btn btn-sm btn-primary" id="bk-notesave">Save</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="bk-noteok">Clear flag</button>
+        </div></div>
+        <script>
+        (function () {
+            var form = document.getElementById('bk-form'); if (!form) return;
+            var box = document.getElementById('bk-notebox'), cur = null;
+            function res(c) { return form.querySelector('[name="r_' + c.dataset.gi + '_' + c.dataset.item + '"]'); }
+            function note(c) { return form.querySelector('[name="n_' + c.dataset.gi + '_' + c.dataset.item + '"]'); }
+            function set(c, fail) {
+                res(c).value = fail ? 'Fail' : 'Pass'; if (!fail) note(c).value = '';
+                c.className = 'bk-cell ' + (fail ? 'fail' : 'pass'); c.textContent = fail ? '✖ Missing' : '✔ OK';
+            }
+            function openNote(c) {
+                cur = c; document.getElementById('bk-notetitle').textContent = c.closest('tr').dataset.name + ' · ' + c.dataset.name;
+                document.getElementById('bk-notetext').value = note(c).value; box.classList.add('show');
+            }
+            function closeNote() { box.classList.remove('show'); cur = null; }
+            form.querySelectorAll('.bk-cell').forEach(function (c) {
+                function act() { if (c.classList.contains('fail')) { openNote(c); } else { set(c, true); openNote(c); } }
+                c.addEventListener('click', act);
+                c.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
+            });
+            document.getElementById('bk-notesave').onclick = function () { if (cur) note(cur).value = document.getElementById('bk-notetext').value.trim(); closeNote(); };
+            document.getElementById('bk-noteok').onclick = function () { if (cur) set(cur, false); closeNote(); };
+            document.getElementById('bk-allok').onclick = function () { form.querySelectorAll('.bk-cell').forEach(function (c) { set(c, false); }); closeNote(); };
+            form.querySelectorAll('.bk-col').forEach(function (b) { b.onclick = function () {
+                form.querySelectorAll('.bk-cell[data-item="' + b.dataset.item + '"]').forEach(function (c) { set(c, false); }); closeNote(); }; });
+            form.querySelectorAll('.bk-row').forEach(function (r) {
+                var chk = r.querySelector('.bk-abs-chk'), why = r.querySelector('.bk-why'), hid = r.querySelector('.bk-absent');
+                chk.addEventListener('change', function () { hid.value = chk.checked ? '1' : '0'; r.classList.toggle('absent', chk.checked); why.style.display = chk.checked ? '' : 'none'; });
+            });
+            function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+            document.getElementById('bk-review-btn').onclick = function () {
+                var ok = 0, exc = 0, abs = 0, rows = '';
+                form.querySelectorAll('.bk-row').forEach(function (r) {
+                    if (r.querySelector('.bk-absent').value === '1') { abs++; rows += '<tr><td>' + esc(r.dataset.name) + '</td><td><span class="badge text-bg-warning">Absent</span></td><td>' + esc(r.querySelector('.bk-why').value) + '</td></tr>'; return; }
+                    var fails = r.querySelectorAll('.bk-cell.fail');
+                    if (fails.length) { exc++; fails.forEach(function (c) { rows += '<tr><td>' + esc(r.dataset.name) + '</td><td>' + esc(c.dataset.name) + '</td><td>' + esc(note(c).value) + '</td></tr>'; }); } else { ok++; }
+                });
+                document.getElementById('bk-sum').innerHTML = '<span class="badge text-bg-success me-1">' + ok + ' all OK</span><span class="badge text-bg-danger me-1">' + exc + ' with exceptions</span><span class="badge text-bg-warning">' + abs + ' absent</span>';
+                document.getElementById('bk-exc').innerHTML = rows || '<tr><td colspan="3" class="text-muted">No exceptions.</td></tr>';
+                document.getElementById('bk-main').style.display = 'none'; document.getElementById('bk-review').style.display = 'block'; closeNote(); window.scrollTo(0, 0);
+            };
+            document.getElementById('bk-back').onclick = function () { document.getElementById('bk-review').style.display = 'none'; document.getElementById('bk-main').style.display = ''; };
+        })();
+        </script>
+    }
+}

@@ -306,6 +306,7 @@
         }
     </style>
     <link rel="stylesheet" href="~/css/theme-light.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/password-toggle.css" asp-append-version="true" />
 </head>
 <body class="ns-auth">
     <button type="button" class="theme-toggle theme-toggle-floating" data-theme-toggle title="Switch to light theme" aria-label="Switch to light theme"><i class="bi bi-sun"></i></button>
@@ -437,13 +438,11 @@
                         <input type="password"
                                class="form-control"
                                id="password"
+                               data-pw-toggle
                                name="password"
                                placeholder="Enter your password"
                                autocomplete="new-password"
                                required />
-                        <button type="button" class="pwd-toggle-btn" id="togglePassword" aria-label="Toggle password visibility" title="Show/Hide Password">
-                            <i class="bi bi-eye" id="pwdEyeIcon"></i>
-                        </button>
                     </div>
                 </div>
 
@@ -499,20 +498,7 @@
         }
 
 
-        // Password Show/Hide Toggle
-        (function() {
-            const pwdInput = document.getElementById('password');
-            const toggleBtn = document.getElementById('togglePassword');
-            const eyeIcon = document.getElementById('pwdEyeIcon');
-
-            if (toggleBtn && pwdInput) {
-                toggleBtn.addEventListener('click', function() {
-                    const isPassword = pwdInput.type === 'password';
-                    pwdInput.type = isPassword ? 'text' : 'password';
-                    eyeIcon.className = isPassword ? 'bi bi-eye-slash' : 'bi bi-eye';
-                });
-            }
-        })();
+        // Password show/hide: shared eye button from js/password-toggle.js (data-pw-toggle on the input).
 
 
         // Prevent browser aggressive autofill on clean load if requested
@@ -527,5 +513,6 @@
         });
     </script>
     <script src="~/js/theme.js" asp-append-version="true"></script>
+    <script src="~/js/password-toggle.js" asp-append-version="true"></script>
 </body>
 </html>

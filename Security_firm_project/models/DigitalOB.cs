@@ -10,8 +10,8 @@ namespace Security_firm_project.Models
         public string GuardId { get; set; } = string.Empty;
 
         [Required]
-        public int SiteId { get; set; }
-        public Site? Site { get; set; }
+        public int PropertyId { get; set; }
+        public Property? Property { get; set; }
 
         [Required]
         [Display(Name = "Category")]
@@ -62,7 +62,10 @@ namespace Security_firm_project.Models
         [Display(Name = "Incident Photo")]
         public string? PhotoPath { get; set; }
 
-        // ---- Guard assignment for simple (Low/Medium) incidents, managed by the site supervisor ----
+        /// <summary>Set when the incident photo was deleted after the property's retention period. The incident record is kept.</summary>
+        public bool PhotoRemoved { get; set; }
+
+        // ---- Guard assignment for simple (Low/Medium) incidents, managed by the property supervisor ----
         /// <summary>Canonical guard id of the single active assignee (null = not assigned to a guard).</summary>
         [StringLength(120)]
         public string? AssignedGuardId { get; set; }
@@ -106,6 +109,9 @@ namespace Security_firm_project.Models
         /// <summary>Optional photo evidence of the resolution (web path under /uploads/incidents).</summary>
         [StringLength(300)]
         public string? ResolutionPhotoPath { get; set; }
+
+        /// <summary>Set when the resolution photo was deleted after the property's retention period. The resolution note is kept.</summary>
+        public bool ResolutionPhotoRemoved { get; set; }
 
         [StringLength(120)]
         public string? VerifiedBy { get; set; }

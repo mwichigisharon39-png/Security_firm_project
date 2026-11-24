@@ -5,21 +5,21 @@
     var pending = Model.MyRequests.Where(r => r.Status == "Pending").ToList();
 }
 <h3 class="mb-1"><i class="bi bi-people me-2"></i>Guards on site</h3>
-<p class="text-muted small mb-3">The number of guards you want at your site per shift, and how many are on site right now. Changes are reviewed by your security company before they apply.</p>
+<p class="text-muted small mb-3">The number of guards you want at your property per shift, and how many are on site right now. Changes are reviewed by your security company before they apply.</p>
 
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
     <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2">@Model.StatusMessage</div>
 }
 
-@if (!Model.Sites.Any())
+@if (!Model.Properties.Any())
 {
-    <div class="alert alert-info py-2">You don't have a site yet. Your security company will assign one.</div>
+    <div class="alert alert-info py-2">You don't have a property yet. Your security company will assign one.</div>
 }
 else
 {
     <div class="row g-3 mb-3">
-        @foreach (var s in Model.Sites)
+        @foreach (var s in Model.Properties)
         {
             <div class="col-md-6">
                 <div class="card h-100">
@@ -28,7 +28,7 @@ else
                         <div class="small text-muted mb-2">@s.Address</div>
                         <div class="mb-1"><i class="bi bi-sun me-1"></i>Day: <b>@s.DayGuardsRequired</b> required</div>
                         <div class="mb-2"><i class="bi bi-moon-stars me-1"></i>Night: <b>@s.NightGuardsRequired</b> required</div>
-                        @if (pending.Any(p => p.SiteId == s.Id || p.SiteId == null))
+                        @if (pending.Any(p => p.PropertyId == s.Id || p.PropertyId == null))
                         {
                             <div class="small text-warning mt-2"><i class="bi bi-hourglass-split me-1"></i>Change request pending review</div>
                         }
@@ -41,21 +41,21 @@ else
     <form method="post" class="card card-body mb-3" id="guardRequestForm">
         <h6 class="fw-bold mb-2"><i class="bi bi-pencil-square me-1"></i>Request change</h6>
         <div class="row g-2">
-            @if (Model.Sites.Count > 1)
+            @if (Model.Properties.Count > 1)
             {
                 <div class="col-md-4">
-                    <label class="form-label small">Site</label>
-                    <select asp-for="SiteId" class="form-select form-select-sm">
-                        @foreach (var s in Model.Sites)
+                    <label class="form-label small">Property</label>
+                    <select asp-for="PropertyId" class="form-select form-select-sm">
+                        @foreach (var s in Model.Properties)
                         {
-                            <option value="@s.Id" selected="@(s.Id == Model.SiteId)">@s.Name</option>
+                            <option value="@s.Id" selected="@(s.Id == Model.PropertyId)">@s.Name</option>
                         }
                     </select>
                 </div>
             }
             else
             {
-                <input type="hidden" asp-for="SiteId" />
+                <input type="hidden" asp-for="PropertyId" />
             }
             <div class="col-6 col-md-2">
                 <label class="form-label small"><i class="bi bi-sun me-1"></i>Day guards</label>
@@ -82,12 +82,12 @@ else
 else
 {
     <table class="table table-sm">
-        <thead><tr><th>Site</th><th>Requested</th><th>Status</th><th>Note</th><th>When</th></tr></thead>
+        <thead><tr><th>Property</th><th>Requested</th><th>Status</th><th>Note</th><th>When</th></tr></thead>
         <tbody>
         @foreach (var r in Model.MyRequests)
         {
             <tr>
-                <td>@(r.Site?.Name ?? "Your site")</td>
+                <td>@(r.Property?.Name ?? "Your property")</td>
                 <td>Day @r.DayGuards / Night @r.NightGuards</td>
                 <td><span class="badge @(r.Status == "Approved" ? "bg-success" : r.Status == "Rejected" ? "bg-danger" : "bg-warning text-dark")">@r.Status</span></td>
                 <td>@r.ReviewNote</td>

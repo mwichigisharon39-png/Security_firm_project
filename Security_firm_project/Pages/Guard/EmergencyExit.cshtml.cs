@@ -40,10 +40,10 @@ namespace Security_firm_project.Pages.Guard
             if (me == null) return;
             var id = GuardIdentity.CanonicalId(me);
             OpenCheckIn = await EmergencyExitService.OpenCheckInAsync(_db, EmergencyExitService.GuardKeys(me));
-            MyRequests = await _db.EmergencyExitRequests.Include(r => r.Site).Where(r => r.GuardId == id)
+            MyRequests = await _db.EmergencyExitRequests.Include(r => r.Property).Where(r => r.GuardId == id)
                 .OrderByDescending(r => r.RequestedAt).Take(30).ToListAsync();
             var since = DateTime.UtcNow.AddDays(-7);
-            CoverDuties = await _db.EmergencyExitRequests.Include(r => r.Site)
+            CoverDuties = await _db.EmergencyExitRequests.Include(r => r.Property)
                 .Where(r => r.ReliefGuardId == id && r.Status == "Approved" && r.ReliefAssignedAt >= since)
                 .OrderByDescending(r => r.ReliefAssignedAt).ToListAsync();
             Unread = await _db.UserNotifications.Where(n => n.UserId == me.Id && n.ReadAt == null
@@ -72,13 +72,13 @@ namespace Security_firm_project.Pages.Guard
                 return Done(false, "You already have a pending emergency exit request. Wait for a decision or cancel it first.");
 
             var open = await EmergencyExitService.OpenCheckInAsync(_db, EmergencyExitService.GuardKeys(me));
-            Site? site = open?.Site;
-            if (site == null && !string.IsNullOrWhiteSpace(me.AssignedSite))
-                site = await _db.Site.FirstOrDefaultAsync(s => s.OrganizationId == orgId && s.Name == me.AssignedSite.Trim());
+            Property? property = open?.Property;
+            if (property == null && me.AssignedPropertyId != null)
+                property = await _db.Properties.FirstOrDefaultAsync(s => s.OrganizationId == orgId && s.Id == me.AssignedPropertyId);
 
             var req = new EmergencyExitRequest
             {
-                OrganizationId = orgId, GuardId = gid, GuardUserId = me.Id, SiteId = site?.Id, AttendanceId = open?.Id,
+                OrganizationId = orgId, GuardId = gid, GuardUserId = me.Id, PropertyId = property?.Id, AttendanceId = open?.Id,
                 Type = type, Description = description, NeedsMedicalHelp = needsMedicalHelp,
                 Latitude = latitude, Longitude = longitude, RequestedAt = DateTime.UtcNow, Status = "Pending"
             };
@@ -90,9 +90,9 @@ namespace Security_firm_project.Pages.Guard
             }
 
             var urgent = req.IsUrgent;
-            var siteName = site?.Name ?? "unknown site";
-            var msg = $"{(urgent ? "URGENT: " : "")}Emergency exit request from {gid} at {siteName}: {type}{(needsMedicalHelp ? " (needs medical help)" : "")}";
-            EmergencyExitService.Audit(_db, gid, "Emergency Exit Requested", $"Request #{req.Id} | Site: {siteName} | Type: {type} | Medical help: {(needsMedicalHelp ? "yes" : "no")}");
+            var propertyName = property?.Name ?? "unknown property";
+            var msg = $"{(urgent ? "URGENT: " : "")}Emergency exit request from {gid} at {propertyName}: {type}{(needsMedicalHelp ? " (needs medical help)" : "")}";
+            EmergencyExitService.Audit(_db, gid, "Emergency Exit Requested", $"Request #{req.Id} | Property: {propertyName} | Type: {type} | Medical help: {(needsMedicalHelp ? "yes" : "no")}");
             _db.AdminNotifications.Add(new AdminNotification
             {
                 OrganizationId = orgId, Type = urgent ? "EmergencyExitUrgent" : "EmergencyExit",
@@ -100,14 +100,14 @@ namespace Security_firm_project.Pages.Guard
             });
             await _db.SaveChangesAsync();
 
-            var sups = site != null ? EmergencyExitService.SupervisorsForSite(_db, site) : new List<User>();
+            var sups = property != null ? EmergencyExitService.SupervisorsForProperty(_db, property) : new List<User>();
             var html = EmergencyExitService.Html(urgent ? "URGENT emergency exit request" : "Emergency exit request", new (string, string?)[]
             {
-                ("Guard", gid), ("Site", siteName), ("Type", type), ("Needs medical help", needsMedicalHelp ? "YES" : "No"),
+                ("Guard", gid), ("Property", propertyName), ("Type", type), ("Needs medical help", needsMedicalHelp ? "YES" : "No"),
                 ("Description", description), ("Requested", EmergencyExitService.Eat(req.RequestedAt, "ddd dd MMM yyyy HH:mm")),
                 ("Location", latitude.HasValue ? $"{latitude:0.000000}, {longitude:0.000000}" : null)
             }, "Review it in the NanoSec portal under Emergency Exits.");
-            var subject = $"{(urgent ? "[URGENT] " : "")}Emergency exit request: {gid} at {siteName}";
+            var subject = $"{(urgent ? "[URGENT] " : "")}Emergency exit request: {gid} at {propertyName}";
             try
             {
                 await EmergencyExitService.NotifyUsersAsync(_db, _email, _logger, orgId, sups, EmergencyExitService.NotifType, msg,

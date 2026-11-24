@@ -1,0 +1,78 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@using Security_firm_project.Controllers
+@{
+    Layout = "_PortalLayout";
+    var q = $"from={Model.From:yyyy-MM-dd}&to={Model.To:yyyy-MM-dd}" + (Model.PropertyId != null ? $"&propertyId={Model.PropertyId}" : "");
+}
+<h1>Security operations</h1>
+<p class="ops-sub">Every check in and check out at this property (EAT). Sign out a guard who forgot to sign out only after they have submitted the shift handover. The time recorded is now, marked as signed out by staff.</p>
+<partial name="Admin/_OpsTabs" model="Model" />
+<partial name="Admin/_PaFlash" model="Model" />
+<partial name="Admin/_RangeFilter" model="Model" />
+
+<section class="ops-card">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="mb-0">Check in/out log (@Model.Log.Count)</h2>
+        <a class="ops-btn" href="@Model.Base/operations/checklog.csv?@q"><i class="bi bi-download"></i> Export CSV</a>
+    </div>
+    @if (Model.Log.Count == 0)
+    {
+        <p class="ops-muted mb-0">No check-ins in this period.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="ops-table">
+                <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>Check in</th><th>Late</th><th>Check out</th><th>Worked</th><th>Geofence</th><th>Photos</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var r in Model.Log)
+                    {
+                        var a = r.A;
+                        <tr>
+                            <td>@a.GuardId</td>
+                            <td>@a.Property?.Name</td>
+                            <td>@a.Shift</td>
+                            <td class="text-nowrap">@PatrolService.Eat(a.Timestamp)</td>
+                            <td>@if (r.LateMinutes is int m) { <span class="ops-badge late">@m min</span> } else { <span class="ops-muted">-</span> }</td>
+                            <td class="text-nowrap">@if (a.CheckOutTimestamp.HasValue) { @PatrolService.Eat(a.CheckOutTimestamp) @if (a.CheckOutByAdmin) { <span class="ops-muted small"> (closed by admin)</span> } } else { <span class="ops-badge on">On duty</span> }</td>
+                            <td>@PatrolService.FormatDuration(PropertyPortalController.Worked(a))</td>
+                            <td><span class="ops-badge @(a.IsWithinGeofence ? "covered" : "short")">In: @(a.IsWithinGeofence ? "Yes" : "No")</span>
+                                @if (a.CheckOutWithinGeofence is bool o) { <span class="ops-badge @(o ? "covered" : "short")">Out: @(o ? "Yes" : "No")</span> }</td>
+                            <td class="small">
+                                @if (!string.IsNullOrEmpty(a.PhotoPath)) { <a href="@a.PhotoPath" target="_blank" rel="noopener">In</a> }
+                                else if (a.PhotoRemoved) { <span class="ops-muted">Photo removed after the retention period.</span> }
+                                @if (!string.IsNullOrEmpty(a.CheckOutPhotoPath)) { <a href="@a.CheckOutPhotoPath" target="_blank" rel="noopener">Out</a> }
+                            </td>
+                            <td>
+                                @if (a.CheckOutTimestamp == null)
+                                {
+                                    if (r.IncomingUnaccepted)
+                                    {
+                                        <form method="post" action="@Model.Base/operations/checklog/signout" onsubmit="return confirm('Sign this guard out? Their handover was never accepted and will be marked Covered.');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@a.Id" />
+                                            <input type="text" name="reason" class="ops-input" placeholder="Reason (required)" required minlength="3" maxlength="500" />
+                                            <button type="submit" class="ops-btn">Sign out (relief left)</button>
+                                        </form>
+                                    }
+                                    else if (r.HandoverSubmitted)
+                                    {
+                                        <form method="post" action="@Model.Base/operations/checklog/signout" onsubmit="return confirm('Sign this guard out now? They forgot to sign out.');">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@a.Id" />
+                                            <button type="submit" class="ops-btn">Sign out</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="ops-muted">Handover not submitted</span>
+                                    }
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

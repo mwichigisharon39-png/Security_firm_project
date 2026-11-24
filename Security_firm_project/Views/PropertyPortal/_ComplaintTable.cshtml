@@ -1,0 +1,25 @@
+@model List<ClientComplaints>
+@if (Model.Count == 0)
+{
+    <p class="ops-muted mb-0">No complaints yet.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="ops-table">
+            <thead><tr><th>Raised</th><th>Property</th><th>Subject</th><th>Status</th><th>Details</th></tr></thead>
+            <tbody>
+                @foreach (var c in Model)
+                {
+                    <tr>
+                        <td class="text-nowrap">@PatrolService.ToEat(c.CreatedAt).ToString("dd MMM HH:mm")</td>
+                        <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(c.Property)" /></td>
+                        <td>@c.Subject</td>
+                        <td><span class="ops-badge @((c.Status ?? "").Replace(" ", "").ToLowerInvariant())">@c.Status</span></td>
+                        <td>@(c.Description.Length > 140 ? c.Description[..140] + "…" : c.Description)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

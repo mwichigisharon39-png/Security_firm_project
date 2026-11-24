@@ -26,7 +26,7 @@
 </div>
 
 <div class="row g-2 mb-3">
-    <div class="col-lg-4"><partial name="_StatTable" model='("Completion by site", Model.BySite)' /></div>
+    <div class="col-lg-4"><partial name="_StatTable" model='("Completion by property", Model.ByProperty)' /></div>
     <div class="col-lg-4"><partial name="_StatTable" model='("Completion by guard", Model.ByGuard)' /></div>
     <div class="col-lg-4"><partial name="_StatTable" model='("Completion by shift", Model.ByShift)' /></div>
 </div>
@@ -34,13 +34,13 @@
 <div class="card">
     <div class="card-header d-flex">Rounds <span class="ms-auto small text-secondary">@(Model.TotalCount > Model.Rounds.Count ? $"showing {Model.Rounds.Count} of {Model.TotalCount} (CSV has all)" : $"{Model.TotalCount} round(s)")</span></div>
     <div class="table-responsive"><table class="table table-sm table-hover mb-0 pt-table">
-        <thead><tr><th>When (EAT)</th><th>Site</th><th>Route</th><th>Guard</th><th>Shift</th><th class="text-end">Points</th><th class="text-end">Duration</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>When (EAT)</th><th>Property</th><th>Route</th><th>Guard</th><th>Shift</th><th class="text-end">Points</th><th class="text-end">Duration</th><th>Status</th><th></th></tr></thead>
         <tbody>
         @foreach (var r in Model.Rounds)
         {
             <tr>
                 <td class="text-nowrap">@PatrolService.Eat(r.StartedAt ?? r.ScheduledFor, "ddd dd MMM HH:mm")</td>
-                <td>@Model.SiteNames.GetValueOrDefault(r.SiteId)</td>
+                <td>@Model.PropertyNames.GetValueOrDefault(r.PropertyId)</td>
                 <td>@r.RouteName</td>
                 <td>@(string.IsNullOrEmpty(r.GuardId) ? "—" : r.GuardId)</td>
                 <td>@r.Shift</td>

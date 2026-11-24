@@ -1,0 +1,79 @@
+@page
+@model Security_firm_project.Pages.Handovers.IndexModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Shift handovers";
+    var qs = $"from={Model.From:yyyy-MM-dd}&to={Model.To:yyyy-MM-dd}";
+}
+<div class="d-flex flex-wrap align-items-end gap-2 mb-2">
+    <div class="me-auto">
+        <h1 class="h4 mb-0"><i class="bi bi-arrow-left-right me-2"></i>Shift handovers</h1>
+        <div class="small text-secondary">@(User.IsInRole("Client") ? "Handovers at your properties (read-only)." : User.IsInRole("Supervisor") && !User.IsInRole("Admin") ? "Handovers at the properties you supervise. Review and sign them off." : "Handovers across the company.") Shift dates and times are Kenya time (EAT).</div>
+    </div>
+    @if (User.IsInRole("Admin"))
+    {
+        <a class="btn btn-sm btn-outline-secondary" href="/Handovers/Checklist"><i class="bi bi-list-check me-1"></i>Checklists</a>
+    }
+</div>
+@if (!string.IsNullOrEmpty(Model.StatusMessage)) { <div class="alert alert-info py-2 small">@Model.StatusMessage</div> }
+
+<div class="row g-2 mb-3">
+    <div class="col-6 col-md"><a class="card text-decoration-none h-100" href="?@qs"><div class="card-body py-2"><div class="small text-secondary">Handovers</div><div class="fs-4 fw-bold">@Model.Stats.Total</div></div></a></div>
+    <div class="col-6 col-md"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">On time</div><div class="fs-4 fw-bold">@Model.Stats.OnTimePct%</div></div></div></div>
+    <div class="col-6 col-md"><a class="card text-decoration-none h-100" href="?@qs&status=review"><div class="card-body py-2"><div class="small text-secondary">To sign off</div><div class="fs-4 fw-bold">@Model.Stats.PendingReview</div></div></a></div>
+    <div class="col-6 col-md"><a class="card text-decoration-none h-100" href="?@qs&status=issues"><div class="card-body py-2"><div class="small text-secondary">With issues</div><div class="fs-4 fw-bold @(Model.Stats.WithIssues > 0 ? "text-warning" : "")">@Model.Stats.WithIssues</div></div></a></div>
+    <div class="col-6 col-md"><a class="card text-decoration-none h-100" href="?@qs&status=norelief"><div class="card-body py-2"><div class="small text-secondary">No relief</div><div class="fs-4 fw-bold @(Model.Stats.NoReliefCount > 0 ? "text-danger" : "")">@Model.Stats.NoReliefCount</div></div></a></div>
+    <div class="col-6 col-md"><div class="card h-100"><div class="card-body py-2"><div class="small text-secondary">Extra time</div><div class="fs-4 fw-bold">@ShiftHandoverService.Mins(Model.Stats.ExtraMinutes)</div></div></div></div>
+</div>
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-auto"><label class="form-label small mb-0" for="From">From</label><input class="form-control form-control-sm" type="date" id="From" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" /></div>
+    <div class="col-auto"><label class="form-label small mb-0" for="To">To</label><input class="form-control form-control-sm" type="date" id="To" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" /></div>
+    <div class="col-auto"><label class="form-label small mb-0" for="PropertyId">Property</label>
+        <select class="form-select form-select-sm" id="PropertyId" name="propertyId"><option value="">All properties</option>
+            @foreach (var s in Model.Properties) { <option value="@s.Id" selected="@(Model.PropertyId == s.Id ? "selected" : null)">@s.Name</option> }
+        </select></div>
+    <div class="col-auto"><label class="form-label small mb-0" for="Status">Show</label>
+        <select class="form-select form-select-sm" id="Status" name="status">
+            <option value="">All</option>
+            <option value="review" selected="@(Model.Status == "review" ? "selected" : null)">To sign off</option>
+            <option value="issues" selected="@(Model.Status == "issues" ? "selected" : null)">With issues</option>
+            <option value="norelief" selected="@(Model.Status == "norelief" ? "selected" : null)">No relief</option>
+            <option value="waiting" selected="@(Model.Status == "waiting" ? "selected" : null)">Waiting for relief</option>
+        </select></div>
+    <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit">Filter</button> <a class="btn btn-sm btn-outline-secondary" href="/Handovers">Today</a></div>
+</form>
+
+<div class="table-responsive">
+<table class="table table-sm align-middle">
+    <thead><tr><th>Shift</th><th>Property</th><th>Outgoing</th><th>Incoming</th><th>Status</th><th>Items</th><th>Extra time</th><th>Signed off</th><th></th></tr></thead>
+    <tbody>
+    @if (Model.Rows.Count == 0) { <tr><td colspan="9" class="text-secondary">No handovers match this filter.</td></tr> }
+    @foreach (var h in Model.Rows)
+    {
+        var bad = ShiftHandoverService.Answers(h.IncomingChecklistJson ?? h.OutgoingChecklistJson).Count(a => a.Status != ShiftHandoverService.Present);
+        <tr>
+            <td class="small">@h.ShiftDate.ToString("dd MMM") @h.ShiftName<div class="text-secondary">ends @ShiftHandoverService.Eat(h.ShiftEndUtc, "HH:mm")</div></td>
+            <td>@h.Property?.Name</td>
+            <td>@h.OutgoingGuardId@if (h.PropertyStatus == "Issues") { <span class="badge bg-warning text-dark ms-1">Issues</span> }</td>
+            <td>@(h.IncomingGuardId ?? "-")</td>
+            <td><span class="badge @ShiftHandoverService.StatusBadge(h.Status)">@ShiftHandoverService.StatusText(h)</span>@if (h.UrgentAlertedAt != null) { <span class="badge bg-danger ms-1">Urgent</span> }</td>
+            <td>@(bad > 0 ? bad + " problem(s)" : "OK")</td>
+            <td>@ShiftHandoverService.Mins(h.ExtraMinutes)</td>
+            <td class="small">@(h.ReviewedAt != null ? h.ReviewedBy : "-")</td>
+            <td class="text-nowrap">
+                <a class="btn btn-sm btn-outline-secondary" href="/Handovers/Detail?id=@h.Id">Open</a>
+                @if (Model.CanSignOff && h.ReviewedAt == null && h.Status != ShiftHandoverService.Submitted)
+                {
+                    <form method="post" action="/Handovers/Detail?handler=SignOff&amp;id=@h.Id" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="@(Request.Path + Request.QueryString)" />
+                        <button class="btn btn-sm btn-success" type="submit">Sign off</button>
+                    </form>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+</div>

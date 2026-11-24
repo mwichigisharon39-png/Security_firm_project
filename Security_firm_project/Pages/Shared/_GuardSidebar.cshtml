@@ -14,6 +14,10 @@
             "checkin" => path.StartsWith("/attendancepages/checkin"),
             "checkout" => path.StartsWith("/attendancepages/checkout"),
             "patrol" => path.StartsWith("/patrol"),
+            "pcheck" => path.StartsWith("/guard/patrolcheckpoints"),
+            "psched" => path.StartsWith("/guard/patrolschedule"),
+            "proutes" => path.StartsWith("/guard/patrolroutes"),
+            "posts" => path.StartsWith("/guard/securityposts"),
             "dob" => path.StartsWith("/digitalobpages") && !recording,
             "record" => path.StartsWith("/digitalobpages") && recording,
             "messages" => path.StartsWith("/guard/messages"),
@@ -31,6 +35,10 @@
     </div>
     <div class="offcanvas-body admin-sidebar-body p-2">
         <nav aria-label="Guard sidebar">
+            <a class="admin-side-link @A("dashboard")" href="/Guard/Dashboard">
+                <i class="bi bi-speedometer2"></i><span>Dashboard</span>
+            </a>
+
             <div class="admin-side-label">Attendance</div>
             <a class="admin-side-link @A("checkin")" href="/AttendancePages/CheckIn">
                 <i class="bi bi-camera-fill"></i><span>Check in</span>
@@ -53,10 +61,26 @@
             </div>
 
             <div class="admin-side-group">
-                <div class="admin-side-label">Operations</div>
+                <div class="admin-side-label">Patrol</div>
                 <a class="admin-side-link @A("patrol")" href="/Patrol/Run">
                     <i class="bi bi-signpost-split"></i><span>Patrol</span>
                 </a>
+                <a class="admin-side-link @A("pcheck")" href="/Guard/PatrolCheckpoints">
+                    <i class="bi bi-pin-map"></i><span>My checkpoints</span>
+                </a>
+                <a class="admin-side-link @A("psched")" href="/Guard/PatrolSchedule">
+                    <i class="bi bi-alarm"></i><span>My patrol schedule</span>
+                </a>
+                <a class="admin-side-link @A("proutes")" href="/Guard/PatrolRoutes">
+                    <i class="bi bi-diagram-3"></i><span>My patrol routes</span>
+                </a>
+                <a class="admin-side-link @A("posts")" href="/Guard/SecurityPosts">
+                    <i class="bi bi-geo-alt"></i><span>Security posts</span>
+                </a>
+            </div>
+
+            <div class="admin-side-group">
+                <div class="admin-side-label">Operations</div>
                 <a class="admin-side-link @A("messages")" href="/Guard/Messages">
                     <i class="bi bi-envelope"></i><span>Messages</span><partial name="_GuardMessagesBadge" />
                 </a>

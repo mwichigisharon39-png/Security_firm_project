@@ -1,0 +1,37 @@
+@using Security_firm_project.Services
+@model ShiftHandoverService.ChecklistVm
+@* Keys / equipment checklist: one Present / Missing / Damaged choice + optional note per item.
+   Posted as status_{i} / note_{i}; ShiftHandoverService.ParseAnswers maps them back to the item list. *@
+<style>
+    .ho-checklist .ho-text { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+    .ho-checklist textarea.ho-text { field-sizing: content; min-height: 2.6rem; }
+</style>
+<div class="ho-checklist">
+    @for (var i = 0; i < Model.Items.Count; i++)
+    {
+        var item = Model.Items[i];
+        var pre = Model.Prefill?.FirstOrDefault(a => string.Equals(a.Item, item, StringComparison.OrdinalIgnoreCase));
+        var outA = Model.Outgoing?.FirstOrDefault(a => string.Equals(a.Item, item, StringComparison.OrdinalIgnoreCase));
+        <div class="ho-item border rounded p-2 mb-2">
+            <div class="fw-semibold ho-text">@item</div>
+            @if (outA != null)
+            {
+                <div class="small mt-1 ho-text">
+                    <span class="badge @(outA.Status == ShiftHandoverService.Present ? "bg-success" : "bg-warning text-dark")" title="What the outgoing guard reported">Outgoing: @outA.Status</span>
+                    @if (!string.IsNullOrEmpty(outA.Note)) { <div class="text-secondary mt-1 ho-text">@outA.Note</div> }
+                </div>
+            }
+            <div class="d-flex flex-wrap gap-1 mt-2" role="group" aria-label="@item">
+                @foreach (var st in ShiftHandoverService.ItemStatuses)
+                {
+                    var id = $"st_{i}_{st}";
+                    var cls = st == ShiftHandoverService.Present ? "btn-outline-success" : st == ShiftHandoverService.Missing ? "btn-outline-danger" : "btn-outline-warning";
+                    <input type="radio" class="btn-check" name="status_@i" id="@id" value="@st" autocomplete="off" required checked="@(pre?.Status == st ? "checked" : null)" />
+                    <label class="btn btn-sm @cls" for="@id">@st</label>
+                }
+            </div>
+            <label class="form-label small mb-0 mt-2" for="note_@i">Note</label>
+            <textarea id="note_@i" class="form-control form-control-sm ho-text" name="note_@i" maxlength="200" rows="2" placeholder="Note (optional)">@pre?.Note</textarea>
+        </div>
+    }
+</div>

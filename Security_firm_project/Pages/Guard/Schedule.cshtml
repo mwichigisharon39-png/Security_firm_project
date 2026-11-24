@@ -1,0 +1,33 @@
+@page
+@model Security_firm_project.Pages.Guard.ScheduleModel
+@{
+    ViewData["Title"] = "My Schedule";
+}
+<div class="role-header mb-3" style="background:linear-gradient(135deg,#1a2e1a,#1f3d1f);border-radius:14px;padding:1.25rem 1.75rem;">
+    <h2 class="h4 mb-0" style="color:#86efac;"><i class="bi bi-calendar2-week me-2"></i>My Schedule</h2>
+    <p class="small text-secondary mb-0 mt-1">Shifts assigned to you from today. Times are the shift hours on the roster.</p>
+</div>
+@if (Model.Rows.Count == 0)
+{
+    <div class="alert alert-secondary">No upcoming shifts are on your roster yet.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Date</th><th>Shift</th><th>Hours</th><th>Property</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.Rows)
+            {
+                <tr>
+                    <td>@r.Date.ToString("ddd dd MMM yyyy")</td>
+                    <td>@r.ShiftName</td>
+                    <td>@r.StartTime.ToString(@"hh\:mm") – @r.EndTime.ToString(@"hh\:mm")</td>
+                    <td>@(r.Property?.Name ?? "—")</td>
+                    <td>@if (r.IsCover) { <span class="badge bg-info text-dark">Cover</span> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

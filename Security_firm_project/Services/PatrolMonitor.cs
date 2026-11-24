@@ -9,7 +9,7 @@ namespace Security_firm_project.Services
     ///  1. open rounds past their allowed time -> "running late" alert (once);
     ///  2. open rounds older than 12 h -> closed as Abandoned (OB entry + alert);
     ///  3. scheduled slots whose start window has passed with no round -> a Missed round + alert to the guard(s)
-    ///     on duty at the site, the site/zone/region supervisors and the admins.
+    ///     on duty at the property, the property/zone/region supervisors and the admins.
     /// Runs without an HTTP context, so the tenant filters are open; every row carries its OrganizationId.
     /// </summary>
     public class PatrolMonitor : BackgroundService
@@ -47,8 +47,8 @@ namespace Security_firm_project.Services
             var open = await db.PatrolRounds.IgnoreQueryFilters().Where(r => r.Status == PatrolService.InProgress).ToListAsync(ct);
             foreach (var r in open)
             {
-                var site = await db.Site.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == r.SiteId, ct);
-                if (site == null) continue;
+                var property = await db.Properties.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == r.PropertyId, ct);
+                if (property == null) continue;
                 if (r.StartedAt.HasValue && now - r.StartedAt.Value > PatrolService.AbandonAfter)
                 {
                     await PatrolService.FinishAsync(db, _logger, r, actor, abandoned: true);
@@ -59,8 +59,8 @@ namespace Security_firm_project.Services
                     r.LateAlertedAt = now;
                     await db.SaveChangesAsync(ct);
                     var done = await db.PatrolScans.IgnoreQueryFilters().Where(s => s.PatrolRoundId == r.Id).Select(s => s.PatrolCheckpointId).Distinct().CountAsync(ct);
-                    await PatrolService.NotifyAsync(db, _logger, r, site,
-                        $"Patrol at {site.Name} by {r.GuardId} is running late: {done}/{r.TotalPoints} checkpoints, {PatrolService.AllowedFor(r)} min allowed (started {PatrolService.Eat(r.StartedAt, "HH:mm")} EAT).",
+                    await PatrolService.NotifyAsync(db, _logger, r, property,
+                        $"Patrol at {property.Name} by {r.GuardId} is running late: {done}/{r.TotalPoints} checkpoints, {PatrolService.AllowedFor(r)} min allowed (started {PatrolService.Eat(r.StartedAt, "HH:mm")} EAT).",
                         "late", actor);
                 }
             }
@@ -91,12 +91,12 @@ namespace Security_firm_project.Services
                         || (r.StartedAt.HasValue && r.StartedAt.Value >= slot - PatrolService.EarlyStart && r.StartedAt.Value <= slot.AddMinutes(route.AllowedMinutes)));
                     if (covered) continue;
 
-                    var site = await db.Site.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == route.SiteId, ct);
-                    if (site == null) break;
+                    var property = await db.Properties.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == route.PropertyId, ct);
+                    if (property == null) break;
 
-                    // Guards on duty at the site at the slot time (open check-in covering the slot).
+                    // Guards on duty at the property at the slot time (open check-in covering the slot).
                     var onDuty = await db.Attendance.IgnoreQueryFilters()
-                        .Where(a => a.SiteId == site.Id && a.Timestamp <= slot && a.Timestamp >= slot.AddHours(-16) && (a.CheckOutTimestamp == null || a.CheckOutTimestamp > slot))
+                        .Where(a => a.PropertyId == property.Id && a.Timestamp <= slot && a.Timestamp >= slot.AddHours(-16) && (a.CheckOutTimestamp == null || a.CheckOutTimestamp > slot))
                         .Select(a => a.GuardId).Distinct().ToListAsync(ct);
                     var guards = new List<User>();
                     foreach (var gid in onDuty)
@@ -105,10 +105,18 @@ namespace Security_firm_project.Services
                         if (g != null && guards.All(x => x.Id != g.Id)) guards.Add(g);
                     }
 
+                    // Every guard allocated to the route is responsible too: named on the round when nobody was on duty, and alerted.
+                    var assigned = new List<User>();
+                    var allocatedIds = await PatrolAllocation.RouteGuardIdsAsync(db, route.Id, route.AssignedGuardUserId);
+                    var missingIds = allocatedIds.Where(id => guards.All(x => x.Id != id)).ToList();
+                    if (missingIds.Count > 0)
+                        assigned = await db.Users.IgnoreQueryFilters().Where(u => missingIds.Contains(u.Id) && u.Role == "Guard" && u.OrganizationId == route.OrganizationId).ToListAsync(ct);
+                    if (guards.Count == 0 && assigned.Count > 0) { guards.AddRange(assigned); assigned = new List<User>(); }
+
                     var missed = new PatrolRound
                     {
-                        OrganizationId = route.OrganizationId > 0 ? route.OrganizationId : site.OrganizationId ?? 0,
-                        SiteId = site.Id, PatrolRouteId = route.Id, RouteName = route.Name,
+                        OrganizationId = route.OrganizationId > 0 ? route.OrganizationId : property.OrganizationId,
+                        PropertyId = property.Id, PatrolRouteId = route.Id, RouteName = route.Name,
                         GuardId = EmergencyExitService.Trunc(string.Join(", ", guards.Select(GuardIdentity.CanonicalId)), 120),
                         GuardUserId = guards.FirstOrDefault()?.Id, StartedBy = actor,
                         ScheduledFor = slot, Status = PatrolService.Missed,
@@ -119,9 +127,9 @@ namespace Security_firm_project.Services
                     db.PatrolRounds.Add(missed);
                     await db.SaveChangesAsync(ct);
                     var who = guards.Count == 0 ? "no guard checked in" : string.Join(", ", guards.Select(GuardIdentity.CanonicalId));
-                    await PatrolService.NotifyAsync(db, _logger, missed, site,
-                        $"Scheduled patrol \"{route.Name}\" at {site.Name} ({PatrolService.Eat(slot, "HH:mm")} EAT) was not started ({who}).",
-                        "missed", actor, guards.Skip(1));
+                    await PatrolService.NotifyAsync(db, _logger, missed, property,
+                        $"Scheduled patrol \"{route.Name}\" at {property.Name} ({PatrolService.Eat(slot, "HH:mm")} EAT) was not started ({who}).",
+                        "missed", actor, guards.Skip(1).Concat(assigned));
                 }
             }
         }

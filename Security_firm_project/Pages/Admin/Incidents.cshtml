@@ -34,7 +34,7 @@
 <form method="get" class="mb-3" id="incidentFilters">
     <input type="hidden" name="tab" value="@Model.Tab" />
     <div class="row g-2 align-items-end">
-        <div class="col-12 col-lg-3"><label class="form-label small mb-0" for="fQ">Search</label><input id="fQ" name="q" value="@Model.Q" class="form-control form-control-sm" placeholder="Guard, site, type or description" /></div>
+        <div class="col-12 col-lg-3"><label class="form-label small mb-0" for="fQ">Search</label><input id="fQ" name="q" value="@Model.Q" class="form-control form-control-sm" placeholder="Guard, property, type or description" /></div>
         <div class="col-6 col-md-3 col-lg-2"><label class="form-label small mb-0" for="fPriority">Priority</label>
             <select id="fPriority" name="priority" class="form-select form-select-sm">
                 <option value="">All</option>
@@ -56,7 +56,7 @@
         <summary class="small">More filters</summary>
         <div class="row g-2 mt-1">
             <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">Guard</label><input name="guard" value="@Model.Guard" class="form-control form-control-sm" /></div>
-            <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">Site</label>
+            <div class="col-sm-6 col-md-3"><label class="form-label small mb-0">Property</label>
                 <div data-cascade-group="inc">
                         <label class="form-label small mb-0">Region</label>
                         <select data-cascade="region" data-cascade-group="inc" class="form-select form-select-sm mb-1">
@@ -70,10 +70,10 @@
                             <option value="0">Standalone</option>
                             @foreach (var z in Model.Zones) { <option value="@z.Id" data-region="@(z.RegionId?.ToString() ?? "0")">@z.Name</option> }
                         </select>
-                        <label class="form-label small mb-0">Site</label>
-                        <select name="siteId" data-cascade="site" data-cascade-group="inc" class="form-select form-select-sm" >
-                            <option value="">All sites</option>
-                            @foreach (var s in Model.Sites) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))" selected="@(Model.SiteId == s.Id)">@s.Name</option> }
+                        <label class="form-label small mb-0">Property</label>
+                        <select name="propertyId" data-cascade="property" data-cascade-group="inc" class="form-select form-select-sm" >
+                            <option value="">All properties</option>
+                            @foreach (var s in Model.Properties) { <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.ZoneId == null ? "0" : (s.Zone?.RegionId?.ToString() ?? "0"))" selected="@(Model.PropertyId == s.Id)">@s.Name</option> }
                         </select>
                         </div></div>
         </div>
@@ -90,7 +90,7 @@ else
 {
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle" id="incidentsTable">
-            <thead><tr><th>Priority</th><th>Category</th><th>Site</th><th>Guard</th><th>Time (EAT)</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th>Priority</th><th>Category</th><th>Property</th><th>Guard</th><th>Time (EAT)</th><th>Status</th><th></th></tr></thead>
             <tbody>
             @foreach (var o in Model.Items)
             {
@@ -104,9 +104,10 @@ else
                     <td><span class="badge @pcls">@o.Priority</span></td>
                     <td>@o.IncidentType
                         @if (!string.IsNullOrEmpty(o.PhotoPath) || !string.IsNullOrEmpty(o.ResolutionPhotoPath)) { <i class="bi bi-camera-fill text-info ms-1" title="Has photo"></i> }
+                        else if (o.PhotoRemoved || o.ResolutionPhotoRemoved) { <span class="text-muted small ms-1">Photo removed after the retention period.</span> }
                         @if (!string.IsNullOrEmpty(o.VoiceNotePath)) { <i class="bi bi-mic-fill text-danger ms-1" title="Has voice note"></i> }
                     </td>
-                    <td>@o.Site?.Name</td>
+                    <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(o.Property)" /></td>
                     <td>@o.GuardId</td>
                     <td class="text-nowrap">@Eat(o.Timestamp)</td>
                     <td><span class="badge @scls">@status</span>

@@ -356,7 +356,7 @@ else
                             <option value="Complaint" selected="@(categoryFilter == "Complaint")">Client Complaints</option>
                             <option value="Client" selected="@(categoryFilter == "Client")">Client Registration</option>
                             <option value="Administration" selected="@(categoryFilter == "Administration")">Administration</option>
-                            <option value="Site" selected="@(categoryFilter == "Site")">Site Management</option>
+                            <option value="Property" selected="@(categoryFilter == "Property")">Property Management</option>
                         </select>
                     </div>
                     <div class="col-md-4">
@@ -387,7 +387,7 @@ else
     <div class="card" id="activity-log" style="background:#18181b; border:1px solid #27272a;">
         <div class="card-header d-flex justify-content-between align-items-center" style="border-bottom:1px solid #27272a;">
             <span><i class="bi bi-activity me-2 text-warning"></i>Operational Activity Log</span>
-            <span class="text-muted small">Tracking system activities, guard check-ins, site occurrences, and personnel actions</span>
+            <span class="text-muted small">Tracking system activities, guard check-ins, property occurrences, and personnel actions</span>
         </div>
         <div class="card-body p-0">
             @if (!Model.ActivityLogs.Any())
@@ -423,7 +423,7 @@ else
                                     "Complaint"      => "warning",
                                     "Client"         => "primary",
                                     "Administration" => "warning",
-                                    "Site"           => "secondary",
+                                    "Property"           => "secondary",
                                     _                => "light"
                                 };
 
@@ -439,10 +439,11 @@ else
                                     data-time="@(toNairobi(item.Timestamp).ToString("dd MMM yyyy HH:mm:ss")) (Nairobi, UTC+3)"
                                     data-category="@item.Category" data-action="@item.Action" data-actor="@item.Actor"
                                     data-status="@(item.Status ?? "Success")" data-detail="@item.Detail"
-                                    data-site="@item.SiteName" data-guard="@item.Guard" data-notes="@item.Notes" data-extra="@item.ExtraInfo"
+                                    data-property="@item.PropertyName" data-guard="@item.Guard" data-notes="@item.Notes" data-extra="@item.ExtraInfo"
                                     data-lat="@(item.Latitude?.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))"
                                     data-lng="@(item.Longitude?.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))"
                                     data-photo="@(string.IsNullOrWhiteSpace(item.PhotoPath) ? "" : (item.PhotoPath.StartsWith("/") || item.PhotoPath.StartsWith("http") ? item.PhotoPath : "/" + item.PhotoPath.Replace('\\', '/').TrimStart('/')))"
+                                    data-photo-removed="@(item.PhotoRemoved ? "1" : "")"
                                     data-url="@item.DetailUrl" data-urllabel="@item.DetailUrlLabel" data-ref="@(item.Id > 0 ? item.Category + " #" + item.Id : "")">
                                     <td class="text-muted" style="white-space: nowrap;">
                                         @toNairobi(item.Timestamp).ToString("dd MMM yyyy HH:mm")
@@ -491,7 +492,7 @@ else
                         <dt class="col-sm-3 text-muted">Actor</dt><dd class="col-sm-9" data-f="actor"></dd>
                         <dt class="col-sm-3 text-muted">Action</dt><dd class="col-sm-9" data-f="action"></dd>
                         <dt class="col-sm-3 text-muted">Status</dt><dd class="col-sm-9" data-f="status"></dd>
-                        <dt class="col-sm-3 text-muted">Site</dt><dd class="col-sm-9" data-f="site"></dd>
+                        <dt class="col-sm-3 text-muted">Property</dt><dd class="col-sm-9" data-f="property"></dd>
                         <dt class="col-sm-3 text-muted">Guard</dt><dd class="col-sm-9" data-f="guard"></dd>
                         <dt class="col-sm-3 text-muted">Notes</dt><dd class="col-sm-9 text-break" style="white-space:pre-wrap;" data-f="notes"></dd>
                         <dt class="col-sm-3 text-muted">More info</dt><dd class="col-sm-9 text-break" data-f="extra"></dd>
@@ -501,6 +502,7 @@ else
                     <div class="mt-3 d-none" id="auditDetailPhotoWrap">
                         <div class="small text-muted mb-1">Photo</div>
                         <img id="auditDetailPhoto" alt="Entry photo" class="img-fluid rounded border" style="max-height:360px;" />
+                        <div id="auditDetailPhotoRemoved" class="d-none text-muted">Photo removed after the retention period.</div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -520,7 +522,7 @@ else
             modal.addEventListener('show.bs.modal', function (e) {
                 var r = e.relatedTarget; if (!r) return;
                 var d = r.dataset;
-                ['time', 'category', 'ref', 'actor', 'action', 'status', 'site', 'guard', 'notes', 'extra', 'detail'].forEach(function (k) { set(k, d[k]); });
+                ['time', 'category', 'ref', 'actor', 'action', 'status', 'property', 'guard', 'notes', 'extra', 'detail'].forEach(function (k) { set(k, d[k]); });
                 set('gps', d.lat && d.lng ? d.lat + ', ' + d.lng : '');
                 if (d.lat && d.lng) {
                     var a = document.createElement('a');
@@ -528,8 +530,10 @@ else
                     a.target = '_blank'; a.rel = 'noopener'; a.className = 'ms-2'; a.textContent = 'View on map';
                     modal.querySelector('dd[data-f="gps"]').appendChild(a);
                 }
-                var wrap = document.getElementById('auditDetailPhotoWrap'), img = document.getElementById('auditDetailPhoto');
-                if (d.photo) { img.src = d.photo; wrap.classList.remove('d-none'); } else { img.removeAttribute('src'); wrap.classList.add('d-none'); }
+                var wrap = document.getElementById('auditDetailPhotoWrap'), img = document.getElementById('auditDetailPhoto'), removed = document.getElementById('auditDetailPhotoRemoved');
+                if (d.photo) { img.classList.remove('d-none'); removed.classList.add('d-none'); img.src = d.photo; wrap.classList.remove('d-none'); }
+                else if (d.photoRemoved === '1') { img.classList.add('d-none'); img.removeAttribute('src'); removed.classList.remove('d-none'); wrap.classList.remove('d-none'); }
+                else { img.classList.remove('d-none'); removed.classList.add('d-none'); img.removeAttribute('src'); wrap.classList.add('d-none'); }
                 var link = document.getElementById('auditDetailLink');
                 if (d.url) { link.href = d.url; link.querySelector('span').textContent = d.urllabel || 'Open'; link.classList.remove('d-none'); } else { link.classList.add('d-none'); }
             });

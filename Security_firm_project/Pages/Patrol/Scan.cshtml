@@ -22,8 +22,8 @@
         if (pos) { fd.append('lat', pos.coords.latitude); fd.append('lng', pos.coords.longitude); fd.append('acc', pos.coords.accuracy); }
         fetch('/Patrol/Run?handler=Scan', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (r) { return r.json(); })
-            .then(function (res) { sessionStorage.setItem('patrolScanMsg', res.message || ''); })
-            .catch(function () { sessionStorage.setItem('patrolScanMsg', 'Could not record the scan. Try again from the Patrol screen.'); })
+            .then(function (res) { sessionStorage.setItem('patrolScanMsg', res.message || ''); sessionStorage.setItem('patrolScanOk', res.ok ? '1' : '0'); })
+            .catch(function () { sessionStorage.setItem('patrolScanMsg', 'Could not record the scan. Try again from the Patrol screen.'); sessionStorage.setItem('patrolScanOk', '0'); })
             .finally(function () { location.replace('/Patrol/Run'); });
     }
     if (navigator.geolocation) navigator.geolocation.getCurrentPosition(send, function () { send(null); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 20000 });

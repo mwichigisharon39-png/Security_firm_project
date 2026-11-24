@@ -10,10 +10,10 @@ using Security_firm_project.Services;
 namespace Security_firm_project.Pages.EmergencyExits
 {
     /// <summary>
-    /// Admin (whole organization) and Supervisor (sites in their zones / directly assigned sites; none = sees nothing)
+    /// Admin (whole organization) and Supervisor (properties in their zones / directly assigned properties; none = sees nothing)
     /// review of guard emergency exit requests: approve (auto check-out + Digital OB), reject, and assign a replacement guard.
     /// </summary>
-    [Authorize(Roles = "Admin,Supervisor")]
+    [Authorize(Roles = "Admin,Supervisor,OpsAdmin")]
     public class ReviewModel : PageModel
     {
         private readonly Security_firm_projectContext _db;
@@ -31,26 +31,26 @@ namespace Security_firm_project.Pages.EmergencyExits
         public List<EmergencyExitRequest> NeedsCover { get; set; } = new();
         public List<EmergencyExitRequest> AwaitingCheckIn { get; set; } = new();
         public List<EmergencyExitRequest> History { get; set; } = new();
-        public bool IsAdmin => User.IsInRole("Admin");
+        public bool IsAdmin => User.IsInRole("Admin") || User.IsInRole("OpsAdmin");
         public bool NoScope { get; set; }
 
         [TempData] public string StatusMessage { get; set; } = string.Empty;
         [TempData] public bool IsSuccess { get; set; }
 
         private int OrgId => EmergencyExitService.OrgId(User);
-        private List<int>? _siteIds;
+        private List<int>? _propertyIds;
         private string Actor => EmergencyExitService.Trunc(User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? (IsAdmin ? "admin" : "supervisor"), 256);
 
         private IQueryable<EmergencyExitRequest> Scoped()
         {
-            _siteIds ??= EmergencyExitService.ScopeSiteIds(_db, User);
-            return EmergencyExitService.InScope(_db.EmergencyExitRequests, OrgId, _siteIds);
+            _propertyIds ??= EmergencyExitService.ScopePropertyIds(_db, User);
+            return EmergencyExitService.InScope(_db.EmergencyExitRequests, OrgId, _propertyIds);
         }
 
         public async Task OnGetAsync()
         {
-            var q = Scoped().Include(r => r.Site);
-            NoScope = _siteIds != null && _siteIds.Count == 0;
+            var q = Scoped().Include(r => r.Property);
+            NoScope = _propertyIds != null && _propertyIds.Count == 0;
             var pending = await q.Where(r => r.Status == "Pending").ToListAsync();
             Pending = pending.OrderByDescending(r => r.IsUrgent).ThenBy(r => r.RequestedAt).ToList();
             NeedsCover = await q.Where(r => r.Status == "Approved" && r.ReliefGuardId == null).OrderBy(r => r.ReviewedAt).ToListAsync();
@@ -66,13 +66,13 @@ namespace Security_firm_project.Pages.EmergencyExits
 
         /// <summary>
         /// Replacement pool: OFF-DUTY guards in scope (on-duty guards and guards who are themselves leaving are excluded).
-        /// Admin: all org guards. Supervisor: guards assigned to their sites, plus guards with no assigned site.
+        /// Admin: all org guards. Supervisor: guards assigned to their properties, plus guards with no assigned property.
         /// </summary>
         private sealed class PoolGuard
         {
             public required User User { get; init; }
             public required string Id { get; init; }
-            public Site? Site { get; init; }
+            public Property? Property { get; init; }
             public DateTime? LastOutUtc { get; init; }
             public int CoversToday { get; init; }
         }
@@ -83,12 +83,12 @@ namespace Security_firm_project.Pages.EmergencyExits
         {
             if (_pool != null) return;
             var org = OrgId;
-            _siteIds ??= EmergencyExitService.ScopeSiteIds(_db, User);
-            var sites = await _db.Site.Where(s => s.OrganizationId == org && (_siteIds == null || _siteIds.Contains(s.Id))).ToListAsync();
-            var byName = sites.GroupBy(s => s.Name.Trim().ToLower()).ToDictionary(g => g.Key, g => g.First());
+            _propertyIds ??= EmergencyExitService.ScopePropertyIds(_db, User);
+            var properties = await _db.Properties.Where(s => s.OrganizationId == org && (_propertyIds == null || _propertyIds.Contains(s.Id))).ToListAsync();
+            var byId = properties.ToDictionary(s => s.Id);
             var guards = await _db.Users.Where(u => u.Role == "Guard" && u.OrganizationId == org).ToListAsync();
-            if (_siteIds != null)
-                guards = guards.Where(g => string.IsNullOrWhiteSpace(g.AssignedSite) || byName.ContainsKey(g.AssignedSite.Trim().ToLower())).ToList();
+            if (_propertyIds != null)
+                guards = guards.Where(g => g.AssignedPropertyId == null || byId.ContainsKey(g.AssignedPropertyId.Value)).ToList();
 
             var nowUtc = DateTime.UtcNow;
             var since = nowUtc.AddHours(-16);
@@ -107,19 +107,19 @@ namespace Security_firm_project.Pages.EmergencyExits
                 var id = GuardIdentity.CanonicalId(g);
                 var keys = EmergencyExitService.GuardKeys(g);
                 if (leaving.Contains(id) || open.Any(k => keys.Contains(k))) continue; // on duty or leaving: not offered
-                Site? site = null;
-                if (!string.IsNullOrWhiteSpace(g.AssignedSite)) byName.TryGetValue(g.AssignedSite.Trim().ToLower(), out site);
+                Property? property = null;
+                if (g.AssignedPropertyId != null) byId.TryGetValue(g.AssignedPropertyId.Value, out property);
                 _pool.Add(new PoolGuard
                 {
-                    User = g, Id = id, Site = site,
+                    User = g, Id = id, Property = property,
                     LastOutUtc = outs.Where(o => keys.Contains(o.G)).Max(o => o.CheckOutTimestamp),
                     CoversToday = covers.Count(c => c == id)
                 });
             }
         }
 
-        /// <summary>Great-circle distance in km (Haversine). Null when either site has no coordinates (0,0).</summary>
-        private static double? DistanceKm(Site a, Site b)
+        /// <summary>Great-circle distance in km (Haversine). Null when either property has no coordinates (0,0).</summary>
+        private static double? DistanceKm(Property a, Property b)
         {
             if ((a.Latitude == 0 && a.Longitude == 0) || (b.Latitude == 0 && b.Longitude == 0)) return null;
             static double Rad(double d) => d * Math.PI / 180;
@@ -128,20 +128,20 @@ namespace Security_firm_project.Pages.EmergencyExits
             return 6371.0 * 2 * Math.Atan2(Math.Sqrt(h), Math.Sqrt(1 - h));
         }
 
-        /// <summary>Replacement options for one request: "same" (off duty, assigned to the request's site), "nearby"
-        /// (off duty at other in-scope sites: same zone first, then by distance; unknown distance last), "unassigned".</summary>
+        /// <summary>Replacement options for one request: "same" (off duty, assigned to the request's property), "nearby"
+        /// (off duty at other in-scope properties: same zone first, then by distance; unknown distance last), "unassigned".</summary>
         public List<Candidate> CandidatesFor(EmergencyExitRequest r)
         {
             if (_pool == null) return new();
             var list = new List<Candidate>();
             foreach (var p in _pool)
             {
-                var group = p.Site == null ? "unassigned" : (r.SiteId.HasValue && p.Site.Id == r.SiteId ? "same" : "nearby");
-                double? km = group == "nearby" && r.Site != null ? DistanceKm(r.Site, p.Site!) : null;
-                var sameZone = group == "nearby" && r.Site?.ZoneId != null && p.Site!.ZoneId == r.Site.ZoneId;
+                var group = p.Property == null ? "unassigned" : (r.PropertyId.HasValue && p.Property.Id == r.PropertyId ? "same" : "nearby");
+                double? km = group == "nearby" && r.Property != null ? DistanceKm(r.Property, p.Property!) : null;
+                var sameZone = group == "nearby" && r.Property?.ZoneId != null && p.Property!.ZoneId == r.Property.ZoneId;
                 var parts = new List<string>();
                 if (!string.IsNullOrWhiteSpace(p.User.PhoneNumber)) parts.Add(p.User.PhoneNumber!.Trim());
-                if (p.Site != null) parts.Add(p.Site.Name);
+                if (p.Property != null) parts.Add(p.Property.Name);
                 if (group == "nearby") parts.Add((km.HasValue ? $"{km.Value:0.0} km" : "distance unknown") + (sameZone ? ", same zone" : ""));
                 parts.Add(p.LastOutUtc.HasValue ? $"off duty since {EmergencyExitService.Eat(p.LastOutUtc, "HH:mm")}" : "not checked in today");
                 if (p.CoversToday > 0) parts.Add($"{p.CoversToday} cover(s) today");
@@ -167,8 +167,8 @@ namespace Security_firm_project.Pages.EmergencyExits
 
         public async Task<IActionResult> OnPostApproveAsync(int id, string? note, string? reliefGuardId)
         {
-            var r = await Scoped().Include(x => x.Site).FirstOrDefaultAsync(x => x.Id == id);
-            if (r == null) return Done(false, "Request not found or outside your sites.");
+            var r = await Scoped().Include(x => x.Property).FirstOrDefaultAsync(x => x.Id == id);
+            if (r == null) return Done(false, "Request not found or outside your properties.");
             note = string.IsNullOrWhiteSpace(note) ? null : EmergencyExitService.Trunc(note.Trim(), 1000);
             var now = DateTime.UtcNow; var actor = Actor;
             var claimed = await _db.EmergencyExitRequests.Where(x => x.Id == id && x.Status == "Pending")
@@ -181,7 +181,7 @@ namespace Security_firm_project.Pages.EmergencyExits
             var guard = r.GuardUserId.HasValue ? await _db.Users.FirstOrDefaultAsync(u => u.Id == r.GuardUserId.Value) : null;
             var keys = guard != null ? EmergencyExitService.GuardKeys(guard) : new List<string> { r.GuardId.ToLower() };
             var att = r.AttendanceId.HasValue
-                ? await _db.Attendance.Include(a => a.Site).FirstOrDefaultAsync(a => a.Id == r.AttendanceId.Value && a.CheckOutTimestamp == null)
+                ? await _db.Attendance.Include(a => a.Property).FirstOrDefaultAsync(a => a.Id == r.AttendanceId.Value && a.CheckOutTimestamp == null)
                 : null;
             att ??= await EmergencyExitService.OpenCheckInAsync(_db, keys);
             if (att != null)
@@ -192,13 +192,13 @@ namespace Security_firm_project.Pages.EmergencyExits
                 if (rows > 0) { r.CheckedOutAt = now; r.CheckedOutAttendanceId = att.Id; }
             }
 
-            // Digital OB entry (needs a site).
-            var siteId = r.SiteId ?? att?.SiteId;
-            if (siteId.HasValue)
+            // Digital OB entry (needs a property).
+            var propertyId = r.PropertyId ?? att?.PropertyId;
+            if (propertyId.HasValue)
             {
                 var ob = new DigitalOB
                 {
-                    GuardId = r.GuardId, SiteId = siteId.Value, IncidentType = "Emergency Exit", EntryType = "Incident",
+                    GuardId = r.GuardId, PropertyId = propertyId.Value, IncidentType = "Emergency Exit", EntryType = "Incident",
                     Priority = r.IsUrgent ? "High" : "Medium", Shift = att?.Shift ?? "Day", Timestamp = now,
                     Description = EmergencyExitService.Trunc($"Emergency exit approved for {r.GuardId} ({r.Type}{(r.NeedsMedicalHelp ? ", needs medical help" : "")}). " +
                         $"Reason: {r.Description}. Approved by {actor}{(note != null ? $": {note}" : "")}." +
@@ -210,13 +210,13 @@ namespace Security_firm_project.Pages.EmergencyExits
                 r.DigitalOBId = ob.Id;
             }
             EmergencyExitService.Audit(_db, actor, "Emergency Exit Approved",
-                $"Request #{r.Id} | Guard: {r.GuardId} | Site: {r.Site?.Name ?? "-"} | Checked out: {(r.CheckedOutAt.HasValue ? $"attendance #{r.CheckedOutAttendanceId}" : "no open check-in")} | Note: {note ?? "-"}");
+                $"Request #{r.Id} | Guard: {r.GuardId} | Property: {r.Property?.Name ?? "-"} | Checked out: {(r.CheckedOutAt.HasValue ? $"attendance #{r.CheckedOutAttendanceId}" : "no open check-in")} | Note: {note ?? "-"}");
             await _db.SaveChangesAsync();
 
             await NotifyGuardAsync(r, $"Your emergency exit request was APPROVED by {actor}.{(note != null ? $" Note: {note}" : "")}{(r.CheckedOutAt.HasValue ? " You have been checked out." : "")}",
                 false, "Emergency exit approved",
                 EmergencyExitService.Html("Your emergency exit request was approved", new (string, string?)[]
-                    { ("Site", r.Site?.Name), ("Approved by", actor), ("Note", note), ("Checked out", r.CheckedOutAt.HasValue ? EmergencyExitService.Eat(r.CheckedOutAt) : null) }));
+                    { ("Property", r.Property?.Name), ("Approved by", actor), ("Note", note), ("Checked out", r.CheckedOutAt.HasValue ? EmergencyExitService.Eat(r.CheckedOutAt) : null) }));
 
             var msg = $"Approved emergency exit for {r.GuardId}." + (r.CheckedOutAt.HasValue ? " Their check-in was closed." : " They had no open check-in.");
             if (!string.IsNullOrWhiteSpace(reliefGuardId))
@@ -233,28 +233,28 @@ namespace Security_firm_project.Pages.EmergencyExits
             note = (note ?? "").Trim();
             if (note.Length == 0) return Done(false, "A note is required to reject a request.");
             note = EmergencyExitService.Trunc(note, 1000);
-            var r = await Scoped().Include(x => x.Site).FirstOrDefaultAsync(x => x.Id == id);
-            if (r == null) return Done(false, "Request not found or outside your sites.");
+            var r = await Scoped().Include(x => x.Property).FirstOrDefaultAsync(x => x.Id == id);
+            if (r == null) return Done(false, "Request not found or outside your properties.");
             var now = DateTime.UtcNow; var actor = Actor;
             var claimed = await _db.EmergencyExitRequests.Where(x => x.Id == id && x.Status == "Pending")
                 .ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, "Rejected").SetProperty(x => x.ReviewedBy, actor)
                     .SetProperty(x => x.ReviewedAt, now).SetProperty(x => x.ResolvedAt, now).SetProperty(x => x.ReviewerNote, note));
             if (claimed == 0) return Done(false, $"Request #{id} is no longer pending (already decided or cancelled).");
-            EmergencyExitService.Audit(_db, actor, "Emergency Exit Rejected", $"Request #{r.Id} | Guard: {r.GuardId} | Site: {r.Site?.Name ?? "-"} | Note: {note}", "Warning");
+            EmergencyExitService.Audit(_db, actor, "Emergency Exit Rejected", $"Request #{r.Id} | Guard: {r.GuardId} | Property: {r.Property?.Name ?? "-"} | Note: {note}", "Warning");
             await _db.SaveChangesAsync();
             await NotifyGuardAsync(r, $"Your emergency exit request was REJECTED by {actor}: {note}", true, "Emergency exit rejected",
-                EmergencyExitService.Html("Your emergency exit request was rejected", new (string, string?)[] { ("Site", r.Site?.Name), ("Rejected by", actor), ("Reason", note) },
+                EmergencyExitService.Html("Your emergency exit request was rejected", new (string, string?)[] { ("Property", r.Property?.Name), ("Rejected by", actor), ("Reason", note) },
                     "Contact your supervisor if this is still an emergency."));
             return Done(true, $"Rejected emergency exit for {r.GuardId}.");
         }
 
         public async Task<IActionResult> OnPostAssignReliefAsync(int id, string? reliefGuardId)
         {
-            var r = await Scoped().Include(x => x.Site).FirstOrDefaultAsync(x => x.Id == id);
-            if (r == null) return Done(false, "Request not found or outside your sites.");
+            var r = await Scoped().Include(x => x.Property).FirstOrDefaultAsync(x => x.Id == id);
+            if (r == null) return Done(false, "Request not found or outside your properties.");
             if (r.Status != "Approved") return Done(false, "A replacement can only be assigned to an approved request.");
             var err = await AssignReliefCoreAsync(r, reliefGuardId);
-            return err == null ? Done(true, $"{r.ReliefGuardId} assigned to cover for {r.GuardId} at {r.Site?.Name ?? "the site"}.") : Done(false, err);
+            return err == null ? Done(true, $"{r.ReliefGuardId} assigned to cover for {r.GuardId} at {r.Property?.Name ?? "the property"}.") : Done(false, err);
         }
 
         /// <summary>Records the replacement on the request (there is no per-guard shift roster to reassign) and notifies them.</summary>
@@ -268,31 +268,31 @@ namespace Security_firm_project.Pages.EmergencyExits
             r.ReliefGuardId = cand.Id; r.ReliefGuardUserId = cand.UserId; r.ReliefAssignedAt = now; r.ReliefAssignedBy = actor;
             r.ReliefCheckedInAt = null; r.ReliefAttendanceId = null; // reassignment clears the previous replacement's check-in
             EmergencyExitService.Audit(_db, actor, previous == null ? "Emergency Cover Assigned" : "Emergency Cover Reassigned",
-                $"Request #{r.Id} | Leaving guard: {r.GuardId} | Replacement: {cand.Id} ({cand.Detail}){(previous != null ? $" | Previous: {previous}" : "")} | Site: {r.Site?.Name ?? "-"}");
+                $"Request #{r.Id} | Leaving guard: {r.GuardId} | Replacement: {cand.Id} ({cand.Detail}){(previous != null ? $" | Previous: {previous}" : "")} | Property: {r.Property?.Name ?? "-"}");
             await _db.SaveChangesAsync();
 
             var relief = await _db.Users.FirstOrDefaultAsync(u => u.Id == cand.UserId);
-            if (relief != null && r.SiteId.HasValue)
+            if (relief != null && r.PropertyId.HasValue)
             {
-                // Already checked in at this site? Link that check-in straight away.
+                // Already checked in at this property? Link that check-in straight away.
                 var open = await EmergencyExitService.OpenCheckInAsync(_db, EmergencyExitService.GuardKeys(relief));
-                if (open != null && open.SiteId == r.SiteId)
+                if (open != null && open.PropertyId == r.PropertyId)
                     await EmergencyExitService.LinkReliefCheckInAsync(_db, _email, _logger, r, open, actor);
             }
             if (relief != null)
             {
-                var site = r.Site;
-                var loc = site == null ? null : (string.IsNullOrWhiteSpace(site.Address) ? $"{site.Latitude:0.00000}, {site.Longitude:0.00000}" : $"{site.Address} ({site.Latitude:0.00000}, {site.Longitude:0.00000})");
+                var property = r.Property;
+                var loc = property == null ? null : (string.IsNullOrWhiteSpace(property.Address) ? $"{property.Latitude:0.00000}, {property.Longitude:0.00000}" : $"{property.Address} ({property.Latitude:0.00000}, {property.Longitude:0.00000})");
                 try
                 {
                     await EmergencyExitService.NotifyUsersAsync(_db, _email, _logger, r.OrganizationId, new[] { relief }, EmergencyExitService.ReliefNotifType,
-                        $"You are assigned to cover for {r.GuardId} at {site?.Name ?? "site"} from {EmergencyExitService.Eat(now, "HH:mm")} for the rest of the shift.",
-                        EmergencyExitService.GuardLink, true, $"Cover assignment: {site?.Name ?? "site"} now",
+                        $"You are assigned to cover for {r.GuardId} at {property?.Name ?? "property"} from {EmergencyExitService.Eat(now, "HH:mm")} for the rest of the shift.",
+                        EmergencyExitService.GuardLink, true, $"Cover assignment: {property?.Name ?? "property"} now",
                         EmergencyExitService.Html("You have been assigned to cover a shift", new (string, string?)[]
                         {
-                            ("Site", site?.Name), ("Location", loc), ("Start", EmergencyExitService.Eat(now, "ddd dd MMM yyyy HH:mm")),
+                            ("Property", property?.Name), ("Location", loc), ("Start", EmergencyExitService.Eat(now, "ddd dd MMM yyyy HH:mm")),
                             ("Covering for", r.GuardId), ("Assigned by", actor)
-                        }, "Please report to the site and check in on arrival."));
+                        }, "Please report to the property and check in on arrival."));
                 }
                 catch (Exception ex) { _logger.LogWarning(ex, "Notifying replacement for emergency exit {Id} failed", r.Id); }
             }

@@ -1,0 +1,11 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+<form method="get" class="ops-filters row g-2 align-items-end mb-3">
+    <div class="col-auto"><label class="form-label small">From</label><input type="date" name="from" class="form-control form-control-sm" value="@Model.From.ToString("yyyy-MM-dd")" /></div>
+    <div class="col-auto"><label class="form-label small">To</label><input type="date" name="to" class="form-control form-control-sm" value="@Model.To.ToString("yyyy-MM-dd")" /></div>
+    <div class="col-auto"><label class="form-label small">Property</label>
+        <select name="propertyId" class="form-select form-select-sm">
+            <option value="">All properties</option>
+            @foreach (var s in Model.Properties) { <option value="@s.Id" selected="@(Model.PropertyId == s.Id)">@s.Name</option> }
+        </select></div>
+    <div class="col-auto"><button type="submit" class="ops-btn">Show</button></div>
+</form>

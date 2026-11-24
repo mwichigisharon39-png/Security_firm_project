@@ -18,7 +18,7 @@ namespace Security_firm_project.Models
         [Required, StringLength(40)]
         public string ReportType { get; set; } = "incidents";
 
-        /// <summary>JSON of the filters (dates, site, zone, guard, status, type).</summary>
+        /// <summary>JSON of the filters (dates, property, zone, guard, status, type).</summary>
         [StringLength(2000)]
         public string FiltersJson { get; set; } = "{}";
 

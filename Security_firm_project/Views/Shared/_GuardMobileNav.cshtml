@@ -1,0 +1,258 @@
+@using System.Security.Claims
+@using Microsoft.EntityFrameworkCore
+@using Security_firm_project.Models
+@using Security_firm_project.Services
+@inject Security_firm_project.Data.Security_firm_projectContext GuardNavDb
+@{
+    if (!User.IsInRole("Guard") || User.IsInRole("Supervisor") || StaffAccess.IsAdminShell(User)) { return; }
+
+    var path = (Context.Request.Path.Value ?? "").ToLowerInvariant();
+    var shiftOn = path == "/guard" || path == "/guard/" || path.StartsWith("/guard/dashboard") || path == "/guard/index";
+    var patrolOn = path.StartsWith("/patrol") || path.StartsWith("/guard/patrol") || path.StartsWith("/guard/securityposts");
+    var dobOn = path.StartsWith("/digitalobpages");
+
+    User? me = null;
+    string? duty = null;
+    int? annProperty = null;
+    var noteCount = 0;
+    var annCount = 0;
+    var msgCount = 0;
+    try
+    {
+        if (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid))
+            me = GuardNavDb.Users.AsNoTracking().FirstOrDefault(u => u.Id == uid);
+        if (me != null)
+        {
+            var keys = EmergencyExitService.GuardKeys(me);
+            var open = GuardNavDb.Attendance.AsNoTracking()
+                .Where(a => a.CheckOutTimestamp == null && keys.Contains(a.GuardId.ToLower()))
+                .OrderByDescending(a => a.Timestamp)
+                .Select(a => new { a.Timestamp, a.PropertyId })
+                .FirstOrDefault();
+            if (open != null)
+                duty = open.Timestamp.ToLocalTime().ToString("HH:mm");
+            annProperty = me.AssignedPropertyId ?? open?.PropertyId;
+            noteCount = GuardNavDb.UserNotifications.Count(n => n.UserId == me.Id && n.ReadAt == null);
+            msgCount = GuardMessaging.MyUnreadCount(GuardNavDb, me, GuardMessaging.ToGuard);
+                if (me.OrganizationId is int orgId)
+                {
+                    var now = DateTime.UtcNow;
+                    var annQuery = GuardNavDb.Announcements.AsNoTracking()
+                        .Where(a => a.OrganizationId == orgId && (a.ExpiresAt == null || a.ExpiresAt > now));
+                    annQuery = annProperty is int pid
+                        ? annQuery.Where(a => a.PropertyId == null || a.PropertyId == pid)
+                        : annQuery.Where(a => a.PropertyId == null);
+                    var annIds = annQuery.Select(a => a.Id).ToList();
+                if (annIds.Count > 0)
+                {
+                    var read = GuardNavDb.AnnouncementReads.AsNoTracking()
+                        .Where(r => r.UserId == me.Id && annIds.Contains(r.AnnouncementId))
+                        .Select(r => r.AnnouncementId)
+                        .ToList();
+                    annCount = annIds.Count(id => !read.Contains(id));
+                }
+            }
+        }
+    }
+    catch { }
+
+    var login = (me?.Username ?? User.Identity?.Name ?? "Guard").Trim();
+    var code = (me?.WorkId ?? "").Trim();
+    var friendly = login;
+    if (code.Length > 0 && login.EndsWith("." + code, StringComparison.OrdinalIgnoreCase) && login.Length > code.Length + 1)
+        friendly = login[..(login.Length - code.Length - 1)];
+    else if (code.Length == 0)
+    {
+        var dot = login.LastIndexOf('.');
+        if (dot > 0 && dot < login.Length - 1)
+        {
+            code = login[(dot + 1)..];
+            friendly = login[..dot];
+        }
+    }
+    if (friendly.Length == 0) friendly = login.Length == 0 ? "Guard" : login;
+    if (code.Length == 0) code = friendly;
+    var showCode = !string.Equals(code, friendly, StringComparison.OrdinalIgnoreCase);
+    var who = showCode ? code + " · " + friendly : friendly;
+    var initial = char.ToUpperInvariant(friendly[0]).ToString();
+}
+<div class="guard-phone-slot">
+    <div class="pn-id">
+        <span class="pn-av" aria-hidden="true">@initial</span>
+        <span class="pn-id-text">
+            <span class="pn-id-name">@friendly</span>
+            <span class="pn-id-role">Guard</span>
+        </span>
+    </div>
+
+    <nav class="g-tabbar" aria-label="Guard">
+        <a class="g-tab @(shiftOn ? "is-on" : null)" href="/Guard/Dashboard" @(shiftOn ? Html.Raw("aria-current=\"page\"") : null)>
+            <i class="bi bi-speedometer2"></i><span>Dashboard</span>
+        </a>
+        <a class="g-tab @(patrolOn ? "is-on" : null)" href="/Patrol/Run" @(patrolOn ? Html.Raw("aria-current=\"page\"") : null)>
+            <i class="bi bi-shield"></i><span>Patrols</span>
+        </a>
+        <button type="button" class="g-tab g-tab-em" data-g-open="emergency" aria-haspopup="dialog">
+            <span class="g-em" aria-hidden="true"><i class="bi bi-exclamation-lg"></i></span>
+            <span>Emergency</span>
+        </button>
+        <a class="g-tab @(dobOn ? "is-on" : null)" href="/DigitalOBPages/Index" @(dobOn ? Html.Raw("aria-current=\"page\"") : null)>
+            <i class="bi bi-file-earmark-text"></i><span>Digital OB</span>
+        </a>
+        <button type="button" class="g-tab g-tab-more" data-g-open="more" aria-haspopup="dialog" aria-controls="gMore">
+            <i class="bi bi-grid-3x3-gap"></i><span>More</span>
+        </button>
+    </nav>
+
+    <div class="g-backdrop" id="gNavBackdrop" hidden></div>
+
+    <div class="g-sheet" id="gMore" role="dialog" aria-modal="true" aria-labelledby="gMoreTitle" hidden>
+        <div class="g-more-hd">
+            <span class="g-avatar" aria-hidden="true">@initial</span>
+            <div class="g-who">
+                <div class="g-who-name" id="gMoreTitle">@who</div>
+                @if (!string.IsNullOrEmpty(duty))
+                {
+                    <div class="g-duty"><span class="g-dot" aria-hidden="true"></span>On duty since @duty</div>
+                }
+            </div>
+            <button type="button" class="g-x" data-g-close aria-label="Close">&times;</button>
+        </div>
+
+        <div class="g-sec">ATTENDANCE</div>
+        <div class="g-grid g-grid-2">
+            <a class="g-tile" href="/AttendancePages/CheckIn"><i class="bi bi-box-arrow-in-right"></i><span>Check-in / Check-out</span></a>
+        </div>
+
+        <div class="g-sec">MY SHIFT</div>
+        <div class="g-grid g-grid-2">
+            <a class="g-tile" href="/Guard/Schedule"><i class="bi bi-calendar3"></i><span>My Schedule</span></a>
+        </div>
+
+        <div class="g-sec">PATROL</div>
+        <div class="g-grid">
+            <a class="g-tile" href="/Patrol/Run"><i class="bi bi-shield"></i><span>Patrol</span></a>
+            <a class="g-tile" href="/Guard/PatrolCheckpoints"><i class="bi bi-pin-map"></i><span>My Checkpoints</span></a>
+            <a class="g-tile" href="/Guard/PatrolSchedule"><i class="bi bi-alarm"></i><span>Patrol Schedule</span></a>
+            <a class="g-tile" href="/Guard/PatrolRoutes"><i class="bi bi-diagram-3"></i><span>Patrol Routes</span></a>
+            <a class="g-tile" href="/Guard/SecurityPosts"><i class="bi bi-geo-alt"></i><span>Security Posts</span></a>
+        </div>
+
+        <div class="g-sec">SECURITY OPERATIONS</div>
+        <div class="g-grid">
+            <a class="g-tile" href="/Handovers/Submit"><i class="bi bi-arrow-left-right"></i><span>Shift Handover</span></a>
+        </div>
+
+        <div class="g-sec">DIGITAL OB</div>
+        <div class="g-grid">
+            <a class="g-tile" href="/Guard/MyIncidents"><i class="bi bi-exclamation-triangle"></i><span>Incidents</span></a>
+            <a class="g-tile" href="/Guard/Complaints"><i class="bi bi-chat-left-text"></i><span>Complaints</span></a>
+            <a class="g-tile" href="/Guard/Occurrences"><i class="bi bi-journal-text"></i><span>Daily Occurrences</span></a>
+        </div>
+
+        <div class="g-sec">COMMUNICATION</div>
+        <div class="g-grid">
+            <a class="g-tile" href="/Guard/Notifications"><i class="bi bi-bell"></i><span>Notifications</span>@if (noteCount > 0) { <span class="g-badge">@(noteCount > 99 ? "99+" : noteCount.ToString())</span> }</a>
+            <a class="g-tile" href="/Guard/Announcements"><i class="bi bi-megaphone"></i><span>Announcements</span>@if (annCount > 0) { <span class="g-badge">@(annCount > 99 ? "99+" : annCount.ToString())</span> }</a>
+            <a class="g-tile" href="/Guard/Messages"><i class="bi bi-chat-dots"></i><span>Messages</span>@if (msgCount > 0) { <span class="g-badge">@(msgCount > 99 ? "99+" : msgCount.ToString())</span> }</a>
+        </div>
+
+        <div class="g-sec">EMERGENCY</div>
+        <div class="g-em-row">
+            <button type="button" class="g-em-exit" data-g-open="emergency"><i class="bi bi-megaphone-fill"></i><span>Emergency Exit</span></button>
+            <form method="post" action="/Account/Logout" class="g-logout">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="g-tile"><i class="bi bi-box-arrow-right"></i><span>Logout</span></button>
+            </form>
+        </div>
+    </div>
+
+    <div class="g-sheet" id="gEmergency" role="dialog" aria-modal="true" aria-labelledby="gEeTitle" hidden>
+        <div class="g-ee-hd">
+            <span class="g-ee-ico" aria-hidden="true"><i class="bi bi-exclamation-lg"></i></span>
+            <div>
+                <div class="g-ee-title" id="gEeTitle">Emergency Exit</div>
+                <p class="g-ee-copy">Injured or facing a personal emergency? Ask to leave your post. Your supervisor and admin are alerted immediately.</p>
+            </div>
+        </div>
+        <form method="post" action="/Guard/EmergencyExit?handler=Submit" id="gEeForm">
+            @Html.AntiForgeryToken()
+            <div class="g-reasons">
+                <div class="g-reason"><input type="radio" name="type" id="gEeInjury" value="Injury" required /><label for="gEeInjury"><i class="bi bi-bandaid"></i><span>Injury</span></label></div>
+                <div class="g-reason"><input type="radio" name="type" id="gEeMedical" value="Medical" /><label for="gEeMedical"><i class="bi bi-heart-pulse"></i><span>Medical</span></label></div>
+                <div class="g-reason"><input type="radio" name="type" id="gEeFamily" value="Family/personal emergency" /><label for="gEeFamily"><i class="bi bi-people"></i><span>Family</span></label></div>
+                <div class="g-reason"><input type="radio" name="type" id="gEeOther" value="Other" /><label for="gEeOther"><i class="bi bi-three-dots"></i><span>Other</span></label></div>
+            </div>
+            <input type="hidden" name="description" id="gEeDesc" />
+            <input type="hidden" name="needsMedicalHelp" id="gEeMed" value="false" />
+            <input type="hidden" name="latitude" id="gEeLat" />
+            <input type="hidden" name="longitude" id="gEeLng" />
+            <button type="submit" class="g-send" id="gEeSend" disabled><i class="bi bi-send me-1"></i>Send emergency exit request</button>
+        </form>
+        <button type="button" class="g-cancel" data-g-close>Cancel</button>
+        <p class="g-ee-foot">If you need medical help now, call for help first.</p>
+    </div>
+</div>
+<script>
+(function () {
+    var root = document.querySelector('.guard-phone-slot');
+    if (!root) return;
+    var more = document.getElementById('gMore');
+    var emergency = document.getElementById('gEmergency');
+    var backdrop = document.getElementById('gNavBackdrop');
+    var form = document.getElementById('gEeForm');
+    var send = document.getElementById('gEeSend');
+    var desc = document.getElementById('gEeDesc');
+    var med = document.getElementById('gEeMed');
+    var labels = {
+        'Injury': 'Injury',
+        'Medical': 'Medical',
+        'Family/personal emergency': 'Family',
+        'Other': 'Other'
+    };
+    function closeSheets() {
+        more.hidden = true;
+        emergency.hidden = true;
+        backdrop.hidden = true;
+        document.body.classList.remove('g-sheet-open', 'g-more-open');
+    }
+    function openSheet(which) {
+        var openingMore = which === 'more';
+        var target = openingMore ? more : emergency;
+        var already = !target.hidden;
+        closeSheets();
+        if (already) return;
+        target.hidden = false;
+        backdrop.hidden = false;
+        document.body.classList.add('g-sheet-open');
+        if (openingMore) document.body.classList.add('g-more-open');
+        var focus = target.querySelector('[data-g-close]');
+        if (focus) focus.focus();
+        if (!openingMore) warmGeo();
+    }
+    function warmGeo() {
+        var lat = document.getElementById('gEeLat'), lng = document.getElementById('gEeLng');
+        if (!lat || lat.value || !navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition(function (p) {
+            lat.value = p.coords.latitude;
+            lng.value = p.coords.longitude;
+        }, function () { }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+    }
+    root.addEventListener('click', function (ev) {
+        var opener = ev.target.closest('[data-g-open]');
+        if (opener) { ev.preventDefault(); openSheet(opener.getAttribute('data-g-open')); return; }
+        if (ev.target.closest('[data-g-close]') || ev.target === backdrop) closeSheets();
+    });
+    document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && document.body.classList.contains('g-sheet-open')) closeSheets();
+    });
+    function syncReason() {
+        var sel = form.querySelector('input[name=type]:checked');
+        desc.value = sel ? ('Emergency exit: ' + (labels[sel.value] || sel.value)) : '';
+        med.value = sel && sel.value === 'Medical' ? 'true' : 'false';
+        send.disabled = !sel;
+    }
+    form.addEventListener('change', syncReason);
+    form.addEventListener('submit', syncReason);
+})();
+</script>

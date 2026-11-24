@@ -1,0 +1,32 @@
+@using System.Security.Claims
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
+@inject Security_firm_project.Data.Security_firm_projectContext PushDb
+@{
+    var show = User.Identity?.IsAuthenticated == true && (
+        User.IsInRole("Guard") || User.IsInRole("Supervisor") || User.IsInRole("Admin")
+        || User.IsInRole("OpsAdmin") || User.IsInRole("Office"));
+    var allowOrdinary = User.IsInRole("Guard") || User.IsInRole("Supervisor") || User.IsInRole("Admin") || User.IsInRole("OpsAdmin");
+    var ordinaryOn = false;
+    if (show && allowOrdinary && int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var pushUid))
+    {
+        try { ordinaryOn = PushDb.Users.Where(u => u.Id == pushUid).Select(u => u.OrdinaryPush).FirstOrDefault(); }
+        catch { ordinaryOn = false; }
+    }
+    var pushKey = Config["WebPush:PublicKey"] ?? "";
+}
+@if (show)
+{
+    <div class="ns-push small py-1" data-ns-push data-public-key="@pushKey" data-ordinary-allowed="@(allowOrdinary ? "1" : "0")" data-ordinary-on="@(ordinaryOn ? "1" : "0")">
+        @Html.AntiForgeryToken()
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-ns-push-btn>Enable notifications</button>
+        @if (allowOrdinary)
+        {
+            <label class="d-block mt-1 mb-0" data-ns-push-ordinary hidden>
+                <input type="checkbox" data-ns-push-ordinary-input @(ordinaryOn ? "checked" : null) />
+                Ordinary notifications
+            </label>
+        }
+        <span class="text-muted d-block" style="font-size:.75rem;" data-ns-push-note></span>
+    </div>
+    <script src="~/js/web-push.js" asp-append-version="true"></script>
+}

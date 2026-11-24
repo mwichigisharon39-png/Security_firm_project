@@ -1,0 +1,227 @@
+@model Security_firm_project.Controllers.PropertyAdminVm
+@{ Layout = "_PortalLayout"; }
+<h1>Security management</h1>
+<p class="ops-sub">A patrol route is the checkpoints a guard scans in order, and how long the round may take. Set when each route runs on Patrol schedule. Select a route to see its details.</p>
+<partial name="Admin/_SecTabs" model="Model" />
+<partial name="Admin/_PaFlash" model="Model" />
+<partial name="Admin/_PaPropertyPicker" model="Model" />
+<partial name="Admin/_MkStyles" />
+
+@if (Model.Property != null)
+{
+    var property = Model.Property;
+    var cpName = Model.Checkpoints.ToDictionary(c => c.Id, c => c.Name);
+    string PillFor(string s) => s switch
+    {
+        PatrolService.Completed => "mk-ok",
+        PatrolService.Late or PatrolService.Incomplete => "mk-warn",
+        PatrolService.Missed or PatrolService.Abandoned => "mk-bad",
+        _ => "mk-neutral"
+    };
+    @if (Model.Checkpoints.Count == 0)
+    {
+        <section class="ops-card"><p class="ops-muted mb-0">Add checkpoints for @property.Name first: <a href="@Model.Base/security/checkpoints?propertyId=@property.Id">Checkpoints</a>.</p></section>
+    }
+    else
+    {
+        <div class="mk">
+            <!-- 1. create a new route (full width) -->
+            <section class="mk-card mb-3">
+                <h2 class="h5">Create a new route · @property.Name</h2>
+                <form id="rt-new" method="post" action="@Model.Base/security/routes">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="propertyId" value="@property.Id" />
+                    <div class="row g-2 align-items-end mb-2">
+                        <div class="col-md-6"><label class="mk-muted">Route name</label><input name="name" maxlength="150" class="form-control" placeholder="Enter route name" required /></div>
+                        <div class="col-md-3"><label class="mk-muted">Minutes allowed</label><input type="number" name="allowedMinutes" value="30" min="5" max="600" class="form-control" /></div>
+                        <div class="col-md-3"><button type="submit" class="mk-btn w-100"><i class="bi bi-plus-lg"></i> Add route</button></div>
+                    </div>
+                    <details open>
+                        <summary>Checkpoints on this route (tick and set the order)</summary>
+                        <table class="mt-2">
+                            <thead><tr><th style="width:4rem">In route</th><th style="width:6rem">Order</th><th>Checkpoint</th></tr></thead>
+                            <tbody>
+                                @foreach (var cp in Model.Checkpoints)
+                                {
+                                    <tr>
+                                        <td><input type="checkbox" class="form-check-input" name="cpIds" value="@cp.Id" /></td>
+                                        <td><input type="number" name="order_@cp.Id" value="@cp.SortOrder" class="form-control form-control-sm" style="width:5rem" /></td>
+                                        <td>@cp.Name @if (!cp.IsActive) { <span class="mk-muted">(off)</span> }</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </details>
+                </form>
+            </section>
+
+            <!-- 2. all routes (left) + details (right) -->
+            <div class="row g-3 align-items-start mb-3">
+                <div class="col-lg-7">
+                    <section class="mk-card">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h2 class="h5 mb-0">All Routes</h2>
+                            <span class="mk-muted">@Model.Routes.Count @(Model.Routes.Count == 1 ? "route" : "routes")</span>
+                        </div>
+                        @if (Model.Routes.Count == 0)
+                        {
+                            <p class="mk-muted mb-0">No patrol routes created for @property.Name yet. Use the form above to create the first one.</p>
+                        }
+                        else
+                        {
+                            var n = 0;
+                            <div id="mkList">
+                            @foreach (var r in Model.Routes)
+                            {
+                                n++;
+                                var links = r.Checkpoints.OrderBy(x => x.Order).ToList();
+                                <div class="mk-row" data-id="@r.Id" tabindex="0" role="button" aria-label="Select @r.Name">
+                                    <span class="mk-badge">@n.ToString("00")</span>
+                                    <div class="flex-grow-1" style="min-width:0">
+                                        <div class="nm">@r.Name</div>
+                                        <div class="mk-muted">Property • @property.Name · @links.Count checkpoint(s)</div>
+                                    </div>
+                                    @* The switch re-saves the route unchanged except for Active: checkpoints and their order are posted back as they are. *@
+                                    <form method="post" action="@Model.Base/security/routes" class="m-0">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@r.Id" /><input type="hidden" name="propertyId" value="@property.Id" />
+                                        <input type="hidden" name="name" value="@r.Name" /><input type="hidden" name="allowedMinutes" value="@r.AllowedMinutes" />
+                                        @foreach (var l in links) { <input type="hidden" name="cpIds" value="@l.PatrolCheckpointId" /><input type="hidden" name="order_@l.PatrolCheckpointId" value="@l.Order" /> }
+                                        <label class="mk-switch mb-0" title="@(r.IsActive ? "On: runs on its schedule" : "Off: not scheduled")"><input type="checkbox" name="isActive" value="true" checked="@r.IsActive" onchange="this.form.submit()" /><span></span></label>
+                                    </form>
+                                    <button type="button" class="mk-link mk-edit mk-edit-btn" data-id="@r.Id">Edit</button>
+                                    <form method="post" action="@Model.Base/security/routes/@r.Id/delete" class="m-0" onsubmit="return confirm('Delete this route? Its patrol history is kept.');">@Html.AntiForgeryToken()<button type="submit" class="mk-link mk-del">Remove</button></form>
+                                </div>
+                            }
+                            </div>
+                        }
+                    </section>
+                </div>
+                <div class="col-lg-5">
+                    <section class="mk-card mk-side">
+                        <h2 class="h5">Details / Preview</h2>
+                        <div id="mkEmpty" class="mk-empty"><i class="bi bi-signpost-split"></i><div class="fw-semibold mt-2">No route selected</div><div class="mk-muted">Select a route from the list to view its checkpoints, guards, schedule and recent patrols.</div></div>
+                        @foreach (var r in Model.Routes)
+                        {
+                            var links = r.Checkpoints.OrderBy(x => x.Order).ToList();
+                            var inRoute = links.ToDictionary(x => x.PatrolCheckpointId, x => x.Order);
+                            var guardIds = Model.RouteGuardIds.GetValueOrDefault(r.Id) ?? new List<int>();
+                            var runs = Model.RecentRounds.Where(x => x.PatrolRouteId == r.Id).Take(5).ToList();
+                            <div class="mk-detail" id="mkd-@r.Id" hidden>
+                                <h3 class="h6 mb-1" style="overflow-wrap:anywhere">@r.Name</h3>
+                                <div class="mb-2"><span class="mk-pill @(r.IsActive ? "mk-ok" : "mk-bad")">@(r.IsActive ? "Active" : "Off")</span> <span class="mk-muted ms-2">Property • @property.Name · @r.AllowedMinutes min per round</span></div>
+                                <div class="mk-note-label mb-1">CHECKPOINTS IN ORDER</div>
+                                @if (links.Count == 0) { <div class="mk-muted mb-2">None.</div> }
+                                else { <ol class="mb-2 ps-3">@foreach (var l in links) { <li>@cpName.GetValueOrDefault(l.PatrolCheckpointId, "?")</li> }</ol> }
+                                <div class="mk-note-label mb-1">GUARDS</div>
+                                <div class="mb-2">@(guardIds.Count == 0 ? "Open route: any guard on duty at this property can run it" : string.Join(", ", guardIds.Select(g => Model.GuardNames.GetValueOrDefault(g, "#" + g))))</div>
+                                <div class="mk-note-label mb-1">SCHEDULE</div>
+                                <div class="mb-1">@PatrolService.ScheduleLabel(r)</div>
+                                <div class="mb-2"><a href="@Model.Base/security/schedule#route-@r.Id">Change schedule and guards</a></div>
+                                <div class="mk-note-label mb-1">RECENT PATROLS</div>
+                                @if (runs.Count == 0) { <div class="mk-muted mb-2">No patrols recorded on this route yet.</div> }
+                                else
+                                {
+                                    <table class="mb-2">
+                                        <tbody>
+                                        @foreach (var x in runs)
+                                        {
+                                            <tr><td class="text-nowrap">@PatrolService.Eat(x.ScheduledFor ?? x.StartedAt, "dd MMM HH:mm")</td><td>@(string.IsNullOrWhiteSpace(x.GuardId) ? "Nobody on it" : x.GuardId)</td><td><span class="mk-pill @PillFor(x.Status)">@PatrolService.StatusText(x.Status)</span></td><td class="text-nowrap">@x.DonePoints/@x.TotalPoints</td></tr>
+                                        }
+                                        </tbody>
+                                    </table>
+                                }
+                                <details id="mked-@r.Id">
+                                    <summary>Edit this route</summary>
+                                    <form method="post" action="@Model.Base/security/routes" class="mt-2">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="propertyId" value="@property.Id" /><input type="hidden" name="id" value="@r.Id" />
+                                        <div class="row g-2 align-items-end mb-2">
+                                            <div class="col-12"><label class="mk-muted">Route name</label><input name="name" value="@r.Name" maxlength="150" class="form-control" required /></div>
+                                            <div class="col-6"><label class="mk-muted">Minutes allowed</label><input type="number" name="allowedMinutes" value="@r.AllowedMinutes" min="5" max="600" class="form-control" /></div>
+                                            <div class="col-6"><label class="mk-muted d-flex align-items-center gap-1 mb-2"><input type="checkbox" class="form-check-input" name="isActive" value="true" checked="@r.IsActive" /> Active</label></div>
+                                        </div>
+                                        <table>
+                                            <thead><tr><th style="width:4rem">In route</th><th style="width:6rem">Order</th><th>Checkpoint</th></tr></thead>
+                                            <tbody>
+                                                @foreach (var cp in Model.Checkpoints)
+                                                {
+                                                    <tr>
+                                                        <td><input type="checkbox" class="form-check-input" name="cpIds" value="@cp.Id" checked="@inRoute.ContainsKey(cp.Id)" /></td>
+                                                        <td><input type="number" name="order_@cp.Id" value="@(inRoute.TryGetValue(cp.Id, out var o) ? o : cp.SortOrder)" class="form-control form-control-sm" style="width:5rem" /></td>
+                                                        <td>@cp.Name @if (!cp.IsActive) { <span class="mk-muted">(off)</span> }</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                        <div class="mt-2"><button type="submit" class="mk-btn">Save route</button></div>
+                                    </form>
+                                </details>
+                            </div>
+                        }
+                    </section>
+                </div>
+            </div>
+
+            <!-- 3. patrol status (full width) -->
+            @{
+                var recent = Model.RecentRounds.Take(10).ToList();
+                var missed = Model.RecentRounds.Count(x => x.Status == PatrolService.Missed);
+                var attention = Model.RecentRounds.Take(20).Any(x => x.Status is PatrolService.Missed or PatrolService.Abandoned or PatrolService.Incomplete);
+            }
+            <section class="mk-card">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
+                    <div><h2 class="h5 mb-0">Patrol Status</h2><div class="mk-muted">Recent rounds at @property.Name, newest first.</div></div>
+                    @if (Model.RecentRounds.Count > 0) { <span class="mk-pill @(attention ? "mk-bad" : "mk-ok")">@(attention ? "Needs attention ⚠" : "On track ✓")</span> }
+                </div>
+                @if (recent.Count == 0) { <p class="mk-muted mb-0">No patrol rounds recorded yet.</p> }
+                else
+                {
+                    <details open class="mt-1">
+                        <summary>Recent rounds (@recent.Count)@(missed > 0 ? $" · {missed} missed in the last {Model.RecentRounds.Count}" : "")</summary>
+                        <div class="table-responsive mt-2">
+                            <table>
+                                <thead><tr><th>When</th><th>Route</th><th>Guard</th><th>Status</th><th>Checkpoints</th><th>Missed checkpoints</th></tr></thead>
+                                <tbody>
+                                @foreach (var x in recent)
+                                {
+                                    <tr>
+                                        <td class="text-nowrap">@PatrolService.Eat(x.ScheduledFor ?? x.StartedAt, "dd MMM HH:mm")</td>
+                                        <td>@(x.RouteName ?? "-")</td>
+                                        <td>@(string.IsNullOrWhiteSpace(x.GuardId) ? "-" : x.GuardId)</td>
+                                        <td><span class="mk-pill @PillFor(x.Status)">@PatrolService.StatusText(x.Status)</span></td>
+                                        <td>@x.DonePoints/@x.TotalPoints</td>
+                                        <td>@(string.IsNullOrWhiteSpace(x.MissedList) ? "-" : x.MissedList)</td>
+                                    </tr>
+                                }
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                }
+            </section>
+        </div>
+        <script>
+        (function () {
+            var list = document.getElementById('mkList'); if (!list) return;
+            var empty = document.getElementById('mkEmpty');
+            function select(id, edit) {
+                list.querySelectorAll('.mk-row').forEach(function (r) { r.classList.toggle('sel', r.dataset.id === String(id)); });
+                document.querySelectorAll('.mk-detail').forEach(function (d) { d.hidden = d.id !== 'mkd-' + id; });
+                empty.hidden = true;
+                if (edit) { var ed = document.getElementById('mked-' + id); if (ed) { ed.open = true; var t = ed.querySelector('input[name=name]'); if (t) t.focus(); } }
+                var d = document.getElementById('mkd-' + id);
+                if (d && window.matchMedia('(max-width: 991px)').matches) d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            list.addEventListener('click', function (e) {
+                if (e.target.closest('form') || e.target.closest('.mk-switch')) return;
+                var edit = e.target.closest('.mk-edit-btn'); var row = e.target.closest('.mk-row'); if (!row) return;
+                select(row.dataset.id, !!edit);
+            });
+            list.addEventListener('keydown', function (e) {
+                if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('mk-row')) { e.preventDefault(); select(e.target.dataset.id, false); }
+            });
+        })();
+        </script>
+    }
+}
