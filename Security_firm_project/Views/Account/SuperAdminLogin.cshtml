@@ -10,18 +10,74 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Nanosec — Super admin sign-in</title>
+    <script>
+        (function () {
+            var t = null;
+            try { t = localStorage.getItem('ns-sa-theme'); } catch (e) { }
+            document.documentElement.setAttribute('data-bs-theme', t === 'light' ? 'light' : 'dark');
+        })();
+    </script>
+    <link rel="preload" href="~/fonts/poppins-latin-700.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/ops-portal.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/password-toggle.css" asp-append-version="true" />
+    <style>
+        @@font-face {
+            font-family: "NsBrand";
+            src: url("/fonts/poppins-latin-700.woff2") format("woff2");
+            font-weight: 700; font-style: normal; font-display: swap;
+        }
+        .rl-wrap { max-width: 492px; padding: 0 16px 24px; }
+        .pt-brand { padding-top: 2.4rem; }
+        .head-block { margin-top: 14px; }
+        .ns-brand { display: inline-flex; align-items: center; gap: 14px; text-decoration: none; }
+        .ns-brand .ns-shield { width: 58px; height: 58px; display: block; flex: none; }
+        .ns-brand .ns-shield.on-light { display: none; }
+        html[data-bs-theme="light"] .ns-brand .ns-shield.on-dark { display: none; }
+        html[data-bs-theme="light"] .ns-brand .ns-shield.on-light { display: block; }
+        .ns-name {
+            font-family: "NsBrand", "Poppins", "Montserrat", "Segoe UI", system-ui, sans-serif;
+            font-weight: 700; font-size: 40px; line-height: 1; letter-spacing: .005em;
+            color: #eef2f6; display: inline-flex; align-items: baseline;
+            -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision;
+            position: relative; top: -2px;
+        }
+        html[data-bs-theme="light"] .ns-name { color: #14254a; }
+        .ns-name .ns-o { width: .7em; height: 1.02em; display: inline-block; vertical-align: baseline; margin: 0 .02em; overflow: visible; }
+        @@media (max-width: 400px) {
+            .ns-brand { gap: 11px; }
+            .ns-brand .ns-shield { width: 48px; height: 48px; }
+            .ns-name { font-size: 33px; }
+        }
+    </style>
 </head>
 <body class="ops-portal">
+    <button type="button" class="theme-toggle theme-toggle-floating" id="saThemeToggle" aria-label="Switch to light mode" title="Switch theme">
+        <i class="bi bi-sun-fill" id="saThemeIcon" aria-hidden="true"></i>
+    </button>
     <main class="rl-wrap">
         <div class="text-center pt-brand">
-            <span class="wordmark" title="Nanosec"><span class="wordmark-mark"><i class="bi bi-shield-lock-fill"></i></span></span>
+            <span class="ns-brand" role="img" aria-label="Nanosec" title="Nanosec">
+                <img class="ns-shield on-dark" src="~/images/brand/nanosec-shield-light.png" asp-append-version="true" alt="" width="58" height="58" />
+                <img class="ns-shield on-light" src="~/images/brand/nanosec-shield.png" asp-append-version="true" alt="" width="58" height="58" />
+                <span class="ns-name" aria-hidden="true">nan<svg class="ns-o" viewBox="0 0 70 102" aria-hidden="true" focusable="false">
+                        <defs>
+                            <radialGradient id="nsDot" cx="38%" cy="32%" r="75%">
+                                <stop offset="0" stop-color="#6fb2ff" />
+                                <stop offset=".55" stop-color="#1e6fd9" />
+                                <stop offset="1" stop-color="#0f4fae" />
+                            </radialGradient>
+                        </defs>
+                        <circle cx="35" cy="71.5" r="29.5" fill="url(#nsDot)" />
+                        <g fill="none" stroke="#2f86f0" stroke-width="5.5" stroke-linecap="round">
+                            <path d="M14.3 40.8 A37 37 0 0 1 55.7 40.8" />
+                            <path d="M8.7 32.5 A47 47 0 0 1 61.3 32.5" />
+                        </g>
+                    </svg>sec</span>
+            </span>
         </div>
         <div class="text-center head-block">
-            <h2>Nanosec</h2>
             <p class="rl-muted subtitle">Super admin sign-in</p>
         </div>
 
@@ -42,7 +98,7 @@
                     <input type="hidden" name="returnUrl" value="@returnUrl" />
                 }
                 <label class="form-label" for="sa-user">Email</label>
-                <input id="sa-user" name="username" type="email" class="form-control mb-3" required value="" autocapitalize="none" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" data-no-autofill readonly onfocus="this.removeAttribute('readonly');" />
+                <input id="sa-user" name="username" type="text" inputmode="email" class="form-control mb-3" required value="@(ViewBag.Prefill as string)" autocapitalize="none" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" @Html.Raw(ViewBag.Prefill is string ? "" : "data-no-autofill") readonly="@(ViewBag.Prefill is string ? null : "readonly")" onfocus="this.removeAttribute('readonly');" />
                 <label class="form-label" for="sa-pass">Password</label>
                 <input id="sa-pass" name="password" type="password" data-pw-toggle value="" class="form-control mb-3" required autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" data-no-autofill readonly onfocus="this.removeAttribute('readonly');" />
                 <div class="form-check mb-3">
@@ -60,5 +116,22 @@
     </main>
     <script src="~/js/password-toggle.js" asp-append-version="true"></script>
     <script src="~/js/no-autofill.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            var html = document.documentElement, btn = document.getElementById('saThemeToggle'), icon = document.getElementById('saThemeIcon');
+            function paint() {
+                var dark = html.getAttribute('data-bs-theme') !== 'light';
+                icon.className = 'bi ' + (dark ? 'bi-sun-fill' : 'bi-moon-stars-fill');
+                btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+            }
+            btn.addEventListener('click', function () {
+                var next = html.getAttribute('data-bs-theme') === 'light' ? 'dark' : 'light';
+                html.setAttribute('data-bs-theme', next);
+                try { localStorage.setItem('ns-sa-theme', next); } catch (e) { }
+                paint();
+            });
+            paint();
+        })();
+    </script>
 </body>
 </html>
