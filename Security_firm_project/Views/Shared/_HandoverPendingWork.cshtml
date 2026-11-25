@@ -31,7 +31,7 @@
             @foreach (var a in Model.Incidents)
             {
                 <li>
-                    OB #@a.DigitalOBId
+                    @(a.DigitalOB != null ? "OB entry, " + Security_firm_project.Services.EmergencyExitService.Eat(a.DigitalOB.Timestamp) + ":" : "OB entry")
                     @if (a.DigitalOB != null) { <span>@a.DigitalOB.IncidentType — @a.DigitalOB.Description</span> }
                     @if (a.Acknowledged) { <span class="badge bg-success">Acknowledged</span> }
                     else { <span class="badge bg-warning text-dark">Not acknowledged</span> }

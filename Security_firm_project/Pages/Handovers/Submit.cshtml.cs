@@ -21,10 +21,17 @@ namespace Security_firm_project.Pages.Handovers
         public List<string> Items { get; set; } = new();
         public ShiftHandoverService.Summary? Summary { get; set; }
         public List<ShiftHandoverService.ChecklistAnswer>? Prefill { get; set; }
-        public List<ShiftAssignment> Incoming { get; set; } = new();
+        /// <summary>NAN-20: the expected relief for the next shift (roster, else post stationing), with on-duty status.</summary>
+        public sealed record ReliefRow(int UserId, string Name, bool OnDuty, DateTime? CheckedInUtc, bool Linked, bool OutsideGeofence = false);
+        public List<ReliefRow> Relief { get; set; } = new();
+        public string? ReliefSource { get; set; }
+        public string? NextShiftLabel { get; set; }
         public List<HandoverTask> Tasks { get; set; } = new();
         public List<HandoverIncidentAck> IncidentAcks { get; set; } = new();
         public ShiftHandoverService.Settings Set => ShiftHandoverService.Load(_config);
+        /// <summary>NAN-21: the property's leave rule for supervisor-held handovers, and the current check-out gate.</summary>
+        public string LeaveMode { get; set; } = ShiftHandoverService.LeavePermission;
+        public ShiftHandoverService.Gate? Gate { get; set; }
         [BindProperty] public string? PropertyStatus { get; set; }
         [BindProperty] public string? Notes { get; set; }
         [TempData] public string? StatusMessage { get; set; }
@@ -38,6 +45,16 @@ namespace Security_firm_project.Pages.Handovers
             Cx = await ShiftHandoverService.GuardContextAsync(_db, _config, User.Identity?.Name);
             if (Cx?.Open == null) { StatusMessage = "You are not checked in."; IsSuccess = false; return RedirectToPage(); }
             var (ok, msg) = await ShiftHandoverService.RequestReleaseAsync(_db, _logger, Cx.Guard, Cx.Open);
+            StatusMessage = msg; IsSuccess = ok;
+            return RedirectToPage();
+        }
+
+        /// <summary>NAN-21: "Send handover to supervisor" after submitting (relief has not checked in).</summary>
+        public async Task<IActionResult> OnPostSendToSupervisorAsync()
+        {
+            Cx = await ShiftHandoverService.GuardContextAsync(_db, _config, User.Identity?.Name);
+            if (Cx?.Open == null) { StatusMessage = "You are not checked in."; IsSuccess = false; return RedirectToPage(); }
+            var (ok, msg) = await ShiftHandoverService.SendToSupervisorAsync(_db, _logger, Cx.Guard, Cx.Open);
             StatusMessage = msg; IsSuccess = ok;
             return RedirectToPage();
         }
@@ -83,14 +100,21 @@ namespace Security_firm_project.Pages.Handovers
                     });
                 }
             }
-            foreach (var relief in Incoming.Where(a => a.GuardUserId != Cx.Guard.Id).Select(a => a.GuardUserId).Distinct())
+            // NAN-20: only the expected relief for the next shift; the one already linked got the takeover notice.
+            foreach (var relief in Relief.Where(r => r.UserId != Cx.Guard.Id && r.UserId != handover.IncomingGuardUserId).Select(r => r.UserId).Distinct())
             {
                 await ShiftHandoverService.NotifyGuardAsync(_db, relief, handover,
-                    $"Shift handover from {handover.OutgoingGuardId} at {Cx.Open.Property?.Name} is ready. You are on the next shift.",
-                    $"/Handovers/TakeOver?id={handover.Id}");
+                    $"Shift handover from {handover.OutgoingGuardId} at {Cx.Open.Property?.Name} is ready. You are on the next shift: check in when you arrive and you will be asked to accept it.",
+                    $"/AttendancePages/CheckIn#handover-{handover.Id}");
             }
             await _db.SaveChangesAsync();
             StatusMessage = msg; IsSuccess = true;
+            // NAN-21: second button "Submit and send to supervisor" (relief not here).
+            if (string.Equals(Request.Form["mode"], "supervisor", StringComparison.OrdinalIgnoreCase))
+            {
+                var (sok, smsg) = await ShiftHandoverService.SendToSupervisorAsync(_db, _logger, Cx.Guard, Cx.Open);
+                StatusMessage = sok ? smsg : msg + " " + smsg; IsSuccess = true;
+            }
             return RedirectToPage();
         }
 
@@ -104,10 +128,29 @@ namespace Security_firm_project.Pages.Handovers
             Summary = Cx.Mine?.SubmittedAt != null
                 ? ShiftHandoverService.SummaryOf(Cx.Mine.SummaryJson)
                 : await ShiftHandoverService.BuildSummaryAsync(_db, propertyId, Cx.Window.StartUtc, DateTime.UtcNow);
-            var endEat = PatrolService.ToEat(Cx.Window.EndUtc).Date;
-            Incoming = await _db.ShiftAssignments.AsNoTracking().Include(a => a.GuardUser)
-                .Where(a => a.PropertyId == propertyId && a.Date >= endEat && a.Date <= endEat.AddDays(1) && a.GuardUserId != Cx.Guard.Id)
-                .OrderBy(a => a.Date).ThenBy(a => a.StartTime).Take(8).ToListAsync();
+            var spec = Cx.Mine != null ? ShiftHandoverService.SpecOf(Cx.Mine)
+                : new ShiftHandoverService.ReliefSpec(orgId, propertyId, myPosts.Count > 0 ? myPosts[0] : (int?)null, Cx.Window.StartUtc, Cx.Window.EndUtc, Cx.Window.Name, Cx.Guard.Id, Cx.Open.Id);
+            var exp = await ShiftHandoverService.ExpectedReliefAsync(_db, spec);
+            ReliefSource = exp.Source;
+            NextShiftLabel = $"{exp.NextShift} {exp.NextDate:ddd dd MMM}";
+            var ids = exp.GuardIds.ToList();
+            if (Cx.Mine?.IncomingGuardUserId is int linked && !ids.Contains(linked)) ids.Insert(0, linked);
+            var users = await _db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToListAsync();
+            var since = DateTime.UtcNow.AddHours(-30);
+            var open = await _db.Attendance.AsNoTracking()
+                .Where(a => a.PropertyId == propertyId && a.CheckOutTimestamp == null && a.Timestamp >= since).ToListAsync();
+            foreach (var id in ids)
+            {
+                var u = users.FirstOrDefault(x => x.Id == id);
+                if (u == null) continue;
+                var canon = GuardIdentity.CanonicalId(u);
+                var att = open.FirstOrDefault(a => string.Equals(a.GuardId, canon, StringComparison.OrdinalIgnoreCase));
+                // NAN-20: a check-in outside the geofence is not "on site" (it cannot count as relief).
+                Relief.Add(new ReliefRow(u.Id, u.WorkId != null ? $"{canon} ({u.WorkId})" : canon, att != null && att.IsWithinGeofence, att?.Timestamp, Cx.Mine?.IncomingGuardUserId == u.Id, att != null && !att.IsWithinGeofence));
+            }
+            LeaveMode = ShiftHandoverService.NormalizeLeaveMode(Cx.Open.Property?.LeaveMode
+                ?? await _db.Properties.AsNoTracking().Where(p => p.Id == propertyId).Select(p => p.LeaveMode).FirstOrDefaultAsync());
+            Gate = await ShiftHandoverService.CheckOutGateAsync(_db, _config, Cx.Open);
             if (Cx.Mine != null)
             {
                 Tasks = await _db.HandoverTasks.AsNoTracking().Where(t => t.ShiftHandoverId == Cx.Mine.Id).OrderBy(t => t.SortOrder).ToListAsync();

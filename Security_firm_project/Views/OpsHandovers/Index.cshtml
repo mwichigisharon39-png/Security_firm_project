@@ -27,7 +27,7 @@
                     <td>@h.Property?.Name</td>
                     <td>@ShiftHandoverService.Eat(h.ShiftEndUtc, "dd MMM HH:mm") · @h.ShiftName</td>
                     <td>@h.OutgoingGuardId @(h.OutgoingCheckedOutAt == null ? "(on site)" : "(left)")</td>
-                    <td>@if (h.Status == ShiftHandoverService.NoRelief) { <span class="ops-badge critical">No relief</span> } else { <span class="ops-badge short">@ShiftHandoverService.StatusText(h)</span> }
+                    <td>@Html.Raw(ShiftHandoverService.TypeBadgeHtml(h)) @if (h.Status == ShiftHandoverService.NoRelief) { <span class="ops-badge critical">No relief</span> } else { <span class="ops-badge @ShiftHandoverService.OpsBadge(h.Status)">@ShiftHandoverService.StatusText(h)</span> }
                         @if (h.UrgentAlertedAt != null) { <span class="ops-badge critical">Urgent @ShiftHandoverService.Eat(h.UrgentAlertedAt, "HH:mm")</span> }</td>
                     <td>@ShiftHandoverService.Mins(h.ExtraMinutes)</td>
                     <td><a href="/Ops/Handovers/@h.Id">Open</a></td>
@@ -53,19 +53,19 @@
 <div class="ops-card">
     <h2>Handovers <span class="ops-muted" style="font-size:.8rem;font-weight:500;">(@Model.Rows.Count shown)</span></h2>
     <table class="ops-table">
-        <thead><tr><th>#</th><th>Shift</th><th>Property</th><th>Outgoing</th><th>Incoming</th><th>Status</th><th>Items</th><th>Extra</th><th>Signed off</th><th></th></tr></thead>
+        <thead><tr><th></th><th>Shift</th><th>Property</th><th>Outgoing</th><th>Incoming</th><th>Status</th><th>Items</th><th>Extra</th><th>Signed off</th><th></th></tr></thead>
         <tbody>
         @if (Model.Rows.Count == 0) { <tr><td colspan="10" class="ops-muted">No handovers match this filter.</td></tr> }
         @foreach (var h in Model.Rows)
         {
             var bad = ShiftHandoverService.Answers(h.IncomingChecklistJson ?? h.OutgoingChecklistJson).Count(a => a.Status != ShiftHandoverService.Present);
             <tr>
-                <td><a href="/Ops/Handovers/@h.Id">@h.Id</a></td>
+                <td><a href="/Ops/Handovers/@h.Id">View</a></td>
                 <td>@h.ShiftDate.ToString("dd MMM") @h.ShiftName<div class="ops-muted" style="font-size:.75rem;">ends @ShiftHandoverService.Eat(h.ShiftEndUtc, "HH:mm")</div></td>
                 <td><a href="/Ops/Handovers/@h.Id">@h.Property?.Name</a></td>
                 <td>@h.OutgoingGuardId @if (h.PropertyStatus == "Issues") { <span class="ops-badge short">Issues</span> }</td>
                 <td>@(h.IncomingGuardId ?? "—")</td>
-                <td><span class="ops-badge @ShiftHandoverService.OpsBadge(h.Status)">@ShiftHandoverService.StatusText(h)</span>@if (h.UrgentAlertedAt != null) { <span class="ops-badge critical">Urgent</span> }</td>
+                <td>@Html.Raw(ShiftHandoverService.TypeBadgeHtml(h)) <span class="ops-badge @ShiftHandoverService.OpsBadge(h.Status)">@ShiftHandoverService.StatusText(h)</span>@if (h.UrgentAlertedAt != null) { <span class="ops-badge critical">Urgent</span> }</td>
                 <td>@(bad > 0 ? bad + " problem(s)" : "OK")</td>
                 <td>@ShiftHandoverService.Mins(h.ExtraMinutes)</td>
                 <td>@(h.ReviewedAt != null ? h.ReviewedBy : "—")</td>

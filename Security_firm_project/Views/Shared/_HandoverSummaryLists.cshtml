@@ -3,7 +3,7 @@
 <details open="@(Model.OpenIncidents.Count > 0 ? "open" : null)" class="mb-1">
     <summary class="small fw-semibold">Open incidents (@Model.OpenIncidents.Count)</summary>
     @if (Model.OpenIncidents.Count == 0) { <div class="small text-secondary">None.</div> }
-    <ul class="small mb-1">@foreach (var o in Model.OpenIncidents) { <li>#@o.Id @o.Time · <b>@o.Type</b> (@o.Priority, @o.Status): @o.Text</li> }</ul>
+    <ul class="small mb-1">@foreach (var o in Model.OpenIncidents) { <li>@o.Time · <b>@o.Type</b> (@o.Priority, @o.Status): @o.Text</li> }</ul>
 </details>
 <details class="mb-1">
     <summary class="small fw-semibold">OB entries this shift (@Model.ObEntries.Count)</summary>

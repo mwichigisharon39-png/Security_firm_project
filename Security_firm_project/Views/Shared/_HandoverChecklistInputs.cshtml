@@ -21,6 +21,20 @@
                     @if (!string.IsNullOrEmpty(outA.Note)) { <div class="text-secondary mt-1 ho-text">@outA.Note</div> }
                 </div>
             }
+            @if (Model.Verify)
+            {
+                @* NAN-21 supervisor-held handover: the substitute confirms or flags what the outgoing guard ticked. Posted as verify_{i} / note_{i}. *@
+                <div class="d-flex flex-wrap gap-1 mt-2" role="group" aria-label="@item">
+                    <input type="radio" class="btn-check" name="verify_@i" id="vf_@(i)_c" value="@ShiftHandoverService.Confirmed" autocomplete="off" required checked="@(pre?.Verdict == ShiftHandoverService.Confirmed ? "checked" : null)" />
+                    <label class="btn btn-sm btn-outline-success" for="vf_@(i)_c"><i class="bi bi-check2 me-1"></i>Confirm</label>
+                    <input type="radio" class="btn-check" name="verify_@i" id="vf_@(i)_f" value="@ShiftHandoverService.Flagged" autocomplete="off" required checked="@(pre?.Verdict == ShiftHandoverService.Flagged ? "checked" : null)" />
+                    <label class="btn btn-sm btn-outline-danger" for="vf_@(i)_f"><i class="bi bi-flag me-1"></i>Flag</label>
+                </div>
+                <label class="form-label small mb-0 mt-2" for="note_@i">Note (required when flagged)</label>
+                <textarea id="note_@i" class="form-control form-control-sm ho-text" name="note_@i" maxlength="200" rows="2" placeholder="What is different?">@pre?.Note</textarea>
+            }
+            else
+            {
             <div class="d-flex flex-wrap gap-1 mt-2" role="group" aria-label="@item">
                 @foreach (var st in ShiftHandoverService.ItemStatuses)
                 {
@@ -32,6 +46,7 @@
             </div>
             <label class="form-label small mb-0 mt-2" for="note_@i">Note</label>
             <textarea id="note_@i" class="form-control form-control-sm ho-text" name="note_@i" maxlength="200" rows="2" placeholder="Note (optional)">@pre?.Note</textarea>
+            }
         </div>
     }
 </div>

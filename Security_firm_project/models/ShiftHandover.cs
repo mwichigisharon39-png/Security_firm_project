@@ -93,6 +93,26 @@ namespace Security_firm_project.Models
         [StringLength(500)]
         public string? OverrideReason { get; set; }
 
+        // NAN-21: supervisor-held handover ("Via supervisor"). The outgoing guard's relief has not checked in, so the handover
+        // goes to every supervisor linked to the property; the first to acknowledge holds it and picks a substitute, who
+        // receives it automatically at check-in and confirms or flags each item. GuardToGuard = the normal direct handover.
+        /// <summary>"GuardToGuard" (default) or "ViaSupervisor".</summary>
+        [Required, StringLength(20)]
+        public string HandoverType { get; set; } = "GuardToGuard";
+        /// <summary>When the outgoing guard sent the handover to the supervisors.</summary>
+        public DateTime? SentToSupervisorAt { get; set; }
+        /// <summary>Supervisor (or operations user) who acknowledged it first, and when.</summary>
+        [StringLength(256)]
+        public string? HeldBy { get; set; }
+        public DateTime? HeldAt { get; set; }
+        /// <summary>Substitute guard picked by the supervisor; their check-in at the property attaches the handover.</summary>
+        public int? SubstituteGuardUserId { get; set; }
+        [StringLength(120)]
+        public string? SubstituteGuardId { get; set; }
+        [StringLength(256)]
+        public string? SubstituteAssignedBy { get; set; }
+        public DateTime? SubstituteAssignedAt { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }
     }

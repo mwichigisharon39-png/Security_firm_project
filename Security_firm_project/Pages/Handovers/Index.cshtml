@@ -41,6 +41,12 @@
             <option value="norelief" selected="@(Model.Status == "norelief" ? "selected" : null)">No relief</option>
             <option value="waiting" selected="@(Model.Status == "waiting" ? "selected" : null)">Waiting for relief</option>
         </select></div>
+    <div class="col-auto"><label class="form-label small mb-0" for="Type">Type</label>
+        <select class="form-select form-select-sm" id="Type" name="type">
+            <option value="">All types</option>
+            <option value="GuardToGuard" selected="@(Model.Type == "GuardToGuard" ? "selected" : null)">Guard to guard</option>
+            <option value="ViaSupervisor" selected="@(Model.Type == "ViaSupervisor" ? "selected" : null)">Via supervisor</option>
+        </select></div>
     <div class="col-auto"><button class="btn btn-sm btn-primary" type="submit">Filter</button> <a class="btn btn-sm btn-outline-secondary" href="/Handovers">Today</a></div>
 </form>
 
@@ -57,13 +63,13 @@
             <td>@h.Property?.Name</td>
             <td>@h.OutgoingGuardId@if (h.PropertyStatus == "Issues") { <span class="badge bg-warning text-dark ms-1">Issues</span> }</td>
             <td>@(h.IncomingGuardId ?? "-")</td>
-            <td><span class="badge @ShiftHandoverService.StatusBadge(h.Status)">@ShiftHandoverService.StatusText(h)</span>@if (h.UrgentAlertedAt != null) { <span class="badge bg-danger ms-1">Urgent</span> }</td>
+            <td>@Html.Raw(ShiftHandoverService.TypeBadgeHtml(h)) <span class="badge @ShiftHandoverService.StatusBadge(h.Status)">@ShiftHandoverService.StatusText(h)</span>@if (h.UrgentAlertedAt != null) { <span class="badge bg-danger ms-1">Urgent</span> }</td>
             <td>@(bad > 0 ? bad + " problem(s)" : "OK")</td>
             <td>@ShiftHandoverService.Mins(h.ExtraMinutes)</td>
             <td class="small">@(h.ReviewedAt != null ? h.ReviewedBy : "-")</td>
             <td class="text-nowrap">
                 <a class="btn btn-sm btn-outline-secondary" href="/Handovers/Detail?id=@h.Id">Open</a>
-                @if (Model.CanSignOff && h.ReviewedAt == null && h.Status != ShiftHandoverService.Submitted)
+                @if (Model.CanSignOff && h.ReviewedAt == null && h.Status != ShiftHandoverService.Submitted && !ShiftHandoverService.IsHeldStatus(h.Status))
                 {
                     <form method="post" action="/Handovers/Detail?handler=SignOff&amp;id=@h.Id" class="d-inline">
                         @Html.AntiForgeryToken()

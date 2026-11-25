@@ -1,5 +1,7 @@
 @using Security_firm_project.Services
+@using Microsoft.EntityFrameworkCore
 @model Security_firm_project.Models.ShiftHandover
+@inject Security_firm_project.Data.Security_firm_projectContext HoDb
 @{
     var h = Model;
     var sum = ShiftHandoverService.SummaryOf(h.SummaryJson);
@@ -7,6 +9,15 @@
     var inA = ShiftHandoverService.Answers(h.IncomingChecklistJson);
     var items = outA.Select(a => a.Item).Concat(inA.Select(a => a.Item)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     string Cls(ShiftHandoverService.ChecklistAnswer? a) => a == null ? "" : a.Status == ShiftHandoverService.Present ? "text-success" : "text-danger fw-semibold";
+    var via = ShiftHandoverService.IsVia(h);
+    // NAN-21: lateness is not logged again here; the history links the existing Late Check-In audit row of the incoming check-in.
+    Security_firm_project.Models.AuditLog? late = null;
+    if (h.IncomingAttendanceId is int inAtt)
+    {
+        var tag = $"Attendance #{inAtt};";
+        late = await HoDb.AuditLogs.AsNoTracking().Where(l => l.Action == "Late Check-In" && l.Detail != null && l.Detail.Contains(tag)).OrderBy(l => l.Id).FirstOrDefaultAsync();
+    }
+    var isAdmin = User.IsInRole("Admin") || User.IsInRole("SuperAdmin");
 }
 <style>
     .ho-text { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
@@ -18,15 +29,16 @@
             <table class="table table-sm mb-0">
                 <tr><th>Property</th><td>@(h.Property?.Name ?? "-")</td></tr>
                 <tr><th>Shift</th><td>@h.ShiftName, @h.ShiftDate.ToString("ddd dd MMM yyyy") (@ShiftHandoverService.Eat(h.ShiftStartUtc, "HH:mm")–@ShiftHandoverService.Eat(h.ShiftEndUtc, "HH:mm") EAT)</td></tr>
+                <tr><th>Type</th><td>@Html.Raw(ShiftHandoverService.TypeBadgeHtml(h))</td></tr>
                 <tr><th>Status</th><td><span class="badge @ShiftHandoverService.StatusBadge(h.Status)">@ShiftHandoverService.StatusText(h)</span>
                     @if (h.UrgentAlertedAt != null) { <span class="badge bg-danger ms-1">Escalated @ShiftHandoverService.Eat(h.UrgentAlertedAt, "HH:mm")</span> }</td></tr>
                 <tr><th>Outgoing guard</th><td>@h.OutgoingGuardId</td></tr>
                 <tr><th>Submitted</th><td>@(h.SubmittedAt != null ? ShiftHandoverService.Eat(h.SubmittedAt) + " EAT" : "Not submitted")</td></tr>
                 <tr><th>Property status</th><td>@(h.PropertyStatus == "Issues" ? "Issues" : h.PropertyStatus == "Normal" ? "All normal" : "-")</td></tr>
                 <tr><th>Outgoing note</th><td>@(h.OutgoingNotes ?? "-")</td></tr>
-                <tr><th>Incoming guard</th><td>@(h.IncomingGuardId ?? "None yet")@if (h.IncomingCheckedInAt != null) { <span class="text-secondary small"> · checked in @ShiftHandoverService.Eat(h.IncomingCheckedInAt, "HH:mm") EAT</span> }</td></tr>
+                <tr><th>@(via ? "Substitute" : "Incoming guard")</th><td>@(h.IncomingGuardId ?? (via && h.SubstituteGuardId != null ? h.SubstituteGuardId + " (not checked in yet)" : "None yet"))@if (h.IncomingCheckedInAt != null) { <span class="text-secondary small"> · checked in @ShiftHandoverService.Eat(h.IncomingCheckedInAt, "HH:mm") EAT</span> }@if (late != null) { <span class="badge bg-warning text-dark ms-1" title="@Security_firm_project.Services.RefLabels.NoIds(late.Detail)">Late check-in</span> }</td></tr>
                 <tr><th>Taken over</th><td>@(h.TakenOverAt != null ? ShiftHandoverService.Eat(h.TakenOverAt) + " EAT" : "-")</td></tr>
-                <tr><th>Incoming issues</th><td>@(h.IncomingNotes ?? "-")@if (h.IssueOBId != null) { <span class="small"> · OB #@h.IssueOBId</span> }</td></tr>
+                <tr><th>Incoming issues</th><td>@(h.IncomingNotes ?? "-")@if (h.IssueOBId != null) { <span class="small"> · logged in the OB</span> }</td></tr>
                 <tr><th>No relief</th><td>@(h.NoReliefAt != null ? "Alerted " + ShiftHandoverService.Eat(h.NoReliefAt, "HH:mm") + " EAT" : "-")</td></tr>
                 <tr><th>Time to cover</th><td>@ShiftHandoverService.Mins(h.TimeToCoverMinutes)</td></tr>
                 <tr><th>Extra time (outgoing)</th><td>@ShiftHandoverService.Mins(h.ExtraMinutes)@if (h.OutgoingCheckedOutAt != null) { <span class="text-secondary small"> · checked out @ShiftHandoverService.Eat(h.OutgoingCheckedOutAt, "HH:mm") EAT</span> }</td></tr>
@@ -49,13 +61,53 @@
                         <div class="fw-semibold ho-text">@it</div>
                         <div class="small mt-1 @Cls(o) ho-text">Outgoing: @(o == null ? "-" : o.Status)</div>
                         @if (o != null && !string.IsNullOrEmpty(o.Note)) { <div class="small ho-text">@o.Note</div> }
+                        @if (via && n?.Verdict != null)
+                        {
+                            <div class="small mt-1 ho-text @(n.Verdict == ShiftHandoverService.Flagged ? "text-danger fw-semibold" : "text-success")">Substitute: <i class="bi @(n.Verdict == ShiftHandoverService.Flagged ? "bi-flag-fill" : "bi-check2")"></i> @n.Verdict</div>
+                        }
+                        else
+                        {
                         <div class="small mt-1 @Cls(n) ho-text">Incoming: @(n == null ? "-" : n.Status)</div>
+                        }
                         @if (n != null && !string.IsNullOrEmpty(n.Note)) { <div class="small ho-text">@n.Note</div> }
                     </article>
                 }
                 </div>
             }
         </div></div>
+        @if (via)
+        {
+            var steps = new List<(DateTime? At, string Icon, string Text)>
+            {
+                (h.SubmittedAt, "bi-send", $"{h.OutgoingGuardId} submitted the handover"),
+                (h.SentToSupervisorAt, "bi-person-badge", "Sent to the supervisors (relief not checked in)"),
+                (h.HeldAt, "bi-shield-check", $"Acknowledged and held by {h.HeldBy}"),
+                (h.SubstituteAssignedAt, "bi-person-plus", $"Substitute {h.SubstituteGuardId} assigned by {h.SubstituteAssignedBy}"),
+                (h.OutgoingCheckedOutAt, "bi-box-arrow-right", $"{h.OutgoingGuardId} checked out"),
+                (h.IncomingCheckedInAt, "bi-box-arrow-in-right", $"{h.IncomingGuardId} checked in and received the handover"),
+                (h.TakenOverAt, h.Status == ShiftHandoverService.AcceptedWithIssues ? "bi-flag" : "bi-check2-circle", h.Status == ShiftHandoverService.AcceptedWithIssues ? "Verified with issues (items flagged)" : "Verified: all items confirmed"),
+                (h.OverriddenAt, "bi-unlock", $"Closed by {h.OverriddenBy} without verification"),
+            };
+            <div class="card mb-3" id="history"><div class="card-body">
+                <h3 class="h6">Supervisor-held history</h3>
+                <ol class="list-unstyled small mb-0">
+                @foreach (var s in steps.Where(s => s.At != null).OrderBy(s => s.At))
+                {
+                    <li class="mb-1"><i class="bi @s.Icon me-1"></i><b>@ShiftHandoverService.Eat(s.At, "dd MMM HH:mm")</b> EAT · @s.Text</li>
+                }
+                @if (h.OutgoingCheckedOutAt != null)
+                {
+                    var gapEnd = h.IncomingCheckedInAt;
+                    <li class="mb-1 text-secondary"><i class="bi bi-hourglass-split me-1"></i>Gap with nobody on site: @(gapEnd != null && gapEnd > h.OutgoingCheckedOutAt ? ShiftHandoverService.Mins((int)Math.Round((gapEnd.Value - h.OutgoingCheckedOutAt.Value).TotalMinutes)) : gapEnd == null ? "still open" : "none") (nobody is responsible during the gap)</li>
+                }
+                @if (late != null)
+                {
+                    <li class="mb-1 text-warning"><i class="bi bi-alarm me-1"></i>Lateness is recorded once, on the check-in: @Security_firm_project.Services.RefLabels.NoIds(late.Detail)
+                        @if (isAdmin) { <a href="/Admin/AuditLogs?categoryFilter=Attendance&amp;searchFilter=@Uri.EscapeDataString(h.IncomingGuardId ?? "")">Late Check-In audit</a> }</li>
+                }
+                </ol>
+            </div></div>
+        }
         <div class="card"><div class="card-body">
             <h3 class="h6">Shift summary <span class="text-secondary small fw-normal">(auto, @(sum != null ? "as at " + ShiftHandoverService.Eat(sum.GeneratedAtUtc, "dd MMM HH:mm") + " EAT" : "not available"))</span></h3>
             @if (sum != null)

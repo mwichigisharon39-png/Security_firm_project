@@ -18,6 +18,8 @@ namespace Security_firm_project.Controllers
         public DateTime From { get; set; }
         public DateTime To { get; set; }
         public string? Status { get; set; }
+        /// <summary>NAN-21: GuardToGuard / ViaSupervisor filter (empty = all).</summary>
+        public string? Type { get; set; }
         public int? PropertyId { get; set; }
         public int? RegionId { get; set; }
         public List<OpsHandoverPropertyRow> ByProperty { get; set; } = new();
@@ -29,6 +31,7 @@ namespace Security_firm_project.Controllers
     {
         public ShiftHandover H { get; set; } = null!;
         public string? CoverUrl { get; set; }
+        public ShiftHandoverService.ViaPanelVm? Via { get; set; }
     }
 
     public class OpsHandoverChecklistVm
@@ -75,7 +78,7 @@ namespace Security_firm_project.Controllers
             _db.ShiftHandovers.Include(h => h.Property).ThenInclude(s => s!.Zone).ThenInclude(z => z!.Region)
                 .Where(h => h.OrganizationId == OrgId);
 
-        private async Task<OpsHandoversVm> LoadAsync(DateTime? from, DateTime? to, string? status, int? propertyId, int? regionId, int take = 500)
+        private async Task<OpsHandoversVm> LoadAsync(DateTime? from, DateTime? to, string? status, int? propertyId, int? regionId, int take = 500, string? type = null)
         {
             var today = KenyaTime.Today();
             var f = (from ?? (status == "review" ? today.AddDays(-7) : today)).Date;
@@ -84,13 +87,16 @@ namespace Security_firm_project.Controllers
             var q = Org().Where(h => h.ShiftDate >= f && h.ShiftDate <= t);
             if (propertyId is int sid) q = q.Where(h => h.PropertyId == sid);
             if (regionId is int rid) q = q.Where(h => h.Property != null && h.Property.Zone != null && h.Property.Zone.RegionId == rid);
+            if (type == ShiftHandoverService.TypeViaSupervisor) q = q.Where(h => h.HandoverType == ShiftHandoverService.TypeViaSupervisor);
+            else if (type == ShiftHandoverService.TypeGuardToGuard) q = q.Where(h => h.HandoverType != ShiftHandoverService.TypeViaSupervisor);
             q = status switch
             {
-                "review" => q.Where(h => h.ReviewedAt == null && h.Status != ShiftHandoverService.Submitted),
+                "review" => q.Where(h => h.ReviewedAt == null && h.Status != ShiftHandoverService.Submitted
+                    && h.Status != ShiftHandoverService.AwaitingSupervisor && h.Status != ShiftHandoverService.HeldBySupervisor),
                 "issues" => q.Where(h => h.Status == ShiftHandoverService.AcceptedWithIssues || h.PropertyStatus == "Issues"),
                 "norelief" => q.Where(h => h.NoReliefAt != null),
                 "escalated" => q.Where(h => h.UrgentAlertedAt != null),
-                "waiting" => q.Where(h => h.Status == ShiftHandoverService.Submitted),
+                "waiting" => q.Where(h => h.Status == ShiftHandoverService.Submitted || h.Status == ShiftHandoverService.AwaitingSupervisor || h.Status == ShiftHandoverService.HeldBySupervisor),
                 _ => q
             };
             var rows = await q.OrderByDescending(h => h.ShiftEndUtc).Take(take).ToListAsync();
@@ -99,7 +105,7 @@ namespace Security_firm_project.Controllers
             {
                 Rows = rows, Stats = ShiftHandoverService.StatsOf(rows, set), Settings = set,
                 Lookups = await OpsScopeLookups.LoadAsync(_db, OrgId),
-                From = f, To = t, Status = status, PropertyId = propertyId, RegionId = regionId,
+                From = f, To = t, Status = status, Type = type, PropertyId = propertyId, RegionId = regionId,
                 ByProperty = rows.Where(h => h.Property != null).GroupBy(h => h.PropertyId)
                     .Select(g => new OpsHandoverPropertyRow(g.First().Property!, ShiftHandoverService.StatsOf(g.ToList(), set)))
                     .OrderBy(r => r.Property.Name).ToList()
@@ -107,10 +113,10 @@ namespace Security_firm_project.Controllers
         }
 
         [HttpGet("Handovers")]
-        public async Task<IActionResult> Index(DateTime? from, DateTime? to, string? status, int? propertyId, int? regionId)
+        public async Task<IActionResult> Index(DateTime? from, DateTime? to, string? status, int? propertyId, int? regionId, string? type)
         {
-            var vm = await LoadAsync(from, to, status, propertyId, regionId);
-            ViewBag.Alerts = await Org().Where(h => h.Status == ShiftHandoverService.NoRelief || (h.UrgentAlertedAt != null && h.ShiftEndUtc >= DateTime.UtcNow.AddHours(-24)))
+            var vm = await LoadAsync(from, to, status, propertyId, regionId, type: type);
+            ViewBag.Alerts = await Org().Where(h => h.Status == ShiftHandoverService.NoRelief || h.Status == ShiftHandoverService.AwaitingSupervisor || (h.UrgentAlertedAt != null && h.ShiftEndUtc >= DateTime.UtcNow.AddHours(-24)))
                 .OrderByDescending(h => h.UrgentAlertedAt != null).ThenBy(h => h.ShiftEndUtc).Take(20).ToListAsync();
             return View(vm);
         }
@@ -121,6 +127,9 @@ namespace Security_firm_project.Controllers
             var h = await Org().FirstOrDefaultAsync(x => x.Id == id);
             if (h == null) return NotFound();
             var vm = new OpsHandoverDetailVm { H = h };
+            if (ShiftHandoverService.IsVia(h) && ShiftHandoverService.IsHeldStatus(h.Status))
+                vm.Via = new ShiftHandoverService.ViaPanelVm { H = h, CanAct = await ShiftHandoverService.CanHandleAsync(_db, User, h) == null,
+                    Options = await ShiftHandoverService.SubstituteOptionsAsync(_db, User, h), ReturnUrl = $"/Ops/Handovers/{h.Id}" };
             if (h.Status == ShiftHandoverService.NoRelief)
             {
                 var (d, n) = await ShiftHandoverService.NextShiftAsync(_db, OrgId, h);
@@ -214,6 +223,29 @@ namespace Security_firm_project.Controllers
             var n = await ShiftHandoverService.SaveItemsAsync(_db, OrgId, null, itemsText);
             TempData["Success"] = $"Default handover checklist saved ({(n == 0 ? "built-in list" : n + " items")}).";
             return Redirect("/Ops/Handovers/Settings");
+        }
+
+        /// <summary>NAN-21: per-property leave rule and uncovered-alert time for supervisor-held handovers.</summary>
+        [HttpPost("Handovers/Rules")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveRules(int propertyId, string? leaveMode, int uncoveredAlertMinutes)
+        {
+            var p = await _db.Properties.FirstOrDefaultAsync(s => s.Id == propertyId && s.OrganizationId == OrgId);
+            if (p == null) return NotFound();
+            if (uncoveredAlertMinutes < 5 || uncoveredAlertMinutes > 1440)
+            {
+                TempData["Error"] = "The uncovered alert time must be between 5 and 1440 minutes.";
+                return Redirect("/Ops/Handovers/Settings#rules");
+            }
+            var oldMode = p.LeaveMode; var oldMins = p.UncoveredAlertMinutes;
+            p.LeaveMode = ShiftHandoverService.NormalizeLeaveMode(leaveMode);
+            p.UncoveredAlertMinutes = uncoveredAlertMinutes;
+            _db.AuditLogs.Add(new AuditLog { Actor = EmergencyExitService.Trunc(User.Identity?.Name ?? "unknown", 256), Category = "Handover", Action = "Handover Rules Changed",
+                Detail = EmergencyExitService.Trunc($"{p.Name}: leave mode {oldMode} -> {p.LeaveMode}; uncovered alert {oldMins} -> {p.UncoveredAlertMinutes} min.", 1000),
+                Status = "Success", Timestamp = DateTime.UtcNow, OrganizationId = OrgId, PropertyId = p.Id });
+            await _db.SaveChangesAsync();
+            TempData["Success"] = $"{p.Name}: {(p.LeaveMode == ShiftHandoverService.LeaveAutomatic ? "automatic leave" : "leave after a supervisor acknowledges")}, uncovered alert after {p.UncoveredAlertMinutes} min.";
+            return Redirect("/Ops/Handovers/Settings#rules");
         }
 
         [HttpGet("Properties/{propertyId:int}/Handover")]

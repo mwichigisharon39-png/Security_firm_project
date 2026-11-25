@@ -30,13 +30,15 @@ namespace Security_firm_project.Pages.Handovers
         public async Task<IActionResult> OnGetAsync(int? id)
         {
             await LoadAsync(id);
+            // NAN-20: a handover that is not linked to this guard does not exist for them (same as Detail).
+            if (id != null && H == null) return NotFound();
             return Page();
         }
 
         public async Task<IActionResult> OnPostAsync(int id, string? decision)
         {
             await LoadAsync(id);
-            if (H == null || _me == null) { StatusMessage = "That handover is not waiting for you."; IsSuccess = false; return RedirectToPage("/Guard/Dashboard"); }
+            if (H == null || _me == null) return NotFound();
             foreach (var t in Tasks)
             {
                 if (!Request.Form["ackTask"].Contains(t.Id.ToString()))
@@ -55,7 +57,9 @@ namespace Security_firm_project.Pages.Handovers
                 }
                 a.Acknowledged = true;
             }
-            var answers = ShiftHandoverService.ParseAnswers(Request.Form, Items);
+            var answers = ShiftHandoverService.IsVia(H)
+                ? ShiftHandoverService.ParseVerify(Request.Form, Items, ShiftHandoverService.Answers(H.OutgoingChecklistJson))
+                : ShiftHandoverService.ParseAnswers(Request.Form, Items);
             var (ok, msg) = await ShiftHandoverService.TakeOverAsync(_db, _logger, H, _me, answers, decision == "issues", Description);
             StatusMessage = msg; IsSuccess = ok;
             if (!ok) { Prefill = answers; return Page(); }

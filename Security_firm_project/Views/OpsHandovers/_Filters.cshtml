@@ -26,6 +26,15 @@
                 }
             </select></div>
     }
+    @if (showStatus)
+    {
+        <div><label class="form-label" for="type">Type</label>
+            <select class="form-select" name="type" id="type">
+                <option value="">All types</option>
+                <option value="GuardToGuard" selected="@(Model.Type == "GuardToGuard" ? "selected" : null)">Guard to guard</option>
+                <option value="ViaSupervisor" selected="@(Model.Type == "ViaSupervisor" ? "selected" : null)">Via supervisor</option>
+            </select></div>
+    }
     <button type="submit" class="ops-btn">Filter</button>
     <a class="ops-btn-ghost" href="@action">Today</a>
 </form>

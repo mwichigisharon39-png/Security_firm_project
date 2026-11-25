@@ -1,7 +1,10 @@
 @page
 @model Security_firm_project.Pages.Supervisor.HandoversModel
+@inject Security_firm_project.Data.Security_firm_projectContext SvDb
 @using Security_firm_project.Services
 @{
+    // NAN-26: "All properties" groups this list by property (heading + count), never mixed.
+    var sv = await SupervisorView.ForRequestAsync(SvDb, HttpContext);
     ViewData["Title"] = "Shift Handovers";
     var nowUtc = DateTime.UtcNow;
 }
@@ -15,6 +18,14 @@
 {
     <div class="alert alert-danger py-2 small"><i class="bi bi-exclamation-octagon me-1"></i><b>Relief left:</b> @Model.ReliefLeftCount handover@(Model.ReliefLeftCount == 1 ? "" : "s") where the incoming guard checked out without accepting. The outgoing guard is locked in until you approve the handover (reason required) or sign the relief out with a reason.</div>
 }
+<form method="get" class="d-flex flex-wrap gap-2 align-items-center mb-2">
+    <label class="small text-muted" for="Type">Type</label>
+    <select id="Type" name="Type" class="form-select form-select-sm" style="max-width:200px" onchange="this.form.submit()">
+        <option value="">All</option>
+        <option value="GuardToGuard" selected="@(Model.Type == "GuardToGuard" ? "selected" : null)">Guard to guard</option>
+        <option value="ViaSupervisor" selected="@(Model.Type == "ViaSupervisor" ? "selected" : null)">Via supervisor</option>
+    </select>
+</form>
 <div class="row g-2 mb-3">
     <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">Pending</div><div class="fs-3 fw-bold">@Model.PendingCount</div></div></div></div>
     <div class="col-6 col-md-3"><div class="card h-100"><div class="card-body py-2"><div class="small text-muted">Overdue (over @Model.OverdueMinutes min)</div><div class="fs-3 fw-bold @(Model.OverdueCount > 0 ? "text-danger" : "")">@Model.OverdueCount</div></div></div></div>
@@ -27,8 +38,9 @@
 }
 else
 {
-    @foreach (var h in Model.Rows)
+    @foreach (var (h, head) in SupervisorView.WithHeads(Model.Rows, x => (int?)x.PropertyId, sv))
     {
+        if (head != null) { <partial name="_SvHead" model="(head, 0)" /> }
         var work = Model.Work.TryGetValue(h.Id, out var w) ? w : new HandoverPendingWork();
         var open = Security_firm_project.Pages.Supervisor.HandoversModel.IsOpen(h);
         var refTime = h.SubmittedAt ?? h.IncomingCheckedInAt ?? h.CreatedAt;
@@ -40,6 +52,7 @@ else
                 @if (h.SecurityPost != null) { <span class="small text-muted">@h.Property?.Name</span> }
                 <span>@h.ShiftDate.ToString("dd MMM") @h.ShiftName</span>
                 <span class="small">@h.OutgoingGuardId → @(h.IncomingGuardId ?? "—")</span>
+                @Html.Raw(ShiftHandoverService.TypeBadgeHtml(h))
                 <span class="badge @ShiftHandoverService.StatusBadge(h.Status)">@ShiftHandoverService.StatusText(h)</span>
                 @if (reliefLeft) { <span class="badge bg-danger">Relief left</span> }
                 @if (overdue) { <span class="badge bg-danger">Overdue @ShiftHandoverService.Mins((int)(nowUtc - refTime).TotalMinutes)</span> }
@@ -51,7 +64,8 @@ else
                 @if (open)
                 {
                     <div class="small text-muted mb-2">
-                        @if (h.Status == ShiftHandoverService.Pending) { <span>@h.IncomingGuardId checked in @ShiftHandoverService.Eat(h.IncomingCheckedInAt, "HH:mm") EAT. Waiting for @h.OutgoingGuardId to hand over.</span> }
+                        @if (ShiftHandoverService.IsVia(h)) { <span>@h.OutgoingGuardId sent the handover to the supervisors @ShiftHandoverService.Eat(h.SentToSupervisorAt, "HH:mm") EAT (relief not checked in).</span> }
+                        else if (h.Status == ShiftHandoverService.Pending) { <span>@h.IncomingGuardId checked in @ShiftHandoverService.Eat(h.IncomingCheckedInAt, "HH:mm") EAT. Waiting for @h.OutgoingGuardId to hand over.</span> }
                         else if (h.IncomingGuardId != null) { <span>@h.OutgoingGuardId handed over @ShiftHandoverService.Eat(h.SubmittedAt, "HH:mm") EAT. Waiting for @h.IncomingGuardId to accept.</span> }
                         else { <span>@h.OutgoingGuardId is still on duty. Nobody has checked in to relieve them.</span> }
                     </div>
@@ -60,6 +74,7 @@ else
                 {
                     <div class="small mb-2"><b>Override</b> @ShiftHandoverService.Eat(h.OverriddenAt) EAT by @h.OverriddenBy: @h.OverrideReason</div>
                 }
+                @if (Model.Via.TryGetValue(h.Id, out var vp)) { <partial name="_HandoverViaPanel" model="vp" /> }
                 <partial name="_HandoverPendingWork" model="work" />
                 @if (Model.CanSignOff && open)
                 {
@@ -85,4 +100,28 @@ else
             </div>
         </div>
     }
+}
+@if (Model.RuleProperties.Count > 0)
+{
+    <div class="card mt-4" id="rules"><div class="card-body">
+        <h2 class="h6"><i class="bi bi-sliders me-1"></i>Handover rules per property</h2>
+        <p class="small text-muted">When the relief has not checked in, the guard sends the handover to the supervisors. <b>Automatic</b>: the guard may check out once it is sent. <b>Permission</b>: only after a supervisor acknowledges. You are alerted once if nobody has checked in this many minutes after the guard left.</p>
+        @foreach (var p in Model.RuleProperties)
+        {
+            <form method="post" asp-page-handler="Rules" asp-route-Type="@Model.Type" class="row g-2 align-items-center mb-2 rules-form" data-property="@p.Id">
+                <input type="hidden" name="propertyId" value="@p.Id" />
+                <div class="col-md-4 small fw-semibold">@p.Name</div>
+                <div class="col-md-3">
+                    <select name="leaveMode" class="form-select form-select-sm" aria-label="Leave mode for @p.Name">
+                        <option value="Permission" selected="@(p.LeaveMode != "Automatic" ? "selected" : null)">Permission (after acknowledgement)</option>
+                        <option value="Automatic" selected="@(p.LeaveMode == "Automatic" ? "selected" : null)">Automatic (leave once sent)</option>
+                    </select>
+                </div>
+                <div class="col-md-3"><div class="input-group input-group-sm">
+                    <input type="number" name="uncoveredAlertMinutes" min="5" max="1440" value="@p.UncoveredAlertMinutes" class="form-control" aria-label="Uncovered alert minutes for @p.Name" />
+                    <span class="input-group-text">min</span></div></div>
+                <div class="col-md-2"><button type="submit" class="btn btn-sm btn-outline-primary w-100">Save</button></div>
+            </form>
+        }
+    </div></div>
 }

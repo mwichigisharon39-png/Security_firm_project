@@ -3,10 +3,10 @@
 @{
     Layout = "_OpsLayout";
     var h = Model.H;
-    ViewData["Title"] = $"Handover #{h.Id}";
+    ViewData["Title"] = $"Handover · {h.Property?.Name}";
 }
 <p class="mb-1"><a href="/Ops/Handovers" class="ops-muted">&larr; Shift handovers</a></p>
-<h1>Handover #@h.Id · @h.Property?.Name</h1>
+<h1>Handover · @h.Property?.Name · @h.ShiftName shift @h.ShiftDate.ToString("dd MMM") @Html.Raw(ShiftHandoverService.TypeBadgeHtml(h))</h1>
 <p class="ops-sub">@(h.Property?.Name) @(h.Property?.Zone != null ? " · " + h.Property.Zone.Region?.Name + " / " + h.Property.Zone.Name : "") · read-only record of the guards' handover. Times are Kenya time (EAT).</p>
 @if (h.Status == ShiftHandoverService.NoRelief)
 {
@@ -19,6 +19,7 @@
         </div>
     </div>
 }
+@if (Model.Via != null) { <div class="ops-card mb-3"><partial name="_HandoverViaPanel" model="Model.Via" /></div> }
 <div class="ops-card">
     <partial name="_HandoverDetailBody" model="h" />
 </div>

@@ -75,11 +75,20 @@ namespace Security_firm_project.Services
 
                 // Someone else checked in at the property around/after the shift end: relief is there, the guard just
                 // has not handed over yet -> reminder only.
-                var reliefThere = await db.Attendance.IgnoreQueryFilters().AnyAsync(a => a.PropertyId == att.PropertyId && a.Id != att.Id
-                    && a.Timestamp >= w.EndUtc.AddMinutes(-set.EarlyReliefMinutes) && a.GuardId != att.GuardId, ct);
+                // NAN-20: only the expected relief (next-shift roster / post, on duty, inside the geofence) counts.
+                var outPosts = await ShiftHandoverService.PostIdsForGuardAsync(db, att.Property.Id, guard!.Id, att.Shift, att.Timestamp);
+                var spec = new ShiftHandoverService.ReliefSpec(orgId, att.Property.Id, outPosts.Count > 0 ? outPosts[0] : (int?)null, w.StartUtc, w.EndUtc, w.Name, guard.Id, att.Id);
+                var exp = await ShiftHandoverService.ExpectedReliefAsync(db, spec);
+                var reliefThere = false;
+                foreach (var ra in await db.Attendance.IgnoreQueryFilters()
+                             .Where(a => a.PropertyId == att.PropertyId && a.Id != att.Id && a.CheckOutTimestamp == null && a.GuardId != att.GuardId).ToListAsync(ct))
+                {
+                    var rg = await GuardIdentity.FindGuardAsync(db, ra.GuardId);
+                    if (rg != null && await ShiftHandoverService.IsExpectedReliefAsync(db, set, spec, rg, ra, exp)) { reliefThere = true; break; }
+                }
                 if (reliefThere)
                 {
-                    var gid = guard!.Id;
+                    var gid = guard.Id;
                     if (!await db.UserNotifications.IgnoreQueryFilters().AnyAsync(n => n.UserId == gid && n.Link == $"/Handovers/Submit#att-{att.Id}", ct))
                     {
                         db.UserNotifications.Add(new UserNotification { OrganizationId = orgId, UserId = gid, Type = ShiftHandoverService.NotifType,
@@ -123,6 +132,36 @@ namespace Security_firm_project.Services
 
             // 4. Post-level handovers: relief checked in first, waiting for the handover / the acceptance.
             await RemindPendingAsync(db, set, now, lookback, actor, ct);
+
+            // 5. NAN-21: supervisor-held handovers. Link a substitute already on site; once the outgoing guard has left, alert the
+            //    property's supervisors (once) when nobody has checked in within the property's UncoveredAlertMinutes.
+            await CheckSupervisorHeldAsync(db, set, now, lookback, actor, ct);
+        }
+
+        private async Task CheckSupervisorHeldAsync(Security_firm_projectContext db, ShiftHandoverService.Settings set, DateTime now, DateTime lookback, string actor, CancellationToken ct)
+        {
+            var held = await db.ShiftHandovers.IgnoreQueryFilters().Include(h => h.Property)
+                .Where(h => h.HandoverType == ShiftHandoverService.TypeViaSupervisor
+                    && (h.Status == ShiftHandoverService.AwaitingSupervisor || h.Status == ShiftHandoverService.HeldBySupervisor)
+                    && h.IncomingAttendanceId == null && h.TakenOverAt == null && h.OverriddenAt == null && h.ShiftEndUtc >= lookback.AddHours(-24))
+                .ToListAsync(ct);
+            foreach (var h in held)
+            {
+                if (h.Property == null) continue;
+                if (h.SubstituteGuardUserId != null && await TryLinkAsync(db, h, set, ct)) continue;
+                if (h.OutgoingCheckedOutAt is not DateTime left) continue;
+                var limit = h.Property.UncoveredAlertMinutes > 0 ? h.Property.UncoveredAlertMinutes : 30;
+                if (now < left.AddMinutes(limit)) continue;
+                var mins = (int)Math.Round((now - left).TotalMinutes);
+                var who = h.SubstituteGuardId != null ? $"Substitute {h.SubstituteGuardId} has not checked in" : "No substitute has been assigned or checked in";
+                // Once per handover: skip when the uncovered alert already exists (NotifyAsync also writes an audit row each call).
+                var link = $"/Handovers/Detail?id={h.Id}#uncovered";
+                if (await db.UserNotifications.IgnoreQueryFilters().AnyAsync(n => n.Link == link, ct)
+                    || await db.AdminNotifications.IgnoreQueryFilters().AnyAsync(n => n.Link == link, ct)) continue;
+                await ShiftHandoverService.NotifyAsync(db, _logger, h, h.Property,
+                    $"UNCOVERED: {h.Property.Name} has had no guard for {ShiftHandoverService.Mins(mins)} - {h.OutgoingGuardId} left at {ShiftHandoverService.Eat(left, "HH:mm")} EAT. {who} (limit {limit} min).",
+                    "uncovered", actor, urgent: true);
+            }
         }
 
         /// <summary>
@@ -161,9 +200,12 @@ namespace Security_firm_project.Services
 
         private async Task<bool> TryLinkAsync(Security_firm_projectContext db, ShiftHandover h, ShiftHandoverService.Settings set, CancellationToken ct)
         {
+            // NAN-20: open check-ins only (never a guard who already left), and only the expected relief.
+            var spec = ShiftHandoverService.SpecOf(h);
+            var exp = await ShiftHandoverService.ExpectedReliefAsync(db, spec);
             var atts = await db.Attendance.IgnoreQueryFilters()
-                .Where(a => a.PropertyId == h.PropertyId && a.Id != h.OutgoingAttendanceId && a.Timestamp >= h.ShiftEndUtc.AddMinutes(-set.EarlyReliefMinutes)
-                    && a.GuardId != h.OutgoingGuardId)
+                .Where(a => a.PropertyId == h.PropertyId && a.Id != h.OutgoingAttendanceId && a.CheckOutTimestamp == null && a.IsWithinGeofence
+                    && a.Timestamp >= h.ShiftStartUtc && a.GuardId != h.OutgoingGuardId)
                 .OrderBy(a => a.Timestamp).ToListAsync(ct);
             foreach (var a in atts)
             {
@@ -171,6 +213,7 @@ namespace Security_firm_project.Services
                 if (g == null) continue;
                 if (h.OutgoingGuardUserId == g.Id) continue;
                 if (await db.ShiftHandovers.IgnoreQueryFilters().AnyAsync(x => x.IncomingAttendanceId == a.Id, ct)) continue;
+                if (!await ShiftHandoverService.IsExpectedReliefAsync(db, set, spec, g, a, exp)) continue;
                 await ShiftHandoverService.OnGuardCheckedInAsync(db, _config, _logger, g, a);
                 await db.Entry(h).ReloadAsync(ct);
                 if (h.IncomingAttendanceId != null) return true;

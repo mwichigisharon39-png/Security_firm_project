@@ -26,10 +26,37 @@
             <tr><td>Urgent escalation</td><td>@st.UrgentMinutes min after shift end</td></tr>
             <tr><td>Check runs every</td><td>@st.CheckMinutes min</td></tr>
             <tr><td>Handover required before guard check-out</td><td>@(st.RequiredBeforeCheckOut ? "Yes" : "No")</td></tr>
-            <tr><td>Early relief window</td><td>check-ins up to @st.EarlyReliefMinutes min before the shift end count as the relief</td></tr>
+            <tr><td>Early relief window</td><td>only for properties with no roster and no posts: check-ins up to @st.EarlyReliefMinutes min before the shift end count as the relief</td></tr>
         </table>
         <p class="ops-muted mt-2" style="font-size:.8rem;">These are set in the server's appsettings.json ("Handover" section) and apply to the whole system.</p>
     </div>
+</div>
+<div class="ops-card mt-3" id="rules">
+    <h2>Relief not here: leave rule and uncovered alert</h2>
+    <p class="ops-muted" style="font-size:.8rem;">When the relief has not checked in, the guard sends the handover to the property's supervisors. <b>Automatic</b> = the guard may check out once it is sent; <b>Permission</b> = only after a supervisor acknowledges. The supervisors are alerted once if nobody has checked in this many minutes after the guard left. Property supervisors can change these on their Handovers page too.</p>
+    <table class="ops-table">
+        <thead><tr><th>Property</th><th>Leave rule</th><th>Uncovered alert</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var s in Model.Properties)
+        {
+            <tr>
+                <td>@s.Name</td>
+                <td colspan="3">
+                    <form method="post" action="/Ops/Handovers/Rules" class="d-flex flex-wrap gap-2 align-items-center rules-form" data-property="@s.Id">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="propertyId" value="@s.Id" />
+                        <select name="leaveMode" class="form-select form-select-sm" style="max-width:260px" aria-label="Leave rule for @s.Name">
+                            <option value="Permission" selected="@(s.LeaveMode != "Automatic" ? "selected" : null)">Permission (after acknowledgement)</option>
+                            <option value="Automatic" selected="@(s.LeaveMode == "Automatic" ? "selected" : null)">Automatic (leave once sent)</option>
+                        </select>
+                        <input type="number" name="uncoveredAlertMinutes" min="5" max="1440" value="@s.UncoveredAlertMinutes" class="form-control form-control-sm" style="max-width:100px" aria-label="Uncovered alert minutes for @s.Name" /> <span class="ops-muted">min</span>
+                        <button type="submit" class="ops-btn-ghost">Save</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
 </div>
 <div class="ops-card mt-3">
     <h2>Property checklists</h2>

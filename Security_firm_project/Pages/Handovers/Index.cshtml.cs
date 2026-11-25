@@ -23,6 +23,8 @@ namespace Security_firm_project.Pages.Handovers
         [BindProperty(SupportsGet = true)] public DateTime? To { get; set; }
         [BindProperty(SupportsGet = true)] public string? Status { get; set; }
         [BindProperty(SupportsGet = true)] public int? PropertyId { get; set; }
+        /// <summary>NAN-21: GuardToGuard / ViaSupervisor (empty = all).</summary>
+        [BindProperty(SupportsGet = true)] public string? Type { get; set; }
         public List<ShiftHandover> Rows { get; set; } = new();
         public List<Property> Properties { get; set; } = new();
         public ShiftHandoverService.Stats Stats { get; set; } = new();
@@ -41,12 +43,15 @@ namespace Security_firm_project.Pages.Handovers
             Properties = await _db.Properties.Where(s => propertyIds.Contains(s.Id)).OrderBy(s => s.Name).ToListAsync();
             q = q.Where(h => h.ShiftDate >= From.Value.Date && h.ShiftDate <= To.Value.Date);
             if (PropertyId is int sid) q = q.Where(h => h.PropertyId == sid);
+            if (Type == ShiftHandoverService.TypeViaSupervisor) q = q.Where(h => h.HandoverType == ShiftHandoverService.TypeViaSupervisor);
+            else if (Type == ShiftHandoverService.TypeGuardToGuard) q = q.Where(h => h.HandoverType != ShiftHandoverService.TypeViaSupervisor);
             q = Status switch
             {
-                "review" => q.Where(h => h.ReviewedAt == null && h.Status != ShiftHandoverService.Submitted),
+                "review" => q.Where(h => h.ReviewedAt == null && h.Status != ShiftHandoverService.Submitted
+                    && h.Status != ShiftHandoverService.AwaitingSupervisor && h.Status != ShiftHandoverService.HeldBySupervisor),
                 "issues" => q.Where(h => h.Status == ShiftHandoverService.AcceptedWithIssues || h.PropertyStatus == "Issues"),
                 "norelief" => q.Where(h => h.NoReliefAt != null),
-                "waiting" => q.Where(h => h.Status == ShiftHandoverService.Submitted),
+                "waiting" => q.Where(h => h.Status == ShiftHandoverService.Submitted || h.Status == ShiftHandoverService.AwaitingSupervisor || h.Status == ShiftHandoverService.HeldBySupervisor),
                 _ => q
             };
             Rows = await q.OrderByDescending(h => h.ShiftEndUtc).Take(300).ToListAsync();

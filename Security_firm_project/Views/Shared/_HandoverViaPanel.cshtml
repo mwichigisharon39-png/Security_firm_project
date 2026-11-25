@@ -1,0 +1,50 @@
+@using Security_firm_project.Services
+@model ShiftHandoverService.ViaPanelVm
+@* NAN-21: supervisor-held handover actions. All linked supervisors are equal: the first to acknowledge holds it; the others see "handled by". *@
+@{
+    var h = Model.H;
+    var open = h.TakenOverAt == null && h.OverriddenAt == null && ShiftHandoverService.IsHeldStatus(h.Status);
+    var groups = Model.Options.GroupBy(o => o.Group).ToList();
+}
+@if (ShiftHandoverService.IsVia(h) && open)
+{
+    <div class="@(Model.Compact ? "mt-2" : "card mt-3")" id="via-@h.Id"><div class="@(Model.Compact ? "" : "card-body")">
+        @if (!Model.Compact) { <h2 class="h6"><i class="bi bi-person-badge me-1"></i>Supervisor-held handover</h2> }
+        @if (h.HeldAt == null)
+        {
+            <div class="small mb-2 text-warning"><i class="bi bi-hourglass-split me-1"></i>Sent @ShiftHandoverService.Eat(h.SentToSupervisorAt, "HH:mm") EAT by @h.OutgoingGuardId · nobody has acknowledged yet. @(h.OutgoingCheckedOutAt != null ? $"{h.OutgoingGuardId} left at {ShiftHandoverService.Eat(h.OutgoingCheckedOutAt, "HH:mm")} EAT." : $"{h.OutgoingGuardId} is still on site.")</div>
+        }
+        else
+        {
+            <div class="alert alert-secondary py-1 px-2 small mb-2 handled-by"><i class="bi bi-shield-check me-1"></i>Handled by <b>@h.HeldBy</b> at @ShiftHandoverService.Eat(h.HeldAt, "HH:mm") EAT@(h.SubstituteGuardId != null ? $" · substitute {h.SubstituteGuardId} (assigned by {h.SubstituteAssignedBy} {ShiftHandoverService.Eat(h.SubstituteAssignedAt, "HH:mm")} EAT)" : " · no substitute yet")@(h.IncomingGuardId != null ? $" · {h.IncomingGuardId} checked in, verifying" : "")</div>
+        }
+        @if (Model.CanAct && h.IncomingAttendanceId == null)
+        {
+            <form method="post" action="/Handovers/Detail?id=@h.Id&handler=@(h.HeldAt == null ? "Acknowledge" : "AssignSubstitute")" class="d-flex flex-wrap gap-2 align-items-center">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                <select name="substituteUserId" class="form-select form-select-sm" style="max-width:340px" @(h.HeldAt != null ? "required" : "")>
+                    <option value="">@(h.HeldAt == null ? "Pick a substitute (optional now)" : "Pick a substitute")</option>
+                    @foreach (var g in groups)
+                    {
+                        <optgroup label="@g.Key@(g.First().Suggested ? " (suggested)" : "")">
+                            @foreach (var o in g)
+                            {
+                                <option value="@o.UserId" selected="@(h.SubstituteGuardUserId == o.UserId ? "selected" : null)">@o.Label</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+                @if (h.HeldAt == null)
+                {
+                    <button type="submit" class="btn btn-sm btn-primary via-ack"><i class="bi bi-shield-check me-1"></i>Acknowledge and hold</button>
+                }
+                else
+                {
+                    <button type="submit" class="btn btn-sm btn-outline-primary via-assign"><i class="bi bi-person-plus me-1"></i>@(h.SubstituteGuardUserId == null ? "Assign substitute" : "Change substitute")</button>
+                }
+            </form>
+            @if (Model.Options.Count == 0) { <div class="small text-secondary mt-1">No free guards found in your area (everyone is on duty or leaving).</div> }
+        }
+    </div></div>
+}

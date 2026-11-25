@@ -19,6 +19,7 @@ namespace Security_firm_project.Pages.Handovers
         public HandoverPendingWork Work { get; set; } = new();
         public bool CanSignOff => ShiftHandoverService.CanSignOff(User) && !User.IsInRole("Client") && !User.IsInRole("Guard");
         public string? CoverUrl { get; set; }
+        public ShiftHandoverService.ViaPanelVm? Via { get; set; }
         [TempData] public string? StatusMessage { get; set; }
 
         public async Task<IActionResult> OnGetAsync(int id)
@@ -27,6 +28,9 @@ namespace Security_firm_project.Pages.Handovers
             H = await (await ShiftHandoverService.VisibleAsync(_db, User)).FirstOrDefaultAsync(h => h.Id == id);
             if (H == null) return NotFound();
             Work = (await SupervisorPortal.HandoverWorkAsync(_db, new[] { H.Id })).GetValueOrDefault(H.Id) ?? new HandoverPendingWork();
+            if (ShiftHandoverService.IsVia(H) && CanSignOff && ShiftHandoverService.IsHeldStatus(H.Status))
+                Via = new ShiftHandoverService.ViaPanelVm { H = H, CanAct = await ShiftHandoverService.CanHandleAsync(_db, User, H) == null,
+                    Options = await ShiftHandoverService.SubstituteOptionsAsync(_db, User, H), ReturnUrl = $"/Handovers/Detail?id={H.Id}" };
             if (H.Status == ShiftHandoverService.NoRelief && CanSignOff)
             {
                 var (d, n) = await ShiftHandoverService.NextShiftAsync(_db, H.OrganizationId, H);
@@ -40,6 +44,30 @@ namespace Security_firm_project.Pages.Handovers
             var h = await (await ShiftHandoverService.VisibleAsync(_db, User)).FirstOrDefaultAsync(x => x.Id == id);
             if (h == null || !CanSignOff) return NotFound();
             var (_, msg) = await ShiftHandoverService.OverrideAsync(_db, logger, User, h, reason);
+            StatusMessage = msg;
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
+            return RedirectToPage(new { id });
+        }
+
+        /// <summary>NAN-21: first supervisor to acknowledge holds the supervisor-held handover (optionally picking the substitute).</summary>
+        public async Task<IActionResult> OnPostAcknowledgeAsync(int id, int? substituteUserId, string? returnUrl, [FromServices] ILogger<DetailModel> logger)
+        {
+            var h = await (await ShiftHandoverService.VisibleAsync(_db, User)).FirstOrDefaultAsync(x => x.Id == id);
+            if (h == null || !CanSignOff) return NotFound();
+            var (_, msg) = await ShiftHandoverService.AcknowledgeAsync(_db, logger, User, h, substituteUserId);
+            StatusMessage = msg;
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
+            return RedirectToPage(new { id });
+        }
+
+        /// <summary>NAN-21: pick (or change) the substitute once the handover is held.</summary>
+        public async Task<IActionResult> OnPostAssignSubstituteAsync(int id, int? substituteUserId, string? returnUrl, [FromServices] ILogger<DetailModel> logger)
+        {
+            var h = await (await ShiftHandoverService.VisibleAsync(_db, User)).FirstOrDefaultAsync(x => x.Id == id);
+            if (h == null || !CanSignOff) return NotFound();
+            var (_, msg) = substituteUserId is int sid && sid > 0
+                ? await ShiftHandoverService.AssignSubstituteAsync(_db, logger, User, h, sid)
+                : (false, "Pick a substitute.");
             StatusMessage = msg;
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
             return RedirectToPage(new { id });

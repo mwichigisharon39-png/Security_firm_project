@@ -19,7 +19,17 @@ namespace Security_firm_project.ViewComponents
             try
             {
                 var cx = await ShiftHandoverService.GuardContextAsync(_db, _config, User.Identity?.Name);
-                if (cx?.Open == null) return Content("");
+                // NAN-21: a substitute picked by a supervisor sees the assignment before checking in.
+                if (cx?.Guard != null)
+                {
+                    var gid = cx.Guard.Id;
+                    var since = DateTime.UtcNow.AddHours(-36);
+                    ViewData["SubstituteFor"] = await _db.ShiftHandovers.Include(h => h.Property)
+                        .Where(h => h.SubstituteGuardUserId == gid && h.IncomingAttendanceId == null && h.TakenOverAt == null && h.OverriddenAt == null
+                            && h.ShiftEndUtc >= since && (h.Status == ShiftHandoverService.AwaitingSupervisor || h.Status == ShiftHandoverService.HeldBySupervisor))
+                        .OrderByDescending(h => h.SubstituteAssignedAt).FirstOrDefaultAsync();
+                }
+                if (cx?.Open == null && ViewData["SubstituteFor"] == null) return Content("");
                 return View(cx);
             }
             catch { return Content(""); }
@@ -49,10 +59,11 @@ namespace Security_firm_project.ViewComponents
                 var since = DateTime.UtcNow.AddDays(-7);
                 var vm = new Vm
                 {
-                    ToReview = await q.Where(h => h.ReviewedAt == null && h.Status != ShiftHandoverService.Submitted && h.ShiftEndUtc >= since)
+                    ToReview = await q.Where(h => h.ReviewedAt == null && h.Status != ShiftHandoverService.Submitted
+                            && h.Status != ShiftHandoverService.AwaitingSupervisor && h.Status != ShiftHandoverService.HeldBySupervisor && h.ShiftEndUtc >= since)
                         .OrderByDescending(h => h.Status == ShiftHandoverService.AcceptedWithIssues).ThenByDescending(h => h.ShiftEndUtc).Take(10).ToListAsync(),
                     NoRelief = await q.Where(h => h.Status == ShiftHandoverService.NoRelief).OrderBy(h => h.ShiftEndUtc).Take(10).ToListAsync(),
-                    Waiting = await q.Where(h => h.Status == ShiftHandoverService.Submitted && h.ShiftEndUtc >= since).OrderBy(h => h.ShiftEndUtc).Take(10).ToListAsync()
+                    Waiting = await q.Where(h => (h.Status == ShiftHandoverService.Submitted || h.Status == ShiftHandoverService.AwaitingSupervisor || h.Status == ShiftHandoverService.HeldBySupervisor) && h.ShiftEndUtc >= since).OrderBy(h => h.ShiftEndUtc).Take(10).ToListAsync()
                 };
                 foreach (var h in vm.NoRelief)
                 {
@@ -93,7 +104,8 @@ namespace Security_firm_project.ViewComponents
                 return View(new Vm
                 {
                     Today = ShiftHandoverService.StatsOf(rows, ShiftHandoverService.Load(_config)),
-                    PendingReviewAll = await q.CountAsync(h => h.ReviewedAt == null && h.Status != ShiftHandoverService.Submitted && h.ShiftEndUtc >= since),
+                    PendingReviewAll = await q.CountAsync(h => h.ReviewedAt == null && h.Status != ShiftHandoverService.Submitted
+                        && h.Status != ShiftHandoverService.AwaitingSupervisor && h.Status != ShiftHandoverService.HeldBySupervisor && h.ShiftEndUtc >= since),
                     NoReliefOpen = await q.Where(h => h.Status == ShiftHandoverService.NoRelief).OrderBy(h => h.ShiftEndUtc).Take(5).ToListAsync(),
                     BaseUrl = ops ? "/Ops/Handovers" : "/Handovers",
                     Ops = ops

@@ -26,6 +26,7 @@
     {
         var sum = ShiftHandoverService.SummaryOf(h.SummaryJson);
         var waiting = h.Status == ShiftHandoverService.Pending && h.SubmittedAt == null;
+        var via = ShiftHandoverService.IsVia(h);
         <div class="d-flex gap-1 mb-3 small text-center fw-semibold">
             <div class="flex-fill rounded p-2 bg-success-subtle text-success">1 Checked in</div>
             <div class="flex-fill rounded p-2 @(waiting ? "bg-secondary-subtle text-secondary" : "bg-primary text-white")">2 Receive items</div>
@@ -42,7 +43,15 @@
         else
         {
         <div class="card mb-3"><div class="card-body">
-            <div class="fw-semibold">@h.Property?.Name@if (h.SecurityPost != null) { <span> &middot; @h.SecurityPost.Name</span> } · from <b>@h.OutgoingGuardId</b> (@h.ShiftName shift, ended @ShiftHandoverService.Eat(h.ShiftEndUtc, "HH:mm") EAT)</div>
+            <div class="fw-semibold">@h.Property?.Name@if (h.SecurityPost != null) { <span> &middot; @h.SecurityPost.Name</span> } · from <b>@h.OutgoingGuardId</b> (@h.ShiftName shift, ended @ShiftHandoverService.Eat(h.ShiftEndUtc, "HH:mm") EAT) @Html.Raw(ShiftHandoverService.TypeBadgeHtml(h))</div>
+            @if (via)
+            {
+                <div id="verify" class="alert alert-info small mt-2 mb-0"><i class="bi bi-person-badge me-1"></i>
+                    @h.OutgoingGuardId sent this handover to the supervisors@(h.SentToSupervisorAt != null ? " at " + ShiftHandoverService.Eat(h.SentToSupervisorAt, "HH:mm") + " EAT" : "")@(h.OutgoingCheckedOutAt != null ? " and left at " + ShiftHandoverService.Eat(h.OutgoingCheckedOutAt, "HH:mm") + " EAT" : "").
+                    @(h.HeldBy != null ? $"Held by {h.HeldBy}." : "")
+                    Confirm or flag each item against what @h.OutgoingGuardId ticked. A flag needs a note and alerts the supervisors.
+                </div>
+            }
             @if (h.SubmittedAt == null)
             {
                 <div class="alert alert-warning small mt-2 mb-0">The outgoing guard has not submitted a handover (no relief was recorded). Check the property carefully and record what you find.</div>
@@ -67,7 +76,7 @@
                     <label class="d-flex gap-2 small border rounded p-2 mb-2">
                         <input type="checkbox" name="ackIncident" value="@a.Id" class="form-check-input mt-1" required />
                         <span>
-                            <b>OB #@a.DigitalOBId</b>
+                            <b>@(a.DigitalOB != null ? "OB entry, " + Security_firm_project.Services.EmergencyExitService.Eat(a.DigitalOB.Timestamp) : "OB entry")</b>
                             @if (a.DigitalOB != null) { <span> · @a.DigitalOB.IncidentType · @a.DigitalOB.Status — @a.DigitalOB.Description</span> }
                             @if (!string.IsNullOrEmpty(a.Note)) { <span class="d-block text-secondary">Outgoing note: @a.Note</span> }
                         </span>
@@ -88,15 +97,23 @@
                     </div>
                 }
             }
-            <h2 class="h6">Check the keys and equipment yourself</h2>
-            <partial name="_HandoverChecklistInputs" model="new ShiftHandoverService.ChecklistVm { Items = Model.Items, Prefill = Model.Prefill, Outgoing = ShiftHandoverService.Answers(h.OutgoingChecklistJson) }" />
-            <label class="form-label small fw-semibold mt-2" for="Description">Issues (required for "Accept with issues")</label>
+            <h2 class="h6">@(via ? "Verify the keys and equipment" : "Check the keys and equipment yourself")</h2>
+            <partial name="_HandoverChecklistInputs" model="new ShiftHandoverService.ChecklistVm { Items = Model.Items, Prefill = Model.Prefill, Outgoing = ShiftHandoverService.Answers(h.OutgoingChecklistJson), Verify = via }" />
+            <label class="form-label small fw-semibold mt-2" for="Description">@(via ? "Overall note (optional)" : "Issues (required for \"Accept with issues\")")</label>
             <textarea class="form-control mb-3" id="Description" name="Description" rows="2" maxlength="1000" placeholder="e.g. Only 1 gate key handed over; radio battery flat">@Model.Description</textarea>
+            @if (via)
+            {
+                <button type="submit" name="decision" value="accept" class="btn btn-success btn-lg w-100" id="verifySubmit"><i class="bi bi-check2-circle me-1"></i>Submit verification</button>
+                <div class="small text-secondary mt-2">All confirmed = Accepted. Any flag = "Accepted with issues": the supervisors are alerted and an OB entry is added.</div>
+            }
+            else
+            {
             <div class="d-flex flex-wrap gap-2">
                 <button type="submit" name="decision" value="accept" class="btn btn-success btn-lg flex-fill"><i class="bi bi-check2-circle me-1"></i>Accept</button>
                 <button type="submit" name="decision" value="issues" class="btn btn-warning btn-lg flex-fill"><i class="bi bi-exclamation-triangle me-1"></i>Accept with issues</button>
             </div>
             <div class="small text-secondary mt-2">"Accept with issues" alerts your supervisor and the admins straight away and adds an OB entry.</div>
+            }
         </div></form>
         }
     }
