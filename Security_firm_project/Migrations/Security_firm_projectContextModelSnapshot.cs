@@ -1680,6 +1680,13 @@ namespace Security_firm_project.Migrations
                     b.Property<double>("Latitude")
                         .HasColumnType("float");
 
+                    b.Property<string>("LeaveMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Permission");
+
                     b.Property<string>("LogoPath")
                         .HasMaxLength(260)
                         .HasColumnType("nvarchar(260)");
@@ -1718,6 +1725,11 @@ namespace Security_firm_project.Migrations
 
                     b.Property<int?>("SupervisorUserId")
                         .HasColumnType("int");
+
+                    b.Property<int>("UncoveredAlertMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(30);
 
                     b.Property<int?>("ZoneId")
                         .HasColumnType("int");
@@ -2427,6 +2439,20 @@ namespace Security_firm_project.Migrations
                     b.Property<int?>("ExtraMinutes")
                         .HasColumnType("int");
 
+                    b.Property<string>("HandoverType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("GuardToGuard");
+
+                    b.Property<DateTime?>("HeldAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("HeldBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
                     b.Property<int?>("IncomingAttendanceId")
                         .HasColumnType("int");
 
@@ -2513,6 +2539,9 @@ namespace Security_firm_project.Migrations
                     b.Property<int?>("SecurityPostId")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("SentToSupervisorAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("ShiftDate")
                         .HasColumnType("datetime2");
 
@@ -2534,6 +2563,20 @@ namespace Security_firm_project.Migrations
 
                     b.Property<DateTime?>("SubmittedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("SubstituteAssignedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubstituteAssignedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("SubstituteGuardId")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int?>("SubstituteGuardUserId")
+                        .HasColumnType("int");
 
                     b.Property<string>("SummaryJson")
                         .HasColumnType("nvarchar(max)");
@@ -2557,6 +2600,8 @@ namespace Security_firm_project.Migrations
                     b.HasIndex("SecurityPostId");
 
                     b.HasIndex("PropertyId", "ShiftEndUtc");
+
+                    b.HasIndex("SubstituteGuardUserId", "Status");
 
                     b.HasIndex("OrganizationId", "Status", "ShiftEndUtc");
 
@@ -2795,6 +2840,15 @@ namespace Security_firm_project.Migrations
 
                     b.Property<string>("Email")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("FailedLoginCount")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDisabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LockoutEndUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<bool>("MustChangePassword")
                         .HasColumnType("bit");

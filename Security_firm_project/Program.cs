@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
@@ -63,19 +63,30 @@ public partial class Program
                 options.SlidingExpiration = true;
                 // Signed-out visitors go to the matching role login (/guard/login, /supervisor/login, /client/login,
                 // /staff/login, /ops/login) by area, else to the /portal chooser. AJAX/API calls keep getting 401.
-                options.Events.OnRedirectToLogin = ctx =>
+                options.Events.OnRedirectToLogin = async ctx =>
                 {
                     var req = ctx.Request;
                     if (string.Equals(req.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.Ordinal) || req.Path.StartsWithSegments("/api"))
                     {
                         ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                        return Task.CompletedTask;
+                        return;
                     }
                     var target = LoginPortals.LoginPathFor(req.Path.Value);
+                    // Site root ("/") goes to the current /nanosec sign-in instead of the old /portal chooser:
+                    // the company's Operations Admin sign-in when exactly one active company exists, else /nanosec.
+                    if (!req.Path.HasValue || req.Path.Value == "/")
+                    {
+                        var rootDb = ctx.HttpContext.RequestServices.GetRequiredService<Security_firm_projectContext>();
+                        var slugs = await rootDb.Organizations.AsNoTracking()
+                            .Where(o => o.AccountStatus == OrganizationAccountStatus.Active && o.Slug != null && o.Slug != "")
+                            .Select(o => o.Slug)
+                            .Take(2)
+                            .ToListAsync();
+                        target = slugs.Count == 1 ? CompanyUrls.Portal(slugs[0]) : CompanyUrls.SuperAdminLogin;
+                    }
                     var back = req.PathBase + req.Path + req.QueryString;
                     var url = back == "/" || string.IsNullOrEmpty(back) ? target : target + "?returnUrl=" + Uri.EscapeDataString(back);
                     ctx.Response.Redirect(req.PathBase + url);
-                    return Task.CompletedTask;
                 };
             });
 
@@ -84,6 +95,9 @@ public partial class Program
         builder.Services.AddRazorPages();
 
         var app = builder.Build();
+        // NAN-26: property "Viewing" switcher (supervisors / multi-property clients) reads its cookie through the request context.
+        Security_firm_project.Services.SupervisorView.Init(app.Services.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>());
+        Security_firm_project.Services.ClientView.Init(app.Services.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>());
 
         // Warn at startup if Email is turned on but credentials are missing, instead of
         // throwing InvalidOperationException on the first send attempt.
@@ -246,6 +260,26 @@ public partial class Program
                 if (!PropertyPortal.IsAllowedInPortalSession(ctx.Request.Path, portalCompany, portalSlug))
                 {
                     ctx.Response.Redirect(PropertyPortal.DashboardUrl(portalCompany, portalSlug));
+                    return;
+                }
+            }
+            await next();
+        });
+
+        // NAN-24: a disabled account cannot keep using a session opened before it was disabled.
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.User?.Identity?.IsAuthenticated == true
+                && int.TryParse(ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var signedInUserId) && signedInUserId > 0
+                && !(ctx.Request.Path.Value ?? "").Equals("/Account/Logout", StringComparison.OrdinalIgnoreCase))
+            {
+                var db = ctx.RequestServices.GetRequiredService<Security_firm_projectContext>();
+                var disabled = await db.Users.IgnoreQueryFilters().AsNoTracking()
+                    .Where(u => u.Id == signedInUserId).Select(u => u.IsDisabled).FirstOrDefaultAsync();
+                if (disabled)
+                {
+                    await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.SignOutAsync(ctx);
+                    ctx.Response.Redirect(LoginPortals.ChooserPath);
                     return;
                 }
             }

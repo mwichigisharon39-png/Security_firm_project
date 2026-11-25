@@ -56,6 +56,8 @@ namespace Security_firm_project.Services
             if (Under("/Guard")) return Guard.Path;
             // Patrol screens used by guards (incl. the printed checkpoint QR link) go to the guard login.
             if (Under("/Patrol/Run") || Under("/Patrol/Scan")) return Guard.Path;
+            // Guard check-in & verification also goes to the guard login, not the /portal chooser.
+            if (Under("/AttendancePages")) return Guard.Path;
             if (Under("/Supervisor") || Under("/SupervisorVisitPages")) return Supervisor.Path;
             if (Under("/Client")) return Client.Path;
             if (Under("/Ops")) return Ops.Path;

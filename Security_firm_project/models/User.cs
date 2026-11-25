@@ -46,5 +46,14 @@ namespace Security_firm_project.Models
 
         // When true, ordinary (non-urgent) browser pushes are sent. Urgent pushes do not use this switch.
         public bool OrdinaryPush { get; set; }
+
+        // NAN-24 sign-in protection. Wrong attempts since the last success; reset on success or when the lock starts.
+        public int FailedLoginCount { get; set; }
+
+        // Locked until this UTC time after too many wrong attempts (Auth:LockoutThreshold / Auth:LockoutMinutes). NULL = not locked.
+        public DateTime? LockoutEndUtc { get; set; }
+
+        // Switched off by an Operations Admin or the super admin. Cannot sign in on any page; the account and its history stay.
+        public bool IsDisabled { get; set; }
     }
 }

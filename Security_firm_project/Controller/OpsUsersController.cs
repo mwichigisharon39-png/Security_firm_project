@@ -170,7 +170,7 @@ namespace Security_firm_project.Controllers
             if (k == null)
             {
                 await OpsSupport.LogAuditAsync(_db, Actor, "Administration", "Next of Kin Reveal Denied",
-                    $"Reveal requested for next of kin #{id}: not found in this organisation", "Warning");
+                    "Reveal requested for a next of kin record that was not found in this organisation", "Warning");
                 return NotFound(new { ok = false });
             }
             await OpsSupport.LogAuditAsync(_db, Actor, "Administration", "Next of Kin Viewed",
@@ -313,7 +313,7 @@ namespace Security_firm_project.Controllers
             user.PasswordHash = Hasher.HashPassword(user, PasswordPolicy.SharedDefault);
             user.MustChangePassword = true;
             await _db.SaveChangesAsync();
-            var who = user.Username ?? user.Email ?? $"#{user.Id}";
+            var who = user.Username ?? user.Email ?? RefLabels.NoName;
             await OpsSupport.LogAuditAsync(_db, Actor, AuditTrail.Security, "Password Reset To Default",
                 $"{user.Role} {who} reset to the system default password; change required at next login");
             TempData["Success"] = $"{who} was reset to the system default password. They must set a new password at next login.";
@@ -329,11 +329,58 @@ namespace Security_firm_project.Controllers
             if (user == null) return NotFound();
             user.MustChangePassword = true;
             await _db.SaveChangesAsync();
-            var who = user.Username ?? user.Email ?? $"#{user.Id}";
+            var who = user.Username ?? user.Email ?? RefLabels.NoName;
             await OpsSupport.LogAuditAsync(_db, Actor, AuditTrail.Security, "Password Change Required",
                 $"{user.Role} {who} must change password at next login");
             TempData["Success"] = $"{who} must set a new password at next login.";
             return RedirectToAction(nameof(Index), new { tab = "clients" });
+        }
+
+        // ---- NAN-24: switch an account off / on, and clear a sign-in lock ----------------------------------------
+
+        private async Task<User?> LoadOrgUserAsync(int id)
+        {
+            var me = int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var mine) ? mine : 0;
+            return await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.Id != me && u.OrganizationId == OrgId && OrgId > 0 && u.Role != "SuperAdmin");
+        }
+
+        private static string TabFor(string? tab, User u) =>
+            UserTabs.Any(t => t.Key == tab) ? tab! : UserTabs.FirstOrDefault(t => t.Roles.Contains(u.Role, StringComparer.OrdinalIgnoreCase)).Key ?? "admins";
+
+        /// <summary>Disable (cannot sign in on any page; signed out on their next page) or enable an account of this organisation.</summary>
+        [HttpPost("Users/{id:int}/SetDisabled")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetDisabled(int id, bool disable, string? tab = null)
+        {
+            var user = await LoadOrgUserAsync(id);
+            if (user == null) return NotFound();
+            var who = user.Username ?? user.Email ?? RefLabels.NoName;
+            if (user.IsDisabled != disable)
+            {
+                user.IsDisabled = disable;
+                AuditTrail.Add(_db, AuditTrail.Security, disable ? "User Disabled" : "User Enabled", Actor,
+                    $"{user.Role} {who} {(disable ? "disabled: cannot sign in" : "enabled: can sign in again")} | By: Operations Admin",
+                    "Success", OrgId);
+                await _db.SaveChangesAsync();
+            }
+            TempData["Success"] = disable ? $"{who} is disabled and can no longer sign in." : $"{who} is enabled and can sign in again.";
+            return RedirectToAction(nameof(Index), new { tab = TabFor(tab, user) });
+        }
+
+        /// <summary>Clear a lock from too many failed sign-in attempts.</summary>
+        [HttpPost("Users/{id:int}/Unlock")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Unlock(int id, string? tab = null)
+        {
+            var user = await LoadOrgUserAsync(id);
+            if (user == null) return NotFound();
+            var who = user.Username ?? user.Email ?? RefLabels.NoName;
+            user.LockoutEndUtc = null;
+            user.FailedLoginCount = 0;
+            AuditTrail.Add(_db, AuditTrail.Security, "Account Unlocked", Actor, $"{user.Role} {who} sign-in lock cleared | By: Operations Admin", "Success", OrgId);
+            await _db.SaveChangesAsync();
+            TempData["Success"] = $"{who} is unlocked and can try to sign in again.";
+            return RedirectToAction(nameof(Index), new { tab = TabFor(tab, user) });
         }
 
         [HttpGet("Users/Create")]
@@ -772,6 +819,6 @@ namespace Security_firm_project.Controllers
         public List<Property> AssignedProperties { get; set; } = new();
         public string? PasswordState { get; set; }
 
-        public string DisplayName => !string.IsNullOrWhiteSpace(User.Username) ? User.Username! : (User.Email ?? $"User #{User.Id}");
+        public string DisplayName => !string.IsNullOrWhiteSpace(User.Username) ? User.Username! : (User.Email ?? RefLabels.NoName);
     }
 }

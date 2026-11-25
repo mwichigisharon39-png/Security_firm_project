@@ -144,7 +144,7 @@ namespace Security_firm_project.Controllers
 
             if (org == null)
             {
-                TempData["Error"] = $"Organization #{id} was not found (it may have been removed).";
+                TempData["Error"] = "That organization was not found (it may have been removed).";
                 return RedirectToAction(nameof(Index));
             }
 
@@ -202,6 +202,9 @@ namespace Security_firm_project.Controllers
                 }).ToList()
             };
 
+            // NAN-24: account state for the disable / enable / unlock buttons on each listed person (keyed by email).
+            ViewBag.UserStates = dbOrgUsers.Where(u => !string.IsNullOrEmpty(u.Email))
+                .GroupBy(u => u.Email!.ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First());
             return View("OrganizationDetails", viewModel);
         }
 
@@ -281,7 +284,7 @@ namespace Security_firm_project.Controllers
             var org = await _context.Organizations.FirstOrDefaultAsync(o => o.Id == id);
             if (org == null)
             {
-                TempData["Error"] = $"Company #{id} was not found.";
+                TempData["Error"] = "That company was not found.";
                 return RedirectToAction(nameof(Index));
             }
             return View(ToForm(org));
@@ -294,7 +297,7 @@ namespace Security_firm_project.Controllers
             var org = await _context.Organizations.FirstOrDefaultAsync(o => o.Id == id);
             if (org == null)
             {
-                TempData["Error"] = $"Company #{id} was not found.";
+                TempData["Error"] = "That company was not found.";
                 return RedirectToAction(nameof(Index));
             }
 
@@ -395,6 +398,47 @@ namespace Security_firm_project.Controllers
         {
             TempData["Error"] = "A property belongs to the organisation it was created in and cannot be removed from it.";
             return RedirectToAction(nameof(OrganizationDetails), new { id = organizationId });
+        }
+
+        // ---- NAN-24: disable / enable any account, clear a sign-in lock -----------------------------------------
+
+        [HttpPost("SetUserDisabled")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetUserDisabled(int organizationId, int userId, bool disable)
+        {
+            var me = int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var mine) ? mine : 0;
+            var user = await _context.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId && u.Id != me);
+            if (user == null || string.Equals(user.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["Error"] = "That account cannot be changed here.";
+                return RedirectToAction(nameof(OrganizationDetails), new { id = organizationId });
+            }
+            var who = user.Username ?? user.Email ?? RefLabels.NoName;
+            if (user.IsDisabled != disable)
+            {
+                user.IsDisabled = disable;
+                AddAudit(disable ? "User Disabled" : "User Enabled",
+                    $"{user.Role} {who} {(disable ? "disabled: cannot sign in" : "enabled: can sign in again")} | By: super admin",
+                    "Success", AuditTrail.Security, user.OrganizationId);
+                await _context.SaveChangesAsync();
+            }
+            TempData["Success"] = disable ? $"{who} is disabled and can no longer sign in." : $"{who} is enabled and can sign in again.";
+            return RedirectToAction(nameof(OrganizationDetails), new { id = user.OrganizationId ?? organizationId });
+        }
+
+        [HttpPost("UnlockUser")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UnlockUser(int organizationId, int userId)
+        {
+            var user = await _context.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId);
+            if (user == null) return RedirectToAction(nameof(OrganizationDetails), new { id = organizationId });
+            var who = user.Username ?? user.Email ?? RefLabels.NoName;
+            user.LockoutEndUtc = null;
+            user.FailedLoginCount = 0;
+            AddAudit("Account Unlocked", $"{user.Role} {who} sign-in lock cleared | By: super admin", "Success", AuditTrail.Security, user.OrganizationId);
+            await _context.SaveChangesAsync();
+            TempData["Success"] = $"{who} is unlocked and can try to sign in again.";
+            return RedirectToAction(nameof(OrganizationDetails), new { id = user.OrganizationId ?? organizationId });
         }
 
         [HttpPost("ToggleStatus")]
@@ -526,7 +570,7 @@ namespace Security_firm_project.Controllers
             TempData["AdminInviteLink"] = emailed ? null : link;
             TempData["AdminInviteError"] = error;
             AddAudit(emailed ? auditAction + " Emailed" : auditAction + " Generated",
-                $"Set-password link for admin {email} (org #{organizationId}) {(emailed ? "emailed" : "shown to super admin (email not sent)")}{(error is null ? "" : ": " + error)}; previous links invalidated",
+                $"Set-password link for admin {email} {(emailed ? "emailed" : "shown to super admin (email not sent)")}{(error is null ? "" : ": " + error)}; previous links invalidated",
                 error is null ? "Success" : "Warning");
             await _context.SaveChangesAsync();
         }
@@ -537,7 +581,7 @@ namespace Security_firm_project.Controllers
         private static readonly HashSet<string> ReservedSlugs = new(StringComparer.OrdinalIgnoreCase)
         {
             "login", "admin", "ops", "api", "www", "app", "static", "uploads", "account",
-            "superadmin", "portal", "guard", "supervisor", "client", "staff", "org"
+            "superadmin", "portal", "guard", "supervisor", "client", "staff", "org", "choose"
         };
 
         private static CompanyForm ToForm(Organization org) => new()

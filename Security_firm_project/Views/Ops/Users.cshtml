@@ -122,7 +122,7 @@
                             <td>@if (OpsAccess.CanAssignProperty(u.Role)) { <partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Properties, 1)" /> } else { <span class="ops-muted">—</span> }</td>
                             break;
                     }
-                        <td class="text-end"><button type="button" class="ops-btn-ghost ut-more-btn" data-more="@u.Id" aria-expanded="false"><i class="bi bi-chevron-down"></i> More</button>@if (t.Key == "clients") { <div class="dropdown d-inline-block ms-1"><button type="button" class="ops-btn-ghost ut-more-btn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-key"></i> Password</button><ul class="dropdown-menu dropdown-menu-end"><li><form method="post" action="/Ops/Users/@u.Id/ResetToDefaultPassword" onsubmit="return confirm('Reset this user to the system default password? They will have to set a new one at next login.');">@Html.AntiForgeryToken()<button class="dropdown-item" type="submit"><i class="bi bi-arrow-counterclockwise"></i> Reset to default password</button></form></li><li><form method="post" action="/Ops/Users/@u.Id/RequirePasswordChange">@Html.AntiForgeryToken()<button class="dropdown-item" type="submit"><i class="bi bi-flag"></i> Require change at next login</button></form></li></ul></div> }</td>
+                        <td class="text-end">@if (u.IsDisabled) { <span class="ops-badge off me-1" title="Cannot sign in"><i class="bi bi-slash-circle"></i> Disabled</span> }@if (Security_firm_project.Services.UserAuthService.IsLockedOut(u)) { <span class="ops-badge off me-1" title="Too many failed sign-in attempts"><i class="bi bi-lock"></i> Locked</span> }<button type="button" class="ops-btn-ghost ut-more-btn" data-more="@u.Id" aria-expanded="false"><i class="bi bi-chevron-down"></i> More</button>@if (t.Key == "clients") { <div class="dropdown d-inline-block ms-1"><button type="button" class="ops-btn-ghost ut-more-btn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-key"></i> Password</button><ul class="dropdown-menu dropdown-menu-end"><li><form method="post" action="/Ops/Users/@u.Id/ResetToDefaultPassword" onsubmit="return confirm('Reset this user to the system default password? They will have to set a new one at next login.');">@Html.AntiForgeryToken()<button class="dropdown-item" type="submit"><i class="bi bi-arrow-counterclockwise"></i> Reset to default password</button></form></li><li><form method="post" action="/Ops/Users/@u.Id/RequirePasswordChange">@Html.AntiForgeryToken()<button class="dropdown-item" type="submit"><i class="bi bi-flag"></i> Require change at next login</button></form></li></ul></div> }</td>
                     </tr>
                     <tr class="ut-more-row" data-more-row="@u.Id" hidden>
                         <td colspan="@cols">
@@ -187,6 +187,30 @@
                                 @if (HasAccess(r))
                                 {
                                     <a class="ops-btn-ghost" style="font-size:.8rem;padding:4px 12px;" href="/Ops/Users/@u.Id/Access"><i class="bi bi-sliders"></i> Edit access</a>
+                                }
+                                @if (u.Id.ToString() != User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value && u.Role != "SuperAdmin")
+                                {
+                                    <form method="post" action="/Ops/Users/@u.Id/SetDisabled" class="d-inline" onsubmit="return confirm('@(u.IsDisabled ? "Enable this account? They can sign in again." : "Disable this account? They will not be able to sign in on any page until it is enabled again.")');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="disable" value="@(u.IsDisabled ? "false" : "true")" />
+                                        <input type="hidden" name="tab" value="@t.Key" />
+                                        @if (u.IsDisabled)
+                                        {
+                                            <button type="submit" class="ops-btn-ghost" style="font-size:.8rem;padding:4px 12px;"><i class="bi bi-check-circle"></i> Enable account</button>
+                                        }
+                                        else
+                                        {
+                                            <button type="submit" class="ops-btn-ghost" style="font-size:.8rem;padding:4px 12px;color:#f87171;"><i class="bi bi-slash-circle"></i> Disable account</button>
+                                        }
+                                    </form>
+                                    @if (Security_firm_project.Services.UserAuthService.IsLockedOut(u))
+                                    {
+                                        <form method="post" action="/Ops/Users/@u.Id/Unlock" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="tab" value="@t.Key" />
+                                            <button type="submit" class="ops-btn-ghost" style="font-size:.8rem;padding:4px 12px;"><i class="bi bi-unlock"></i> Unlock</button>
+                                        </form>
+                                    }
                                 }
                             </div>
                         </td>

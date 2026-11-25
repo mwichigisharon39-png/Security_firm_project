@@ -152,17 +152,20 @@ namespace Security_firm_project.Controllers
             // filter the Users query and hide accounts of other companies. A failed attempt keeps the old cookie.
             if (User.Identity?.IsAuthenticated == true)
                 HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
-            var user = await authService.ValidateAsync(trimmedEmail, password);
+            // Legacy combined form: still signs in any role (Sharon: leave as is), now with lockout and disabled accounts.
+            var check = await authService.CheckAnyAsync(trimmedEmail, password ?? string.Empty);
+            await LoginRedirect.AuditLocksAsync(this, _context, check, "legacy staff form");
+            var user = check.Users.FirstOrDefault();
             if (user != null)
             {
                 await LogSecurityEventAsync(trimmedEmail, "User Login", $"Credential: {trimmedEmail} | Role: {user.Role} | Login Type: Staff Credentials | IP: {GetClientIp()}", "Success", user.OrganizationId);
                 return await SignInAndRedirectUser(user, rememberMe, returnUrl, password);
             }
 
-            await LogSecurityEventAsync(string.IsNullOrEmpty(trimmedEmail) ? "Unknown" : trimmedEmail, "Failed Login Attempt", $"Attempted Credential: '{trimmedEmail}' | Method: Staff Login | IP: {GetClientIp()} | Reason: Invalid email or password", "Failed");
+            await LogSecurityEventAsync(string.IsNullOrEmpty(trimmedEmail) ? "Unknown" : trimmedEmail, "Failed Login Attempt", $"Attempted Credential: '{trimmedEmail}' | Method: Staff Login | IP: {GetClientIp()} | Reason: {FailReason(check)}", "Failed");
 
             // Store error in TempData and redirect back to GET â€“ prevents error persisting after refresh
-            TempData["Error"] = "Invalid email or password.";
+            TempData["Error"] = check.Outcome == LoginOutcome.Locked ? LoginRedirect.LockedMessage : "Invalid email or password.";
             TempData["ActiveTab"] = "staff";
             return RedirectToAction(nameof(Login), new { returnUrl });
         }
@@ -177,16 +180,18 @@ namespace Security_firm_project.Controllers
             // filter the Users query and hide accounts of other companies. A failed attempt keeps the old cookie.
             if (User.Identity?.IsAuthenticated == true)
                 HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
-            var user = await authService.ValidateGuardAsync(trimmedUser, trimmedPhone);
+            var check = await authService.CheckGuardAsync(null, trimmedUser, trimmedPhone);
+            await LoginRedirect.AuditLocksAsync(this, _context, check, "legacy guard form");
+            var user = check.Users.FirstOrDefault();
             if (user != null)
             {
                 await LogSecurityEventAsync(user.Username ?? trimmedUser, "Guard Login", $"Credential: {trimmedUser} | Role: Guard | Property: {user.AssignedProperty ?? "N/A"} | IP: {GetClientIp()}", "Success", user.OrganizationId, user.AssignedPropertyId);
                 return await SignInAndRedirectUser(user, rememberMe, returnUrl);
             }
 
-            await LogSecurityEventAsync(string.IsNullOrEmpty(trimmedUser) ? "Unknown Guard" : trimmedUser, "Failed Guard Login", $"Attempted Credential: '{trimmedUser}' | Phone: '{trimmedPhone}' | Method: Guard Login | IP: {GetClientIp()} | Reason: Invalid guard username or phone number", "Failed");
+            await LogSecurityEventAsync(string.IsNullOrEmpty(trimmedUser) ? "Unknown Guard" : trimmedUser, "Failed Guard Login", $"Attempted Credential: '{trimmedUser}' | Method: Guard Login | IP: {GetClientIp()} | Reason: {FailReason(check)}", "Failed");
 
-            TempData["Error"] = "Invalid guard username or phone number.";
+            TempData["Error"] = check.Outcome == LoginOutcome.Locked ? LoginRedirect.LockedMessage : "Invalid guard username or phone number.";
             TempData["ActiveTab"] = "guard";
             return RedirectToAction(nameof(Login), new { returnUrl });
         }
@@ -223,6 +228,7 @@ namespace Security_firm_project.Controllers
             ViewBag.ReturnUrl = !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
             ViewBag.Error = TempData["RoleLoginError"] as string;
             ViewBag.CorrectPortal = TempData["RoleLoginCorrect"] as string;
+            LoginRedirect.ApplyTo(this);
             return View(p.Key == "ops" ? "OpsLogin" : "RoleLogin");
         }
 
@@ -258,29 +264,30 @@ namespace Security_firm_project.Controllers
             }
             var cred = username?.Trim() ?? string.Empty;
             var safeReturn = !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
-            var user = await authService.ValidateAsync(cred, password ?? string.Empty);
-            if (user == null)
+            var check = await authService.CheckAnyAsync(cred, password ?? string.Empty);
+            await LoginRedirect.AuditLocksAsync(this, _context, check, p.Title);
+            if (check.Outcome != LoginOutcome.Ok)
             {
-                await LogSecurityEventAsync(string.IsNullOrEmpty(cred) ? "Unknown" : cred, "Failed Login Attempt", $"Attempted Credential: '{cred}' | Method: {p.Title} | IP: {GetClientIp()} | Reason: Invalid credentials", "Failed");
-                TempData["RoleLoginError"] = p.Key == "guard" ? "Invalid username, password or phone number." : "Invalid username or password.";
+                await LogSecurityEventAsync(string.IsNullOrEmpty(cred) ? "Unknown" : cred, "Failed Login Attempt", $"Attempted Credential: '{cred}' | Method: {p.Title} | IP: {GetClientIp()} | Reason: {FailReason(check)}", "Failed");
+                TempData["RoleLoginError"] = check.Outcome == LoginOutcome.Locked ? LoginRedirect.LockedMessage
+                    : p.Key == "guard" ? "Invalid username, password or phone number." : "Invalid username or password.";
                 return Redirect(PortalUrl(p.Path, safeReturn));
             }
 
-            var right = LoginPortals.ForRole(user.Role);
-            if (!string.Equals(right.Key, p.Key, StringComparison.Ordinal))
+            var user = check.Users.FirstOrDefault(u => LoginPortals.ForRole(u.Role).Key == p.Key);
+            if (user == null)
             {
-                // A guard who types their credentials on the supervisor page is signed in and sent to the guard workspace.
-                if (string.Equals(p.Key, LoginPortals.Supervisor.Key, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(user.Role, "Guard", StringComparison.OrdinalIgnoreCase))
+                // A guard who types their credentials on the supervisor page is signed in and sent to the guard workspace (existing rule).
+                var guardOnSupervisor = string.Equals(p.Key, LoginPortals.Supervisor.Key, StringComparison.OrdinalIgnoreCase) && check.Users.Count == 1
+                    ? check.Users.FirstOrDefault(u => string.Equals(u.Role, "Guard", StringComparison.OrdinalIgnoreCase)) : null;
+                if (guardOnSupervisor != null)
                 {
-                    await LogSecurityEventAsync(user.Username ?? cred, "Guard Login", $"Credential: {cred} | Entered on supervisor login | Sent to guard workspace | IP: {GetClientIp()}", "Success", user.OrganizationId, user.AssignedPropertyId);
-                    return await SignInAndRedirectUser(user, rememberMe, null, password);
+                    await LogSecurityEventAsync(guardOnSupervisor.Username ?? cred, "Guard Login", $"Credential: {cred} | Entered on supervisor login | Sent to guard workspace | IP: {GetClientIp()}", "Success", guardOnSupervisor.OrganizationId, guardOnSupervisor.AssignedPropertyId);
+                    return await SignInAndRedirectUser(guardOnSupervisor, rememberMe, null, password);
                 }
 
-                await LogSecurityEventAsync(cred, "Wrong Portal Login", $"Credential: {cred} | Role: {user.Role} | Tried: {p.Title} | Correct portal: {right.Title} | IP: {GetClientIp()}", "Failed", user.OrganizationId);
-                TempData["RoleLoginError"] = $"This account is not a {p.Short} account. Use the {right.Title} login.";
-                TempData["RoleLoginCorrect"] = right.Key;
-                return Redirect(PortalUrl(p.Path, safeReturn));
+                // Valid details, wrong page: nobody is signed in; go to the right page with the identifier filled in.
+                return await LoginRedirect.SendAsync(this, _context, check.Users, cred, p.Title);
             }
 
             await LogSecurityEventAsync(user.Username ?? cred, user.Role == "Guard" ? "Guard Login" : "User Login", $"Credential: {cred} | Role: {user.Role} | Login Type: {p.Title} | IP: {GetClientIp()}", "Success", user.OrganizationId, user.AssignedPropertyId);
@@ -373,6 +380,9 @@ namespace Security_firm_project.Controllers
             };
 
             await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, authProps);
+            // NAN-26: a normal sign-in starts with no "Viewing" choice, so supervisors/clients with several properties get the picker first.
+            SupervisorView.Clear(Response);
+            ClientView.Clear(Response);
             if (mustChange)
             {
                 return RedirectToAction(nameof(ChangePassword));
@@ -780,7 +790,6 @@ namespace Security_firm_project.Controllers
         //   /nanosec/{company}/guard       that company's guards
         //   /nanosec/{company}/{property}  the property sign-in (PropertyPortalController)
 
-        private const string WrongAddressText = "Please sign in here. This is the sign-in page for your account.";
         private const string GenericCompanyError = "Invalid email or password.";
 
         [HttpGet("/nanosec")]
@@ -790,6 +799,8 @@ namespace Security_firm_project.Controllers
                 return Redirect("/SuperAdmin/Index");
             ViewBag.Error = TempData["SuperAdminLoginError"] as string;
             ViewBag.Notice = TempData["SuperAdminLoginNotice"] as string;
+            LoginRedirect.ApplyTo(this);
+            if (ViewBag.Notice == null) ViewBag.Notice = ViewBag.LoginNotice as string;
             ViewBag.ReturnUrl = returnUrl;
             return View("SuperAdminLogin");
         }
@@ -805,19 +816,20 @@ namespace Security_firm_project.Controllers
                 HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
             }
 
-            var user = await authService.ValidatePasswordAsync(cred, password ?? string.Empty);
-            if (user == null)
+            var check = await authService.CheckAnyAsync(cred, password ?? string.Empty);
+            await LoginRedirect.AuditLocksAsync(this, _context, check, "super admin sign-in");
+            if (check.Outcome != LoginOutcome.Ok)
             {
-                await LogSecurityEventAsync(string.IsNullOrEmpty(cred) ? "Unknown" : cred, "Failed Login Attempt", $"Attempted Credential: '{cred}' | Method: super admin login /nanosec | IP: {GetClientIp()} | Reason: Invalid credentials", "Failed");
-                TempData["SuperAdminLoginError"] = GenericCompanyError;
+                await LogSecurityEventAsync(string.IsNullOrEmpty(cred) ? "Unknown" : cred, "Failed Login Attempt", $"Attempted Credential: '{cred}' | Method: super admin login /nanosec | IP: {GetClientIp()} | Reason: {FailReason(check)}", "Failed");
+                TempData["SuperAdminLoginError"] = check.Outcome == LoginOutcome.Locked ? LoginRedirect.LockedMessage : GenericCompanyError;
                 return Redirect(CompanyUrls.SuperAdminLogin);
             }
 
-            if (!string.Equals(user.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+            var user = check.Users.FirstOrDefault(u => string.Equals(u.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase));
+            if (user == null)
             {
-                // Valid account, wrong door: nobody is signed in; send them to their own sign-in page.
-                await LogSecurityEventAsync(user.Username ?? cred, "Wrong Portal Login", $"Credential: {cred} | Role: {user.Role} | Tried: super admin login | IP: {GetClientIp()}", "Failed", user.OrganizationId);
-                return await RedirectToCorrectSignInAsync(user);
+                // Valid account, wrong door: nobody is signed in; send them to their own sign-in page, prefilled.
+                return await LoginRedirect.SendAsync(this, _context, check.Users, cred, "super admin sign-in");
             }
 
             await LogSecurityEventAsync(user.Username ?? cred, "User Login", $"Credential: {cred} | Role: {user.Role} | Login Type: super admin /nanosec | IP: {GetClientIp()}", "Success");
@@ -860,6 +872,8 @@ namespace Security_firm_project.Controllers
             ViewBag.Error = TempData["CompanyLoginError"] as string;
             ViewBag.Success = TempData["SuccessMessage"] as string;
             ViewBag.Notice = TempData["CompanyLoginNotice"] as string;
+            LoginRedirect.ApplyTo(this);
+            if (ViewBag.Notice == null) ViewBag.Notice = ViewBag.LoginNotice as string;
             return View("CompanyLogin");
         }
 
@@ -889,99 +903,30 @@ namespace Security_firm_project.Controllers
                 HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
             }
 
-            var user = await authService.ValidatePasswordAsync(cred, password ?? string.Empty);
+            var check = await authService.CheckAnyAsync(cred, password ?? string.Empty);
+            await LoginRedirect.AuditLocksAsync(this, _context, check, $"{org.Name} operations sign-in");
 
-            // Unknown credentials, and valid credentials of another company, get the same generic message.
-            if (user == null || (user.OrganizationId != org.Id && !string.Equals(user.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase)))
+            // Wrong, unknown, disabled details: the same generic message. Locked: the lock message.
+            if (check.Outcome != LoginOutcome.Ok)
             {
                 await LogSecurityEventAsync(string.IsNullOrEmpty(cred) ? "Unknown" : cred, "Failed Login Attempt",
-                    $"Attempted Credential: '{cred}' | Method: company staff login | IP: {GetClientIp()} | Reason: Invalid email or password", "Failed", org.Id);
-                TempData["CompanyLoginError"] = GenericCompanyError;
+                    $"Attempted Credential: '{cred}' | Method: company staff login | IP: {GetClientIp()} | Reason: {FailReason(check)}", "Failed", org.Id);
+                TempData["CompanyLoginError"] = check.Outcome == LoginOutcome.Locked ? LoginRedirect.LockedMessage : GenericCompanyError;
                 return Redirect(CompanyUrls.Login(org.Slug));
             }
 
-            if (!string.Equals(user.Role, "OpsAdmin", StringComparison.OrdinalIgnoreCase))
+            var user = check.Users.FirstOrDefault(u => u.OrganizationId == org.Id && string.Equals(u.Role, "OpsAdmin", StringComparison.OrdinalIgnoreCase));
+            if (user == null)
             {
-                // Valid account of this company (or the super admin), but not an Operations Admin: nobody is signed in here.
-                await LogSecurityEventAsync(user.Username ?? cred, "Wrong Portal Login", $"Credential: {cred} | Role: {user.Role} | Tried: company staff login | IP: {GetClientIp()}", "Failed", org.Id);
-                return await RedirectToCorrectSignInAsync(user, org);
+                // Verified, but not this company's Operations Admin (another role, another company, the super admin):
+                // nobody is signed in here; they go to their own sign-in page, prefilled. This page shows nothing about them.
+                return await LoginRedirect.SendAsync(this, _context, check.Users, cred, $"{org.Name} operations sign-in");
             }
 
             await LogSecurityEventAsync(user.Username ?? cred, "User Login", $"Credential: {cred} | Role: {user.Role} | Company: {org.CompanyCode} | IP: {GetClientIp()}", "Success", org.Id);
             return await SignInAndRedirectUser(user, rememberMe, null, password);
         }
 
-        /// <summary>
-        /// Sends a valid account that used the wrong door to its own sign-in page, without signing it in:
-        /// SuperAdmin -> /nanosec; Admin/Office -> /staff/login; guard -> its allocated property page, else the company guard page;
-        /// supervisor, client, property admin -> their one property page when it is determinable, else their role portal.
-        /// </summary>
-        private async Task<IActionResult> RedirectToCorrectSignInAsync(User user, Organization? org = null)
-        {
-            var role = user.Role ?? string.Empty;
-            bool Is(string r) => string.Equals(role, r, StringComparison.OrdinalIgnoreCase);
-
-            if (Is("SuperAdmin"))
-            {
-                TempData["SuperAdminLoginNotice"] = WrongAddressText;
-                return Redirect(CompanyUrls.SuperAdminLogin);
-            }
-
-            org ??= user.OrganizationId is int oid ? await _context.Organizations.AsNoTracking().FirstOrDefaultAsync(o => o.Id == oid) : null;
-
-            if (Is("OpsAdmin"))   // reached from /nanosec: its own company page
-            {
-                if (org != null && !string.IsNullOrEmpty(org.Slug))
-                {
-                    TempData["CompanyLoginNotice"] = WrongAddressText;
-                    return Redirect(CompanyUrls.Login(org.Slug));
-                }
-                TempData["RoleLoginError"] = WrongAddressText;
-                return Redirect(LoginPortals.Ops.Path);
-            }
-
-            string? propertyUrl = null;
-            if (org != null && !string.IsNullOrEmpty(org.Slug) && !Is("Admin") && !Is("Office"))
-            {
-                var open = _context.Properties.IgnoreQueryFilters()
-                    .Where(p => p.OrganizationId == org.Id && p.IsActive && p.IsLoginEnabled && p.Slug != null);
-                List<string> slugs;
-                if (Is("Guard"))
-                    slugs = await open.Where(p => p.Id == user.AssignedPropertyId).Select(p => p.Slug!).Take(2).ToListAsync();
-                else if (Is("Supervisor"))
-                {
-                    // Same cover rules as the property sign-in (ignores tenant filters; nobody is signed in here).
-                    slugs = new List<string>();
-                    foreach (var p in await open.AsNoTracking().ToListAsync())
-                    {
-                        if (await SupervisorScope.CoversPropertyAsync(_context, user, p)) slugs.Add(p.Slug!);
-                        if (slugs.Count > 1) break;
-                    }
-                }
-                else if (Is("Client"))
-                    slugs = await open.Where(p => p.ClientUserId == user.Id).Select(p => p.Slug!).Take(2).ToListAsync();
-                else
-                    slugs = await open.Where(p => _context.PropertyAdmins.IgnoreQueryFilters().Any(a => a.PropertyId == p.Id && a.UserId == user.Id))
-                        .Select(p => p.Slug!).Take(2).ToListAsync();
-                if (slugs.Count == 1) propertyUrl = PropertyPortal.Url(org.Slug, slugs[0]);
-            }
-
-            if (propertyUrl != null)
-            {
-                TempData["PropertyLoginNotice"] = WrongAddressText;
-                return Redirect(propertyUrl);
-            }
-
-            if (Is("Guard") && org != null && !string.IsNullOrEmpty(org.Slug))
-            {
-                TempData["GuardNote"] = "Guards sign in here with their work ID and phone number.";
-                return Redirect(CompanyUrls.GuardLogin(org.Slug));
-            }
-
-            var portal = LoginPortals.ForRole(role);
-            TempData["RoleLoginError"] = WrongAddressText;
-            return Redirect(portal.Path);
-        }
         [HttpGet("/nanosec/guard")]
         public IActionResult GuardFinder()
         {
@@ -993,18 +938,17 @@ namespace Security_firm_project.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> GuardFinder([FromServices] IUserAuthService authService, string? workId = null, string? phone = null)
         {
-            var matches = await authService.FindGuardCompaniesAsync(workId ?? string.Empty, phone ?? string.Empty);
-            if (matches.Count != 1)
+            // Same check (and lockout) as a sign-in. Verified guards go to their own sign-in page, prefilled; several get a list.
+            var wid = workId?.Trim() ?? string.Empty;
+            var check = await authService.CheckGuardAsync(null, wid, phone ?? string.Empty);
+            await LoginRedirect.AuditLocksAsync(this, _context, check, "guard finder");
+            if (check.Outcome != LoginOutcome.Ok)
             {
-                var reason = matches.Count == 0 ? "No match" : "More than one match; company names withheld";
-                await LogSecurityEventAsync(string.IsNullOrWhiteSpace(workId) ? "Unknown Guard" : workId.Trim(), "Failed Guard Lookup", $"Work ID lookup at /nanosec/guard | IP: {GetClientIp()} | Reason: {reason}", "Failed");
-                TempData["GuardFinderError"] = "No sign-in was found for that work ID and phone number.";
+                await LogSecurityEventAsync(wid.Length == 0 ? "Unknown Guard" : wid, "Failed Guard Lookup", $"Work ID lookup at /nanosec/guard | IP: {GetClientIp()} | Reason: {FailReason(check)}", "Failed");
+                TempData["GuardFinderError"] = check.Outcome == LoginOutcome.Locked ? LoginRedirect.LockedMessage : "No sign-in was found for that work ID and phone number.";
                 return Redirect(CompanyUrls.GuardFinder);
             }
-
-            var company = matches[0];
-            TempData["GuardNote"] = $"This is {company.CompanyName}. Sign in with the same work ID and phone.";
-            return Redirect(CompanyUrls.GuardLogin(company.Slug));
+            return await LoginRedirect.SendAsync(this, _context, check.Users, wid, "guard finder", "Guard Lookup", "Success");
         }
 
         [HttpGet("/nanosec/{slug}/guard")]
@@ -1017,7 +961,9 @@ namespace Security_firm_project.Controllers
             ViewBag.Error = TempData["CompanyLoginError"] as string;
             ViewBag.Success = TempData["SuccessMessage"] as string;
             ViewBag.GuardNote = TempData["GuardNote"] as string;
-            return View("CompanyLogin");
+            LoginRedirect.ApplyTo(this);
+            if (ViewBag.GuardNote == null) ViewBag.GuardNote = ViewBag.LoginNotice as string;
+            return View("CompanyGuardLogin");
         }
 
         [HttpPost("/nanosec/{slug}/guard")]
@@ -1046,16 +992,50 @@ namespace Security_firm_project.Controllers
                 HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
             }
 
-            var user = await authService.ValidateCompanyGuardAsync(org.Id, wid, phone ?? string.Empty);
-            if (user == null)
+            // Guards of every company plus password accounts (an admin who typed email + password here), one check, one lockout.
+            var check = await authService.CheckAnyAsync(wid, phone ?? string.Empty);
+            await LoginRedirect.AuditLocksAsync(this, _context, check, $"{org.Name} guard sign-in");
+            if (check.Outcome != LoginOutcome.Ok)
             {
-                await LogSecurityEventAsync(string.IsNullOrEmpty(wid) ? "Unknown Guard" : wid, "Failed Guard Login", $"Work ID: '{wid}' | Method: company guard login | IP: {GetClientIp()} | Reason: Invalid work ID or phone", "Failed", org.Id);
-                TempData["CompanyLoginError"] = "Invalid work ID or phone number.";
+                await LogSecurityEventAsync(string.IsNullOrEmpty(wid) ? "Unknown Guard" : wid, "Failed Guard Login", $"Work ID: '{wid}' | Method: company guard login | IP: {GetClientIp()} | Reason: {FailReason(check)}", "Failed", org.Id);
+                TempData["CompanyLoginError"] = check.Outcome == LoginOutcome.Locked ? LoginRedirect.LockedMessage : "Invalid work ID or phone number.";
                 return Redirect(CompanyUrls.GuardLogin(org.Slug));
             }
 
+            var user = check.Users.FirstOrDefault(u => u.OrganizationId == org.Id && string.Equals(u.Role, "Guard", StringComparison.OrdinalIgnoreCase));
+            if (user == null)
+                return await LoginRedirect.SendAsync(this, _context, check.Users, wid, $"{org.Name} guard sign-in");
+
             await LogSecurityEventAsync(user.Username ?? wid, "Guard Login", $"Work ID: {wid} | Company: {org.CompanyCode} | IP: {GetClientIp()}", "Success", org.Id, user.AssignedPropertyId);
             return await SignInAndRedirectUser(user, rememberMe, null);
+        }
+
+        private static string FailReason(LoginCheck check) =>
+            check.Outcome == LoginOutcome.Locked ? "Locked (too many failed attempts)" : "Invalid credentials";
+
+        /// <summary>
+        /// NAN-24: verified details matched several accounts. Lists each account's own sign-in page; a link opens it prefilled
+        /// (nobody is signed in). The list is only reachable right after a verified attempt; each link expires after 5 minutes.
+        /// </summary>
+        [HttpGet("/nanosec/choose")]
+        public IActionResult LoginChoose(string? t = null)
+        {
+            if (!string.IsNullOrEmpty(t))
+            {
+                var d = LoginRedirect.OpenChoice(HttpContext, t);
+                if (d == null)
+                {
+                    return Redirect(LoginPortals.ChooserPath);   // expired or altered: start again
+                }
+                TempData[LoginRedirect.PrefillKey] = d.Prefill;
+                TempData[LoginRedirect.NoticeKey] = d.Notice;
+                return Redirect(d.Url);
+            }
+
+            var json = TempData[LoginRedirect.ChoicesKey] as string;
+            var choices = string.IsNullOrEmpty(json) ? null : System.Text.Json.JsonSerializer.Deserialize<List<LoginRedirect.Choice>>(json);
+            if (choices == null || choices.Count == 0) return Redirect(LoginPortals.ChooserPath);
+            return View("LoginChoose", choices);
         }
 
         private Task<Organization?> FindCompanyBySlugAsync(string? slug)

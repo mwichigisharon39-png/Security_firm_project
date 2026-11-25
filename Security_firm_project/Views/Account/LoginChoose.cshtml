@@ -1,0 +1,52 @@
+@model List<Security_firm_project.Services.LoginRedirect.Choice>
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Choose where to sign in</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/ops-portal.css" asp-append-version="true" />
+    <style>
+        .lc-item { display:flex; align-items:center; gap:14px; text-decoration:none; color:var(--rl-fg); margin-bottom:10px; }
+        .lc-item:hover { border-color: var(--rl-accent); color:var(--rl-fg); }
+        .lc-logo { height:44px; width:44px; border-radius:10px; object-fit:contain; background:var(--rl-bg); flex:0 0 44px; }
+        .lc-mark { width:44px; height:44px; border-radius:10px; font-size:1.2rem; flex:0 0 44px; }
+    </style>
+</head>
+<body class="ops-portal">
+    <main class="rl-wrap px-3">
+        <div class="text-center head-block" style="padding-top:2rem">
+            <i class="bi bi-people-fill" style="font-size:40px;color:var(--rl-accent)"></i>
+            <h2>Choose where to sign in</h2>
+            <p class="rl-muted subtitle">These details match more than one account. Pick one to open its sign-in page. You'll enter your password or phone number again there. The links expire in 5 minutes.</p>
+        </div>
+
+        @foreach (var c in Model)
+        {
+            <a class="rl-card lc-item" href="/nanosec/choose?t=@Uri.EscapeDataString(c.Token)">
+                @if (!string.IsNullOrEmpty(c.LogoPath))
+                {
+                    <img class="lc-logo" src="@c.LogoPath" alt="" />
+                }
+                else
+                {
+                    <span class="wordmark-mark lc-mark">@(string.IsNullOrEmpty(c.OrgName) ? "N" : c.OrgName[..1].ToUpperInvariant())</span>
+                }
+                <div>
+                    <div class="fw-bold">@(c.OrgName ?? "Nanosec")</div>
+                    <div class="rl-muted small">@c.Label</div>
+                </div>
+                <i class="bi bi-chevron-right ms-auto"></i>
+            </a>
+        }
+
+        <div class="foot"><a href="/portal">Not you? Start again</a></div>
+    </main>
+</body>
+</html>

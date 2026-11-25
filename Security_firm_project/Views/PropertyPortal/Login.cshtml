@@ -30,7 +30,7 @@
             <form method="post" action="@baseUrl/login" autocomplete="off">
                 @Html.AntiForgeryToken()
                 <label class="form-label" for="pp-user">Username, email or guard work ID</label>
-                <input id="pp-user" name="username" class="form-control mb-3" required value="" autocapitalize="none" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" data-no-autofill readonly onfocus="this.removeAttribute('readonly');" />
+                <input id="pp-user" name="username" class="form-control mb-3" required value="@(ViewBag.Prefill as string)" autocapitalize="none" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" @Html.Raw(ViewBag.Prefill is string ? "" : "data-no-autofill") readonly="@(ViewBag.Prefill is string ? null : "readonly")" onfocus="this.removeAttribute('readonly');" />
                 <label class="form-label" for="pp-pass">Password <span class="rl-muted small">(guards: your phone number)</span></label>
                 <input id="pp-pass" name="password" type="password" data-pw-toggle value="" class="form-control mb-3" required autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" data-no-autofill readonly onfocus="this.removeAttribute('readonly');" />
                 <div class="form-check mb-3">

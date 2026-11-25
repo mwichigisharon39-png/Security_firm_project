@@ -6,7 +6,7 @@
     var keys = ViewBag.Keys as IReadOnlyList<string> ?? Array.Empty<string>();
     var baseline = ViewBag.Baseline as Dictionary<string, bool> ?? new();
     var overrides = ViewBag.Overrides as Dictionary<string, bool> ?? new();
-    var who = Model.Username ?? Model.Email ?? ("#" + Model.Id);
+    var who = Model.Username ?? Model.Email ?? "(no name)";
     bool Base(string k) => baseline.TryGetValue(k, out var v) && v;
     bool Effective(string k) => overrides.TryGetValue(k, out var v) ? v : Base(k);
     var fullAccess = Model.Role is "Admin" or "SuperAdmin" or "OpsAdmin";

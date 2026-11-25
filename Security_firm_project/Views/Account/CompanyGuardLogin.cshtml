@@ -1,0 +1,85 @@
+@model object
+@using Security_firm_project.Models
+@{
+    Layout = null;
+    var org = (Organization)ViewBag.Org;
+    var error = ViewBag.Error as string;
+    var success = ViewBag.Success as string;
+    var closed = !org.CanSignIn;
+    var closedWord = org.AccountStatus == OrganizationAccountStatus.Deactivated ? "deactivated" : "suspended";
+    var guardNote = ViewBag.GuardNote as string;
+}
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@org.Name &mdash; Guard sign in</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/ops-portal.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/password-toggle.css" asp-append-version="true" />
+</head>
+<body class="ops-portal">
+    <main class="rl-wrap">
+        <div class="text-center pt-brand">
+            @if (!string.IsNullOrEmpty(org.LogoPath))
+            {
+                <img src="@org.LogoPath" alt="" style="height:56px;width:56px;object-fit:contain;border-radius:12px;background:#182230;" />
+            }
+            else
+            {
+                <span class="wordmark" title="@org.Name">
+                    <span class="wordmark-mark">@(org.Name.Length > 0 ? org.Name[..1].ToUpperInvariant() : "C")</span>
+                </span>
+            }
+        </div>
+        <div class="text-center head-block">
+            <h2>@org.Name</h2>
+            <p class="rl-muted subtitle">Guard sign-in &middot; @org.CompanyCode</p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(success))
+        {
+            <div class="alert alert-success py-2 small" role="status"><i class="bi bi-check-circle me-1"></i>@success</div>
+        }
+        @if (closed)
+        {
+            <div class="alert alert-warning py-2 small" role="alert">
+                <i class="bi bi-pause-circle me-1"></i>@org.Name is @closedWord. Sign-in is closed until the platform activates the company.
+            </div>
+        }
+        else if (!string.IsNullOrEmpty(error))
+        {
+            <div class="alert alert-danger py-2 small" role="alert"><i class="bi bi-exclamation-triangle-fill me-1"></i>@error</div>
+        }
+        else if (!string.IsNullOrEmpty(guardNote))
+        {
+            <div class="alert alert-info py-2 small" role="status"><i class="bi bi-building me-1"></i>@guardNote</div>
+        }
+
+        @if (!closed)
+        {
+            <div class="rl-card">
+                <form id="guard-form" method="post" action="@CompanyUrls.GuardLogin(org.Slug)" autocomplete="off">
+                    @Html.AntiForgeryToken()
+                    <label class="form-label" for="co-work">Work ID</label>
+                    <input id="co-work" name="workId" class="form-control mb-3" value="@(ViewBag.Prefill as string)" required autocapitalize="none" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" @Html.Raw(ViewBag.Prefill is string ? "" : "data-no-autofill") readonly="@(ViewBag.Prefill is string ? null : "readonly")" onfocus="this.removeAttribute('readonly');" />
+                    <label class="form-label" for="co-phone">Phone number</label>
+                    <input id="co-phone" name="phone" class="form-control mb-3" value="" required inputmode="tel" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" data-no-autofill readonly onfocus="this.removeAttribute('readonly');" />
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="rememberMe" value="true" id="coRemember" />
+                        <label class="form-check-label small rl-muted" for="coRemember">Keep me signed in</label>
+                    </div>
+                    <button type="submit" class="btn rl-submit">Sign in <i class="bi bi-arrow-right"></i></button>
+                </form>
+            </div>
+        }
+        <div class="foot">
+            <div><i class="bi bi-lock-fill"></i> @org.Name guards only</div>
+            <div class="copyright">&copy; @DateTime.Now.Year @org.Name</div>
+        </div>
+    </main>
+    <script src="~/js/no-autofill.js" asp-append-version="true"></script>
+</body>
+</html>

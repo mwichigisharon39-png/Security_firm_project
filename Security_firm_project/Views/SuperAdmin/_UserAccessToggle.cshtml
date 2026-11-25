@@ -1,0 +1,31 @@
+@* NAN-24: disable / enable / unlock one account from the super admin company page. Model: (email, organisation id). *@
+@model (string Email, int OrgId)
+@{
+    var states = ViewBag.UserStates as Dictionary<string, Security_firm_project.Models.User>;
+    Security_firm_project.Models.User? u = null;
+    states?.TryGetValue((Model.Email ?? "").ToLowerInvariant(), out u);
+}
+@if (u != null && u.Role != "SuperAdmin")
+{
+    var locked = Security_firm_project.Services.UserAuthService.IsLockedOut(u);
+    <span class="ms-2 d-inline-flex align-items-center gap-1">
+        @if (u.IsDisabled) { <span class="badge bg-danger-subtle text-danger border border-danger">Disabled</span> }
+        @if (locked) { <span class="badge bg-warning-subtle text-warning border border-warning">Locked</span> }
+        <form method="post" action="/SuperAdmin/SetUserDisabled" class="d-inline" onsubmit="return confirm('@(u.IsDisabled ? "Enable this account?" : "Disable this account? They will not be able to sign in on any page.")');">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="organizationId" value="@Model.OrgId" />
+            <input type="hidden" name="userId" value="@u.Id" />
+            <input type="hidden" name="disable" value="@(u.IsDisabled ? "false" : "true")" />
+            <button type="submit" class="btn btn-sm @(u.IsDisabled ? "btn-outline-success" : "btn-outline-danger") py-0">@(u.IsDisabled ? "Enable" : "Disable")</button>
+        </form>
+        @if (locked)
+        {
+            <form method="post" action="/SuperAdmin/UnlockUser" class="d-inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="organizationId" value="@Model.OrgId" />
+                <input type="hidden" name="userId" value="@u.Id" />
+                <button type="submit" class="btn btn-sm btn-outline-warning py-0">Unlock</button>
+            </form>
+        }
+    </span>
+}

@@ -259,6 +259,7 @@ namespace Security_firm_project.Data
             var userNotes = Added<UserNotification>();
             var adminNotes = Added<AdminNotification>();
             var announcements = Added<Announcement>();
+            await Security_firm_project.Services.AuditScope.FillAsync(this, cancellationToken); // NAN-25
             await SyncRenamedPropertyMirrorsAsync(cancellationToken);
             await SyncPropertySupervisorsAsync(cancellationToken);
             if (!_raisingNotifications) await Security_firm_project.Services.PropertyPortal.AssignSlugsToNewPropertiesAsync(this, cancellationToken);
@@ -286,6 +287,7 @@ namespace Security_firm_project.Data
             var userNotes = Added<UserNotification>();
             var adminNotes = Added<AdminNotification>();
             var announcements = Added<Announcement>();
+            Security_firm_project.Services.AuditScope.FillAsync(this).GetAwaiter().GetResult(); // NAN-25
             SyncRenamedPropertyMirrorsAsync(default).GetAwaiter().GetResult();
             SyncPropertySupervisorsAsync(default).GetAwaiter().GetResult();
             if (!_raisingNotifications) Security_firm_project.Services.PropertyPortal.AssignSlugsToNewPropertiesAsync(this).GetAwaiter().GetResult();
@@ -640,6 +642,11 @@ namespace Security_firm_project.Data
             modelBuilder.Entity<ShiftHandover>().HasIndex(h => new { h.OrganizationId, h.Status, h.ShiftEndUtc });
             modelBuilder.Entity<ShiftHandover>().HasIndex(h => new { h.PropertyId, h.ShiftEndUtc });
             modelBuilder.Entity<ShiftHandover>().HasIndex(h => h.OutgoingAttendanceId);
+            // NAN-21: supervisor-held handovers (type + substitute lookup at check-in) and the per-property leave rules.
+            modelBuilder.Entity<ShiftHandover>().Property(h => h.HandoverType).HasDefaultValue("GuardToGuard");
+            modelBuilder.Entity<ShiftHandover>().HasIndex(h => new { h.SubstituteGuardUserId, h.Status });
+            modelBuilder.Entity<Property>().Property(p => p.LeaveMode).HasDefaultValue("Permission");
+            modelBuilder.Entity<Property>().Property(p => p.UncoveredAlertMinutes).HasDefaultValue(30);
             modelBuilder.Entity<ShiftHandover>().HasOne(h => h.Property).WithMany().HasForeignKey(h => h.PropertyId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<PropertyHandoverItem>()
                 .HasQueryFilter(i => TenantOrganizationId == null || i.OrganizationId == TenantOrganizationId);

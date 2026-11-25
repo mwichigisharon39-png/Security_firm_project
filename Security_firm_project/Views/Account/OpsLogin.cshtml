@@ -39,6 +39,10 @@
             <p class="rl-muted subtitle">Sign in. We’ll open the right workspace for your account.</p>
         </div>
 
+        @if (ViewBag.LoginNotice is string loginNotice && string.IsNullOrEmpty(error))
+        {
+            <div class="alert alert-info py-2 small" role="status" id="roleLoginNotice"><i class="bi bi-info-circle me-1"></i>@loginNotice</div>
+        }
         @if (ViewBag.SignedOutNote is string signedOut)
         {
             <div class="alert alert-info py-2 small" role="status" id="roleLoginSignedOut"><i class="bi bi-box-arrow-right me-1"></i>@signedOut</div>
@@ -59,7 +63,7 @@
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="returnUrl" value="@returnUrl" />
                 <label class="form-label" for="rl-ops-user">Username</label>
-                <input id="rl-ops-user" name="OpsUsername" class="form-control mb-3" value="" required autocapitalize="none" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly');" />
+                <input id="rl-ops-user" name="OpsUsername" class="form-control mb-3" value="@(ViewBag.Prefill as string)" required autocapitalize="none" spellcheck="false" autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-form-type="other" readonly="@(ViewBag.Prefill is string ? null : "readonly")" onfocus="this.removeAttribute('readonly');" />
                 <label class="form-label" for="rl-ops-pass">Password</label>
                 <div class="mb-3">
                     <input id="rl-ops-pass" name="OpsPassword" type="password" data-pw-toggle value="" class="form-control" required autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly');" />
