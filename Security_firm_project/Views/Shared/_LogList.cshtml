@@ -79,7 +79,7 @@
                         <td>@Eat(row.Timestamp)</td>
                         <td>@row.Actor</td>
                         <td>@row.Action</td>
-                        <td class="detail">@row.Detail</td>
+                        <td class="detail">@Security_firm_project.Services.RefLabels.NoIds(row.Detail)</td>
                         <td><span class="@StatusClass(row.Status)">@row.Status</span></td>
                     </tr>
                 }

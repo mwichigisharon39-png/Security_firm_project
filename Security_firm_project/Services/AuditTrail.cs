@@ -121,7 +121,7 @@ namespace Security_firm_project.Services
             || l.Action.Contains("Role Changed")
             || l.Action == "Tenant Admin Assigned";
 
-        private static System.Linq.Expressions.Expression<Func<AuditLog, bool>> ActivityRows() => l =>
+        public static System.Linq.Expressions.Expression<Func<AuditLog, bool>> ActivityRows() => l =>
             l.Category != Security
             && !l.Action.Contains("Password")
             && l.Action != "Company Status"

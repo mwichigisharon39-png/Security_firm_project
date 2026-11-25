@@ -18,7 +18,7 @@ namespace Security_firm_project.Pages.Supervisor
             var sup = await SupervisorScope.FindAsync(_db, User.Identity?.Name);
             var ids = sup == null
                 ? new List<int>()
-                : (await SupervisorScope.PropertiesAsync(_db, sup)).Select(p => p.Id).ToList();
+                : SupervisorView.Apply(await SupervisorScope.PropertiesAsync(_db, sup), User.Identity?.Name).Select(p => p.Id).ToList();   // NAN-27: chosen property only
             var orgId = sup?.OrganizationId ?? -1;
             Log = await AuditTrail.LoadAsync(_db, false, orgId, ids, "Activity log", "/Supervisor/ActivityLog", from, to, q, page);
         }

@@ -92,8 +92,9 @@ namespace Security_firm_project.Controllers
                 .CountAsync(a => a.CheckOutTimestamp == null);
             var todayAtt = await _db.Attendance.AsNoTracking()
                 .CountAsync(a => a.Timestamp >= fromUtc && a.Timestamp < toUtc);
+            // NAN-26: count only this organisation's unresolved incidents (was every unresolved OB entry in the database).
             var openIncidents = await _db.DigitalOB.AsNoTracking()
-                .CountAsync(o => o.Status != "Resolved");
+                .CountAsync(o => o.EntryType == "Incident" && o.Status != "Resolved" && o.Property != null && o.Property.OrganizationId == orgId);
             var missedLate = await _db.PatrolRounds.AsNoTracking()
                 .CountAsync(r => PatrolService.ProblemStatuses.Contains(r.Status)
                     && (r.StartedAt ?? r.ScheduledFor ?? r.FinishedAt) >= fromUtc
@@ -161,17 +162,53 @@ namespace Security_firm_project.Controllers
                 vm.PendingEmergencies = await _db.EmergencyExitRequests.AsNoTracking().Include(r => r.Property)
                     .Where(r => r.OrganizationId == orgId && r.Status == "Pending")
                     .OrderByDescending(r => r.RequestedAt).Take(5).ToListAsync();
+                // NAN-25: Recent activity = activity rows only (no security/login rows, same rule as /Ops/ActivityLog)
+                // merged with OB entries, newest first. "... logged" audit rows are skipped because the OB entry itself is shown.
+                var obLogged = new[] { "Incident logged", "Daily occurrence logged", "Complaint logged" };
                 vm.RecentAudit = await _db.AuditLogs.AsNoTracking()
                     .Where(a => a.OrganizationId == orgId)
-                    .OrderByDescending(a => a.Timestamp).Take(6).ToListAsync();
-                if (vm.RecentAudit.Count == 0)
-                    vm.RecentOb = await _db.DigitalOB.AsNoTracking().Include(d => d.Property)
-                        .Where(d => propIds.Contains(d.PropertyId))
-                        .OrderByDescending(d => d.Timestamp).Take(6).ToListAsync();
+                    .Where(AuditTrail.ActivityRows())
+                    .Where(a => !obLogged.Contains(a.Action))
+                    .OrderByDescending(a => a.Timestamp).ThenByDescending(a => a.Id).Take(RecentFeedSize).ToListAsync();
+                vm.RecentOb = await _db.DigitalOB.AsNoTracking().Include(d => d.Property)
+                    .Where(d => propIds.Contains(d.PropertyId))
+                    .OrderByDescending(d => d.Timestamp).Take(RecentFeedSize).ToListAsync();
+                vm.RecentFeed = vm.RecentAudit
+                    .Select(a => new OpsFeedItem
+                    {
+                        AtUtc = a.Timestamp,
+                        Title = a.Action,
+                        Meta = a.Category + " · " + a.Actor,
+                        Detail = FeedText(RefLabels.NoIds(a.Detail)),
+                        Status = a.Status
+                    })
+                    .Concat(vm.RecentOb.Select(d => new OpsFeedItem
+                    {
+                        AtUtc = d.Timestamp,
+                        Title = AuditTrail.ObAction(d.EntryType, "logged") + (string.IsNullOrWhiteSpace(d.IncidentType) ? "" : " · " + d.IncidentType),
+                        Meta = (d.Property?.Name ?? "Property") + (string.IsNullOrWhiteSpace(d.GuardId) ? "" : " · " + d.GuardId),
+                        Detail = FeedText(RefLabels.NoIds(d.Description)),
+                        Status = d.Priority,
+                        IsOb = true
+                    }))
+                    .OrderByDescending(i => i.AtUtc)
+                    .Take(RecentFeedSize)
+                    .ToList();
             }
             vm.PropertyLinks = await _db.Properties.AsNoTracking()
                 .Where(p => p.OrganizationId == orgId).OrderBy(p => p.Name).Take(8).ToListAsync();
+            // NAN-26: dark navy role dashboard header (company logo, stat cards, insights, tables).
+            try { vm.Dash = await RoleDashBuilder.OpsAsync(_db, orgId, Actor, board, vm.PersonnelOnDuty, vm.RosteredToday); }
+            catch { vm.Dash = null; /* fall back to the classic header */ }
             return View(vm);
+        }
+
+        private const int RecentFeedSize = 10;
+
+        private static string FeedText(string? s)
+        {
+            var t = (s ?? "").Trim();
+            return t.Length <= 160 ? t : t[..157] + "...";
         }
 
         // ---- 2. Live properties -------------------------------------------------------------
@@ -481,8 +518,8 @@ namespace Security_firm_project.Controllers
                 return new OpsSupervisorRow
                 {
                     User = s,
-                    Regions = s.SupervisorRegions.Select(sr => sr.Region?.Name ?? ("#" + sr.RegionId)).Where(n => n.Length > 0).Distinct().OrderBy(n => n).ToList(),
-                    Zones = s.SupervisorZones.Select(sz => sz.Zone?.Name ?? ("#" + sz.ZoneId)).Where(n => n.Length > 0).Distinct().OrderBy(n => n).ToList(),
+                    Regions = s.SupervisorRegions.Select(sr => sr.Region?.Name ?? "(unnamed region)").Where(n => n.Length > 0).Distinct().OrderBy(n => n).ToList(),
+                    Zones = s.SupervisorZones.Select(sz => sz.Zone?.Name ?? "(unnamed zone)").Where(n => n.Length > 0).Distinct().OrderBy(n => n).ToList(),
                     Properties = main.Select(m => m.Name).OrderBy(n => n).ToList(),
                     Main = main, Covering = covering, CoveredIds = covered, HasKin = kinIds.Contains(s.Id)
                 };
@@ -734,7 +771,7 @@ namespace Security_firm_project.Controllers
             ViewBag.Supervisors = await _db.Users.AsNoTracking()
                 .Where(u => u.Role == "Supervisor" && u.OrganizationId == OrgId)
                 .OrderBy(u => u.Username ?? u.Email)
-                .Select(u => u.Username ?? u.Email ?? ("#" + u.Id))
+                .Select(u => u.Username ?? u.Email ?? RefLabels.NoName)
                 .ToListAsync();
             return View(entry);
         }
@@ -748,7 +785,7 @@ namespace Security_firm_project.Controllers
             if (entry == null) return NotFound();
             if (string.Equals(entry.Status, "Resolved", StringComparison.OrdinalIgnoreCase))
             {
-                TempData["Error"] = $"Incident #{id} is already resolved. Reopen it before changing assignment.";
+                TempData["Error"] = "This incident is already resolved. Reopen it before changing assignment.";
                 return RedirectToAction(nameof(IncidentDetail), new { id });
             }
             entry.AssignedSupervisor = string.IsNullOrWhiteSpace(assignedSupervisor) ? null : assignedSupervisor.Trim();
@@ -756,9 +793,9 @@ namespace Security_firm_project.Controllers
             entry.LastAdminActionAt = DateTime.UtcNow;
             await CriticalIncidents.AddTimelineAsync(_db, entry, Actor, "Admin", "Update",
                 entry.AssignedSupervisor != null ? $"Assigned to supervisor {entry.AssignedSupervisor}." : "Supervisor assignment cleared.");
-            AuditTrail.Add(_db, "Incident", AuditTrail.ObAction(entry.EntryType, "updated"), Actor, $"OB #{entry.Id} assignment saved", "Success", entry.Property?.OrganizationId, entry.PropertyId);
+            AuditTrail.Add(_db, "Incident", AuditTrail.ObAction(entry.EntryType, "updated"), Actor, $"{RefLabels.Ob(entry)} assignment saved", "Success", entry.Property?.OrganizationId, entry.PropertyId);
             await _db.SaveChangesAsync();
-            TempData["Success"] = entry.Status == "Assigned" ? $"Incident #{id} assigned." : $"Assignment cleared for #{id}.";
+            TempData["Success"] = entry.Status == "Assigned" ? "Incident assigned." : "Assignment cleared.";
             return RedirectToAction(nameof(IncidentDetail), new { id });
         }
 
@@ -771,7 +808,7 @@ namespace Security_firm_project.Controllers
             if (entry == null) return NotFound();
             if (string.Equals(entry.Status, "Resolved", StringComparison.OrdinalIgnoreCase))
             {
-                TempData["Error"] = $"Incident #{id} was already resolved.";
+                TempData["Error"] = "This incident was already resolved.";
                 return RedirectToAction(nameof(IncidentDetail), new { id });
             }
             if (!CriticalIncidents.CanResolve(User, entry))
@@ -782,7 +819,7 @@ namespace Security_firm_project.Controllers
             var notes = string.IsNullOrWhiteSpace(resolutionNotes) ? entry.ResolutionNotes : resolutionNotes.Trim();
             if (string.IsNullOrWhiteSpace(notes))
             {
-                TempData["Error"] = $"Add a resolution note to resolve incident #{id}.";
+                TempData["Error"] = "Add a resolution note to resolve this incident.";
                 return RedirectToAction(nameof(IncidentDetail), new { id });
             }
             var now = DateTime.UtcNow;
@@ -797,11 +834,11 @@ namespace Security_firm_project.Controllers
             entry.ResolutionNotes = notes;
             entry.LastAdminActionAt = now;
             await CriticalIncidents.AddTimelineAsync(_db, entry, Actor, "Admin", "Resolved", notes, photo);
-            AuditTrail.Add(_db, "Incident", AuditTrail.ObAction(entry.EntryType, "resolved"), Actor, $"OB #{entry.Id} resolved: {notes}", "Success", entry.Property?.OrganizationId, entry.PropertyId);
+            AuditTrail.Add(_db, "Incident", AuditTrail.ObAction(entry.EntryType, "resolved"), Actor, $"{RefLabels.Ob(entry)} resolved: {notes}", "Success", entry.Property?.OrganizationId, entry.PropertyId);
             await _db.SaveChangesAsync();
             try { await IncidentVerification.OnResolvedAsync(_db, _email, _logger, entry, Actor); }
             catch (Exception ex) { _logger.LogWarning(ex, "OnResolved hook failed for OB #{Id}", id); }
-            TempData["Success"] = $"Incident #{id} resolved.";
+            TempData["Success"] = "Incident resolved.";
             return RedirectToAction(nameof(IncidentDetail), new { id });
         }
 
@@ -814,7 +851,7 @@ namespace Security_firm_project.Controllers
             if (entry == null) return NotFound();
             if (!string.Equals(entry.Status, "Resolved", StringComparison.OrdinalIgnoreCase))
             {
-                TempData["Error"] = $"Incident #{id} is not resolved.";
+                TempData["Error"] = "This incident is not resolved.";
                 return RedirectToAction(nameof(IncidentDetail), new { id });
             }
             var newStatus = (!string.IsNullOrWhiteSpace(entry.AssignedSupervisor) || !string.IsNullOrWhiteSpace(entry.AssignedAdmin) || !string.IsNullOrWhiteSpace(entry.AssignedGuardId))
@@ -826,9 +863,9 @@ namespace Security_firm_project.Controllers
             entry.ReopenCount += 1;
             entry.LastAdminActionAt = DateTime.UtcNow;
             await CriticalIncidents.AddTimelineAsync(_db, entry, Actor, "Admin", "Reopened", note);
-            AuditTrail.Add(_db, "Incident", AuditTrail.ObAction(entry.EntryType, "updated"), Actor, $"OB #{entry.Id} reopened", "Success", entry.Property?.OrganizationId, entry.PropertyId);
+            AuditTrail.Add(_db, "Incident", AuditTrail.ObAction(entry.EntryType, "updated"), Actor, $"{RefLabels.Ob(entry)} reopened", "Success", entry.Property?.OrganizationId, entry.PropertyId);
             await _db.SaveChangesAsync();
-            TempData["Success"] = $"Incident #{id} reopened.";
+            TempData["Success"] = "Incident reopened.";
             return RedirectToAction(nameof(IncidentDetail), new { id });
         }
 
@@ -1424,6 +1461,8 @@ namespace Security_firm_project.Controllers
 
     public class OpsDashboardVm
     {
+        /// <summary>NAN-26 role dashboard header; null falls back to the classic header.</summary>
+        public RoleDashVm? Dash { get; set; }
         public string ShiftName { get; set; } = "";
         public string ShiftWindow { get; set; } = "";
         public int GuardsOnDuty { get; set; }
@@ -1453,7 +1492,19 @@ namespace Security_firm_project.Controllers
         public List<EmergencyExitRequest> PendingEmergencies { get; set; } = new();
         public List<AuditLog> RecentAudit { get; set; } = new();
         public List<DigitalOB> RecentOb { get; set; } = new();
+        /// <summary>NAN-25: activity rows + OB entries merged, newest first (what the Recent activity panel shows).</summary>
+        public List<OpsFeedItem> RecentFeed { get; set; } = new();
         public List<Property> PropertyLinks { get; set; } = new();
+    }
+
+    public sealed class OpsFeedItem
+    {
+        public DateTime AtUtc { get; set; }
+        public string Title { get; set; } = "";
+        public string Meta { get; set; } = "";
+        public string Detail { get; set; } = "";
+        public string Status { get; set; } = "";
+        public bool IsOb { get; set; }
     }
 
     public sealed class OpsComplianceRow

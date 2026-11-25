@@ -438,13 +438,13 @@ else
                                     data-bs-toggle="modal" data-bs-target="#auditDetailModal"
                                     data-time="@(toNairobi(item.Timestamp).ToString("dd MMM yyyy HH:mm:ss")) (Nairobi, UTC+3)"
                                     data-category="@item.Category" data-action="@item.Action" data-actor="@item.Actor"
-                                    data-status="@(item.Status ?? "Success")" data-detail="@item.Detail"
+                                    data-status="@(item.Status ?? "Success")" data-detail="@Security_firm_project.Services.RefLabels.NoIds(item.Detail)"
                                     data-property="@item.PropertyName" data-guard="@item.Guard" data-notes="@item.Notes" data-extra="@item.ExtraInfo"
                                     data-lat="@(item.Latitude?.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))"
                                     data-lng="@(item.Longitude?.ToString("F6", System.Globalization.CultureInfo.InvariantCulture))"
                                     data-photo="@(string.IsNullOrWhiteSpace(item.PhotoPath) ? "" : (item.PhotoPath.StartsWith("/") || item.PhotoPath.StartsWith("http") ? item.PhotoPath : "/" + item.PhotoPath.Replace('\\', '/').TrimStart('/')))"
                                     data-photo-removed="@(item.PhotoRemoved ? "1" : "")"
-                                    data-url="@item.DetailUrl" data-urllabel="@item.DetailUrlLabel" data-ref="@(item.Id > 0 ? item.Category + " #" + item.Id : "")">
+                                    data-url="@item.DetailUrl" data-urllabel="@item.DetailUrlLabel" data-ref="@(item.Id > 0 ? item.Category + " · " + toNairobi(item.Timestamp).ToString("dd MMM yyyy HH:mm") + " EAT" : "")">
                                     <td class="text-muted" style="white-space: nowrap;">
                                         @toNairobi(item.Timestamp).ToString("dd MMM yyyy HH:mm")
                                     </td>
@@ -460,7 +460,7 @@ else
                                         <i class="bi bi-person-fill text-muted me-1"></i>@item.Actor
                                     </td>
                                     <td class="text-muted text-break" style="max-width: 340px;">
-                                        @item.Detail
+                                        @Security_firm_project.Services.RefLabels.NoIds(item.Detail)
                                     </td>
                                     <td>
                                         <span class="badge @statusBadge" style="font-size: 0.65rem;">
