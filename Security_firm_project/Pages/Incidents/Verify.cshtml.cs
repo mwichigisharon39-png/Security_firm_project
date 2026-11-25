@@ -58,7 +58,7 @@ namespace Security_firm_project.Pages.Incidents
             var e = await FindAsync(id);
             if (e == null) return Back(returnUrl, false, "Incident not found.");
             var err = await IncidentVerification.ConfirmAsync(_db, IncidentVerification.GetViewer(_db, User, HttpContext), e, note);
-            return Back(returnUrl, err == null, err ?? $"OB #{e.Id} verified as resolved.");
+            return Back(returnUrl, err == null, err ?? $"{RefLabels.Ob(e)} verified as resolved.");
         }
 
         public async Task<IActionResult> OnPostReopenAsync(int id, string? note, string? returnUrl)
@@ -67,7 +67,7 @@ namespace Security_firm_project.Pages.Incidents
             var e = await FindAsync(id);
             if (e == null) return Back(returnUrl, false, "Incident not found.");
             var err = await IncidentVerification.ReopenAsync(_db, _email, _logger, IncidentVerification.GetViewer(_db, User, HttpContext), e, note);
-            return Back(returnUrl, err == null, err ?? $"OB #{e.Id} reopened and the assignee notified.");
+            return Back(returnUrl, err == null, err ?? $"{RefLabels.Ob(e)} reopened and the assignee notified.");
         }
 
         /// <summary>Proof photo, only for users who can see the incident.</summary>

@@ -3,7 +3,7 @@
 @using Security_firm_project.Services
 @{
     var e = Model.Entry;
-    ViewData["Title"] = $"OB #{e.Id}";
+    ViewData["Title"] = $"OB entry: {e.IncidentType}";
     var crit = CriticalIncidents.IsCritical(e);
     var here = $"/Incidents/Detail?id={e.Id}";
 }
@@ -18,7 +18,7 @@
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
         <div>
             <h4 class="mb-1">
-                OB #@e.Id
+                @(string.IsNullOrWhiteSpace(e.IncidentType) ? "OB entry" : e.IncidentType)
                 <span class="badge @(crit ? "bg-danger" : e.Priority == "High" ? "bg-danger-subtle text-danger" : e.Priority == "Medium" ? "bg-warning text-dark" : "bg-secondary")">@e.Priority</span>
                 <span class="badge @(e.Status == "Resolved" ? "bg-success" : e.Status == "Assigned" ? "bg-info text-dark" : "bg-warning text-dark")">@e.Status</span>
             </h4>

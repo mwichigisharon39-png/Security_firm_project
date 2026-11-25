@@ -40,7 +40,7 @@ namespace Security_firm_project.Pages.Guard
             foreach (var r in d.Routes)
             {
                 d.Unallocated[r.Id] = map[r.Id].Count == 0;
-                d.Colleagues[r.Id] = map[r.Id].Where(i => i != me.Id).Select(i => names.GetValueOrDefault(i, "#" + i)).ToList();
+                d.Colleagues[r.Id] = map[r.Id].Where(i => i != me.Id).Select(i => names.GetValueOrDefault(i, "Unknown guard")).ToList();
             }
             d.OpenRound = await PatrolScanService.OpenRoundForGuardAsync(db, me);
             return d;

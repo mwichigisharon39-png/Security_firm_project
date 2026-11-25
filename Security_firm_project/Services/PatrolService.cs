@@ -450,8 +450,9 @@ namespace Security_firm_project.Services
                 db.AuditLogs.Add(new AuditLog
                 {
                     Actor = EmergencyExitService.Trunc(actor, 256), Category = "Patrol", Action = "Patrol Alert",
-                    Detail = EmergencyExitService.Trunc($"{msg} Round #{round.Id}; notified {sups.Count} supervisor(s), {guards.Count} guard(s).", 1000),
-                    Status = "Warning", Timestamp = DateTime.UtcNow
+                    Detail = EmergencyExitService.Trunc($"{msg} Notified {sups.Count} supervisor(s), {guards.Count} guard(s).", 1000),
+                    Status = "Warning", Timestamp = DateTime.UtcNow,
+                    OrganizationId = orgId > 0 ? orgId : null, PropertyId = property.Id > 0 ? property.Id : null // NAN-25
                 });
                 await db.SaveChangesAsync();
             }

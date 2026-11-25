@@ -9,7 +9,9 @@ namespace Security_firm_project.Services
     {
         public sealed record Result(User? Client, List<Property> Properties, Property? Assigned, List<Property> OrgProperties);
 
-        public static async Task<Result> ResolveAsync(Security_firm_projectContext db, string? name)
+        /// <param name="applyView">NAN-26: narrow <see cref="Result.Properties"/> to the property chosen in the client's "Viewing" switcher
+        /// (main-login clients with several properties only; validated against their own properties). False = every own property.</param>
+        public static async Task<Result> ResolveAsync(Security_firm_projectContext db, string? name, bool applyView = true)
         {
             var cId = (name ?? "").Trim().ToLower();
             var cEmail = cId.Contains('@') ? cId : cId + "@security.com";
@@ -25,6 +27,7 @@ namespace Security_firm_project.Services
                 : string.IsNullOrWhiteSpace(client.AssignedProperty) ? null
                 : org.FirstOrDefault(s => string.Equals(s.Name, client.AssignedProperty.Trim(), StringComparison.OrdinalIgnoreCase));
             var mine = org.Where(s => s.ClientUserId == client.Id || (assigned != null && s.Id == assigned.Id)).ToList();
+            if (applyView) mine = ClientView.Apply(mine, name);
             return new(client, mine, assigned, org);
         }
     }

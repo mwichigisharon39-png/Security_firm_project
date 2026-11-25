@@ -56,7 +56,7 @@
         }
         @foreach (var s in Model)
         {
-            var sname = s.User.Username ?? s.User.Email ?? ("#" + s.User.Id);
+            var sname = s.User.Username ?? s.User.Email ?? "(no name)";
             var held = string.Join(",", s.Main.Select(x => x.Id).Concat(s.Covering.Select(x => x.Id)));
             <tr>
                 <td><input type="checkbox" class="sup-sel" form="bulkForm" name="supervisorUserIds" value="@s.User.Id" aria-label="Select @sname" /></td>

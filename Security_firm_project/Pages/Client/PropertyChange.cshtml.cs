@@ -40,6 +40,9 @@ namespace Security_firm_project.Pages.Client
             TargetProperties = new SelectList(scope.OrgProperties.Where(s => scope.Assigned == null || s.Id != scope.Assigned.Id), "Id", "Name");
             MyRequests = await _db.PropertyChangeRequests.Include(r => r.FromProperty).Include(r => r.ToProperty)
                 .Where(r => r.ClientUserId == Me).OrderByDescending(r => r.CreatedAt).ToListAsync();
+            // NAN-27: only requests from the properties in view (all own properties, or the one chosen in the switcher).
+            var inView = scope.Properties.Select(p => p.Id).ToHashSet();
+            MyRequests = MyRequests.Where(r => r.FromPropertyId == null || inView.Contains(r.FromPropertyId.Value)).ToList();
             Open = MyRequests.FirstOrDefault(r => r.Status == "Pending" || r.Status == "Approved");
         }
 
@@ -91,7 +94,7 @@ namespace Security_firm_project.Pages.Client
             scope.Client.AssignedProperty = to.Name;
             scope.Client.AssignedPropertyId = to.Id;
             r.FromPropertyId = fromId; r.ToPropertyId = to.Id; r.Status = "Completed"; r.CompletedAt = DateTime.UtcNow;
-            _db.AuditLogs.Add(new AuditLog { Actor = Me, Category = "Client", Action = "Complete property change", Detail = $"Request #{r.Id}: moved to {to.Name}", Status = "Success", Timestamp = DateTime.UtcNow });
+            _db.AuditLogs.Add(new AuditLog { Actor = Me, Category = "Client", Action = "Complete property change", Detail = $"Property change request from {r.ClientUserId}: moved to {to.Name}", Status = "Success", Timestamp = DateTime.UtcNow });
             await _db.SaveChangesAsync();
             return Done(true, $"Done. Your property is now {to.Name}.");
         }

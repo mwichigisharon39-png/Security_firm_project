@@ -1096,7 +1096,7 @@ namespace Security_firm_project.Controllers
             var routeNote = "";
             var addedTo = await PatrolPostLinks.AddToRoutesAsync(_db, cp, routeIds);
             if (addedTo > 0) routeNote = $" Added to {addedTo} route(s)."; else if (!id.HasValue) routeNote = " It is not on any route yet: add it to a route so it gets scanned.";
-            PaAudit(c, id.HasValue ? "Patrol Checkpoint Updated" : "Patrol Checkpoint Added", $"{cp.Name} at {property.Name} (#{cp.Id}){(addedTo > 0 ? $"; added to {addedTo} route(s)" : "")}.");
+            PaAudit(c, id.HasValue ? "Patrol Checkpoint Updated" : "Patrol Checkpoint Added", $"{cp.Name} at {property.Name}{(addedTo > 0 ? $"; added to {addedTo} route(s)" : "")}.");
             await _db.SaveChangesAsync();
             return PaBack(c, back, ok: (id.HasValue ? $"Checkpoint '{cp.Name}' saved." : $"Checkpoint '{cp.Name}' added. Print its QR code from the QR sheet.") + routeNote);
         }
@@ -1116,14 +1116,14 @@ namespace Security_firm_project.Controllers
             if (await _db.PatrolScans.AnyAsync(s => s.PatrolCheckpointId == id))
             {
                 cp.IsActive = false;
-                PaAudit(c, "Patrol Checkpoint Switched Off", $"{cp.Name} (#{cp.Id}).");
+                PaAudit(c, "Patrol Checkpoint Switched Off", $"{cp.Name}.");
                 await _db.SaveChangesAsync();
                 return PaBack(c, back, ok: $"'{cp.Name}' has patrol history, so it was switched off instead of deleted.");
             }
             await PatrolPostLinks.DeletedAsync(_db, cp); // clears the legacy "located at" link (the post itself is left alone)
             _db.PatrolRouteCheckpoints.RemoveRange(_db.PatrolRouteCheckpoints.Where(l => l.PatrolCheckpointId == id));
             _db.PatrolCheckpoints.Remove(cp);
-            PaAudit(c, "Patrol Checkpoint Deleted", $"{cp.Name} (#{cp.Id}).");
+            PaAudit(c, "Patrol Checkpoint Deleted", $"{cp.Name}.");
             await _db.SaveChangesAsync();
             return PaBack(c, back, ok: $"Checkpoint '{cp.Name}' deleted.");
         }
@@ -1211,7 +1211,7 @@ namespace Security_firm_project.Controllers
             var n = 1;
             foreach (var x in ordered) route.Checkpoints.Add(new PatrolRouteCheckpoint { PatrolCheckpointId = x.Id, Order = n++ });
             await _db.SaveChangesAsync();
-            PaAudit(c, id.HasValue ? "Patrol Route Updated" : "Patrol Route Added", $"{route.Name} at {property.Name} (#{route.Id}); {ordered.Count} checkpoint(s).");
+            PaAudit(c, id.HasValue ? "Patrol Route Updated" : "Patrol Route Added", $"{route.Name} at {property.Name}; {ordered.Count} checkpoint(s).");
             await _db.SaveChangesAsync();
             return PaBack(c, back, ok: $"Route '{route.Name}' saved." + (id.HasValue ? "" : " Set when it is patrolled on Patrol schedule."));
         }
@@ -1231,7 +1231,7 @@ namespace Security_firm_project.Controllers
             await _db.PatrolRounds.Where(r => r.PatrolRouteId == id).ExecuteUpdateAsync(u => u.SetProperty(r => r.PatrolRouteId, (int?)null));
             _db.PatrolRouteCheckpoints.RemoveRange(_db.PatrolRouteCheckpoints.Where(l => l.PatrolRouteId == id));
             _db.PatrolRoutes.Remove(route);
-            PaAudit(c, "Patrol Route Deleted", $"{route.Name} (#{route.Id}).");
+            PaAudit(c, "Patrol Route Deleted", $"{route.Name}.");
             await _db.SaveChangesAsync();
             return PaBack(c, back, ok: $"Route '{route.Name}' deleted. Its patrol history is kept.");
         }
@@ -1310,7 +1310,7 @@ namespace Security_firm_project.Controllers
             route.EndDate = ed;
             // Guards on the route: none ticked = any guard on duty at the property may run it; the first guard is mirrored on AssignedGuardUserId.
             var alloc = await PatrolAllocation.SetRouteGuardsAsync(_db, route, routeProperty, guardIds, DisplayName(c.U));
-            PaAudit(c, "Patrol Schedule Updated", $"{route.Name} (#{route.Id}): {PatrolService.ScheduleLabel(route)}; guards: {alloc.Added} added, {alloc.Removed} removed");
+            PaAudit(c, "Patrol Schedule Updated", $"{route.Name}: {PatrolService.ScheduleLabel(route)}; guards: {alloc.Added} added, {alloc.Removed} removed");
             await _db.SaveChangesAsync();
             return PaBack(c, back, ok: $"Schedule for '{route.Name}' saved: {PatrolService.ScheduleLabel(route)}." + (alloc.Rejected > 0 ? $" {alloc.Rejected} guard(s) skipped: only guards working at this property can be allocated." : ""));
         }
@@ -1353,7 +1353,7 @@ namespace Security_firm_project.Controllers
             var back = $"/security/posts?propertyId={post.PropertyId}";
             var cpName = post.PatrolCheckpointId is int lc ? await _db.PatrolCheckpoints.Where(x => x.Id == lc).Select(x => x.Name).FirstOrDefaultAsync() : null;
             if (!PatrolPostLinks.Unlink(post)) return PaBack(c, back, err: $"'{post.Name}' is not linked to a checkpoint.");
-            PaAudit(c, "Security Post Unlinked", $"{post.Name} (#{post.Id}) is no longer located at checkpoint '{cpName}'.");
+            PaAudit(c, "Security Post Unlinked", $"{post.Name} is no longer located at checkpoint '{cpName}'.");
             await _db.SaveChangesAsync();
             return PaBack(c, back, ok: $"'{post.Name}' unlinked from checkpoint '{cpName}'.");
         }
@@ -1392,7 +1392,7 @@ namespace Security_firm_project.Controllers
             var r = Request.Form.ContainsKey("shiftGuards")
                 ? await PatrolAllocation.SetPostGuardsAsync(_db, post, property, dayGuardIds, nightGuardIds, DisplayName(c.U))
                 : await PatrolAllocation.SetPostGuardsAsync(_db, post, property, guardIds, DisplayName(c.U));
-            PaAudit(c, id.HasValue ? "Security Post Updated" : "Security Post Added", $"{post.Name} (#{post.Id}); guards: {r.Added} added, {r.Removed} removed.");
+            PaAudit(c, id.HasValue ? "Security Post Updated" : "Security Post Added", $"{post.Name}; guards: {r.Added} added, {r.Removed} removed.");
             await _db.SaveChangesAsync();
             return PaBack(c, back, ok: $"Post '{post.Name}' saved." + (r.Rejected > 0 ? $" {r.Rejected} guard(s) skipped: only guards working at this property can be stationed here." : ""));
         }    }

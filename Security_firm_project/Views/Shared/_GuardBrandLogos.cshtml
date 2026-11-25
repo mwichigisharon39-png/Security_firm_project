@@ -1,0 +1,42 @@
+﻿@using System.Security.Claims
+@using Microsoft.EntityFrameworkCore
+@using Security_firm_project.Services
+@inject Security_firm_project.Data.Security_firm_projectContext GuardLogoDb
+@* NAN-26 logo rule for guard pages: company logo AND property logo (property falls back to the company logo, then the nanosec mark). *@
+@{
+    Security_firm_project.Models.Organization? gOrg = null;
+    Security_firm_project.Models.Property? gProp = null;
+    try
+    {
+        if (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var gUid))
+        {
+            var gMe = GuardLogoDb.Users.AsNoTracking().FirstOrDefault(u => u.Id == gUid);
+            if (gMe != null)
+            {
+                gOrg = gMe.OrganizationId is int go ? GuardLogoDb.Organizations.IgnoreQueryFilters().AsNoTracking().FirstOrDefault(o => o.Id == go) : null;
+                var gPid = gMe.AssignedPropertyId;
+                if (gPid == null)
+                {
+                    var keys = OpsSupport.GuardKeys(gMe).Select(k => k.ToLower()).ToList();
+                    gPid = GuardLogoDb.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && keys.Contains(a.GuardId.ToLower()))
+                        .OrderByDescending(a => a.Timestamp).Select(a => a.PropertyId).FirstOrDefault();
+                }
+                if (gPid is int pid) gProp = GuardLogoDb.Properties.IgnoreQueryFilters().AsNoTracking().FirstOrDefault(p => p.Id == pid);
+            }
+        }
+    }
+    catch { /* never break the page header for a logo */ }
+    var company = RoleDashBuilder.CompanyLogo(gOrg);
+    var property = gProp != null ? RoleDashBuilder.PropertyLogo(gProp, gOrg) : null;
+}
+<span class="guard-logos" style="display:inline-flex;align-items:center;gap:6px;vertical-align:middle;">
+    <img src="@company.Src" alt="@company.Alt" title="@(gOrg?.Name ?? "nanosec")" style="height:30px;width:30px;object-fit:contain;border-radius:7px;@(company.IsFallback ? "" : "background:#fff;padding:2px;")" />
+    @if (property != null && property.Src != company.Src)
+    {
+        <img src="@property.Src" alt="@property.Alt" title="@gProp!.Name" style="height:30px;width:30px;object-fit:contain;border-radius:7px;background:#fff;padding:2px;" />
+    }
+    else if (gProp != null)
+    {
+        <span title="@gProp.Name" style="height:30px;min-width:30px;padding:0 6px;border-radius:7px;display:inline-grid;place-items:center;background:#1e3a8a;color:#dbeafe;font-weight:800;font-size:.8rem;">@(gProp.Name.Length > 0 ? gProp.Name[..1].ToUpperInvariant() : "P")</span>
+    }
+</span>

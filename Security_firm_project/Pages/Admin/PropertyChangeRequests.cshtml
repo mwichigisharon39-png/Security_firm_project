@@ -18,12 +18,11 @@
 else
 {
     <table class="table table-sm align-middle" id="pendingPropertyChanges">
-        <thead><tr><th>#</th><th>Client</th><th>From</th><th>Reason</th><th>Requested</th><th></th></tr></thead>
+        <thead><tr><th>Client</th><th>From</th><th>Reason</th><th>Requested</th><th></th></tr></thead>
         <tbody>
         @foreach (var r in Model.Pending)
         {
             <tr data-scr-id="@r.Id">
-                <td>@r.Id</td>
                 <td>@r.ClientUserId</td>
                 <td>@(r.FromProperty?.Name ?? "—")</td>
                 <td>@r.Reason</td>
@@ -52,12 +51,12 @@ else
 else
 {
     <table class="table table-sm">
-        <thead><tr><th>#</th><th>Client</th><th>From</th><th>To</th><th>Status</th><th>By</th><th>Note</th><th>When</th></tr></thead>
+        <thead><tr><th>Client</th><th>From</th><th>To</th><th>Status</th><th>By</th><th>Note</th><th>When</th></tr></thead>
         <tbody>
         @foreach (var r in Model.Recent)
         {
             <tr>
-                <td>@r.Id</td><td>@r.ClientUserId</td><td>@(r.FromProperty?.Name ?? "—")</td><td>@(r.ToProperty?.Name ?? "—")</td>
+                <td>@r.ClientUserId</td><td>@(r.FromProperty?.Name ?? "—")</td><td>@(r.ToProperty?.Name ?? "—")</td>
                 <td><span class="badge @(r.Status == "Completed" ? "bg-success" : r.Status == "Approved" ? "bg-info text-dark" : "bg-danger")">@(r.Status == "Approved" ? "Approved - awaiting client" : r.Status)</span></td>
                 <td>@r.ReviewedBy</td><td>@r.ReviewNote</td><td>@r.ReviewedAt?.ToLocalTime().ToString("dd MMM HH:mm")</td>
             </tr>

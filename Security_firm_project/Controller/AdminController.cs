@@ -806,7 +806,7 @@ namespace Security_firm_project.Controllers
                 .Select(u => new NextOfKinGuardRow
                 {
                     Username = u.Username ?? u.Email ?? "",
-                    Display = u.Username ?? u.Email ?? ("#" + u.Id),
+                    Display = u.Username ?? u.Email ?? RefLabels.NoName,
                     Email = u.Email,
                     AssignedProperty = u.AssignedProperty,
                     HasNextOfKin = _context.GuardNextOfKin.Any(k => k.UserId == u.Id)
@@ -870,7 +870,7 @@ namespace Security_firm_project.Controllers
                 return RedirectToAction(nameof(Index));
             }
             nok ??= new NextOfKinInput();
-            var guardName = guard.Username ?? guard.Email ?? ("#" + guard.Id);
+            var guardName = guard.Username ?? guard.Email ?? RefLabels.NoName;
             var kin = await _context.GuardNextOfKin.FirstOrDefaultAsync(k => k.UserId == guard.Id);
             var wantsRemove = nok.IsEmpty;
             var errors = nok.Validate();
@@ -934,7 +934,7 @@ namespace Security_firm_project.Controllers
             if (string.Equals(kind, "visitor", StringComparison.OrdinalIgnoreCase))
             {
                 var v = await (await GuardVisitorsAsync(orgId)).FirstOrDefaultAsync(x => x.Id == id);
-                if (v != null) { value = v.IdNumber; subject = $"visitor {v.VisitorName} (visitor #{v.Id}, property {v.Property?.Name})"; }
+                if (v != null) { value = v.IdNumber; subject = $"visitor {v.VisitorName} (property {v.Property?.Name})"; }
             }
             else if (string.Equals(kind, "nok", StringComparison.OrdinalIgnoreCase))
             {
@@ -944,7 +944,7 @@ namespace Security_firm_project.Controllers
             }
             if (string.IsNullOrEmpty(value))
             {
-                await LogAuditAsync("Administration", "ID Reveal Denied", $"Reveal requested for {kind} #{id}: not found in this organization", "Warning");
+                await LogAuditAsync("Administration", "ID Reveal Denied", $"Reveal requested for a {kind} record that was not found in this organization", "Warning");
                 return NotFound(new { ok = false });
             }
             // Audit who revealed whose ID (actor + time are recorded by LogAuditAsync); never the value itself.
@@ -964,7 +964,7 @@ namespace Security_firm_project.Controllers
                 .FirstOrDefaultAsync(x => x.Id == id && x.User != null && x.User.Role == "Guard" && x.User.OrganizationId == orgId);
             if (k == null)
             {
-                await LogAuditAsync("Administration", "Next of Kin Reveal Denied", $"Reveal requested for next of kin #{id}: not found in this organization", "Warning");
+                await LogAuditAsync("Administration", "Next of Kin Reveal Denied", "Reveal requested for a next of kin record that was not found in this organization", "Warning");
                 return NotFound(new { ok = false });
             }
             await LogAuditAsync("Administration", "Next of Kin Viewed", $"Next-of-kin contact details shown for guard {k.User!.Username ?? k.User.Email}");
@@ -1096,9 +1096,9 @@ namespace Security_firm_project.Controllers
                     Role = s.Role,
                     Region = s.Region ?? "",
                     DbUserId = s.Id,
-                    AssignedZones = s.SupervisorZones.Select(sz => sz.Zone?.Name ?? $"Zone #{sz.ZoneId}").ToList(),
+                    AssignedZones = s.SupervisorZones.Select(sz => sz.Zone?.Name ?? "(unnamed zone)").ToList(),
                     AssignedZoneIds = s.SupervisorZones.Select(sz => sz.ZoneId).ToList(),
-                    AssignedRegions = s.SupervisorRegions.Select(sr => sr.Region?.Name ?? $"Region #{sr.RegionId}").ToList(),
+                    AssignedRegions = s.SupervisorRegions.Select(sr => sr.Region?.Name ?? "(unnamed region)").ToList(),
                     AssignedRegionIds = s.SupervisorRegions.Select(sr => sr.RegionId).ToList(),
                     AssignedPropertyId = s.AssignedPropertyId,
                     CoveredProperties = CoveredPropertiesFor(s.Id, effectiveZoneIds, s.AssignedProperty, s.AssignedPropertyId)
@@ -1749,7 +1749,7 @@ namespace Security_firm_project.Controllers
             var supervisorList = dbSupervisors.Select(s => new SupervisorInfo
             {
                 UserId = s.Id,
-                DisplayName = !string.IsNullOrWhiteSpace(s.Username) ? s.Username : (s.Email ?? $"Supervisor #{s.Id}"),
+                DisplayName = !string.IsNullOrWhiteSpace(s.Username) ? s.Username : (s.Email ?? "Supervisor " + RefLabels.NoName),
                 Email = s.Email ?? "",
                 PhoneNumber = s.PhoneNumber ?? "",
                 Region = s.Region ?? ""
@@ -1769,7 +1769,7 @@ namespace Security_firm_project.Controllers
                     .Select(sz => new SupervisorInfo
                     {
                         UserId = sz.UserId,
-                        DisplayName = !string.IsNullOrWhiteSpace(sz.User.Username) ? sz.User.Username : (sz.User.Email ?? $"Supervisor #{sz.User.Id}"),
+                        DisplayName = !string.IsNullOrWhiteSpace(sz.User.Username) ? sz.User.Username : (sz.User.Email ?? "Supervisor " + RefLabels.NoName),
                         Email = sz.User.Email ?? "",
                         PhoneNumber = sz.User.PhoneNumber ?? "",
                         Region = sz.User.Region ?? ""
@@ -3014,7 +3014,7 @@ namespace Security_firm_project.Controllers
             if (att == null)
             {
                 TempData["AttendanceError"] = "That check-in was not found in your organisation.";
-                await LogAuditAsync("Attendance", "Close Shift Denied", $"Attendance #{id} | Not found for org {orgId}", "Failed");
+                await LogAuditAsync("Attendance", "Close Shift Denied", "Attendance record not found in this organization", "Failed");
                 return Back();
             }
 
@@ -4048,7 +4048,7 @@ namespace Security_firm_project.Controllers
 
             if (string.Equals(entry.Status, "Resolved", StringComparison.OrdinalIgnoreCase))
             {
-                TempData["OBStatus"] = $"Incident #{id} is already resolved. Reopen it before changing assignment.";
+                TempData["OBStatus"] = "This incident is already resolved. Reopen it before changing assignment.";
                 return Redirect("/Admin/Incidents");
             }
 
@@ -4061,8 +4061,8 @@ namespace Security_firm_project.Controllers
             await _context.SaveChangesAsync();
 
             TempData["OBStatus"] = entry.Status == "Assigned"
-                ? $"Incident #{id} assigned."
-                : $"Assignment cleared for #{id} (status back to Open).";
+                ? "Incident assigned."
+                : "Assignment cleared (status back to Open).";
             return Redirect("/Admin/Incidents");
         }
 
@@ -4075,7 +4075,7 @@ namespace Security_firm_project.Controllers
 
             if (string.Equals(entry.Status, "Resolved", StringComparison.OrdinalIgnoreCase))
             {
-                TempData["OBStatus"] = $"Incident #{id} was already resolved{(entry.ResolvedAt.HasValue ? " at " + entry.ResolvedAt.Value.ToLocalTime().ToString("dd MMM yyyy HH:mm") : "")}.";
+                TempData["OBStatus"] = $"This incident was already resolved{(entry.ResolvedAt.HasValue ? " at " + entry.ResolvedAt.Value.ToLocalTime().ToString("dd MMM yyyy HH:mm") : "")}.";
                 return ObBack(returnUrl);
             }
 
@@ -4087,7 +4087,7 @@ namespace Security_firm_project.Controllers
             var notes = string.IsNullOrWhiteSpace(resolutionNotes) ? entry.ResolutionNotes : resolutionNotes.Trim();
             if (string.IsNullOrWhiteSpace(notes))
             {
-                TempData["OBStatus"] = $"Add a resolution note to resolve incident #{id}.";
+                TempData["OBStatus"] = "Add a resolution note to resolve this incident.";
                 return ObBack(returnUrl);
             }
             var now = DateTime.UtcNow;
@@ -4117,18 +4117,18 @@ namespace Security_firm_project.Controllers
 
             if (rows == 0)
             {
-                TempData["OBStatus"] = $"Incident #{id} was resolved by someone else just now.";
+                TempData["OBStatus"] = "This incident was resolved by someone else just now.";
                 return ObBack(returnUrl);
             }
 
             entry.ResolutionNotes = notes; entry.Status = "Resolved"; entry.ResolvedAt = now;
             IncidentVerification.MarkResolved(entry, by, now, photo);
             entry.LastAdminActionAt = now;
-            IncidentVerification.Audit(_context, by, AuditTrail.ObAction(entry.EntryType, "resolved"), $"OB #{entry.Id} resolved (pending verification): {notes}", "Success", entry.Property?.OrganizationId ?? CurrentOrgId, entry.PropertyId);
+            IncidentVerification.Audit(_context, by, AuditTrail.ObAction(entry.EntryType, "resolved"), $"{RefLabels.Ob(entry)} resolved (pending verification): {notes}", "Success", entry.Property?.OrganizationId ?? CurrentOrgId, entry.PropertyId);
             await CriticalIncidents.AddTimelineAsync(_context, entry, by, "Admin", "Resolved", notes, photo);
             await _context.SaveChangesAsync();
             await IncidentVerification.OnResolvedAsync(_context, _emailSender, _logger, entry, by);
-            TempData["OBStatus"] = $"Incident #{id} marked resolved - pending verification by a supervisor (or another admin).";
+            TempData["OBStatus"] = $"Incident marked resolved - pending verification by a supervisor (or another admin).";
             return ObBack(returnUrl);
         }
 
@@ -4150,7 +4150,7 @@ namespace Security_firm_project.Controllers
             await CriticalIncidents.AddTimelineAsync(_context, entry, User.Identity?.Name ?? "Admin", "Admin", "Reopened", "Reopened by admin.");
             await _context.SaveChangesAsync();
 
-            TempData["OBStatus"] = $"Incident #{id} reopened.";
+            TempData["OBStatus"] = "Incident reopened.";
             return Redirect("/Admin/Incidents");
         }
         // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -4162,9 +4162,17 @@ namespace Security_firm_project.Controllers
         /// Stored in memory â€” no DB write, no migration.
         /// </summary>
         [HttpPost("UpdateGuardLocation")]
-        [Authorize(Roles = "Guard,Admin")]
+        // NAN-25: the class-level [Authorize(Roles = "Admin,Office")] also applied here, so every guard ping was
+        // redirected to Access Denied and logged. AllowAnonymous lifts the class rule; the role check below replaces it
+        // and answers 401/403 directly (no redirect, no audit row).
+        [AllowAnonymous]
         public IActionResult UpdateGuardLocation([FromBody] GuardLocationPayload payload)
         {
+            if (User?.Identity?.IsAuthenticated != true)
+                return Unauthorized(new { ok = false });
+            if (!User.IsInRole("Guard") && !User.IsInRole("Admin"))
+                return StatusCode(StatusCodes.Status403Forbidden, new { ok = false });
+
             if (payload == null || payload.Lat == 0 && payload.Lng == 0)
                 return BadRequest(new { ok = false });
 

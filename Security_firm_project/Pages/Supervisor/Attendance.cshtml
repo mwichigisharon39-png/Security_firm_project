@@ -1,7 +1,10 @@
 @page
 @model Security_firm_project.Pages.Supervisor.AttendanceModel
+@inject Security_firm_project.Data.Security_firm_projectContext SvDb
 @using Security_firm_project.Services
 @{
+    // NAN-26: "All properties" groups this list by property (heading + count), never mixed.
+    var sv = await SupervisorView.ForRequestAsync(SvDb, HttpContext);
     ViewData["Title"] = "Attendance";
 }
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
@@ -22,8 +25,9 @@ else
         <table class="table table-sm align-middle">
             <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>Checked in</th><th></th></tr></thead>
             <tbody>
-            @foreach (var a in Model.OnDuty)
+            @foreach (var (a, head) in SupervisorView.WithHeads(Model.OnDuty, x => x.PropertyId, sv))
             {
+                if (head != null) { <partial name="_SvHead" model="(head, 5)" /> }
                 <tr>
                     <td>@a.GuardId</td>
                     <td>@(a.Property?.Name ?? "—")</td>
@@ -66,8 +70,9 @@ else
         <table class="table table-sm align-middle">
             <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>Hours</th></tr></thead>
             <tbody>
-            @foreach (var s in Model.Absences)
+            @foreach (var (s, head) in SupervisorView.WithHeads(Model.Absences, x => (int?)x.PropertyId, sv))
             {
+                if (head != null) { <partial name="_SvHead" model="(head, 4)" /> }
                 <tr>
                     <td>@SupervisorPortal.GuardLabel(s.GuardUser)</td>
                     <td>@(s.Property?.Name ?? "—")</td>
@@ -88,8 +93,9 @@ else
         <table class="table table-sm align-middle">
             <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>In</th><th>Out</th><th></th></tr></thead>
             <tbody>
-            @foreach (var a in Model.Recent)
+            @foreach (var (a, head) in SupervisorView.WithHeads(Model.Recent, x => x.PropertyId, sv))
             {
+                if (head != null) { <partial name="_SvHead" model="(head, 6)" /> }
                 <tr>
                     <td>@a.GuardId</td>
                     <td>@(a.Property?.Name ?? "—")</td>

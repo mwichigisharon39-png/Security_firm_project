@@ -68,7 +68,7 @@ namespace Security_firm_project.Pages.Patrol
             var closed = all.Where(r => r.Status != PatrolService.InProgress).ToList();
             TotalCount = all.Count;
             Rounds = all.Take(300).ToList();
-            ByProperty = Group(closed, r => PropertyNames.GetValueOrDefault(r.PropertyId) ?? $"Property #{r.PropertyId}");
+            ByProperty = Group(closed, r => PropertyNames.GetValueOrDefault(r.PropertyId) ?? "Unknown property");
             ByGuard = Group(closed, r => string.IsNullOrEmpty(r.GuardId) ? "(nobody on duty)" : r.GuardId);
             ByShift = Group(closed, r => r.Shift ?? "-");
             foreach (var r in closed) Overall.Add(r);
@@ -89,7 +89,7 @@ namespace Security_firm_project.Pages.Patrol
                 var closed = all.Where(r => r.Status != PatrolService.InProgress).ToList();
                 sb.AppendLine("Group,Name,Rounds,Completed on time,Late,Incomplete,Missed,Abandoned,Completion %,On-time %,Checkpoints done,Checkpoints total,Checkpoint %");
                 void Rows(string g, List<Stat> list) { foreach (var s in list) sb.AppendLine(string.Join(",", Csv(g), Csv(s.Key), s.Rounds, s.Completed, s.Late, s.Incomplete, s.Missed, s.Abandoned, s.CompletionRate.ToString("0.0"), s.OnTimeRate.ToString("0.0"), s.PointsDone, s.PointsTotal, s.PointsRate.ToString("0.0"))); }
-                Rows("Property", Group(closed, r => PropertyNames.GetValueOrDefault(r.PropertyId) ?? $"Property #{r.PropertyId}"));
+                Rows("Property", Group(closed, r => PropertyNames.GetValueOrDefault(r.PropertyId) ?? "Unknown property"));
                 Rows("Guard", Group(closed, r => string.IsNullOrEmpty(r.GuardId) ? "(nobody on duty)" : r.GuardId));
                 Rows("Shift", Group(closed, r => r.Shift ?? "-"));
             }

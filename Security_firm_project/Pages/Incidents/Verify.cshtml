@@ -28,7 +28,7 @@
                         {
                             var overdue = IncidentVerification.IsOverdue(e);
                             <tr id="ob-@e.Id" class="@(overdue ? "table-danger" : "")">
-                                <td><b>#@e.Id</b><div><span class="badge @(e.Priority is "High" or "Critical" ? "bg-danger" : e.Priority == "Medium" ? "bg-warning text-dark" : "bg-secondary")">@e.Priority</span></div></td>
+                                <td><b>@(string.IsNullOrWhiteSpace(e.IncidentType) ? "OB entry" : e.IncidentType)</b><div><span class="badge @(e.Priority is "High" or "Critical" ? "bg-danger" : e.Priority == "Medium" ? "bg-warning text-dark" : "bg-secondary")">@e.Priority</span></div></td>
                                 <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(e.Property)" /></td>
                                 <td style="max-width:320px;"><div class="small text-muted">@e.EntryType / @e.IncidentType</div>@e.Description</td>
                                 <td class="small" style="white-space:nowrap;">@EmergencyExitService.Eat(e.ResolvedAt)<div>by @e.ResolvedBy</div><div class="@(overdue ? "text-danger fw-semibold" : "text-muted")">due @EmergencyExitService.Eat(e.FollowUpDueAt)</div></td>
@@ -57,7 +57,7 @@
                         @foreach (var e in Model.Recent)
                         {
                             <tr id="ob-@e.Id">
-                                <td><b>#@e.Id</b></td>
+                                <td><b>@(string.IsNullOrWhiteSpace(e.IncidentType) ? "OB entry" : e.IncidentType)</b></td>
                                 <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(e.Property)" /></td>
                                 <td style="max-width:320px;" class="small">@e.Description</td>
                                 <td class="small">@e.ResolvedBy</td>

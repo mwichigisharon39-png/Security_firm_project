@@ -35,7 +35,9 @@ namespace Security_firm_project.Pages.Supervisor
         {
             var props = await ScopeAsync();
             var chosen = props.FirstOrDefault(x => x.Id == propertyId);
-            var p = chosen ?? props.FirstOrDefault();
+            // NAN-26: default to the property chosen in the "Viewing" switcher (props is already narrowed to it when one is chosen).
+            var viewing = SupervisorView.SelectionFor(Me);
+            var p = chosen ?? props.FirstOrDefault(x => x.Id == viewing) ?? props.FirstOrDefault();
             if (p == null) { NoProperty = true; return; }
             var t = GuardAllocationService.NormTab(tab);
             Vm = new GuardAllocationService.Vm

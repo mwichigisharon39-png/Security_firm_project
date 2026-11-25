@@ -174,7 +174,7 @@ namespace Security_firm_project.Services
                 var href = n.Link;
                 if (!string.IsNullOrEmpty(href) && href.StartsWith("/Admin", StringComparison.OrdinalIgnoreCase))
                     href = MapAdminLink(href);
-                items.Add(new AlertItem { AtUtc = n.CreatedAt, Kind = n.Type, Message = n.Message, Href = href });
+                items.Add(new AlertItem { AtUtc = n.CreatedAt, Kind = n.Type, Message = RefLabels.NoIds(n.Message), Href = href });
             }
 
             var problem = PatrolService.ProblemStatuses;
@@ -209,7 +209,7 @@ namespace Security_firm_project.Services
                 {
                     AtUtc = o.Timestamp,
                     Kind = "CriticalIncident",
-                    Message = $"Critical {o.IncidentType} at {o.Property?.Name} (#{o.Id})",
+                    Message = $"Critical {o.IncidentType} at {o.Property?.Name}",
                     Href = "/Ops/Incidents/" + o.Id
                 });
             }

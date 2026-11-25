@@ -3,10 +3,10 @@
 @{
     Layout = "_OpsLayout";
     var v = Model.Visit;
-    ViewData["Title"] = "Inspection #" + v.Id;
+    ViewData["Title"] = "Inspection · " + (v.Property?.Name ?? "Property");
 }
 <p class="mb-1"><a href="/Ops/Inspections" class="ops-muted">&larr; All inspections</a></p>
-<h1>Inspection #@v.Id</h1>
+<h1>Inspection</h1>
 <p class="ops-sub">@(v.Property?.Name ?? "Property") · visited @PatrolService.Eat(v.VisitTime, "dd MMM yyyy HH:mm") EAT</p>
 
 <div class="ops-grid-2">
@@ -45,12 +45,12 @@
     else
     {
         <table class="ops-table">
-            <thead><tr><th>#</th><th>Visited</th><th>Supervisor</th><th>Guards</th><th>Condition</th><th>Remarks</th></tr></thead>
+            <thead><tr><th></th><th>Visited</th><th>Supervisor</th><th>Guards</th><th>Condition</th><th>Remarks</th></tr></thead>
             <tbody>
             @foreach (var h in Model.PropertyHistory)
             {
                 <tr>
-                    <td><a href="/Ops/Inspections/@h.Id">@h.Id</a></td>
+                    <td><a href="/Ops/Inspections/@h.Id">View</a></td>
                     <td>@PatrolService.Eat(h.VisitTime, "dd MMM yyyy HH:mm")</td>
                     <td>@h.SupervisorId</td>
                     <td>@h.GuardsOnDuty</td>

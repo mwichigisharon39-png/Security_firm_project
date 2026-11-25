@@ -45,29 +45,29 @@ namespace Security_firm_project.Pages.Guard
             var e = await _db.DigitalOB.Include(o => o.Property).FirstOrDefaultAsync(o => o.Id == id && o.AssignedGuardId == me);
             if (e == null)
             {
-                IncidentAssignment.Audit(_db, me, "Update assigned incident", $"Denied: OB #{id} is not assigned to {me}", "Failed");
+                IncidentAssignment.Audit(_db, me, "Update assigned incident", $"Denied: OB entry is not assigned to {me}", "Failed");
                 await _db.SaveChangesAsync();
                 return Done(false, "That incident is not assigned to you.");
             }
-            if (e.GuardStatus == "Resolved") return Done(false, $"OB #{e.Id} is already resolved.");
+            if (e.GuardStatus == "Resolved") return Done(false, $"{RefLabels.Ob(e)} is already resolved.");
             note = (note ?? "").Trim();
             if (note.Length > 500) return Done(false, "Note must be at most 500 characters.");
 
             if (status == "InProgress")
             {
-                if (e.GuardStatus == "InProgress") return Done(false, $"OB #{e.Id} is already in progress.");
+                if (e.GuardStatus == "InProgress") return Done(false, $"{RefLabels.Ob(e)} is already in progress.");
                 e.GuardStatus = "InProgress";
                 if (note.Length > 0) e.GuardResolutionNote = note;
-                IncidentAssignment.Audit(_db, me, AuditTrail.ObAction(e.EntryType, "updated"), $"OB #{e.Id} ({e.Property?.Name}) marked in progress", "Success", e.Property?.OrganizationId, e.PropertyId);
+                IncidentAssignment.Audit(_db, me, AuditTrail.ObAction(e.EntryType, "updated"), $"{RefLabels.Ob(e)} marked in progress", "Success", e.Property?.OrganizationId, e.PropertyId);
                 await CriticalIncidents.AddTimelineAsync(_db, e, me, "Guard", "Update", note.Length > 0 ? $"In progress: {note}" : "Marked in progress.");
                 await _db.SaveChangesAsync();
-                return Done(true, $"OB #{e.Id} marked in progress.");
+                return Done(true, $"{RefLabels.Ob(e)} marked in progress.");
             }
             if (status == "Resolved")
             {
                 if (!CriticalIncidents.CanResolve(User, e))
                 {
-                    IncidentAssignment.Audit(_db, me, "Resolve assigned incident", $"Denied: OB #{e.Id} is Critical (admin-only resolve)", "Failed");
+                    IncidentAssignment.Audit(_db, me, "Resolve assigned incident", $"Denied: {RefLabels.Ob(e)} is Critical (admin-only resolve)", "Failed");
                     await _db.SaveChangesAsync();
                     return Done(false, CriticalIncidents.OnlyAdminResolves);
                 }
@@ -83,10 +83,10 @@ namespace Security_firm_project.Pages.Guard
                 e.ResolutionNotes = $"Resolved by guard {me}: {note}";
                 IncidentVerification.MarkResolved(e, me, now, photo);
                 await CriticalIncidents.AddTimelineAsync(_db, e, me, "Guard", "Resolved", note, photo);
-                IncidentAssignment.Audit(_db, me, AuditTrail.ObAction(e.EntryType, "resolved"), $"OB #{e.Id} ({e.Property?.Name}) resolved: {note}", "Success", e.Property?.OrganizationId, e.PropertyId);
+                IncidentAssignment.Audit(_db, me, AuditTrail.ObAction(e.EntryType, "resolved"), $"{RefLabels.Ob(e)} resolved: {note}", "Success", e.Property?.OrganizationId, e.PropertyId);
                 await _db.SaveChangesAsync();
                 await IncidentVerification.OnResolvedAsync(_db, _email, _logger, e, me);
-                return Done(true, $"OB #{e.Id} resolved - pending verification by a supervisor.");
+                return Done(true, $"{RefLabels.Ob(e)} resolved - pending verification by a supervisor.");
             }
             return Done(false, "Choose In progress or Resolved.");
         }

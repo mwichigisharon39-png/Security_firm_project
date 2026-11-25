@@ -103,7 +103,7 @@
 <div class="ops-card">
     <h2>Rounds <span class="ops-muted" style="font-size:.8rem;font-weight:500;">(@Model.Rounds.Count shown@(Model.Truncated ? $", newest {Security_firm_project.Controllers.OpsPatrolHistoryVm.MaxRows} only; narrow the filter to see more" : ""))</span></h2>
     <table class="ops-table">
-        <thead><tr><th>#</th><th>When</th><th>Property / route</th><th>Property</th><th>Region / zone</th><th>Guard</th><th>Status</th><th>Checkpoints</th><th>Duration</th></tr></thead>
+        <thead><tr><th></th><th>When</th><th>Property / route</th><th>Property</th><th>Region / zone</th><th>Guard</th><th>Status</th><th>Checkpoints</th><th>Duration</th></tr></thead>
         <tbody>
         @if (Model.Rounds.Count == 0)
         {
@@ -114,7 +114,7 @@
             var when = r.StartedAt ?? r.ScheduledFor ?? r.FinishedAt;
             var lateFinish = r.FinishedAt != null && r.DueAt != null && r.FinishedAt > r.DueAt && r.Status != PatrolService.Late;
             <tr class="@(r.Status == PatrolService.Missed ? "pt-missed" : null)">
-                <td><a href="/Ops/Patrols/Rounds/@r.Id">@r.Id</a></td>
+                <td><a href="/Ops/Patrols/Rounds/@r.Id">View</a></td>
                 <td>@PatrolService.Eat(when, "dd MMM HH:mm")@if (r.ScheduledFor != null && r.StartedAt != null) { <div class="ops-muted pt-small">slot @PatrolService.Eat(r.ScheduledFor, "HH:mm")</div> }</td>
                 <td><a href="/Ops/Patrols/Rounds/@r.Id">@(r.Property?.Name ?? "Property " + r.PropertyId)</a><div class="ops-muted pt-small">@(r.RouteName ?? "Ad-hoc")</div></td>
                 <td>@(r.Property?.Zone?.Region?.Name ?? "-") / @(r.Property?.Zone?.Name ?? "-")</td>

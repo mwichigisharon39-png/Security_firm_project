@@ -34,7 +34,7 @@
             <div class="card h-100">
                 <div class="card-header">
                     <div class="d-flex justify-content-between">
-                        <span>OB #@e.Id &middot; <span class="badge bg-secondary">@e.Priority</span></span>
+                        <span>@(string.IsNullOrWhiteSpace(e.IncidentType) ? "OB entry" : e.IncidentType) &middot; <span class="badge bg-secondary">@e.Priority</span></span>
                         <span class="badge @(e.GuardStatus == "Resolved" ? "bg-success" : e.GuardStatus == "InProgress" ? "bg-info text-dark" : "bg-primary")">@(e.GuardStatus == "InProgress" ? "In progress" : e.GuardStatus)</span>
                     </div>
                     <partial name="_ObPropertyLocation" model="ObPropertyLocation.For(e.Property)" />

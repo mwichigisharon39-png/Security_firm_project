@@ -36,7 +36,7 @@
 }
 @foreach (var n in Model.Unread)
 {
-    <div class="alert-nano @(n.IsUrgent ? "error" : "success")"><i class="bi bi-bell me-1"></i>@n.Message <span class="small text-muted">(@EmergencyExitService.Eat(n.CreatedAt))</span></div>
+    <div class="alert-nano @(n.IsUrgent ? "error" : "success")"><i class="bi bi-bell me-1"></i>@Security_firm_project.Services.RefLabels.NoIds(n.Message) <span class="small text-muted">(@EmergencyExitService.Eat(n.CreatedAt))</span></div>
 }
 
 @if (Model.CoverDuties.Any())

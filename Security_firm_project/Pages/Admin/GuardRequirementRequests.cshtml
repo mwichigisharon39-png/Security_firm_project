@@ -18,13 +18,12 @@
 else
 {
     <table class="table table-sm align-middle">
-        <thead><tr><th>#</th><th>Client</th><th>Property</th><th>Current</th><th>Requested</th><th>Reason</th><th>Source</th><th>Requested at</th><th></th></tr></thead>
+        <thead><tr><th>Client</th><th>Property</th><th>Current</th><th>Requested</th><th>Reason</th><th>Source</th><th>Requested at</th><th></th></tr></thead>
         <tbody>
         @foreach (var r in Model.Pending)
         {
             var target = Model.Targets.TryGetValue(r.Id, out var t) ? t : null;
             <tr>
-                <td>@r.Id</td>
                 <td class="text-break">@(Model.ClientLabels.ContainsKey(r.Id) ? Model.ClientLabels[r.Id] : r.ClientUserId)</td>
                 <td>@if (target != null) { @target.Name } else { <span class="text-danger small">No property yet - assign one first</span> }</td>
                 <td class="text-nowrap">@(target != null ? $"Day {target.DayGuardsRequired} / Night {target.NightGuardsRequired}" : "—")</td>
@@ -56,12 +55,12 @@ else
 else
 {
     <table class="table table-sm">
-        <thead><tr><th>#</th><th>Client</th><th>Property</th><th>Before</th><th>Requested</th><th>Status</th><th>By</th><th>Note</th><th>When</th></tr></thead>
+        <thead><tr><th>Client</th><th>Property</th><th>Before</th><th>Requested</th><th>Status</th><th>By</th><th>Note</th><th>When</th></tr></thead>
         <tbody>
         @foreach (var r in Model.Recent)
         {
             <tr>
-                <td>@r.Id</td><td class="text-break">@(Model.ClientLabels.ContainsKey(r.Id) ? Model.ClientLabels[r.Id] : r.ClientUserId)</td><td>@(r.Property?.Name ?? "—")</td>
+                <td class="text-break">@(Model.ClientLabels.ContainsKey(r.Id) ? Model.ClientLabels[r.Id] : r.ClientUserId)</td><td>@(r.Property?.Name ?? "—")</td>
                 <td>@(r.PreviousDayGuards.HasValue ? $"Day {r.PreviousDayGuards} / Night {r.PreviousNightGuards}" : "—")</td>
                 <td>Day @r.DayGuards / Night @r.NightGuards</td>
                 <td><span class="badge @(r.Status == "Approved" ? "bg-success" : "bg-danger")">@r.Status</span></td>

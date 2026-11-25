@@ -36,7 +36,8 @@ namespace Security_firm_project.Services
             if (ids.Count == 0) return new HashSet<int>();
             var found = await db.ShiftHandovers.AsNoTracking()
                 .Where(h => h.IncomingAttendanceId != null && ids.Contains(h.IncomingAttendanceId.Value) && h.TakenOverAt == null && h.OverriddenAt == null
-                    && (h.Status == ShiftHandoverService.Pending || h.Status == ShiftHandoverService.Submitted))
+                    && (h.Status == ShiftHandoverService.Pending || h.Status == ShiftHandoverService.Submitted
+                        || h.Status == ShiftHandoverService.AwaitingSupervisor || h.Status == ShiftHandoverService.HeldBySupervisor))
                 .Select(h => h.IncomingAttendanceId!.Value)
                 .ToListAsync();
             return found.ToHashSet();
@@ -53,7 +54,8 @@ namespace Security_firm_project.Services
 
             // Incoming guard who never accepted the handover: staff sign-out needs a reason and covers the handover.
             var unaccepted = await db.ShiftHandovers.FirstOrDefaultAsync(h => h.IncomingAttendanceId == att.Id && h.TakenOverAt == null && h.OverriddenAt == null
-                && (h.Status == ShiftHandoverService.Pending || h.Status == ShiftHandoverService.Submitted));
+                && (h.Status == ShiftHandoverService.Pending || h.Status == ShiftHandoverService.Submitted
+                        || h.Status == ShiftHandoverService.AwaitingSupervisor || h.Status == ShiftHandoverService.HeldBySupervisor));
             reason = (reason ?? "").Trim();
             if (unaccepted != null)
             {
@@ -89,7 +91,7 @@ namespace Security_firm_project.Services
                 db.AuditLogs.Add(new AuditLog
                 {
                     Actor = actor, Category = "Handover", Action = "Handover Covered (relief left)",
-                    Detail = EmergencyExitService.Trunc($"Handover #{unaccepted.Id} at {att.Property?.Name}: incoming {att.GuardId} was signed out by {actor} without accepting; {unaccepted.OutgoingGuardId} released to check out. Reason: {unaccepted.OverrideReason}", 1000),
+                    Detail = EmergencyExitService.Trunc($"Handover at {att.Property?.Name} ({unaccepted.ShiftName} shift, {unaccepted.ShiftDate:dd MMM}): incoming {att.GuardId} was signed out by {actor} without accepting; {unaccepted.OutgoingGuardId} released to check out. Reason: {unaccepted.OverrideReason}", 1000),
                     Status = "Warning", Timestamp = now, OrganizationId = unaccepted.OrganizationId > 0 ? unaccepted.OrganizationId : att.Property?.OrganizationId, PropertyId = unaccepted.PropertyId
                 });
                 await ShiftHandoverService.NotifyGuardAsync(db, unaccepted.OutgoingGuardUserId, unaccepted,
@@ -101,7 +103,7 @@ namespace Security_firm_project.Services
                 Actor = actor,
                 Category = "Attendance",
                 Action = "Staff Signed Out Guard",
-                Detail = $"Attendance #{att.Id} | Guard: {att.GuardId} | Property: {att.Property?.Name} | Check-in: {att.Timestamp:O} | Sign-out: {now:O}. Guard forgot to sign out.",
+                Detail = $"Guard: {att.GuardId} | Property: {att.Property?.Name} | Check-in: {att.Timestamp:O} | Sign-out: {now:O}. Guard forgot to sign out.",
                 Status = "Success",
                 Timestamp = now
             });

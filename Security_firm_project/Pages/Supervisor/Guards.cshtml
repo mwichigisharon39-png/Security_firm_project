@@ -1,7 +1,10 @@
 @page
 @model Security_firm_project.Pages.Supervisor.GuardsModel
+@inject Security_firm_project.Data.Security_firm_projectContext SvDb
 @using Security_firm_project.Services
 @{
+    // NAN-26: "All properties" groups this list by property (heading + count), never mixed.
+    var sv = await SupervisorView.ForRequestAsync(SvDb, HttpContext);
     ViewData["Title"] = "Guards";
     var revealUrl = Url.Page("/Supervisor/GuardDetails", "RevealNok");
     string BadgeCls(string? s) => s switch { "Day" => "nan-shift-day", "Night" => "nan-shift-night", "Both" => "nan-shift-both", _ => "nan-shift-none" };
@@ -39,8 +42,9 @@ else
         <table class="table table-sm align-middle">
             <thead><tr><th>Guard / shift</th><th>Property</th><th>Phone</th><th>On duty</th><th>Next of kin</th><th></th></tr></thead>
             <tbody>
-            @foreach (var r in Model.Rows)
+            @foreach (var (r, head) in SupervisorView.WithHeads(Model.Rows, x => x.Guard.AssignedPropertyId, sv))
             {
+                if (head != null) { <partial name="_SvHead" model="(head, 6)" /> }
                 <tr>
                     <td>
                         <div class="d-flex align-items-center gap-2 flex-wrap">

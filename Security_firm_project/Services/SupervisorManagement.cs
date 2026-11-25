@@ -25,7 +25,7 @@ namespace Security_firm_project.Services
         public string ResetUrl { get; set; } = "";
         public string RemoveUrl { get; set; } = "";
         public string ReturnUrl { get; set; } = "";
-        public string DisplayName => !string.IsNullOrWhiteSpace(User.Username) ? User.Username! : (User.Email ?? $"Supervisor #{User.Id}");
+        public string DisplayName => !string.IsNullOrWhiteSpace(User.Username) ? User.Username! : (User.Email ?? "Supervisor " + RefLabels.NoName);
     }
 
     /// <summary>Options for the shared allocate and edit modals.</summary>
@@ -49,7 +49,7 @@ namespace Security_firm_project.Services
 
         public record Result(bool Ok, string Message);
 
-        private static string Who(User u) => !string.IsNullOrWhiteSpace(u.Username) ? u.Username! : (u.Email ?? "#" + u.Id);
+        private static string Who(User u) => !string.IsNullOrWhiteSpace(u.Username) ? u.Username! : (u.Email ?? RefLabels.NoName);
 
         /// <summary>
         /// Properties this supervisor is directly in charge of, by name: main (IsMain link or Properties.SupervisorUserId) or covering (any other

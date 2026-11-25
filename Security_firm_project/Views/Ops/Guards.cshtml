@@ -55,7 +55,7 @@
         }
         @foreach (var g in Model)
         {
-            var gname = g.User.Username ?? g.User.Email ?? ("#" + g.User.Id);
+            var gname = g.User.Username ?? g.User.Email ?? "(no name)";
             var home = PropertyAllocation.HomeName(g.User);
             <tr>
                 <td><input type="checkbox" class="guard-sel" form="bulkForm" name="guardUserIds" value="@g.User.Id" aria-label="Select @gname" /></td>

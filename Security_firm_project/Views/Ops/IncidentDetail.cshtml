@@ -1,13 +1,13 @@
 @model DigitalOB
 @{
     Layout = "_OpsLayout";
-    ViewData["Title"] = "Incident #" + Model.Id;
+    ViewData["Title"] = "Incident: " + Model.IncidentType;
     var timeline = ViewBag.Timeline as List<IncidentUpdate> ?? new();
     var supers = ViewBag.Supervisors as List<string> ?? new();
     var resolved = string.Equals(Model.Status, "Resolved", StringComparison.OrdinalIgnoreCase);
 }
 <p class="mb-1"><a href="/Ops/Incidents" class="ops-muted">&larr; All incidents</a></p>
-<h1>Incident #@Model.Id</h1>
+<h1>Incident: @Model.IncidentType</h1>
 <p class="ops-sub">@Model.Priority @Model.EntryType / @Model.IncidentType · logged @Model.Timestamp.AddHours(3).ToString("dd MMM yyyy HH:mm") EAT</p>
 <partial name="_ObPropertyLocation" model="ObPropertyLocation.For(Model.Property)" />
 

@@ -225,7 +225,7 @@ namespace Security_firm_project.Controllers
             }
             if (string.Equals(c.Status, target, StringComparison.OrdinalIgnoreCase))
             {
-                TempData["Error"] = $"Complaint #{id} is already {target}.";
+                TempData["Error"] = $"This complaint is already {target}.";
                 return RedirectToAction(nameof(Detail), new { id });
             }
             var cleanNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
@@ -240,7 +240,7 @@ namespace Security_firm_project.Controllers
             await _db.SaveChangesAsync();
             await OpsSupport.LogAuditAsync(_db, Actor, AuditCategory, "Client Complaint Status Changed",
                 $"{Tag(id)} {old} -> {target} at {c.Property?.Name ?? "property"} (\"{c.Subject}\")" + (cleanNote == null ? "" : ". Note: " + cleanNote));
-            TempData["Success"] = $"Complaint #{id} moved from {old} to {target}.";
+            TempData["Success"] = $"Complaint moved from {old} to {target}.";
             return RedirectToAction(nameof(Detail), new { id });
         }
 
@@ -258,7 +258,7 @@ namespace Security_firm_project.Controllers
             var clean = note.Trim();
             if (clean.Length > 1000) clean = clean[..1000];
             await OpsSupport.LogAuditAsync(_db, Actor, AuditCategory, "Client Complaint Note Added", $"{Tag(id)} ({c.Status}) Note: {clean}");
-            TempData["Success"] = $"Note added to complaint #{id}.";
+            TempData["Success"] = "Note added to the complaint.";
             return RedirectToAction(nameof(Detail), new { id });
         }
     }

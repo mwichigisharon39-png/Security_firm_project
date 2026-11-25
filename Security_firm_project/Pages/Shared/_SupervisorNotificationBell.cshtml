@@ -2,9 +2,9 @@
 @using Security_firm_project.Services
 @{
     var supMe = await SupervisorScope.FindAsync(SupDb, User.Identity?.Name);
-    var supRows = supMe == null ? new List<Security_firm_project.Models.UserNotification>()
-        : SupDb.UserNotifications.Where(n => n.UserId == supMe.Id && n.ReadAt == null).OrderByDescending(n => n.CreatedAt).Take(10).ToList();
-    var supCount = supMe == null ? 0 : SupDb.UserNotifications.Count(n => n.UserId == supMe.Id && n.ReadAt == null);
+    // NAN-27: only notifications for the property chosen in the "Viewing" switcher.
+    var supRows = supMe == null ? new List<Security_firm_project.Models.UserNotification>() : await SupervisorView.UnreadInViewAsync(SupDb, Context, supMe.Id, 10);
+    var supCount = supMe == null ? 0 : await SupervisorView.UnreadCountInViewAsync(SupDb, Context, supMe.Id);
     var supReturn = Context.Request.Path + Context.Request.QueryString;
 }
 <li class="nav-item dropdown" id="supNotifBell">
@@ -27,7 +27,7 @@
             @foreach (var n in supRows)
             {
                 <button type="button" class="dropdown-item small text-wrap py-2 border-bottom" data-notif-id="@n.Id">
-                    <i class="bi @GuardNotifications.Icon(n.Type) me-1 @(n.IsUrgent ? "text-danger" : "")"></i>@n.Message
+                    <i class="bi @GuardNotifications.Icon(n.Type) me-1 @(n.IsUrgent ? "text-danger" : "")"></i>@Security_firm_project.Services.RefLabels.NoIds(n.Message)
                     <div class="text-muted" style="font-size:.7rem;">@EmergencyExitService.Eat(n.CreatedAt)</div>
                 </button>
             }

@@ -24,7 +24,7 @@
             <div class="small text-muted mb-2">
                 From <b>@m.SenderName</b> to <b>@m.GuardName</b>
                 &middot; CC: @(toSup ? "none (supervisor message)" : Model.Copies.Count > 0 ? string.Join(", ", Model.Copies.Select(c => c.SupervisorName + (c.ReadAt != null ? " (read)" : ""))) : (m.CcNote ?? GuardMessaging.NoSupervisor))
-                @if (m.DigitalOBId != null) { <span>&middot; Incident <a href="@CriticalIncidents.DetailLink(m.DigitalOBId.Value)">OB #@m.DigitalOBId</a></span> }
+                @if (m.DigitalOBId != null) { <span>&middot; Incident <a href="@CriticalIncidents.DetailLink(m.DigitalOBId.Value)">OB entry</a></span> }
                 @if (m.AttendanceDate != null) { <span>&middot; Attendance date @m.AttendanceDate.Value.ToString("dd MMM yyyy")</span> }
             </div>
             <div style="white-space:pre-wrap;">@m.Body</div>

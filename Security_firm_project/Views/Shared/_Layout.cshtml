@@ -252,7 +252,7 @@
                             var clientScTop = (Context.Request.Path.Value ?? "").StartsWith("/client/propertychange", StringComparison.OrdinalIgnoreCase);
                             <li class="nav-item">
                                 <a class="nav-link@(clientScTop ? " dob-top-active" : "")" asp-page="/Client/PropertyChange">
-                                    <i class="bi bi-arrow-left-right me-1"></i>Property Change@{ var scAwait = 0; try { var dbc = Context.RequestServices.GetService(typeof(Security_firm_project.Data.Security_firm_projectContext)) as Security_firm_project.Data.Security_firm_projectContext; var cn = User.Identity?.Name ?? ""; if (dbc != null && cn.Length > 0) { scAwait = dbc.PropertyChangeRequests.Count(r => r.ClientUserId == cn && r.Status == "Approved"); } } catch { } }@if (scAwait > 0) { <span class="badge bg-success ms-1" id="propertyChangeBadge">@scAwait</span> }
+                                    <i class="bi bi-arrow-left-right me-1"></i>Property Change@{ var scAwait = 0; try { var dbc = Context.RequestServices.GetService(typeof(Security_firm_project.Data.Security_firm_projectContext)) as Security_firm_project.Data.Security_firm_projectContext; var cn = User.Identity?.Name ?? ""; if (dbc != null && cn.Length > 0) { var cSel = Security_firm_project.Services.ClientView.SelectionFor(cn); /* NAN-27 */ scAwait = dbc.PropertyChangeRequests.Count(r => r.ClientUserId == cn && r.Status == "Approved" && (cSel == null || r.FromPropertyId == null || r.FromPropertyId == cSel)); } } catch { } }@if (scAwait > 0) { <span class="badge bg-success ms-1" id="propertyChangeBadge">@scAwait</span> }
                                 </a>
                             </li>
                         }

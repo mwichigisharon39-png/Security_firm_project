@@ -67,7 +67,7 @@ namespace Security_firm_project.Pages.Admin
             // Approval only unlocks property selection for the client; the change is applied when they pick the property.
             r.Status = "Approved"; r.ReviewedBy = Me; r.ReviewedAt = DateTime.UtcNow; r.ReviewNote = note.Length == 0 ? null : note;
             ClearNotification(r);
-            _db.AuditLogs.Add(new AuditLog { Actor = Me, Category = "Client", Action = "Approve property change", Detail = $"Request #{r.Id} from {r.ClientUserId} approved; awaiting client property selection", Status = "Success", Timestamp = DateTime.UtcNow });
+            _db.AuditLogs.Add(new AuditLog { Actor = Me, Category = "Client", Action = "Approve property change", Detail = $"Request from {r.ClientUserId} approved; awaiting client property selection", Status = "Success", Timestamp = DateTime.UtcNow });
             await _db.SaveChangesAsync();
             return Done(true, $"Approved. {r.ClientUserId} will be asked to select a new property.");
         }
@@ -80,9 +80,9 @@ namespace Security_firm_project.Pages.Admin
             if (note.Length > 1000) return Done(false, "Note must be at most 1000 characters.");
             r.Status = "Rejected"; r.ReviewedBy = Me; r.ReviewedAt = DateTime.UtcNow; r.ReviewNote = note.Length == 0 ? null : note;
             ClearNotification(r);
-            _db.AuditLogs.Add(new AuditLog { Actor = Me, Category = "Client", Action = "Reject property change", Detail = $"Request #{r.Id} from {r.ClientUserId}" + (note.Length > 0 ? $": {note}" : ""), Status = "Warning", Timestamp = DateTime.UtcNow });
+            _db.AuditLogs.Add(new AuditLog { Actor = Me, Category = "Client", Action = "Reject property change", Detail = $"Request from {r.ClientUserId}" + (note.Length > 0 ? $": {note}" : ""), Status = "Warning", Timestamp = DateTime.UtcNow });
             await _db.SaveChangesAsync();
-            return Done(true, $"Request #{r.Id} rejected.");
+            return Done(true, "Request rejected.");
         }
     }
 }

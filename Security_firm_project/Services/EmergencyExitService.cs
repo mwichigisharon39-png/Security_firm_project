@@ -45,7 +45,8 @@ namespace Security_firm_project.Services
         {
             if (u.IsInRole("Admin") || u.IsInRole("OpsAdmin")) return null;
             var sup = u.IsInRole("Supervisor") ? FindSupervisor(db, u) : null;
-            return sup == null ? new List<int>() : SupervisorPropertyIds(db, sup);
+            // NAN-27: narrowed to the property chosen in the supervisor's "Viewing" switcher (page list and nav badges).
+            return sup == null ? new List<int>() : SupervisorView.FilterIds(SupervisorPropertyIds(db, sup), u);
         }
 
         public static IQueryable<EmergencyExitRequest> InScope(IQueryable<EmergencyExitRequest> q, int orgId, List<int>? propertyIds) =>
@@ -145,11 +146,11 @@ namespace Security_firm_project.Services
                 {
                     GuardId = r.ReliefGuardId!, PropertyId = r.PropertyId.Value, IncidentType = "Emergency Exit", EntryType = "Incident", Priority = "Low",
                     Shift = att.Shift, Timestamp = DateTime.UtcNow, Status = "Resolved", ResolvedAt = DateTime.UtcNow,
-                    Description = Trunc($"Emergency cover: {msg} Assigned at {Eat(r.ReliefAssignedAt, "HH:mm")} by {r.ReliefAssignedBy}. Related request #{r.Id}" +
-                        (r.DigitalOBId.HasValue ? $", exit OB #{r.DigitalOBId}." : "."), 1000),
-                    ResolutionNotes = $"Replacement check-in for emergency exit request #{r.Id} (attendance #{att.Id})."
+                    Description = Trunc($"Emergency cover: {msg} Assigned at {Eat(r.ReliefAssignedAt, "HH:mm")} by {r.ReliefAssignedBy}. Related to the emergency exit request from {r.GuardId}" +
+                        (r.DigitalOBId.HasValue ? " and its exit OB entry." : "."), 1000),
+                    ResolutionNotes = $"Replacement check-in for the emergency exit request from {r.GuardId} ({Eat(att.Timestamp)})."
                 });
-            Audit(db, actor, "Emergency Cover Checked In", $"Request #{r.Id} | Replacement: {r.ReliefGuardId} | Property: {property} | Attendance #{att.Id} | Check-in: {Eat(at)}{(ttc.Length > 0 ? $" | Time to cover: {ttc}" : "")}");
+            Audit(db, actor, "Emergency Cover Checked In", $"Leaving guard: {r.GuardId} | Replacement: {r.ReliefGuardId} | Property: {property} | Check-in: {Eat(at)}{(ttc.Length > 0 ? $" | Time to cover: {ttc}" : "")}");
             db.AdminNotifications.Add(new AdminNotification { OrganizationId = r.OrganizationId, Type = "EmergencyCover", Message = Trunc(msg, 300), Link = $"{ReviewLink}#hist-{r.Id}", CreatedBy = Trunc(actor, 120) });
             await db.SaveChangesAsync();
 

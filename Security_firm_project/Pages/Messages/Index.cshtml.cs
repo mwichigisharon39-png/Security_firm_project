@@ -68,7 +68,7 @@ namespace Security_firm_project.Pages.Messages
             if (subject.Length < 3 || subject.Length > 200) return Done(false, "Subject must be 3-200 characters.");
             if (body.Length < 5 || body.Length > 4000) return Done(false, "Message must be 5-4000 characters.");
             if (digitalOBId.HasValue && !await _db.DigitalOB.AnyAsync(o => o.Id == digitalOBId && o.Property != null && o.Property.OrganizationId == org))
-                return Done(false, $"OB #{digitalOBId} was not found in your organization.");
+                return Done(false, "That OB entry was not found in your organization.");
             var sender = await GuardMessaging.CurrentUserAsync(_db, User);
             List<User> targets; string? bulkKey = null;
             if (mode == "all" || mode == "zone")
@@ -116,7 +116,7 @@ namespace Security_firm_project.Pages.Messages
             if (subject.Length < 3 || subject.Length > 200) return Done(false, "Subject must be 3-200 characters.");
             if (body.Length < 5 || body.Length > 4000) return Done(false, "Message must be 5-4000 characters.");
             if (digitalOBId.HasValue && !await _db.DigitalOB.AnyAsync(o => o.Id == digitalOBId && o.Property != null && o.Property.OrganizationId == org))
-                return Done(false, $"OB #{digitalOBId} was not found in your organization.");
+                return Done(false, "That OB entry was not found in your organization.");
             if (attendanceDate.HasValue && (attendanceDate.Value.Date > DateTime.UtcNow.AddHours(3).Date || attendanceDate.Value.Year < 2000))
                 return Done(false, "Attendance date can't be in the future.");
 

@@ -26,7 +26,7 @@
             {
                 <li class="list-group-item small d-flex gap-2" style="background:transparent">
                     <span class="text-secondary text-nowrap">@PatrolService.Eat(a.At)</span>
-                    @if (!string.IsNullOrEmpty(a.Link)) { <a class="text-decoration-none" href="@a.Link">@a.Message</a> } else { <span>@a.Message</span> }
+                    @if (!string.IsNullOrEmpty(a.Link)) { <a class="text-decoration-none" href="@a.Link">@Security_firm_project.Services.RefLabels.NoIds(a.Message)</a> } else { <span>@Security_firm_project.Services.RefLabels.NoIds(a.Message)</span> }
                 </li>
             }
         </ul>

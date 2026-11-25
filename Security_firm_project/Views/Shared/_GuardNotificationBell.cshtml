@@ -28,7 +28,7 @@
             @foreach (var n in gnRows)
             {
                 <button type="button" class="dropdown-item small text-wrap py-2 border-bottom" data-notif-id="@n.Id">
-                    <i class="bi @GuardNotifications.Icon(n.Type) me-1 @(n.IsUrgent ? "text-danger" : "")"></i>@n.Message
+                    <i class="bi @GuardNotifications.Icon(n.Type) me-1 @(n.IsUrgent ? "text-danger" : "")"></i>@Security_firm_project.Services.RefLabels.NoIds(n.Message)
                     <div class="text-muted" style="font-size:.7rem;">@EmergencyExitService.Eat(n.CreatedAt)</div>
                 </button>
             }

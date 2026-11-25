@@ -44,7 +44,7 @@ namespace Security_firm_project.Services
                 ((x.Email != null && x.Email.ToLower() == n) || (x.Username != null && x.Username.ToLower() == n)));
         }
 
-        public static string DisplayName(User u) => !string.IsNullOrWhiteSpace(u.Username) ? u.Username! : (u.Email ?? $"user #{u.Id}");
+        public static string DisplayName(User u) => !string.IsNullOrWhiteSpace(u.Username) ? u.Username! : (u.Email ?? RefLabels.NoName);
 
         /// <summary>Property the guard is allocated to (by id, same org).</summary>
         public static Task<Property?> GuardPropertyAsync(Security_firm_projectContext db, User guard) =>
@@ -157,7 +157,7 @@ namespace Security_firm_project.Services
             if (rows == 0) return "Already acknowledged.";
             m.AcknowledgedAt = now;
             db.GuardMessageReplies.Add(new GuardMessageReply { OrganizationId = m.OrganizationId, GuardMessageId = m.Id, AuthorUserId = guard.Id, Author = m.GuardName, AuthorRole = m.RecipientRole, Kind = "Acknowledged", Body = "I have read this.", CreatedAt = now });
-            Audit(db, m.GuardName, m.RecipientRole == ToSupervisor ? "Acknowledge supervisor message" : "Acknowledge guard message", $"{m.Type} #{m.Id} '{m.Subject}' acknowledged");
+            Audit(db, m.GuardName, m.RecipientRole == ToSupervisor ? "Acknowledge supervisor message" : "Acknowledge guard message", $"{m.Type} '{m.Subject}' acknowledged");
             await db.SaveChangesAsync();
             if (IsWarning(m.Type))
             {
@@ -183,7 +183,7 @@ namespace Security_firm_project.Services
                 m.ResponseText = body; m.ResponseAt = now;
             }
             db.GuardMessageReplies.Add(new GuardMessageReply { OrganizationId = m.OrganizationId, GuardMessageId = m.Id, AuthorUserId = author?.Id, Author = EmergencyExitService.Trunc(authorName, 120), AuthorRole = AuthorRoleOf(role), Kind = kind, Body = body, CreatedAt = now });
-            Audit(db, authorName, kind == "Appeal" ? "Appeal guard warning" : "Reply to guard message", $"{m.Type} #{m.Id} '{m.Subject}' ({m.GuardName}): {EmergencyExitService.Trunc(body, 300)}");
+            Audit(db, authorName, kind == "Appeal" ? "Appeal guard warning" : "Reply to guard message", $"{m.Type} '{m.Subject}' ({m.GuardName}): {EmergencyExitService.Trunc(body, 300)}");
             await db.SaveChangesAsync();
             try
             {
@@ -237,7 +237,7 @@ namespace Security_firm_project.Services
                 .OrderByDescending(m => m.SentAt).Take(20).ToListAsync();
             var replies = await UnreadReplyNotifications(db, me).OrderByDescending(n => n.CreatedAt).Take(20).ToListAsync();
             var items = msgs.Select(m => new { key = "m" + m.Id, type = m.Type, subject = m.Subject, sent = EmergencyExitService.Eat(m.SentAt), at = m.SentAt, url = ThreadLink(m.Id), warning = IsWarning(m.Type), badge = Badge(m.Type) })
-                .Concat(replies.Select(n => new { key = "n" + n.Id, type = "Reply", subject = n.Message, sent = EmergencyExitService.Eat(n.CreatedAt), at = n.CreatedAt, url = n.Link ?? listUrl, warning = false, badge = "bg-primary" }))
+                .Concat(replies.Select(n => new { key = "n" + n.Id, type = "Reply", subject = RefLabels.NoIds(n.Message), sent = EmergencyExitService.Eat(n.CreatedAt), at = n.CreatedAt, url = n.Link ?? listUrl, warning = false, badge = "bg-primary" }))
                 .OrderByDescending(x => x.at).ToList();
             return new
             {

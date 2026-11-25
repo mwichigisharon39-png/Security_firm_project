@@ -63,7 +63,7 @@ namespace Security_firm_project.Services
             {
                 foreach (var g in await GuardNotifications.InvolvedGuardsAsync(db, e, author))
                     GuardNotifications.Add(db, g, NotifType,
-                        $"Critical OB #{e.Id} {e.IncidentType}: {type}{(string.IsNullOrWhiteSpace(note) ? "" : " - " + note)}", GuardNotifications.IncidentLink(e.Id), true);
+                        $"Critical {RefLabels.Ob(e)}: {type}{(string.IsNullOrWhiteSpace(note) ? "" : " - " + note)}", GuardNotifications.IncidentLink(e.Id), true);
             }
         }
 
@@ -87,7 +87,7 @@ namespace Security_firm_project.Services
             var admins = await db.Users.IgnoreQueryFilters().Where(u => u.Role == "Admin" && u.OrganizationId == org).Select(u => u.Email).ToListAsync();
             var html = EmergencyExitService.Html(heading, new (string, string?)[]
             {
-                ("Incident", $"OB #{e.Id} ({e.Priority}) {e.EntryType} / {e.IncidentType}"),
+                ("Incident", $"{RefLabels.Ob(e)} ({e.Priority}) {e.EntryType}"),
                 ("Property", property),
                 ("Reported", $"{EmergencyExitService.Eat(e.Timestamp)} by {e.GuardId}"),
                 ("Description", EmergencyExitService.Trunc(e.Description ?? "", 400)),
@@ -108,7 +108,7 @@ namespace Security_firm_project.Services
             var sups = await IncidentVerification.SupervisorVerifiersAsync(db, e);
             var ops = await db.Users.IgnoreQueryFilters().Where(u => u.Role == "OpsAdmin" && u.OrganizationId == org).ToListAsync();
             var where = string.IsNullOrWhiteSpace(e.Property?.Name) ? "" : $" at {e.Property.Name}";
-            var msg = EmergencyExitService.Trunc($"{e.Priority} incident OB #{e.Id} ({e.IncidentType}){where} was reported.", 300);
+            var msg = EmergencyExitService.Trunc($"{e.Priority} priority {RefLabels.Ob(e)} was reported.", 300);
             var link = DetailLink(e.Id);
             foreach (var u in sups.Concat(ops).GroupBy(x => x.Id).Select(g => g.First()))
             {
@@ -133,13 +133,13 @@ namespace Security_firm_project.Services
                     var now = DateTime.UtcNow;
                     e.CriticalAlertedAt = now;
                     if (role == "Admin") e.LastAdminActionAt = now;
-                    Audit(db, actor, "Critical incident reported", $"OB #{e.Id} at property #{e.PropertyId} reported as Critical by {actor} ({role})");
+                    Audit(db, actor, "Critical incident reported", $"{RefLabels.Ob(e)} reported as Critical by {actor} ({role})");
                 }
                 await AddHighCriticalNoticesAsync(db, e);
                 await db.SaveChangesAsync();
                 if (IsCritical(e))
-                    await NotifyAdminsAsync(db, email, logger, e, $"CRITICAL incident OB #{e.Id} reported by {actor}: {e.Description}",
-                        $"CRITICAL incident OB #{e.Id} reported", "A Critical incident was reported - admin action needed within 2 hours", actor);
+                    await NotifyAdminsAsync(db, email, logger, e, $"CRITICAL incident {RefLabels.Ob(e)} reported by {actor}: {e.Description}",
+                        $"CRITICAL incident {RefLabels.Ob(e)} reported", "A Critical incident was reported - admin action needed within 2 hours", actor);
             }
             catch (Exception ex) { logger.LogWarning(ex, "Create hooks for OB #{Id} failed", e.Id); }
         }
@@ -163,10 +163,10 @@ namespace Security_firm_project.Services
                     if (rows == 0) continue;
                     e.CriticalEscalatedAt = now;
                     await AddTimelineAsync(db, e, "System", "System", "Escalated", $"No admin action within {EscalateAfter.TotalHours:0} hours of the Critical alert.");
-                    Audit(db, "System", "Critical incident escalated", $"OB #{e.Id} ({e.Property?.Name}): no admin acknowledge/update/assign within {EscalateAfter.TotalHours:0}h", "Warning");
+                    Audit(db, "System", "Critical incident escalated", $"{RefLabels.Ob(e)}: no admin acknowledge/update/assign within {EscalateAfter.TotalHours:0}h", "Warning");
                     await db.SaveChangesAsync();
-                    await NotifyAdminsAsync(db, email, logger, e, $"ESCALATED: Critical OB #{e.Id} at {e.Property?.Name} has had no admin action for {EscalateAfter.TotalHours:0} hours.",
-                        $"ESCALATED: Critical incident OB #{e.Id} unattended", "A Critical incident has had no admin action for 2 hours", "System");
+                    await NotifyAdminsAsync(db, email, logger, e, $"ESCALATED: Critical {RefLabels.Ob(e)} has had no admin action for {EscalateAfter.TotalHours:0} hours.",
+                        $"ESCALATED: Critical incident {RefLabels.Ob(e)} unattended", "A Critical incident has had no admin action for 2 hours", "System");
                 }
             }
             catch (Exception ex) { logger.LogWarning(ex, "Critical escalation check failed for org {Org}", orgId); }
@@ -178,11 +178,11 @@ namespace Security_firm_project.Services
         public static async Task<string?> AcknowledgeAsync(Security_firm_projectContext db, ClaimsPrincipal u, DigitalOB e)
         {
             if (!u.IsInRole("Admin")) return "Only admins can acknowledge.";
-            if (e.AcknowledgedAt != null) return $"OB #{e.Id} was already acknowledged by {e.AcknowledgedBy}.";
+            if (e.AcknowledgedAt != null) return $"{RefLabels.Ob(e)} was already acknowledged by {e.AcknowledgedBy}.";
             var me = NameOf(u); var now = DateTime.UtcNow;
             e.AcknowledgedBy = EmergencyExitService.Trunc(me, 120); e.AcknowledgedAt = now; e.LastAdminActionAt = now;
             await AddTimelineAsync(db, e, me, "Admin", "Acknowledged");
-            Audit(db, me, "Acknowledge incident", $"OB #{e.Id} ({e.Priority}) acknowledged");
+            Audit(db, me, "Acknowledge incident", $"{RefLabels.Ob(e)} ({e.Priority}) acknowledged");
             await db.SaveChangesAsync();
             return null;
         }
@@ -193,10 +193,10 @@ namespace Security_firm_project.Services
             var me = NameOf(u);
             var np = Priorities.FirstOrDefault(p => string.Equals(p, (newPriority ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
             if (np == null) return "Pick a valid priority.";
-            if (string.Equals(np, e.Priority, StringComparison.OrdinalIgnoreCase)) return $"OB #{e.Id} is already {np}.";
+            if (string.Equals(np, e.Priority, StringComparison.OrdinalIgnoreCase)) return $"{RefLabels.Ob(e)} is already {np}.";
             if ((IsCritical(np) || IsCritical(e)) && !u.IsInRole("Admin"))
             {
-                Audit(db, me, "Change incident priority", $"Denied: OB #{e.Id} {e.Priority} -> {np} (only admins change to/from Critical)", "Failed");
+                Audit(db, me, "Change incident priority", $"Denied: {RefLabels.Ob(e)} {e.Priority} -> {np} (only admins change to/from Critical)", "Failed");
                 await db.SaveChangesAsync();
                 return "Only admins can change priority to or from Critical.";
             }
@@ -207,10 +207,10 @@ namespace Security_firm_project.Services
             var toCritical = IsCritical(np);
             if (toCritical) { e.CriticalAlertedAt = now; e.CriticalEscalatedAt = null; }
             await AddTimelineAsync(db, e, me, "Admin", "PriorityChange", $"{old} -> {np}");
-            Audit(db, me, "Change incident priority", $"OB #{e.Id}: {old} -> {np}");
+            Audit(db, me, "Change incident priority", $"{RefLabels.Ob(e)}: {old} -> {np}");
             await db.SaveChangesAsync();
             if (toCritical)
-                await NotifyAdminsAsync(db, email, logger, e, $"OB #{e.Id} raised to CRITICAL by {me}.", $"CRITICAL incident OB #{e.Id} (priority raised)", "An incident was raised to Critical", me);
+                await NotifyAdminsAsync(db, email, logger, e, $"{RefLabels.Ob(e)} raised to CRITICAL by {me}.", $"CRITICAL incident {RefLabels.Ob(e)} (priority raised)", "An incident was raised to Critical", me);
             return null;
         }
 
@@ -226,7 +226,7 @@ namespace Security_firm_project.Services
                 "Guard" => IsGuardParty(v, e),
                 _ => false
             };
-            if (!allowed) { Audit(db, me, "Post incident update", $"Denied: OB #{e.Id} not in scope of {me}", "Failed"); await db.SaveChangesAsync(); return "You can't post updates on this incident."; }
+            if (!allowed) { Audit(db, me, "Post incident update", $"Denied: {RefLabels.Ob(e)} not in scope of {me}", "Failed"); await db.SaveChangesAsync(); return "You can't post updates on this incident."; }
             if (e.Status == "Resolved") return "This incident is resolved; updates are closed.";
             note = (note ?? "").Trim();
             if (note.Length < 3) return "Write a short update (at least 3 characters).";
@@ -239,11 +239,11 @@ namespace Security_firm_project.Services
                 await AddTimelineAsync(db, e, me, role, "ReadyForReview", "Marked ready for admin review.");
             }
             if (role == "Admin") e.LastAdminActionAt = DateTime.UtcNow;
-            Audit(db, me, ready ? "Incident ready for admin review" : "Post incident update", $"OB #{e.Id} ({e.Priority}): {EmergencyExitService.Trunc(note, 300)}{(photo != null ? " (photo)" : "")}");
+            Audit(db, me, ready ? "Incident ready for admin review" : "Post incident update", $"{RefLabels.Ob(e)} ({e.Priority}): {EmergencyExitService.Trunc(note, 300)}{(photo != null ? " (photo)" : "")}");
             await db.SaveChangesAsync();
             if (ready)
-                await NotifyAdminsAsync(db, email, logger, e, $"Critical OB #{e.Id} marked READY FOR ADMIN REVIEW by guard {me}: {note}",
-                    $"Critical incident OB #{e.Id} ready for admin review", "A guard marked a Critical incident ready for admin review", me, "Guard update", note + (photo != null ? " (photo attached - view in the app)" : ""));
+                await NotifyAdminsAsync(db, email, logger, e, $"Critical {RefLabels.Ob(e)} marked READY FOR ADMIN REVIEW by guard {me}: {note}",
+                    $"Critical incident {RefLabels.Ob(e)} ready for admin review", "A guard marked a Critical incident ready for admin review", me, "Guard update", note + (photo != null ? " (photo attached - view in the app)" : ""));
             return null;
         }
 
@@ -253,17 +253,17 @@ namespace Security_firm_project.Services
         {
             var me = NameOf(u);
             if (!u.IsInRole("Supervisor") || u.IsInRole("Admin") || !IncidentVerification.InScope(v, e))
-            { Audit(db, me, "Recommend resolve", $"Denied: OB #{e.Id}", "Failed"); await db.SaveChangesAsync(); return "Only a supervisor covering this incident can recommend resolving it."; }
+            { Audit(db, me, "Recommend resolve", $"Denied: {RefLabels.Ob(e)}", "Failed"); await db.SaveChangesAsync(); return "Only a supervisor covering this incident can recommend resolving it."; }
             if (e.Status == "Resolved") return "This incident is already resolved.";
             note = (note ?? "").Trim();
             if (note.Length < 5) return "Explain why it can be resolved (at least 5 characters).";
             if (note.Length > 1000) return "Note must be at most 1000 characters.";
             e.RecommendedResolveBy = EmergencyExitService.Trunc(me, 120); e.RecommendedResolveAt = DateTime.UtcNow; e.RecommendedResolveNote = note;
             await AddTimelineAsync(db, e, me, "Supervisor", "Recommend", note);
-            Audit(db, me, "Recommend resolve", $"OB #{e.Id} ({e.Priority}): {EmergencyExitService.Trunc(note, 300)}");
+            Audit(db, me, "Recommend resolve", $"{RefLabels.Ob(e)} ({e.Priority}): {EmergencyExitService.Trunc(note, 300)}");
             await db.SaveChangesAsync();
-            await NotifyAdminsAsync(db, email, logger, e, $"Supervisor {me} recommends resolving OB #{e.Id} ({e.Priority}): {note}",
-                $"Resolve recommended for incident OB #{e.Id}", "A supervisor recommends resolving an incident", me, "Recommendation", note);
+            await NotifyAdminsAsync(db, email, logger, e, $"Supervisor {me} recommends resolving {RefLabels.Ob(e)} ({e.Priority}): {note}",
+                $"Resolve recommended for incident {RefLabels.Ob(e)}", "A supervisor recommends resolving an incident", me, "Recommendation", note);
             return null;
         }
     }

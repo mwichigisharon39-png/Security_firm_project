@@ -70,7 +70,7 @@
 <div class="ops-card">
     <h2>Visits <span class="ops-muted" style="font-size:.8rem;font-weight:500;">(@Model.Visits.Count shown, up to 300)</span></h2>
     <table class="ops-table">
-        <thead><tr><th>#</th><th>Visited</th><th>Supervisor</th><th>Property</th><th>Region / zone</th><th>Guards on duty</th><th>Condition</th></tr></thead>
+        <thead><tr><th></th><th>Visited</th><th>Supervisor</th><th>Property</th><th>Region / zone</th><th>Guards on duty</th><th>Condition</th></tr></thead>
         <tbody>
         @if (Model.Visits.Count == 0)
         {
@@ -79,7 +79,7 @@
         @foreach (var v in Model.Visits)
         {
             <tr>
-                <td><a href="/Ops/Inspections/@v.Id">@v.Id</a></td>
+                <td><a href="/Ops/Inspections/@v.Id">View</a></td>
                 <td>@PatrolService.Eat(v.VisitTime, "dd MMM HH:mm")</td>
                 <td>@v.SupervisorId</td>
                 <td><a href="/Ops/Inspections/@v.Id">@(v.Property?.Name ?? "—")</a>

@@ -174,7 +174,7 @@ namespace Security_firm_project.Pages.EmergencyExits
             var claimed = await _db.EmergencyExitRequests.Where(x => x.Id == id && x.Status == "Pending")
                 .ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, "Approved").SetProperty(x => x.ReviewedBy, actor)
                     .SetProperty(x => x.ReviewedAt, now).SetProperty(x => x.ResolvedAt, now).SetProperty(x => x.ReviewerNote, note));
-            if (claimed == 0) return Done(false, $"Request #{id} is no longer pending (already decided or cancelled).");
+            if (claimed == 0) return Done(false, "This request is no longer pending (already decided or cancelled).");
             await _db.Entry(r).ReloadAsync();
 
             // Auto check-out of the guard's open check-in.
@@ -188,7 +188,7 @@ namespace Security_firm_project.Pages.EmergencyExits
             {
                 var rows = await _db.Attendance.Where(a => a.Id == att.Id && a.CheckOutTimestamp == null)
                     .ExecuteUpdateAsync(u => u.SetProperty(a => a.CheckOutTimestamp, now).SetProperty(a => a.CheckOutByAdmin, true)
-                        .SetProperty(a => a.CheckOutClosedBy, actor).SetProperty(a => a.CheckOutNote, $"Emergency exit (request #{r.Id})"));
+                        .SetProperty(a => a.CheckOutClosedBy, actor).SetProperty(a => a.CheckOutNote, "Emergency exit (approved request)"));
                 if (rows > 0) { r.CheckedOutAt = now; r.CheckedOutAttendanceId = att.Id; }
             }
 
@@ -203,15 +203,18 @@ namespace Security_firm_project.Pages.EmergencyExits
                     Description = EmergencyExitService.Trunc($"Emergency exit approved for {r.GuardId} ({r.Type}{(r.NeedsMedicalHelp ? ", needs medical help" : "")}). " +
                         $"Reason: {r.Description}. Approved by {actor}{(note != null ? $": {note}" : "")}." +
                         (r.CheckedOutAt.HasValue ? $" Checked out at {EmergencyExitService.Eat(r.CheckedOutAt)}." : " No open check-in to close."), 1000),
-                    Status = "Resolved", ResolvedAt = now, ResolutionNotes = $"Emergency exit request #{r.Id} approved."
+                    Status = "Resolved", ResolvedAt = now, ResolutionNotes = $"Emergency exit request from {r.GuardId} approved."
                 };
                 _db.DigitalOB.Add(ob);
                 await _db.SaveChangesAsync();
                 r.DigitalOBId = ob.Id;
             }
             EmergencyExitService.Audit(_db, actor, "Emergency Exit Approved",
-                $"Request #{r.Id} | Guard: {r.GuardId} | Property: {r.Property?.Name ?? "-"} | Checked out: {(r.CheckedOutAt.HasValue ? $"attendance #{r.CheckedOutAttendanceId}" : "no open check-in")} | Note: {note ?? "-"}");
+                $"Guard: {r.GuardId} | Property: {r.Property?.Name ?? "-"} | Checked out: {(r.CheckedOutAt.HasValue ? $"yes, at {EmergencyExitService.Eat(r.CheckedOutAt)}" : "no open check-in")} | Note: {note ?? "-"}");
             await _db.SaveChangesAsync();
+            // NAN-21: record the check-out on the guard's handover (if any); the replacement is that handover's expected relief until the next shift.
+            if (r.CheckedOutAttendanceId is int coId && r.CheckedOutAt is DateTime coAt)
+                await ShiftHandoverService.OnGuardCheckedOutAsync(_db, _logger, coId, coAt);
 
             await NotifyGuardAsync(r, $"Your emergency exit request was APPROVED by {actor}.{(note != null ? $" Note: {note}" : "")}{(r.CheckedOutAt.HasValue ? " You have been checked out." : "")}",
                 false, "Emergency exit approved",
@@ -239,8 +242,8 @@ namespace Security_firm_project.Pages.EmergencyExits
             var claimed = await _db.EmergencyExitRequests.Where(x => x.Id == id && x.Status == "Pending")
                 .ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, "Rejected").SetProperty(x => x.ReviewedBy, actor)
                     .SetProperty(x => x.ReviewedAt, now).SetProperty(x => x.ResolvedAt, now).SetProperty(x => x.ReviewerNote, note));
-            if (claimed == 0) return Done(false, $"Request #{id} is no longer pending (already decided or cancelled).");
-            EmergencyExitService.Audit(_db, actor, "Emergency Exit Rejected", $"Request #{r.Id} | Guard: {r.GuardId} | Property: {r.Property?.Name ?? "-"} | Note: {note}", "Warning");
+            if (claimed == 0) return Done(false, "This request is no longer pending (already decided or cancelled).");
+            EmergencyExitService.Audit(_db, actor, "Emergency Exit Rejected", $"Guard: {r.GuardId} | Property: {r.Property?.Name ?? "-"} | Note: {note}", "Warning");
             await _db.SaveChangesAsync();
             await NotifyGuardAsync(r, $"Your emergency exit request was REJECTED by {actor}: {note}", true, "Emergency exit rejected",
                 EmergencyExitService.Html("Your emergency exit request was rejected", new (string, string?)[] { ("Property", r.Property?.Name), ("Rejected by", actor), ("Reason", note) },
@@ -268,7 +271,7 @@ namespace Security_firm_project.Pages.EmergencyExits
             r.ReliefGuardId = cand.Id; r.ReliefGuardUserId = cand.UserId; r.ReliefAssignedAt = now; r.ReliefAssignedBy = actor;
             r.ReliefCheckedInAt = null; r.ReliefAttendanceId = null; // reassignment clears the previous replacement's check-in
             EmergencyExitService.Audit(_db, actor, previous == null ? "Emergency Cover Assigned" : "Emergency Cover Reassigned",
-                $"Request #{r.Id} | Leaving guard: {r.GuardId} | Replacement: {cand.Id} ({cand.Detail}){(previous != null ? $" | Previous: {previous}" : "")} | Property: {r.Property?.Name ?? "-"}");
+                $"Leaving guard: {r.GuardId} | Replacement: {cand.Id} ({cand.Detail}){(previous != null ? $" | Previous: {previous}" : "")} | Property: {r.Property?.Name ?? "-"}");
             await _db.SaveChangesAsync();
 
             var relief = await _db.Users.FirstOrDefaultAsync(u => u.Id == cand.UserId);

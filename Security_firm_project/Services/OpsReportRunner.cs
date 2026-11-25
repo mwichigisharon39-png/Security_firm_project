@@ -124,7 +124,7 @@ namespace Security_firm_project.Services
             {
                 Key = "clientcomplaints", Title = "Client complaints (status & history)", HasGuard = false,
                 Statuses = OpsComplaintsController.ClientStatuses,
-                Cols = new() { C("id","#"), C("date","Submitted (EAT)"), C("client","Client"), C("property","Property"), C("zone","Zone"), C("region","Region",false), C("subject","Subject"), C("detail","Details",false), C("status","Status"), C("lastChange","Last update (EAT)"), C("lastBy","Updated by"), C("historyCount","History entries"), C("history","Resolution history") }
+                Cols = new() { C("id","#",false), C("date","Submitted (EAT)"), C("client","Client"), C("property","Property"), C("zone","Zone"), C("region","Region",false), C("subject","Subject"), C("detail","Details",false), C("status","Status"), C("lastChange","Last update (EAT)"), C("lastBy","Updated by"), C("historyCount","History entries"), C("history","Resolution history") }
             };
             return d;
         }

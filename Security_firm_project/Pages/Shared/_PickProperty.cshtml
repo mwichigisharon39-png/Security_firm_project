@@ -1,0 +1,38 @@
+﻿@model Security_firm_project.Services.PickVm
+@* NAN-26: "Pick a property to start with" (supervisors and clients with more than one property). Dark navy reference style. *@
+<link rel="stylesheet" href="~/css/role-dash.css" asp-append-version="true" />
+<div class="rd rd-pick">
+    <div class="rd-pick-head">
+        <img class="rd-pick-co" src="@Model.CompanyLogo.Src" alt="@Model.CompanyLogo.Alt" />
+        <div>
+            <div class="rd-pick-org">@Model.CompanyName</div>
+            <h1 class="rd-pick-title">@Model.Title</h1>
+            <p class="rd-pick-sub">@Model.Sub</p>
+        </div>
+    </div>
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <div class="alert alert-warning py-2">@Model.Error</div>
+    }
+    <div class="rd-pick-grid">
+        @foreach (var c in Model.Cards)
+        {
+            <form method="post" action="@Model.Action" class="m-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="property" value="@(c.Id?.ToString() ?? "all")" />
+                @if (!string.IsNullOrEmpty(Model.ReturnUrl)) { <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" /> }
+                <button type="submit" class="rd-pick-card rd-@c.Tone @(c.Id == null ? "rd-pick-all" : "") @(c.Current ? "is-current" : "")" data-pick="@(c.Id?.ToString() ?? "all")">
+                    <span class="rd-pick-logo">
+                        @if (c.Id == null) { <i class="bi bi-grid-3x3-gap-fill"></i> }
+                        else { <img src="@c.Logo.Src" alt="@c.Logo.Alt" /> }
+                    </span>
+                    <span class="rd-pick-name">@c.Name</span>
+                    <span class="rd-pick-count">@c.Count</span>
+                    <span class="rd-pick-label">@c.CountLabel</span>
+                    @if (!string.IsNullOrEmpty(c.Sub)) { <span class="rd-pick-meta">@c.Sub</span> }
+                    <span class="rd-pick-go">@(c.Current ? "Current view" : "Open") <i class="bi bi-arrow-right"></i></span>
+                </button>
+            </form>
+        }
+    </div>
+</div>

@@ -98,7 +98,7 @@ namespace Security_firm_project.Pages.Admin
             r.Status = "Approved"; r.ReviewedBy = Me; r.ReviewedAt = DateTime.UtcNow; r.ReviewNote = note.Length == 0 ? null : note;
             ClearNotification(r);
             _db.AuditLogs.Add(new AuditLog { Actor = Me, Category = "Property", Action = "Guard Requirements Updated",
-                Detail = $"Request #{r.Id} from {r.ClientUserId} approved: {property.Name} day {od} -> {property.DayGuardsRequired}, night {on} -> {property.NightGuardsRequired}", Status = "Success", Timestamp = DateTime.UtcNow });
+                Detail = $"Request from {r.ClientUserId} approved: {property.Name} day {od} -> {property.DayGuardsRequired}, night {on} -> {property.NightGuardsRequired}", Status = "Success", Timestamp = DateTime.UtcNow });
             await _db.SaveChangesAsync();
             return Done(true, $"Approved. {property.Name} now requires {property.DayGuardsRequired} day / {property.NightGuardsRequired} night guard(s).");
         }
@@ -112,9 +112,9 @@ namespace Security_firm_project.Pages.Admin
             r.Status = "Rejected"; r.ReviewedBy = Me; r.ReviewedAt = DateTime.UtcNow; r.ReviewNote = note.Length == 0 ? null : note;
             ClearNotification(r);
             _db.AuditLogs.Add(new AuditLog { Actor = Me, Category = "Client", Action = "Reject guard requirements",
-                Detail = $"Request #{r.Id} from {r.ClientUserId} ({r.DayGuards} day / {r.NightGuards} night)" + (note.Length > 0 ? $": {note}" : ""), Status = "Warning", Timestamp = DateTime.UtcNow });
+                Detail = $"Request from {r.ClientUserId} ({r.DayGuards} day / {r.NightGuards} night)" + (note.Length > 0 ? $": {note}" : ""), Status = "Warning", Timestamp = DateTime.UtcNow });
             await _db.SaveChangesAsync();
-            return Done(true, $"Request #{r.Id} rejected.");
+            return Done(true, "Request rejected.");
         }
 
         private IActionResult Done(bool ok, string msg) { IsSuccess = ok; StatusMessage = msg; return RedirectToPage(); }

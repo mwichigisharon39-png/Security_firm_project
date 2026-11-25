@@ -1,7 +1,10 @@
 @page
 @model Security_firm_project.Pages.Supervisor.IncidentsModel
+@inject Security_firm_project.Data.Security_firm_projectContext SvDb
 @using Security_firm_project.Services
 @{
+    // NAN-26: "All properties" groups this list by property (heading + count), never mixed.
+    var sv = await SupervisorView.ForRequestAsync(SvDb, HttpContext);
     ViewData["Title"] = "Incidents";
 }
 <h3 class="mb-1"><i class="bi bi-person-gear me-2"></i>Incidents &amp; guard assignment</h3>
@@ -39,14 +42,15 @@
         }
         else
         {
-    foreach (var e in __sec.Items)
+    foreach (var (e, head) in SupervisorView.WithHeads(__sec.Items, x => (int?)x.PropertyId, sv))
     {
+        if (head != null) { <partial name="_SvHead" model="(head, 0)" /> }
         var mine = IncidentAssignment.IsAssignedTo(e, Model.Supervisor);
         var guards = Model.GuardsByProperty.TryGetValue(e.PropertyId, out var gl) ? gl : new();
         Model.Loggers.TryGetValue(e.GuardId ?? "", out var logger);
         <div class="card mb-3 @(mine && e.Status != "Resolved" ? "border-warning" : "")" data-ob-id="@e.Id">
             <div class="card-header d-flex flex-wrap gap-2 align-items-center">
-                <b>OB #@e.Id</b>
+                <b>@(string.IsNullOrWhiteSpace(e.IncidentType) ? "OB entry" : e.IncidentType)</b>
                 <span class="badge @(e.Priority is "High" or "Critical" ? "bg-danger" : e.Priority == "Medium" ? "bg-warning text-dark" : "bg-secondary")">@e.Priority</span>
                 <span class="badge bg-dark">@e.Status</span>
                 @if (mine) { <span class="badge bg-warning text-dark" data-assigned-to-me="@e.Id"><i class="bi bi-person-check me-1"></i>Assigned to you by admin</span> }

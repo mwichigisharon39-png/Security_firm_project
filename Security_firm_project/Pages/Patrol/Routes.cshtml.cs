@@ -108,7 +108,7 @@ namespace Security_firm_project.Pages.Patrol
             if (id.HasValue) cp.IsActive = isActive;
             await _db.SaveChangesAsync();
             var addedTo = await PatrolPostLinks.AddToRoutesAsync(_db, cp, routeIds);
-            EmergencyExitService.Audit(_db, Actor, id.HasValue ? "Patrol Checkpoint Updated" : "Patrol Checkpoint Added", $"{cp.Name} at {property.Name} (#{cp.Id}){(addedTo > 0 ? $"; added to {addedTo} route(s)" : "")}.");
+            EmergencyExitService.Audit(_db, Actor, id.HasValue ? "Patrol Checkpoint Updated" : "Patrol Checkpoint Added", $"{cp.Name} at {property.Name}{(addedTo > 0 ? $"; added to {addedTo} route(s)" : "")}.");
             await _db.SaveChangesAsync();
             return Back(propertyId, id.HasValue ? $"Checkpoint \"{cp.Name}\" saved." : $"Checkpoint \"{cp.Name}\" added. Print its QR code from the QR sheet.", true, "#checkpoints");
         }
@@ -128,7 +128,7 @@ namespace Security_firm_project.Pages.Patrol
             await PatrolPostLinks.DeletedAsync(_db, cp); // clears the legacy "located at" link (the post itself is left alone)
             _db.PatrolRouteCheckpoints.RemoveRange(_db.PatrolRouteCheckpoints.Where(l => l.PatrolCheckpointId == id));
             _db.PatrolCheckpoints.Remove(cp);
-            EmergencyExitService.Audit(_db, Actor, "Patrol Checkpoint Deleted", $"{cp.Name} (#{cp.Id}).");
+            EmergencyExitService.Audit(_db, Actor, "Patrol Checkpoint Deleted", $"{cp.Name}.");
             await _db.SaveChangesAsync();
             return Back(cp.PropertyId, $"Checkpoint \"{cp.Name}\" deleted.", true, "#checkpoints");
         }
@@ -138,7 +138,7 @@ namespace Security_firm_project.Pages.Patrol
             var cp = await _db.PatrolCheckpoints.FirstOrDefaultAsync(c => c.Id == id);
             if (cp == null || await PropertyInScopeAsync(cp.PropertyId) == null) return Forbid();
             cp.Token = await PatrolService.UniqueTokenAsync(_db);
-            EmergencyExitService.Audit(_db, Actor, "Patrol QR Replaced", $"{cp.Name} (#{cp.Id}) got a new QR code.");
+            EmergencyExitService.Audit(_db, Actor, "Patrol QR Replaced", $"{cp.Name} got a new QR code.");
             await _db.SaveChangesAsync();
             return Back(cp.PropertyId, $"New QR code for \"{cp.Name}\". Print and replace the old sticker; the old one no longer works.", true, "#checkpoints");
         }
@@ -189,7 +189,7 @@ namespace Security_firm_project.Pages.Patrol
             await _db.SaveChangesAsync();
             // Guards on the route (admin or a supervisor covering the property): several allowed, tied guards only; none = any guard on duty.
             var alloc = guardForm ? await PatrolAllocation.SetRouteGuardsAsync(_db, route, property, guardIds, Actor) : null;
-            EmergencyExitService.Audit(_db, Actor, id.HasValue ? "Patrol Route Updated" : "Patrol Route Added", $"{route.Name} at {property.Name} (#{route.Id}): {PatrolService.ScheduleLabel(route)}; {ordered.Count} checkpoint(s)" + (alloc != null ? $"; guards: {alloc.Added} added, {alloc.Removed} removed." : "."));
+            EmergencyExitService.Audit(_db, Actor, id.HasValue ? "Patrol Route Updated" : "Patrol Route Added", $"{route.Name} at {property.Name}: {PatrolService.ScheduleLabel(route)}; {ordered.Count} checkpoint(s)" + (alloc != null ? $"; guards: {alloc.Added} added, {alloc.Removed} removed." : "."));
             await _db.SaveChangesAsync();
             return Back(propertyId, $"Route \"{route.Name}\" saved." + (alloc is { Rejected: > 0 } ? $" {alloc.Rejected} guard(s) skipped: only guards tied to {property.Name} can be allocated." : ""), true, "#routes");
         }
@@ -204,7 +204,7 @@ namespace Security_firm_project.Pages.Patrol
             await _db.PatrolRounds.Where(r => r.PatrolRouteId == id).ExecuteUpdateAsync(u => u.SetProperty(r => r.PatrolRouteId, (int?)null));
             _db.PatrolRouteCheckpoints.RemoveRange(_db.PatrolRouteCheckpoints.Where(l => l.PatrolRouteId == id));
             _db.PatrolRoutes.Remove(route);
-            EmergencyExitService.Audit(_db, Actor, "Patrol Route Deleted", $"{route.Name} (#{route.Id}).");
+            EmergencyExitService.Audit(_db, Actor, "Patrol Route Deleted", $"{route.Name}.");
             await _db.SaveChangesAsync();
             return Back(route.PropertyId, $"Route \"{route.Name}\" deleted. Its patrol history is kept.", true, "#routes");
         }

@@ -92,7 +92,7 @@ namespace Security_firm_project.Pages.Guard
             var urgent = req.IsUrgent;
             var propertyName = property?.Name ?? "unknown property";
             var msg = $"{(urgent ? "URGENT: " : "")}Emergency exit request from {gid} at {propertyName}: {type}{(needsMedicalHelp ? " (needs medical help)" : "")}";
-            EmergencyExitService.Audit(_db, gid, "Emergency Exit Requested", $"Request #{req.Id} | Property: {propertyName} | Type: {type} | Medical help: {(needsMedicalHelp ? "yes" : "no")}");
+            EmergencyExitService.Audit(_db, gid, "Emergency Exit Requested", $"Property: {propertyName} | Type: {type} | Medical help: {(needsMedicalHelp ? "yes" : "no")}");
             _db.AdminNotifications.Add(new AdminNotification
             {
                 OrganizationId = orgId, Type = urgent ? "EmergencyExitUrgent" : "EmergencyExit",
@@ -130,7 +130,7 @@ namespace Security_firm_project.Pages.Guard
             var rows = await _db.EmergencyExitRequests.Where(r => r.Id == id && r.GuardId == gid && r.Status == "Pending")
                 .ExecuteUpdateAsync(u => u.SetProperty(r => r.Status, "Cancelled").SetProperty(r => r.ResolvedAt, DateTime.UtcNow));
             if (rows == 0) return Done(false, "That request is not pending (it may already have been decided).");
-            EmergencyExitService.Audit(_db, gid, "Emergency Exit Cancelled", $"Request #{id} cancelled by guard");
+            EmergencyExitService.Audit(_db, gid, "Emergency Exit Cancelled", "Emergency exit request cancelled by guard");
             await _db.SaveChangesAsync();
             return Done(true, "Your emergency exit request was cancelled.");
         }

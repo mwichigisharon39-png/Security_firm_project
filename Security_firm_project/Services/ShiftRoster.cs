@@ -116,7 +116,7 @@ namespace Security_firm_project.Services
             {
                 if (string.Equals(row.ShiftName, shiftName, StringComparison.OrdinalIgnoreCase)
                     && row.Date.Date == eatDate.Date)
-                    return $"Already rostered for {row.ShiftName} on {eatDate:yyyy-MM-dd} (property #{row.PropertyId}).";
+                    return $"Already rostered for {row.ShiftName} on {eatDate:yyyy-MM-dd} ({row.Property?.Name ?? "another property"}).";
 
                 var old = Interval(row.Date, row.StartTime, row.EndTime);
                 var gap = RestHoursBetween(old, neu);
@@ -252,7 +252,7 @@ namespace Security_firm_project.Services
                     st.StatusLabel = "Already rostered";
                     var row = mine.First(a => a.Date.Date == day
                         && string.Equals(a.ShiftName, slot.Name, StringComparison.OrdinalIgnoreCase));
-                    st.Detail = row.PropertyId == property.Id ? "On this property's roster for this shift." : $"Rostered at property #{row.PropertyId} for this shift.";
+                    st.Detail = row.PropertyId == property.Id ? "On this property's roster for this shift." : $"Rostered at {row.Property?.Name ?? "another property"} for this shift.";
                     st.Selectable = false;
                 }
                 else if (restMsg != null)
@@ -428,7 +428,7 @@ namespace Security_firm_project.Services
                 return (false, "You do not have access to that property.");
 
             var actor = ActorOf(principal);
-            var label = row.GuardUser != null ? (row.GuardUser.Username ?? row.GuardUser.Email) : $"#{row.GuardUserId}";
+            var label = row.GuardUser != null ? (row.GuardUser.Username ?? row.GuardUser.Email) : "Unknown guard";
             db.ShiftAssignments.Remove(row);
             db.AuditLogs.Add(new AuditLog
             {

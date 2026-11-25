@@ -118,7 +118,7 @@
                             <div class="cc-notif-item d-flex align-items-start gap-2 px-3 py-2" data-notif-id="@n.Id">
                                 <i class="bi @NotifIcon(n.Type) mt-1"></i>
                                 <div class="flex-grow-1 small">
-                                    <a href="/Admin/Notifications/Open/@n.Id">@n.Message</a>
+                                    <a href="/Admin/Notifications/Open/@n.Id">@Security_firm_project.Services.RefLabels.NoIds(n.Message)</a>
                                     <div class="cc-muted" style="font-size:.72rem;" title="@n.CreatedAt.ToLocalTime().ToString("dd MMM HH:mm")">@Ago(n.CreatedAt)</div>
                                 </div>
                                 <button type="button" class="cc-check js-cc-read" data-id="@n.Id" title="Mark as read" aria-label="Mark as read"><i class="bi bi-check2"></i></button>

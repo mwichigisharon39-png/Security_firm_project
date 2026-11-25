@@ -109,22 +109,39 @@ namespace Security_firm_project.Services
         public static async Task<List<int>?> VisiblePropertyIdsAsync(Security_firm_projectContext db, ClaimsPrincipal u)
         {
             if (!IsScoped(u)) return null;
-            return (await PropertiesAsync(db, await FindAsync(db, NameOf(u)))).Select(s => s.Id).ToList();
+            // NAN-26: narrowed to the property chosen in the supervisor's "Viewing" switcher (validated against this list).
+            var name = NameOf(u);
+            return SupervisorView.Apply(await PropertiesAsync(db, await FindAsync(db, name)), name).Select(s => s.Id).ToList();
         }
 
         /// <summary>Null = unrestricted (admin/staff); otherwise the visible zone ids (empty = sees nothing).</summary>
         public static async Task<List<int>?> VisibleZoneIdsAsync(Security_firm_projectContext db, ClaimsPrincipal u)
         {
             if (!IsScoped(u)) return null;
-            return await ZoneIdsAsync(db, await FindAsync(db, NameOf(u)));
+            // NAN-27: with one property chosen in the "Viewing" switcher, only that property's zone.
+            var name = NameOf(u);
+            var sup = await FindAsync(db, name);
+            var all = await PropertiesAsync(db, sup);
+            var chosen = SupervisorView.Apply(all, name);
+            if (chosen.Count == 1 && all.Count > 1) return chosen.Where(p => p.ZoneId.HasValue).Select(p => p.ZoneId!.Value).ToList();
+            return await ZoneIdsAsync(db, sup);
         }
 
         /// <summary>Null = unrestricted; otherwise visible region ids (headed regions + regions of visible zones).</summary>
         public static async Task<List<int>?> VisibleRegionIdsAsync(Security_firm_projectContext db, ClaimsPrincipal u)
         {
             if (!IsScoped(u)) return null;
-            var sup = await FindAsync(db, NameOf(u));
+            var name = NameOf(u);
+            var sup = await FindAsync(db, name);
             if (sup == null) return new();
+            // NAN-27: with one property chosen, only the region of that property's zone.
+            var all = await PropertiesAsync(db, sup);
+            var chosen = SupervisorView.Apply(all, name);
+            if (chosen.Count == 1 && all.Count > 1)
+            {
+                var zid = chosen[0].ZoneId;
+                return zid == null ? new() : await db.Zones.Where(z => z.Id == zid && z.RegionId.HasValue).Select(z => z.RegionId!.Value).ToListAsync();
+            }
             var headed = await HeadedRegionIdsAsync(db, sup);
             var zoneIds = await ZoneIdsAsync(db, sup);
             var fromZones = await db.Zones.Where(z => zoneIds.Contains(z.Id) && z.RegionId.HasValue)

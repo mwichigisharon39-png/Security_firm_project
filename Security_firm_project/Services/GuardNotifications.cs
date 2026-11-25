@@ -66,7 +66,7 @@ namespace Security_firm_project.Services
             return new
             {
                 count,
-                items = rows.Select(n => new { id = n.Id, type = n.Type, icon = Icon(n.Type), text = n.Message, at = EmergencyExitService.Eat(n.CreatedAt), url = n.Link ?? HistoryUrl, urgent = n.IsUrgent, message = n.Type == GuardMessaging.NotifType })
+                items = rows.Select(n => new { id = n.Id, type = n.Type, icon = Icon(n.Type), text = RefLabels.NoIds(n.Message), at = EmergencyExitService.Eat(n.CreatedAt), url = n.Link ?? HistoryUrl, urgent = n.IsUrgent, message = n.Type == GuardMessaging.NotifType })
             };
         }
     }

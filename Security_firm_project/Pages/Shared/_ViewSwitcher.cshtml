@@ -1,0 +1,41 @@
+﻿@using Security_firm_project.Services
+@inject Security_firm_project.Data.Security_firm_projectContext SwitchDb
+@* NAN-26: top-bar "Viewing: All properties / <property>" switcher for supervisors and main-login clients with more than one property. *@
+@{
+    SupervisorView.Info? sv = null; string action = "";
+    if (SupervisorScope.IsScoped(User)) { sv = await SupervisorView.ForRequestAsync(SwitchDb, Context); action = "/Supervisor/PickProperty"; }
+    else if (User.IsInRole("Client") && !User.IsInRole("Admin")) { sv = await ClientView.ForRequestAsync(SwitchDb, Context); action = "/Client/PickProperty"; }
+    var here = Context.Request.Path + Context.Request.QueryString;
+}
+@if (sv != null && sv.ShowSwitcher)
+{
+    <form method="post" action="@action" class="nan-viewing" title="Choose which property you are viewing">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="ReturnUrl" value="@here" />
+        <label for="nanViewing" class="nan-viewing-lbl"><i class="bi bi-building"></i><span class="d-none d-lg-inline"> Viewing</span></label>
+        <select id="nanViewing" name="property" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Viewing property">
+            <option value="all" selected="@(sv.Selected == null)">All properties</option>
+            @foreach (var p in sv.Allowed)
+            {
+                <option value="@p.Id" selected="@(sv.Selected == p.Id)">@p.Name</option>
+            }
+        </select>
+        <noscript><button type="submit" class="btn btn-sm btn-primary">Go</button></noscript>
+    </form>
+    <style>
+        .nan-viewing{display:flex;align-items:center;gap:.35rem;margin:0 .5rem;min-width:0}
+        .nan-viewing-lbl{color:#94a3b8;font-size:.8rem;white-space:nowrap;margin:0}
+        .nan-viewing select{background-color:#0f1a33;color:#e2e8f0;border:1px solid #1e3a8a;border-radius:.6rem;max-width:15rem;font-weight:600;box-shadow:0 0 0 1px rgba(59,130,246,.15),0 0 14px rgba(59,130,246,.18)}
+        html[data-bs-theme="light"] .nan-viewing select{background-color:#fff;color:#0f172a;border-color:#93c5fd}
+        @@media (max-width:575.98px){.nan-viewing{order:2;flex:1 1 auto;margin:0 .35rem}.nan-viewing select{max-width:44vw;font-size:.78rem;padding-top:.2rem;padding-bottom:.2rem}}
+        /* grouped supervisor lists (All properties) */
+        .sv-group-row th{background:rgba(59,130,246,.12)!important;color:#93c5fd!important;font-weight:800;border-top:2px solid rgba(59,130,246,.45)!important;padding:.45rem .6rem!important}
+        html[data-bs-theme="light"] .sv-group-row th{color:#1d4ed8!important;background:#eff6ff!important}
+        .sv-group-row .badge,.sv-group-head .badge{background:#1e3a8a;color:#dbeafe;font-weight:700;margin-left:.4rem}
+        .sv-group-head{display:flex;align-items:center;gap:.25rem;margin:1.1rem 0 .5rem;padding:.4rem .7rem;border-left:4px solid #3b82f6;background:rgba(59,130,246,.10);border-radius:8px;font-weight:800;font-size:1rem;color:#93c5fd}
+        html[data-bs-theme="light"] .sv-group-head{color:#1d4ed8;background:#eff6ff}
+        .sv-drill{background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:800;display:inline-flex;align-items:center;gap:.25rem;cursor:pointer}
+        .sv-drill:hover .sv-drill-hint,.sv-drill:focus-visible .sv-drill-hint{opacity:1}
+        .sv-drill-hint{margin-left:.75rem;font-size:.75rem;font-weight:600;opacity:.65;text-decoration:underline}
+    </style>
+}

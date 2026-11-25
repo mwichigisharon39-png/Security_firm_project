@@ -155,7 +155,7 @@
                     @foreach (var r in Model.Rows)
                     {
                         <tr>
-                            <td>@(r.GuardUser?.Username ?? r.GuardUser?.Email ?? $"#{r.GuardUserId}")</td>
+                            <td>@(r.GuardUser?.Username ?? r.GuardUser?.Email ?? "Unknown guard")</td>
                             <td>@r.ShiftName</td>
                             <td class="small">@r.StartTime.ToString(@"hh\:mm")–@r.EndTime.ToString(@"hh\:mm")</td>
                             <td>@(r.IsCover ? "Yes" : "—")</td>

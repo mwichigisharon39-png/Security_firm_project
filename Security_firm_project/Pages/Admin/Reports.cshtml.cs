@@ -49,7 +49,7 @@ namespace Security_firm_project.Pages.Admin
             {
                 Key = "incidents", Title = "Incidents", KindLabel = "Category",
                 Statuses = new[] { "Open", "Assigned", "Resolved" },
-                Cols = new() { C("id","#"), C("date","Logged (EAT)"), C("property","Property"), C("zone","Zone"), C("guard","Guard"), C("category","Category"), C("priority","Priority"), C("status","Status"), C("shift","Shift",false), C("description","Description"), C("supervisor","Assigned supervisor",false), C("admin","Assigned admin",false), C("guardStatus","Guard task status",false), C("escalated","Escalated (EAT)",false), C("resolvedAt","Resolved (EAT)",false), C("resolvedBy","Resolved by",false), C("resolution","Resolution notes",false), C("verification","Verification",false), C("reopens","Reopen count",false) }
+                Cols = new() { C("id","#",false), C("date","Logged (EAT)"), C("property","Property"), C("zone","Zone"), C("guard","Guard"), C("category","Category"), C("priority","Priority"), C("status","Status"), C("shift","Shift",false), C("description","Description"), C("supervisor","Assigned supervisor",false), C("admin","Assigned admin",false), C("guardStatus","Guard task status",false), C("escalated","Escalated (EAT)",false), C("resolvedAt","Resolved (EAT)",false), C("resolvedBy","Resolved by",false), C("resolution","Resolution notes",false), C("verification","Verification",false), C("reopens","Reopen count",false) }
             },
             ["attendance"] = new ReportDef
             {
@@ -69,21 +69,21 @@ namespace Security_firm_project.Pages.Admin
                 Key = "ob", Title = "OB entries", KindLabel = "Entry type",
                 Statuses = new[] { "Open", "Assigned", "Resolved" },
                 Kinds = new[] { "Incident", "Complaint" },
-                Cols = new() { C("id","#"), C("date","Logged (EAT)"), C("property","Property"), C("zone","Zone"), C("guard","Guard"), C("entryType","Entry type"), C("category","Category"), C("priority","Priority"), C("status","Status"), C("shift","Shift"), C("description","Description") }
+                Cols = new() { C("id","#",false), C("date","Logged (EAT)"), C("property","Property"), C("zone","Zone"), C("guard","Guard"), C("entryType","Entry type"), C("category","Category"), C("priority","Priority"), C("status","Status"), C("shift","Shift"), C("description","Description") }
             },
             ["exits"] = new ReportDef
             {
                 Key = "exits", Title = "Emergency exits", DateLabel = "Requested",
                 Statuses = new[] { "Pending", "Approved", "Rejected", "Cancelled" },
                 Kinds = EmergencyExitRequest.Types,
-                Cols = new() { C("id","#"), C("date","Requested (EAT)"), C("guard","Guard"), C("property","Property"), C("zone","Zone"), C("type","Type"), C("medical","Needs medical help"), C("status","Status"), C("description","Description",false), C("reviewedBy","Reviewed by"), C("reviewedAt","Reviewed (EAT)",false), C("note","Reviewer note",false), C("relief","Relief guard"), C("cover","Cover status"), C("timeToCover","Time to cover",false), C("checkedOut","Checked out (EAT)",false) }
+                Cols = new() { C("id","#",false), C("date","Requested (EAT)"), C("guard","Guard"), C("property","Property"), C("zone","Zone"), C("type","Type"), C("medical","Needs medical help"), C("status","Status"), C("description","Description",false), C("reviewedBy","Reviewed by"), C("reviewedAt","Reviewed (EAT)",false), C("note","Reviewer note",false), C("relief","Relief guard"), C("cover","Cover status"), C("timeToCover","Time to cover",false), C("checkedOut","Checked out (EAT)",false) }
             },
             ["requests"] = new ReportDef
             {
                 Key = "requests", Title = "Complaints & requests", KindLabel = "Source / type",
                 Statuses = new[] { "Open", "Assigned", "Pending", "Approved", "Rejected", "Completed", "Resolved", "Closed" },
                 Kinds = new[] { "Guard complaint", "Client complaint", "Property change", "Guard requirement" },
-                Cols = new() { C("kind","Source / type"), C("id","#"), C("date","Submitted (EAT)"), C("client","Raised by"), C("property","Property"), C("zone","Zone"), C("subject","Subject / request"), C("detail","Details / reason"), C("status","Status"), C("reviewedBy","Reviewed by",false), C("reviewedAt","Reviewed (EAT)",false), C("reviewNote","Review note",false) }
+                Cols = new() { C("kind","Source / type"), C("id","#",false), C("date","Submitted (EAT)"), C("client","Raised by"), C("property","Property"), C("zone","Zone"), C("subject","Subject / request"), C("detail","Details / reason"), C("status","Status"), C("reviewedBy","Reviewed by",false), C("reviewedAt","Reviewed (EAT)",false), C("reviewNote","Review note",false) }
             },
         };
 

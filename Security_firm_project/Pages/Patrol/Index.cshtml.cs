@@ -123,7 +123,7 @@ namespace Security_firm_project.Pages.Patrol
             _db.PatrolRounds.Add(round);
             await _db.SaveChangesAsync();
             GuardNotifications.Add(_db, guard, "PatrolAssigned", $"{Actor} started patrol \"{route.Name}\" at {property.Name} for you. Open Patrol to scan the checkpoints.", "/Patrol/Run");
-            EmergencyExitService.Audit(_db, Actor, "Patrol Started For Guard", $"Round #{round.Id} \"{route.Name}\" at {property.Name} for {gid}.");
+            EmergencyExitService.Audit(_db, Actor, "Patrol Started For Guard", $"Patrol round \"{route.Name}\" at {property.Name} for {gid}.");
             await _db.SaveChangesAsync();
             Msg = $"Patrol \"{route.Name}\" started for {gid}."; MsgOk = true;
             return RedirectToPage();
@@ -143,7 +143,7 @@ namespace Security_firm_project.Pages.Patrol
             round.Notes = EmergencyExitService.Trunc(((round.Notes ?? "") + $" Reassigned from {old} to {gid} by {Actor}.").Trim(), 500);
             var propertyName = await _db.Properties.Where(s => s.Id == round.PropertyId).Select(s => s.Name).FirstOrDefaultAsync();
             GuardNotifications.Add(_db, guard, "PatrolAssigned", $"{Actor} handed you the patrol \"{round.RouteName}\" at {propertyName}. Open Patrol to continue.", "/Patrol/Run");
-            EmergencyExitService.Audit(_db, Actor, "Patrol Reassigned", $"Round #{round.Id} from {old} to {gid}.");
+            EmergencyExitService.Audit(_db, Actor, "Patrol Reassigned", $"Patrol round \"{round.RouteName}\" from {old} to {gid}.");
             await _db.SaveChangesAsync();
             Msg = $"Patrol reassigned to {gid}."; MsgOk = true;
             return RedirectToPage();

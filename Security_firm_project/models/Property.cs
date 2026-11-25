@@ -96,6 +96,17 @@ namespace Security_firm_project.Models
         /// <summary>How many days check-in, incident, and resolution photos are kept for this property. 1 to 90. Default 14.</summary>
         public int PhotoRetentionDays { get; set; } = 14;
 
+        /// <summary>
+        /// NAN-21: when a guard sends the handover to the supervisors because the relief has not checked in.
+        /// "Automatic" = the guard may check out straight away; "Permission" (default) = only after a supervisor acknowledges.
+        /// </summary>
+        [Required, StringLength(20)]
+        public string LeaveMode { get; set; } = "Permission";
+
+        /// <summary>NAN-21: minutes after the outgoing guard checked out (supervisor-held handover) before the property's supervisors are alerted that the substitute has not checked in.</summary>
+        [Range(5, 1440)]
+        public int UncoveredAlertMinutes { get; set; } = 30;
+
         public ICollection<PropertyAdmin> Admins { get; set; } = new List<PropertyAdmin>();
     }
 }

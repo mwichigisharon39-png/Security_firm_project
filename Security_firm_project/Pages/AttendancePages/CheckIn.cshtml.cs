@@ -212,6 +212,21 @@ namespace Security_firm_project.Pages.AttendancePages
                 return Page();
             }
 
+            // NAN-20: a guard checks in only at their assigned property (the posted PropertyId is not trusted). Exceptions: a roster
+            // row at that property for today (cover) or an approved emergency-exit relief there. Supervisor/admin check-ins unchanged.
+            if (!IsSupervisorOrAdmin && targetGuardUser?.AssignedPropertyId is int assignedId && assignedId != property.Id
+                && !await MayCoverPropertyAsync(targetGuardUser.Id, property.Id))
+            {
+                var assignedName = await _context.Properties.Where(p => p.Id == assignedId).Select(p => p.Name).FirstOrDefaultAsync() ?? "your assigned property";
+                StatusMessage = $"You can only check in at your assigned property ({assignedName}), not {property.Name}. Ask your supervisor if you have been moved.";
+                IsSuccess = false;
+                AuditTrail.Add(_context, "Attendance", "Check-in Refused", targetGuardId,
+                    $"Property: {property.Name} | Not the assigned property ({assignedName})", "Failed", property.OrganizationId, property.Id);
+                await _context.SaveChangesAsync();
+                await LoadDataAsync(targetGuardId);
+                return Page();
+            }
+
             double distance = _geofenceService.CalculateDistanceMeters(
                 property.Latitude, property.Longitude,
                 CheckInForm.Latitude, CheckInForm.Longitude);
@@ -358,6 +373,23 @@ namespace Security_firm_project.Pages.AttendancePages
             }) + lateNote + staleNote + rosterNote;
 
             return RedirectToPage();
+        }
+
+        /// <summary>NAN-20: a guard may check in away from their assigned property when rostered there today (cover) or sent as emergency relief.</summary>
+        private async Task<bool> MayCoverPropertyAsync(int guardUserId, int propertyId)
+        {
+            var today = KenyaTime.Today();
+            var yesterday = today.AddDays(-1);
+            if (await _context.ShiftAssignments.IgnoreQueryFilters().AnyAsync(a => a.GuardUserId == guardUserId && a.PropertyId == propertyId && a.Date >= yesterday && a.Date <= today))
+                return true;
+            // NAN-21: the substitute a supervisor picked for an open supervisor-held handover at this property may check in here.
+            var since = DateTime.UtcNow.AddHours(-36);
+            if (await _context.ShiftHandovers.IgnoreQueryFilters().AnyAsync(h => h.PropertyId == propertyId && h.SubstituteGuardUserId == guardUserId
+                    && h.IncomingAttendanceId == null && h.TakenOverAt == null && h.OverriddenAt == null && h.ShiftEndUtc >= since
+                    && (h.Status == ShiftHandoverService.AwaitingSupervisor || h.Status == ShiftHandoverService.HeldBySupervisor)))
+                return true;
+            return await _context.EmergencyExitRequests.IgnoreQueryFilters().AnyAsync(r => r.Status == "Approved" && r.ReliefCheckedInAt == null
+                && r.PropertyId == propertyId && r.ReliefGuardUserId == guardUserId);
         }
 
         /// <summary>

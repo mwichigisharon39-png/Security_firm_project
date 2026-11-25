@@ -27,7 +27,7 @@
                 <form method="post" asp-page-handler="Open" asp-route-id="@n.Id" class="m-0">
                     <button type="submit" class="list-group-item list-group-item-action text-start w-100 @(n.ReadAt == null ? "fw-semibold" : "")">
                         <div class="d-flex justify-content-between flex-wrap gap-2">
-                            <span><i class="bi @GuardNotifications.Icon(n.Type) me-2 @(n.IsUrgent ? "text-danger" : "")"></i>@n.Message</span>
+                            <span><i class="bi @GuardNotifications.Icon(n.Type) me-2 @(n.IsUrgent ? "text-danger" : "")"></i>@Security_firm_project.Services.RefLabels.NoIds(n.Message)</span>
                             <span class="small text-muted">@EmergencyExitService.Eat(n.CreatedAt)</span>
                         </div>
                         @if (n.ReadAt == null) { <span class="badge bg-warning text-dark">New</span> }

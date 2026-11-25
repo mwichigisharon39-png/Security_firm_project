@@ -29,7 +29,7 @@
             @foreach (var c in cbList)
             {
                 <li class="mb-1">
-                    <a class="alert-link" href="@CriticalIncidents.DetailLink(c.Id)">OB #@c.Id</a> &middot; @c.Property?.Name &middot; @EmergencyExitService.Eat(c.Timestamp) &middot; @EmergencyExitService.Trunc(c.Description ?? "", 90)
+                    <a class="alert-link" href="@CriticalIncidents.DetailLink(c.Id)">@(string.IsNullOrWhiteSpace(c.IncidentType) ? "OB entry" : c.IncidentType)</a> &middot; @c.Property?.Name &middot; @EmergencyExitService.Eat(c.Timestamp) &middot; @EmergencyExitService.Trunc(c.Description ?? "", 90)
                     @if (c.CriticalEscalatedAt != null) { <span class="badge bg-dark ms-1">ESCALATED @EmergencyExitService.Eat(c.CriticalEscalatedAt, "HH:mm")</span> }
                     @if (c.AcknowledgedAt == null)
                     {

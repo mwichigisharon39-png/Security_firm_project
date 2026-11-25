@@ -47,7 +47,7 @@
                                             <form method="post" action="@Model.Base/shifts/allocation/@a.Id/remove" class="d-inline" onsubmit="return confirm('Remove from roster?');">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="week" value="@wk" />
-                                                <span class="pa-chip @(a.IsCover ? "cover" : "")">@(a.GuardUser?.Username ?? "#" + a.GuardUserId) <button type="submit" class="btn btn-link p-0 small" title="Remove">&times;</button></span>
+                                                <span class="pa-chip @(a.IsCover ? "cover" : "")">@(a.GuardUser?.Username ?? "Unknown guard") <button type="submit" class="btn btn-link p-0 small" title="Remove">&times;</button></span>
                                             </form>
                                         }
                                         @if (rows.Count < need) { <span class="pa-chip gap">@(need - rows.Count) short</span> }
@@ -81,7 +81,7 @@
                 <div class="col-md-2"><label class="form-label small">Shift</label>
                     <select name="shiftName" class="form-select form-select-sm">@foreach (var n in Model.SlotsByDay.Values.SelectMany(x => x).Select(x => x.Name).Distinct(StringComparer.OrdinalIgnoreCase)) { <option>@n</option> }</select></div>
                 <div class="col-md-3"><label class="form-label small">Guard</label>
-                    <select name="guardUserId" class="form-select form-select-sm">@foreach (var g in Model.TiedGuards) { <option value="@g.Id">@(g.Username ?? g.WorkId ?? "#" + g.Id)@(Security_firm_project.Services.PropertyAllocation.HomeName(g) is string hp5 ? " · " + hp5 : "")</option> }</select></div>
+                    <select name="guardUserId" class="form-select form-select-sm">@foreach (var g in Model.TiedGuards) { <option value="@g.Id">@(g.Username ?? g.WorkId ?? "(no name)")@(Security_firm_project.Services.PropertyAllocation.HomeName(g) is string hp5 ? " · " + hp5 : "")</option> }</select></div>
                 <div class="col-md-1"><div class="form-check small"><input class="form-check-input" type="checkbox" name="asCover" value="true" id="asCover" /><label class="form-check-label" for="asCover">Cover</label></div></div>
                 <div class="col-md-1"><button type="submit" class="ops-btn w-100">Add</button></div>
                 <div class="col-12"><input name="notes" maxlength="200" class="form-control form-control-sm" placeholder="Note (optional)" /></div>

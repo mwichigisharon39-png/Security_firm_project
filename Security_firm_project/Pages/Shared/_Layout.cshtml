@@ -115,14 +115,24 @@
                 else if (User.IsInRole("Supervisor"))
                 {
                     <a class="navbar-brand" asp-page="/Supervisor/Dashboard">
-                        <partial name="_BrandLogo" model='""' />
+                        @* NAN-26: supervisors see the company logo (nanosec mark when the company has none). *@
+                        @if (User.FindFirst("OrganizationLogo")?.Value is { Length: > 0 } supLogo)
+                        {
+                            <img src="@supLogo" alt="@(User.FindFirst("OrganizationName")?.Value ?? "Company") logo" style="height:30px;width:30px;object-fit:contain;border-radius:7px;background:#fff;padding:2px;vertical-align:middle;" />
+                            <span class="d-none d-md-inline" style="font-weight:700;font-size:1rem;vertical-align:middle;">@User.FindFirst("OrganizationName")?.Value</span>
+                        }
+                        else
+                        {
+                            <partial name="_BrandLogo" model='""' />
+                        }
                         <span class="role-badge role-badge-supervisor">Supervisor</span>
                     </a>
                 }
                 else if (User.IsInRole("Guard"))
                 {
                     <a class="navbar-brand" asp-page="/Guard/Dashboard">
-                        <partial name="_BrandLogo" model='""' />
+                        @* NAN-26: guard pages show the company logo and the property logo. *@
+                        <partial name="~/Views/Shared/_GuardBrandLogos.cshtml" />
                         <span class="role-badge role-badge-guard">Guard</span>
                     </a>
                 }
@@ -151,6 +161,8 @@
                 {
                     <partial name="~/Views/Shared/_ClientMobileNav.cshtml" />
                 }
+                @* NAN-26: property "Viewing" switcher (supervisors / clients with more than one property), on every page. *@
+                <partial name="_ViewSwitcher" />
 
                 <button class="navbar-toggler" type="button"
                         data-bs-toggle="collapse" data-bs-target=".navbar-collapse"
@@ -271,7 +283,7 @@
                             var clientScTop = (Context.Request.Path.Value ?? "").StartsWith("/client/propertychange", StringComparison.OrdinalIgnoreCase);
                             <li class="nav-item">
                                 <a class="nav-link@(clientScTop ? " dob-top-active" : "")" asp-page="/Client/PropertyChange">
-                                    <i class="bi bi-arrow-left-right me-1"></i>Property Change@{ var scAwait = 0; try { var dbc = Context.RequestServices.GetService(typeof(Security_firm_project.Data.Security_firm_projectContext)) as Security_firm_project.Data.Security_firm_projectContext; var cn = User.Identity?.Name ?? ""; if (dbc != null && cn.Length > 0) { scAwait = dbc.PropertyChangeRequests.Count(r => r.ClientUserId == cn && r.Status == "Approved"); } } catch { } }@if (scAwait > 0) { <span class="badge bg-success ms-1" id="propertyChangeBadge">@scAwait</span> }
+                                    <i class="bi bi-arrow-left-right me-1"></i>Property Change@{ var scAwait = 0; try { var dbc = Context.RequestServices.GetService(typeof(Security_firm_project.Data.Security_firm_projectContext)) as Security_firm_project.Data.Security_firm_projectContext; var cn = User.Identity?.Name ?? ""; if (dbc != null && cn.Length > 0) { var cSel = Security_firm_project.Services.ClientView.SelectionFor(cn); /* NAN-27 */ scAwait = dbc.PropertyChangeRequests.Count(r => r.ClientUserId == cn && r.Status == "Approved" && (cSel == null || r.FromPropertyId == null || r.FromPropertyId == cSel)); } } catch { } }@if (scAwait > 0) { <span class="badge bg-success ms-1" id="propertyChangeBadge">@scAwait</span> }
                                 </a>
                             </li>
                         }

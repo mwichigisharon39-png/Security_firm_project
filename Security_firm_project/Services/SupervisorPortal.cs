@@ -13,6 +13,10 @@ namespace Security_firm_project.Services
         {
             public User? Supervisor { get; init; }
             public List<Property> Properties { get; init; } = new();
+            /// <summary>NAN-26: every allowed property, before the "Viewing" switcher narrows <see cref="Properties"/>.</summary>
+            public List<Property> AllProperties { get; init; } = new();
+            /// <summary>NAN-26: the validated switcher choice (null = All properties).</summary>
+            public int? SelectedPropertyId { get; init; }
             public List<int> PropertyIds { get; init; } = new();
             /// <summary>False for admins (tenant-wide). True for a supervisor, who only sees headed properties.</summary>
             public bool Restricted { get; init; }
@@ -24,11 +28,14 @@ namespace Security_firm_project.Services
             {
                 var all = await db.Properties.AsNoTracking().OrderBy(p => p.Name).ToListAsync();
                 var me = await GuardMessaging.CurrentUserAsync(db, user);
-                return new Scope { Supervisor = me, Properties = all, PropertyIds = all.Select(p => p.Id).ToList(), Restricted = false };
+                return new Scope { Supervisor = me, Properties = all, AllProperties = all, PropertyIds = all.Select(p => p.Id).ToList(), Restricted = false };
             }
             var sup = await SupervisorScope.FindAsync(db, user.Identity?.Name);
-            var props = await SupervisorScope.PropertiesAsync(db, sup);
-            return new Scope { Supervisor = sup, Properties = props, PropertyIds = props.Select(p => p.Id).ToList(), Restricted = true };
+            var allowed = await SupervisorScope.PropertiesAsync(db, sup);
+            // NAN-26: the "Viewing" switcher narrows the portal to one allowed property; anything else means All properties.
+            var props = SupervisorView.Apply(allowed, user.Identity?.Name);
+            return new Scope { Supervisor = sup, Properties = props, AllProperties = allowed, PropertyIds = props.Select(p => p.Id).ToList(), Restricted = true,
+                SelectedPropertyId = props.Count == 1 && allowed.Count > 1 ? props[0].Id : null };
         }
 
         public static HashSet<string> KeysOf(User g)
@@ -80,7 +87,7 @@ namespace Security_firm_project.Services
             (name ?? "").Contains("night", StringComparison.OrdinalIgnoreCase);
 
         public static string GuardLabel(User? g) =>
-            g == null ? "—" : (g.Username ?? g.Email ?? ("Guard #" + g.Id));
+            g == null ? "—" : (g.Username ?? g.Email ?? RefLabels.NoName);
     }
 
     /// <summary>Tasks and incident acknowledgements recorded on one shift handover.</summary>

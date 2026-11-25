@@ -231,7 +231,7 @@ namespace Security_firm_project.Services
             var admins = await db.Users.Where(u => u.Role == "Admin" && u.OrganizationId == org).ToListAsync();
             var html = EmergencyExitService.Html(heading, new (string, string?)[]
             {
-                ("Incident", $"OB #{e.Id} ({e.Priority}) {e.IncidentType}"),
+                ("Incident", $"{RefLabels.Ob(e)} ({e.Priority})"),
                 ("Property", property.Name),
                 ("Description", EmergencyExitService.Trunc(e.Description ?? "", 300)),
                 ("Resolved by", e.ResolvedBy),
@@ -250,8 +250,8 @@ namespace Security_firm_project.Services
             try
             {
                 await NotifyVerifiersAsync(db, email, logger, e, NotifType,
-                    $"OB #{e.Id} resolved by {e.ResolvedBy} - please verify by {EmergencyExitService.Eat(e.FollowUpDueAt, "dd MMM HH:mm")}.",
-                    false, $"Verify resolved incident OB #{e.Id}", "An incident was marked resolved and needs verification", actor);
+                    $"{RefLabels.Ob(e)} resolved by {e.ResolvedBy} - please verify by {EmergencyExitService.Eat(e.FollowUpDueAt, "dd MMM HH:mm")}.",
+                    false, $"Verify resolved incident {RefLabels.Ob(e)}", "An incident was marked resolved and needs verification", actor);
             }
             catch (Exception ex) { logger.LogWarning(ex, "Verification notifications for OB #{Id} failed", e.Id); }
         }
@@ -275,8 +275,8 @@ namespace Security_firm_project.Services
                     if (rows == 0) continue;
                     e.OverdueNotifiedAt = now;
                     await NotifyVerifiersAsync(db, email, logger, e, NotifType,
-                        $"Verification overdue: OB #{e.Id} at {e.Property?.Name} (resolved by {e.ResolvedBy}) was due {EmergencyExitService.Eat(e.FollowUpDueAt, "dd MMM HH:mm")}.",
-                        true, $"OVERDUE: verify resolved incident OB #{e.Id}", "Verification of a resolved incident is overdue", "System");
+                        $"Verification overdue: {RefLabels.Ob(e)} (resolved by {e.ResolvedBy}) was due {EmergencyExitService.Eat(e.FollowUpDueAt, "dd MMM HH:mm")}.",
+                        true, $"OVERDUE: verify resolved incident {RefLabels.Ob(e)}", "Verification of a resolved incident is overdue", "System");
                 }
             }
             catch (Exception ex) { logger.LogWarning(ex, "Overdue verification check failed for org {Org}", orgId); }
@@ -290,19 +290,19 @@ namespace Security_firm_project.Services
         public static async Task<string?> ConfirmAsync(Security_firm_projectContext db, Viewer v, DigitalOB e, string? note)
         {
             var why = CannotVerifyReason(v, e);
-            if (why != null) { Audit(db, v.Name, "Verify incident resolution", $"Denied: OB #{e.Id}: {why}", "Failed"); await db.SaveChangesAsync(); return why; }
+            if (why != null) { Audit(db, v.Name, "Verify incident resolution", $"Denied: {RefLabels.Ob(e)}: {why}", "Failed"); await db.SaveChangesAsync(); return why; }
             note = (note ?? "").Trim();
             if (note.Length > 500) return "Note must be at most 500 characters.";
             var now = DateTime.UtcNow;
             var rows = await db.DigitalOB.Where(o => o.Id == e.Id && o.Status == "Resolved" && o.VerificationStatus == Pending)
                 .ExecuteUpdateAsync(s => s.SetProperty(o => o.VerificationStatus, Verified).SetProperty(o => o.VerifiedBy, EmergencyExitService.Trunc(v.Name, 120))
                     .SetProperty(o => o.VerifiedAt, now).SetProperty(o => o.VerificationNote, note.Length == 0 ? null : note));
-            if (rows == 0) return $"OB #{e.Id} was already handled by someone else.";
-            Audit(db, v.Name, "Verify incident resolution", $"OB #{e.Id} ({e.Property?.Name}) resolution by {e.ResolvedBy} confirmed{(note.Length > 0 ? ": " + note : "")}");
+            if (rows == 0) return $"{RefLabels.Ob(e)} was already handled by someone else.";
+            Audit(db, v.Name, "Verify incident resolution", $"{RefLabels.Ob(e)} resolution by {e.ResolvedBy} confirmed{(note.Length > 0 ? ": " + note : "")}");
             await CriticalIncidents.AddTimelineAsync(db, e, v.Name, v.IsAdmin ? "Admin" : "Supervisor", "Verified", note.Length > 0 ? note : null);
             foreach (var g in await GuardNotifications.InvolvedGuardsAsync(db, e, v.Name))
                 GuardNotifications.Add(db, g, GuardNotifications.IncidentVerified,
-                    $"Your resolution of OB #{e.Id} {e.IncidentType} was verified by {v.Name}.{(note.Length > 0 ? " " + note : "")}", GuardNotifications.IncidentLink(e.Id));
+                    $"Your resolution of {RefLabels.Ob(e)} was verified by {v.Name}.{(note.Length > 0 ? " " + note : "")}", GuardNotifications.IncidentLink(e.Id));
             await db.SaveChangesAsync();
             return null;
         }
@@ -311,7 +311,7 @@ namespace Security_firm_project.Services
         public static async Task<string?> ReopenAsync(Security_firm_projectContext db, IEmailSender email, ILogger logger, Viewer v, DigitalOB e, string? note)
         {
             var why = CannotVerifyReason(v, e);
-            if (why != null) { Audit(db, v.Name, "Reopen unverified incident", $"Denied: OB #{e.Id}: {why}", "Failed"); await db.SaveChangesAsync(); return why; }
+            if (why != null) { Audit(db, v.Name, "Reopen unverified incident", $"Denied: {RefLabels.Ob(e)}: {why}", "Failed"); await db.SaveChangesAsync(); return why; }
             note = (note ?? "").Trim();
             if (note.Length < 5) return "Say why it is not resolved (at least 5 characters).";
             if (note.Length > 500) return "Note must be at most 500 characters.";
@@ -325,19 +325,19 @@ namespace Security_firm_project.Services
                     .SetProperty(o => o.ReopenCount, o => o.ReopenCount + 1)
                     .SetProperty(o => o.GuardStatus, o => o.AssignedGuardId != null ? "Assigned" : o.GuardStatus)
                     .SetProperty(o => o.GuardResolvedAt, o => o.AssignedGuardId != null ? (DateTime?)null : o.GuardResolvedAt));
-            if (rows == 0) return $"OB #{e.Id} was already handled by someone else.";
+            if (rows == 0) return $"{RefLabels.Ob(e)} was already handled by someone else.";
 
-            var property = e.Property?.Name ?? $"property #{e.PropertyId}";
-            var msg = $"OB #{e.Id} at {property} was NOT verified as resolved and has been reopened by {v.Name}: {note}";
-            Audit(db, v.Name, "Reopen unverified incident", $"OB #{e.Id} ({property}) resolution by {e.ResolvedBy} rejected; status -> {newStatus}: {note}");
+            var property = e.Property?.Name ?? "the property";
+            var msg = $"{RefLabels.Ob(e)} was NOT verified as resolved and has been reopened by {v.Name}: {note}";
+            Audit(db, v.Name, "Reopen unverified incident", $"{RefLabels.Ob(e)} resolution by {e.ResolvedBy} rejected; status -> {newStatus}: {note}");
             await CriticalIncidents.AddTimelineAsync(db, e, v.Name, v.IsAdmin ? "Admin" : "Supervisor", "Reopened", note);
             db.DigitalOB.Add(new DigitalOB
             {
                 GuardId = EmergencyExitService.Trunc(v.Name, 120), PropertyId = e.PropertyId, IncidentType = "Incident Reopened", EntryType = "Incident",
                 Priority = "Low", Shift = e.Shift, Timestamp = now, Status = "Resolved", ResolvedAt = now,
                 ResolvedBy = "System", VerificationStatus = Verified, VerifiedBy = "System (auto log)", VerifiedAt = now,
-                Description = EmergencyExitService.Trunc($"Follow-up verification: OB #{e.Id} reopened by {v.Name} (resolved earlier by {e.ResolvedBy}). Reason: {note}", 1000),
-                ResolutionNotes = $"Auto log for reopened OB #{e.Id}."
+                Description = EmergencyExitService.Trunc($"Follow-up verification: {RefLabels.Ob(e)} reopened by {v.Name} (resolved earlier by {e.ResolvedBy}). Reason: {note}", 1000),
+                ResolutionNotes = $"Auto log for reopened {RefLabels.Ob(e)}."
             });
             await db.SaveChangesAsync();
 
@@ -357,12 +357,12 @@ namespace Security_firm_project.Services
                 users = users.Where(u => !v.Keys.Contains(u.Email ?? "\0") && !v.Keys.Contains(u.Username ?? "\0")).ToList();
                 var html = EmergencyExitService.Html("An incident you handled was reopened", new (string, string?)[]
                 {
-                    ("Incident", $"OB #{e.Id} ({e.Priority}) {e.IncidentType}"), ("Property", property), ("Reopened by", v.Name),
+                    ("Incident", $"{RefLabels.Ob(e)} ({e.Priority})"), ("Property", property), ("Reopened by", v.Name),
                     ("Reason", note), ("Status", newStatus)
                 });
                 var link = hasGuard ? "/Guard/MyIncidents" : "/Supervisor/Incidents";
                 if (users.Count > 0)
-                    await EmergencyExitService.NotifyUsersAsync(db, email, logger, org, users, NotifType, msg, link, true, $"Incident OB #{e.Id} reopened", html);
+                    await EmergencyExitService.NotifyUsersAsync(db, email, logger, org, users, NotifType, msg, link, true, $"Incident {RefLabels.Ob(e)} reopened", html);
             }
             catch (Exception ex) { logger.LogWarning(ex, "Reopen notifications for OB #{Id} failed", e.Id); }
             return null;

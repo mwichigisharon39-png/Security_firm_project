@@ -1,4 +1,5 @@
 @model Security_firm_project.Controllers.PropertyAdminVm
+@inject Security_firm_project.Data.Security_firm_projectContext DashDb
 @{
     Layout = "_PortalLayout";
     var b = Model.Base;
@@ -8,28 +9,14 @@
     var roundDone = Model.RoundsDoneShown;
     var roundTotal = Model.RoundsTotalToday;
     var roundPct = roundTotal == 0 ? 0 : (int)Math.Round(100.0 * roundDone / roundTotal);
+    // NAN-26: role dashboard header (property logo, falls back to the company logo, then nanosec).
+    var dash = await RoleDashBuilder.PropertyAdminAsync(DashDb, Model.Property, Model.UserName, b);
 }
 <link rel="stylesheet" href="~/css/role-home.css" asp-append-version="true" />
 <partial name="Admin/_PaFlash" model="Model" />
 
 <div class="rh">
-    <header class="rh-welcome">
-        <div>
-            <p class="rh-kicker">@Model.Property.Name</p>
-            <h1>Welcome, @Model.UserName</h1>
-            <p class="rh-when">@eat.ToString("dddd, d MMMM yyyy") · <time data-rh-clock="@eat.ToString("HH:mm:ss")">@eat.ToString("HH:mm:ss")</time> EAT</p>
-        </div>
-    </header>
-
-    <div class="rh-stats">
-        <div class="rh-stat"><span class="k">Security posts</span><span class="v">@Model.PostCount</span></div>
-        <a class="rh-stat" href="@b/operations/checklog">
-            <span class="k">Guards on duty</span>
-            <span class="v">@Model.OnDutyGuards</span>
-            @if (Model.ScheduledToday > 0) { <span class="s">/ @Model.ScheduledToday scheduled today</span> }
-        </a>
-        <div class="rh-stat @(Model.OpenIncidentEntries > 0 ? "warn" : null)"><span class="k">Open incidents</span><span class="v">@Model.OpenIncidentEntries</span></div>
-    </div>
+    <partial name="_RoleDash" model="dash" />
 
     <div class="rh-grid three">
         <section class="rh-panel">
@@ -42,7 +29,7 @@
             {
                 @if (Model.LatestIncident != null)
                 {
-                    <div class="rh-item"><span class="rh-tag inc">Incident</span> #@Model.LatestIncident.Id
+                    <div class="rh-item"><span class="rh-tag inc">Incident</span>
                         <div class="t">@Model.LatestIncident.IncidentType</div>
                         <div class="d">@PatrolService.Eat(Model.LatestIncident.Timestamp) · @Model.LatestIncident.Status</div>
                         <div>@Model.LatestIncident.Description</div>
@@ -50,14 +37,14 @@
                 }
                 @if (clientIsNewer && Model.LatestClientComplaint != null)
                 {
-                    <a class="rh-item" href="@b/complaints"><span class="rh-tag comp">Complaint</span> #@Model.LatestClientComplaint.Id
+                    <a class="rh-item" href="@b/complaints"><span class="rh-tag comp">Complaint</span>
                         <div class="t">@Model.LatestClientComplaint.Subject</div>
                         <div class="d">@PatrolService.Eat(Model.LatestClientComplaint.CreatedAt) · @Model.LatestClientComplaint.Status</div>
                     </a>
                 }
                 else if (Model.LatestComplaint != null)
                 {
-                    <div class="rh-item"><span class="rh-tag comp">Complaint</span> #@Model.LatestComplaint.Id
+                    <div class="rh-item"><span class="rh-tag comp">Complaint</span>
                         <div class="t">@Model.LatestComplaint.IncidentType</div>
                         <div class="d">@PatrolService.Eat(Model.LatestComplaint.Timestamp) · @Model.LatestComplaint.GuardId</div>
                         <div>@Model.LatestComplaint.Description</div>
@@ -65,7 +52,7 @@
                 }
                 @if (Model.LatestOccurrence != null)
                 {
-                    <div class="rh-item"><span class="rh-tag occ">Occurrence</span> #@Model.LatestOccurrence.Id
+                    <div class="rh-item"><span class="rh-tag occ">Occurrence</span>
                         <div class="d">@PatrolService.Eat(Model.LatestOccurrence.Timestamp)</div>
                         <div>@Model.LatestOccurrence.Description</div>
                     </div>

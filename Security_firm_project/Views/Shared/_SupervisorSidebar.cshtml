@@ -10,7 +10,7 @@
         {
             var nm = (User.Identity?.Name ?? "").Trim().ToLower();
             var su = dbx.Users.FirstOrDefault(u => u.Role == "Supervisor" && ((u.Email != null && u.Email.ToLower() == nm) || (u.Username != null && u.Username.ToLower() == nm)));
-            if (su != null) unread = dbx.UserNotifications.Count(n => n.UserId == su.Id && n.ReadAt == null);
+            if (su != null) unread = await Security_firm_project.Services.SupervisorView.UnreadCountInViewAsync(dbx, Context, su.Id);   // NAN-27: chosen property only
         }
     }
     catch { }

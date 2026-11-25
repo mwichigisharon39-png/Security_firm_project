@@ -8,6 +8,13 @@
 <link rel="stylesheet" href="~/css/role-home.css" asp-append-version="true" />
 
 <div class="rh">
+    @if (Model.Dash != null)
+    {
+        <partial name="_RoleDash" model="Model.Dash" />
+        <partial name="_PushEnable" />
+    }
+    else
+    {
     <header class="rh-welcome">
         <div>
             <p class="rh-kicker">Operations</p>
@@ -31,6 +38,7 @@
         }
         <a class="rh-stat @(Model.OpenCriticalIncidents > 0 ? "warn" : null)" href="/Ops/Incidents"><span class="k">Open critical incidents</span><span class="v">@Model.OpenCriticalIncidents</span></a>
     </div>
+    }
 
     <div class="rh-grid two">
         <section class="rh-panel">
@@ -102,29 +110,18 @@
         </section>
         <section class="rh-panel">
             <h2>Recent activity <a href="/Ops/ActivityLog">Activity log</a></h2>
-            @if (Model.RecentAudit.Count == 0 && Model.RecentOb.Count == 0)
+            @if (Model.RecentFeed.Count == 0)
             {
                 <p class="rh-empty">There is nothing in that list yet.</p>
             }
-            else if (Model.RecentAudit.Count > 0)
-            {
-                @foreach (var a in Model.RecentAudit)
-                {
-                    <div class="rh-item">
-                        <div class="t">@a.Action</div>
-                        <div class="d">@a.Category · @a.Actor · @KenyaTime.ToEat(a.Timestamp).ToString("dd MMM HH:mm")</div>
-                        @if (!string.IsNullOrWhiteSpace(a.Detail)) { <div>@a.Detail</div> }
-                    </div>
-                }
-            }
             else
             {
-                @foreach (var d in Model.RecentOb)
+                @foreach (var i in Model.RecentFeed)
                 {
                     <div class="rh-item">
-                        <div class="t">@d.EntryType · @d.IncidentType</div>
-                        <div class="d">@(d.Property?.Name) · @PatrolService.Eat(d.Timestamp)</div>
-                        <div>@d.Description</div>
+                        <div class="t">@i.Title</div>
+                        <div class="d">@i.Meta · @KenyaTime.ToEat(i.AtUtc).ToString("dd MMM HH:mm")</div>
+                        @if (!string.IsNullOrWhiteSpace(i.Detail)) { <div>@i.Detail</div> }
                     </div>
                 }
             }

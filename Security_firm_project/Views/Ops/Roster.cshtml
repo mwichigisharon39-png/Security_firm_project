@@ -69,7 +69,7 @@
                 @foreach (var row in Model.Rows)
                 {
                     <tr>
-                        <td>@(row.GuardUser != null ? (row.GuardUser.Username ?? row.GuardUser.Email) : ("#" + row.GuardUserId))</td>
+                        <td>@(row.GuardUser != null ? (row.GuardUser.Username ?? row.GuardUser.Email) : "Unknown guard")</td>
                         <td>@row.ShiftName</td>
                         <td>@row.StartTime.ToString(@"hh\:mm")–@row.EndTime.ToString(@"hh\:mm")</td>
                         <td>@(row.IsCover ? "Cover" : "")</td>

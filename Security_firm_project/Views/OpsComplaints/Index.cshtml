@@ -76,7 +76,7 @@
 
 <div class="ops-card">
     <table class="ops-table">
-        <thead><tr><th>#</th><th>Received</th><th>Source</th><th>Subject</th><th>Property / property</th><th>From</th><th>Status</th></tr></thead>
+        <thead><tr><th></th><th>Received</th><th>Source</th><th>Subject</th><th>Property / property</th><th>From</th><th>Status</th></tr></thead>
         <tbody>
         @if (Model.Rows.Count == 0)
         {
@@ -85,7 +85,7 @@
         @foreach (var r in Model.Rows)
         {
             <tr>
-                <td style="white-space:nowrap;"><a href="@r.Href">@(r.Source == "client" ? "C-" : "OB-")@r.Id</a></td>
+                <td style="white-space:nowrap;"><a href="@r.Href">View</a></td>
                 <td>@PatrolService.Eat(r.CreatedUtc, "dd MMM HH:mm")</td>
                 <td>@(r.Source == "client" ? "Client" : "Guard")</td>
                 <td>

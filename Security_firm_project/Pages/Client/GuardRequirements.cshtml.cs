@@ -40,6 +40,9 @@ namespace Security_firm_project.Pages.Client
             if (scope.Client != null)
                 MyRequests = await _db.GuardRequirementRequests.Include(r => r.Property)
                     .Where(r => r.ClientUserPk == scope.Client.Id).OrderByDescending(r => r.CreatedAt).Take(30).ToListAsync();
+            // NAN-27: only requests for the properties in view (all own properties, or the one chosen in the switcher).
+            var inView = Properties.Select(p => p.Id).ToHashSet();
+            MyRequests = MyRequests.Where(r => r.PropertyId == null || inView.Contains(r.PropertyId.Value)).ToList();
             var first = Properties.FirstOrDefault(s => s.Id == SelectedPropertyId) ?? Properties.FirstOrDefault();
             if (first != null) { PropertyId = first.Id; DayGuards = first.DayGuardsRequired; NightGuards = first.NightGuardsRequired; }
         }

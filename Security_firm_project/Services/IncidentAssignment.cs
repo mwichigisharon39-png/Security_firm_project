@@ -74,7 +74,8 @@ namespace Security_firm_project.Services
                  || (u.Email != null && u.Email.ToLower() == local + "@security.com")));
             if (sup?.OrganizationId == null) return (sup, new());
             // Only the properties this supervisor heads (direct property supervisor + properties in zones they head); never all org properties.
-            return (sup, await SupervisorScope.PropertiesAsync(db, sup));
+            // NAN-26: narrowed by the supervisor's own "Viewing" switcher (never by another user's choice).
+            return (sup, SupervisorView.Apply(await SupervisorScope.PropertiesAsync(db, sup), name));
         }
 
         /// <summary>Guards of the property's org allocated to this property (by id); on-shift guards first.</summary>

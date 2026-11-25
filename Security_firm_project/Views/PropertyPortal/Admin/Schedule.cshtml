@@ -29,7 +29,7 @@ else
                             <td>@r.Property?.Name</td>
                             <td>@r.Name @if (!r.IsActive) { <span class="ops-badge idle">Off</span> }</td>
                             <td class="small">@PatrolService.ScheduleLabel(r)</td>
-                            <td>@{ var rg = Model.RouteGuardIds.GetValueOrDefault(r.Id) ?? new List<int>(); } @(rg.Count == 0 ? "Any guard on duty" : string.Join(", ", rg.Select(g => Model.GuardNames.GetValueOrDefault(g, "#" + g))))</td>
+                            <td>@{ var rg = Model.RouteGuardIds.GetValueOrDefault(r.Id) ?? new List<int>(); } @(rg.Count == 0 ? "Any guard on duty" : string.Join(", ", rg.Select(g => Model.GuardNames.GetValueOrDefault(g, "Unknown guard"))))</td>
                             <td>@(next.HasValue ? PatrolService.Eat(next) : "-")</td>
                             <td>@done done @if (missed > 0) { <span class="ops-badge missed">@missed missed</span> }</td>
                             <td><a class="ops-btn-ghost small" href="#route-@r.Id">Edit</a></td>
@@ -71,7 +71,7 @@ else
                         }
                         @foreach (var gid in chosenGuards.Where(x => Model.TiedGuards.All(t => t.Id != x)))
                         {
-                            <label class="d-block small"><input type="checkbox" class="form-check-input" name="guardIds" value="@gid" checked="checked" /> @Model.GuardNames.GetValueOrDefault(gid, "#" + gid) (no longer tied to this property)</label>
+                            <label class="d-block small"><input type="checkbox" class="form-check-input" name="guardIds" value="@gid" checked="checked" /> @Model.GuardNames.GetValueOrDefault(gid, "Unknown guard") (no longer tied to this property)</label>
                         }
                         <div class="ops-muted small">None ticked: any guard on duty here can run it. Several guards: the first to start a round covers it.</div></div>
                     <div class="col-md-2"><label class="form-label small">Frequency</label>

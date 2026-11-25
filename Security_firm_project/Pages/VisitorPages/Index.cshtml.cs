@@ -178,8 +178,14 @@ namespace Security_firm_project.Pages.VisitorPages
                     : orgProperties.FirstOrDefault(s => s.Id == me.AssignedPropertyId);
                 properties = GuardProperty != null ? new List<Property> { GuardProperty } : new List<Property>();
             }
-            else if (me.AssignedPropertyId != null)
-                DefaultPropertyId = orgProperties.FirstOrDefault(s => s.Id == me.AssignedPropertyId)?.Id;
+            else
+            {
+                // NAN-27: supervisors see only their scoped properties, narrowed by the "Viewing" switcher (was every org property).
+                var visible = await SupervisorScope.VisiblePropertyIdsAsync(_context, User);
+                if (visible != null) properties = orgProperties.Where(s => visible.Contains(s.Id)).ToList();
+                DefaultPropertyId = properties.Count == 1 ? properties[0].Id
+                    : properties.FirstOrDefault(s => s.Id == me.AssignedPropertyId)?.Id;
+            }
             _allowedPropertyIds = properties.Select(s => s.Id).ToList();
             return properties;
         }

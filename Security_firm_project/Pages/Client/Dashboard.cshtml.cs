@@ -46,6 +46,8 @@ namespace Security_firm_project.Pages.Client
         public List<string> OnDutyGuardNames { get; set; } = new();
         public List<string> SupervisorNames { get; set; } = new();
         public List<ClientPropertyRow> PropertyRows { get; set; } = new();
+        /// <summary>NAN-26: every property this client owns (the "Viewing" switcher narrows <see cref="Properties"/>).</summary>
+        public List<Property> AllProperties { get; set; } = new();
 
         public sealed class ClientPropertyRow
         {
@@ -65,9 +67,14 @@ namespace Security_firm_project.Pages.Client
 
         public string ClientUserId => User.FindFirstValue(ClaimTypes.Name) ?? "Unknown";
 
-        public async Task OnGetAsync()
+        public async Task<IActionResult> OnGetAsync()
         {
+            // NAN-26: a main-login client with more than one property picks one (or All properties) first after signing in.
+            if (PropertyPortal.PortalSessionSlug(User) == null && !ClientView.HasChoice(HttpContext)
+                && (await ClientView.ForRequestAsync(_context, HttpContext)).Allowed.Count > 1)
+                return RedirectToPage("/Client/PickProperty");
             await LoadDataAsync();
+            return Page();
         }
 
         // POST: Submit complaint (main form OR alternate-site form)
@@ -193,6 +200,10 @@ namespace Security_firm_project.Pages.Client
                 }
             }
 
+            // NAN-26: keep every own property for the switcher, then narrow to the "Viewing" choice (validated against this list).
+            AllProperties = Properties;
+            Properties = ClientView.Apply(Properties, ClientUserId);
+
             // Property picker for optional site-change: still limited to this client's properties.
             PropertyList = new SelectList(Properties, "Id", "Name", AssignedPropertyId);
 
@@ -216,6 +227,8 @@ namespace Security_firm_project.Pages.Client
             MyPropertyChangeRequests = await _context.PropertyChangeRequests
                 .Include(r => r.FromProperty).Include(r => r.ToProperty)
                 .Where(r => r.ClientUserId == ClientUserId)
+                // NAN-27: only requests from the properties in view (all own properties, or the chosen one).
+                .Where(r => r.FromPropertyId == null || propertyIds.Contains(r.FromPropertyId.Value))
                 .OrderByDescending(r => r.CreatedAt)
                 .Take(10)
                 .ToListAsync();

@@ -246,7 +246,7 @@ namespace Security_firm_project.Services
         {
             var (start, end) = ShiftRoster.Interval(row.Date, row.StartTime, row.EndTime);
             var user = row.GuardUser;
-            var rr = new RosterRow { A = row, Name = user == null ? $"#{row.GuardUserId}" : (user.Username ?? user.Email ?? $"#{row.GuardUserId}") };
+            var rr = new RosterRow { A = row, Name = user == null ? "Unknown guard" : (user.Username ?? user.Email ?? RefLabels.NoName) };
             var att = user == null ? null : FindAttendance(atts, row.PropertyId, KeysOf(user), start, end);
             if (att != null)
             {

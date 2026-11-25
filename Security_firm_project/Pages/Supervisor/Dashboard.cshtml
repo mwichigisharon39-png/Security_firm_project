@@ -23,7 +23,7 @@
         <ul class="mb-0 small">
             @foreach (var n in Model.LateCheckIns)
             {
-                <li>@n.Message <span class="text-muted">(@EmergencyExitService.Eat(n.CreatedAt))</span></li>
+                <li>@Security_firm_project.Services.RefLabels.NoIds(n.Message) <span class="text-muted">(@EmergencyExitService.Eat(n.CreatedAt))</span></li>
             }
         </ul>
     </div>
@@ -34,6 +34,13 @@
 }
 
 <div class="rh">
+    @if (Model.Dash != null)
+    {
+        <partial name="_RoleDash" model="Model.Dash" />
+        <partial name="_PushEnable" />
+    }
+    else
+    {
     <header class="rh-welcome">
         <div>
             <p class="rh-kicker">Command overview</p>
@@ -53,6 +60,7 @@
         <a class="rh-stat" href="/Supervisor/SecurityPosts"><span class="k">Security posts</span><span class="v">@Model.PostCount</span></a>
         <a class="rh-stat @(Model.IncidentsToday > 0 ? "warn" : null)" href="/Supervisor/DigitalOB"><span class="k">Incidents today</span><span class="v">@Model.IncidentsToday</span></a>
     </div>
+    }
 
     <div class="rh-grid main">
         <section class="rh-panel">

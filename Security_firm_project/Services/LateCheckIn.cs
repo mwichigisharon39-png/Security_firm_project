@@ -115,7 +115,8 @@ namespace Security_firm_project.Services
                 db.AuditLogs.Add(new AuditLog
                 {
                     Actor = EmergencyExitService.Trunc(actor, 256), Category = "Attendance", Action = "Late Check-In",
-                    Detail = $"{msg} Attendance #{a.Id}; notified {sups.Count} supervisor(s).", Status = "Warning", Timestamp = DateTime.UtcNow
+                    Detail = $"{msg} Attendance #{a.Id}; notified {sups.Count} supervisor(s).", Status = "Warning", Timestamp = DateTime.UtcNow,
+                    PropertyId = a.PropertyId // NAN-25: org is filled from the property by AuditScope
                 });
                 await db.SaveChangesAsync();
             }

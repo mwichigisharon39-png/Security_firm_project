@@ -62,6 +62,8 @@ namespace Security_firm_project.Pages.Supervisor
         public List<DigitalOB> ObFeed { get; set; } = new();
         public List<ShiftCoverRow> ShiftCoverage { get; set; } = new();
         public List<ShiftHandover> RecentHandovers { get; set; } = new();
+        /// <summary>NAN-26 role dashboard header (company logo, stats, insights, tables).</summary>
+        public RoleDashVm? Dash { get; set; }
 
         public sealed class ShiftCoverRow
         {
@@ -86,7 +88,15 @@ namespace Security_firm_project.Pages.Supervisor
         public string SupervisorId =>
             User.FindFirstValue(ClaimTypes.Name) ?? "Unknown";
 
-        public async Task OnGetAsync() => await LoadAsync();
+        public async Task<IActionResult> OnGetAsync()
+        {
+            // NAN-26: a supervisor with more than one property picks one (or All properties) first after signing in.
+            if (SupervisorScope.IsScoped(User) && !SupervisorView.HasChoice(HttpContext)
+                && (await SupervisorView.ForRequestAsync(_context, HttpContext)).Allowed.Count > 1)
+                return RedirectToPage("/Supervisor/PickProperty");
+            await LoadAsync();
+            return Page();
+        }
 
         // POST: Log property visit
         public async Task<IActionResult> OnPostVisitAsync()
@@ -134,7 +144,7 @@ namespace Security_firm_project.Pages.Supervisor
                 record.IsWithinGeofence = true;
                 await _context.SaveChangesAsync();
                 IsSuccess = true;
-                StatusMessage = $"Check-in #{attendanceId} approved.";
+                StatusMessage = "Check-in approved.";
             }
             return RedirectToPage();
         }
@@ -158,49 +168,16 @@ namespace Security_firm_project.Pages.Supervisor
                 )
             );
 
-            string? assignedPropertyName = supUser?.AssignedProperty;
-
-            // Fallback to in-memory store if not in DB
-            if (string.IsNullOrWhiteSpace(assignedPropertyName))
-            {
-                if (Security_firm_project.Controllers.AccountController.Users.TryGetValue(SupervisorId, out var memUser) && !string.IsNullOrWhiteSpace(memUser.AssignedProperty))
-                {
-                    assignedPropertyName = memUser.AssignedProperty;
-                }
-                else if (Security_firm_project.Controllers.AccountController.Users.TryGetValue(supEmail, out var memUser2) && !string.IsNullOrWhiteSpace(memUser2.AssignedProperty))
-                {
-                    assignedPropertyName = memUser2.AssignedProperty;
-                }
-                else if (Security_firm_project.Services.AccountData.Users.TryGetValue(SupervisorId, out var dataUser) && !string.IsNullOrWhiteSpace(dataUser.AssignedProperty))
-                {
-                    assignedPropertyName = dataUser.AssignedProperty;
-                }
-                else if (Security_firm_project.Services.AccountData.Users.TryGetValue(supEmail, out var dataUser2) && !string.IsNullOrWhiteSpace(dataUser2.AssignedProperty))
-                {
-                    assignedPropertyName = dataUser2.AssignedProperty;
-                }
-            }
-
-            // Supervisors only see the properties they head (direct + properties in their zones). Admins keep all properties.
+            // Supervisors only see the properties they head (direct + properties in their zones), narrowed by the NAN-26 "Viewing"
+            // switcher when they picked one property. Admins keep all properties.
+            // (NAN-26: removed the old assigned-property name lookup and in-memory fallbacks; nothing read its result.)
             List<int>? scopeIds = null;
             if (SupervisorScope.IsScoped(User))
             {
-                Properties = await SupervisorScope.PropertiesAsync(_context, supUser);
+                Properties = SupervisorView.Apply(await SupervisorScope.PropertiesAsync(_context, supUser), User.Identity?.Name);
                 scopeIds = Properties.Select(s => s.Id).ToList();
             }
-
-            if (!string.IsNullOrWhiteSpace(assignedPropertyName))
-            {
-                var matchedProperty = Properties.FirstOrDefault(s =>
-                    string.Equals(s.Name, assignedPropertyName, StringComparison.OrdinalIgnoreCase));
-
-                if (matchedProperty != null)
-                {
-                    AssignedPropertyId   = matchedProperty.Id;
-                    AssignedPropertyName = matchedProperty.Name;
-                }
-            }
-            else if (Properties.Count > 0)
+            if (Properties.Count > 0)
             {
                 AssignedPropertyId = Properties[0].Id;
                 AssignedPropertyName = Properties[0].Name;
@@ -217,12 +194,15 @@ namespace Security_firm_project.Pages.Supervisor
             if (supUser != null && supKeys.Count > 0)
                 AssignedToMeOpen = await _context.DigitalOB.CountAsync(o => o.Status != "Resolved" && o.EscalatedToAdminAt == null
                     && o.AssignedSupervisor != null && supKeys.Contains(o.AssignedSupervisor.Trim().ToLower())
-                    && o.Property != null && o.Property.OrganizationId == supUser.OrganizationId);
+                    && o.Property != null && o.Property.OrganizationId == supUser.OrganizationId
+                    && (scopeIds == null || scopeIds.Contains(o.PropertyId)));   // NAN-27: chosen property only
 
             if (supUser != null)
                 LateCheckIns = await _context.UserNotifications
                     .Where(n => n.UserId == supUser.Id && n.Type == LateCheckIn.NotifType && n.ReadAt == null)
                     .OrderByDescending(n => n.CreatedAt).Take(20).ToListAsync();
+            // NAN-27: hide late check-ins that name another of my properties when one property is chosen.
+            LateCheckIns = SupervisorView.FilterByView(LateCheckIns, n => n.Message, await SupervisorView.ForRequestAsync(_context, HttpContext));
 
             // Attendance with property navigation
             var todayAttendance = await _context.Attendance
@@ -320,6 +300,11 @@ namespace Security_firm_project.Pages.Supervisor
                 .OrderBy(o => o.Timestamp)
                 .Take(50)
                 .ToListAsync();
+
+            // NAN-26: role dashboard header. Supervisors: their scoped properties; admins (unscoped): every property.
+            var dashScope = scopeIds == null ? Properties : Properties.Where(p => scopeIds.Contains(p.Id)).ToList();
+            int? dashOrg = supUser?.OrganizationId ?? (int.TryParse(User.FindFirst("OrganizationId")?.Value, out var dOrg) ? dOrg : null);
+            Dash = await RoleDashBuilder.SupervisorAsync(_context, dashOrg, DisplayName, dashScope, DisplayName);
         }
     }
 }

@@ -1,6 +1,9 @@
 @page
 @model Security_firm_project.Pages.Supervisor.DigitalOBModel
+@inject Security_firm_project.Data.Security_firm_projectContext SvDb
 @{
+    // NAN-26: "All properties" groups this list by property (heading + count), never mixed.
+    var sv = await SupervisorView.ForRequestAsync(SvDb, HttpContext);
     ViewData["Title"] = "Digital OB";
 }
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
@@ -103,8 +106,9 @@
         <div class="table-responsive"><table class="table table-sm align-middle">
             <thead><tr><th>When</th><th>Property</th><th>Guard</th><th>Priority</th><th>Status</th><th>Complaint</th></tr></thead>
             <tbody>
-            @foreach (var c in Model.Complaints)
+            @foreach (var (c, head) in SupervisorView.WithHeads(Model.Complaints, x => (int?)x.PropertyId, sv))
             {
+                if (head != null) { <partial name="_SvHead" model="(head, 6)" /> }
                 <tr>
                     <td>@c.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</td>
                     <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(c.Property)" /></td>
@@ -125,8 +129,9 @@
         <div class="table-responsive"><table class="table table-sm align-middle">
             <thead><tr><th>When</th><th>Property</th><th>Guard</th><th>Status</th><th>What happened</th></tr></thead>
             <tbody>
-            @foreach (var o in Model.Occurrences)
+            @foreach (var (o, head) in SupervisorView.WithHeads(Model.Occurrences, x => (int?)x.PropertyId, sv))
             {
+                if (head != null) { <partial name="_SvHead" model="(head, 5)" /> }
                 <tr>
                     <td>@o.Timestamp.ToLocalTime().ToString("dd MMM HH:mm")</td>
                     <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(o.Property)" /></td>

@@ -21,7 +21,13 @@
         else
         {
             var me = await Security_firm_project.Services.SupervisorScope.FindAsync(PatrolNavDb, User.Identity?.Name);
-            if (me != null) unread = PatrolNavDb.UserNotifications.Count(n => n.UserId == me.Id && n.Type == Security_firm_project.Services.PatrolService.NotifType && n.ReadAt == null);
+            if (me != null)
+            {
+                // NAN-27: count only alerts for the property chosen in the "Viewing" switcher.
+                var pv = await Security_firm_project.Services.SupervisorView.ForRequestAsync(PatrolNavDb, Context);
+                var msgs = PatrolNavDb.UserNotifications.Where(n => n.UserId == me.Id && n.Type == Security_firm_project.Services.PatrolService.NotifType && n.ReadAt == null).Select(n => n.Message).ToList();
+                unread = Security_firm_project.Services.SupervisorView.FilterByView(msgs, m => m, pv).Count;
+            }
         }
     }
     catch { }

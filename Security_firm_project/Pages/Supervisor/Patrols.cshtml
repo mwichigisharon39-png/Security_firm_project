@@ -1,7 +1,10 @@
 @page
 @model Security_firm_project.Pages.Supervisor.PatrolsModel
+@inject Security_firm_project.Data.Security_firm_projectContext SvDb
 @using Security_firm_project.Services
 @{
+    // NAN-26: "All properties" groups this list by property (heading + count), never mixed.
+    var sv = await SupervisorView.ForRequestAsync(SvDb, HttpContext);
     ViewData["Title"] = "Patrol Monitoring";
     string Badge(string status) => status switch
     {
@@ -24,8 +27,9 @@ else
         <table class="table table-sm align-middle">
             <thead><tr><th>Property</th><th>Route</th><th>Guard</th><th>Status</th><th>Checkpoints</th><th>Missed</th><th>When</th></tr></thead>
             <tbody>
-            @foreach (var r in Model.Rounds)
+            @foreach (var (r, head) in SupervisorView.WithHeads(Model.Rounds, x => (int?)x.PropertyId, sv))
             {
+                if (head != null) { <partial name="_SvHead" model="(head, 7)" /> }
                 <tr>
                     <td>@(r.Property?.Name ?? "—")</td>
                     <td>@(r.RouteName ?? "—")</td>

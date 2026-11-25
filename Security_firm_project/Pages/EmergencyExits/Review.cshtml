@@ -116,7 +116,7 @@
             <div>
                 @if (r.IsUrgent) { <span class="badge bg-danger me-1">URGENT</span> }
                 <b>@Who(r)</b> - @r.Type @if (r.NeedsMedicalHelp) { <span class="badge bg-danger ms-1">Needs medical help</span> }
-                <div class="small text-muted">Requested @EmergencyExitService.Eat(r.RequestedAt) (#@r.Id)@if (r.Latitude.HasValue) { <span> | <a href="https://maps.google.com/?q=@r.Latitude,@r.Longitude" target="_blank" rel="noopener">location</a></span> }</div>
+                <div class="small text-muted">Requested @EmergencyExitService.Eat(r.RequestedAt)@if (r.Latitude.HasValue) { <span> | <a href="https://maps.google.com/?q=@r.Latitude,@r.Longitude" target="_blank" rel="noopener">location</a></span> }</div>
                 <div class="mt-1">@r.Description</div>
             </div>
         </div>
@@ -161,18 +161,17 @@
 <h5 class="mb-2 mt-4">History</h5>
 <div class="table-responsive">
     <table class="table table-hover align-middle" id="eeHistory">
-        <thead><tr><th>#</th><th>Requested</th><th>Guard / property</th><th>Type</th><th>Status</th><th>Reviewed</th><th>Checked out</th><th>Replacement</th><th></th></tr></thead>
+        <thead><tr><th>Requested</th><th>Guard / property</th><th>Type</th><th>Status</th><th>Reviewed</th><th>Checked out</th><th>Replacement</th><th></th></tr></thead>
         <tbody>
         @foreach (var r in Model.History)
         {
             <tr id="hist-@r.Id">
-                <td>@r.Id</td>
                 <td class="text-nowrap">@EmergencyExitService.Eat(r.RequestedAt)</td>
                 <td>@Who(r)</td>
                 <td>@if (r.IsUrgent) { <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i> }@r.Type<div class="small text-muted">@r.Description</div></td>
                 <td><span class="st st-@r.Status">@r.Status</span> @if (r.NeedsCover) { <span class="cover ms-1">Needs cover</span> } else if (r.CoverStatus == "Assigned, awaiting check-in") { <span class="badge bg-warning text-dark ms-1">Awaiting check-in</span> } else if (r.CoverStatus == "Covered") { <span class="badge bg-success ms-1">Covered</span> }</td>
                 <td class="small">@(r.ReviewedBy ?? "-")<div class="text-muted">@EmergencyExitService.Eat(r.ReviewedAt)</div>@if (!string.IsNullOrEmpty(r.ReviewerNote)) { <div>"@r.ReviewerNote"</div> }</td>
-                <td class="small">@EmergencyExitService.Eat(r.CheckedOutAt)@if (r.DigitalOBId.HasValue) { <div class="text-muted">OB #@r.DigitalOBId</div> }</td>
+                <td class="small">@EmergencyExitService.Eat(r.CheckedOutAt)@if (r.DigitalOBId.HasValue) { <div class="text-muted">Logged in the OB</div> }</td>
                 <td class="small">@{ CoverInfo(r); }</td>
                 <td>@if (r.Status == "Approved" && r.ReliefGuardId != null)
                     {

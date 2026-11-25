@@ -22,7 +22,18 @@ else
                     <td>@(string.IsNullOrWhiteSpace(p.Address) ? "—" : p.Address)</td>
                     <td>@p.DayGuardsRequired</td>
                     <td>@p.NightGuardsRequired</td>
-                    <td><a class="btn btn-sm btn-outline-secondary" href="/PropertyPages/Details/@p.Id">Open record</a></td>
+                    <td class="text-nowrap">
+                        @if (Model.Properties.Count > 1)
+                        {
+                            @* NAN-27: drill in = set the "Viewing" switcher to this property. *@
+                            <form method="post" action="/Supervisor/PickProperty" class="d-inline m-0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="property" value="@p.Id" /><input type="hidden" name="ReturnUrl" value="/Supervisor/Dashboard" />
+                                <button type="submit" class="btn btn-sm btn-primary">Show only this</button>
+                            </form>
+                        }
+                        <a class="btn btn-sm btn-outline-secondary" href="/PropertyPages/Details/@p.Id">Open record</a>
+                    </td>
                 </tr>
             }
             </tbody>

@@ -1,9 +1,16 @@
 @page
 @model Security_firm_project.Pages.Client.DashboardModel
+@inject Security_firm_project.Data.Security_firm_projectContext DashDb
 @{
     ViewData["Title"] = "Client Portal";
     var eat = KenyaTime.Now();
     var openReports = Model.OpenIncidentCount + Model.OpenComplaintCount;
+    // NAN-26: client summary from the client's own properties only.
+    // "Viewing" choice: one property -> that property's summary (property logo); All properties -> totals + one row per property.
+    var dash = Model.Properties.Count == 0 ? null
+        : Model.Properties.Count == 1
+            ? await RoleDashBuilder.ClientAsync(DashDb, Model.Properties[0], Model.DisplayName, "#coverage", null, "#complaints", clientKey: Model.ClientUserId)
+            : await RoleDashBuilder.ClientAllAsync(DashDb, Model.Properties, Model.DisplayName, "#complaints", Model.ClientUserId);
 }
 <link rel="stylesheet" href="~/css/role-home.css" asp-append-version="true" />
 
@@ -22,6 +29,12 @@
 }
 
 <div class="rh">
+    @if (dash != null)
+    {
+        <partial name="_RoleDash" model="dash" />
+    }
+    else
+    {
     <header class="rh-welcome">
         <div>
             <p class="rh-kicker">Overview</p>
@@ -47,6 +60,7 @@
             <div class="rh-stat"><span class="k">Attendance today</span><span class="v">@Model.OnDutyCount<span class="s"> / @Model.RosteredToday rostered</span></span></div>
         }
     </div>
+    }
 
     <div class="rh-grid two">
         <section class="rh-panel">

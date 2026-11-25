@@ -59,9 +59,9 @@ namespace Security_firm_project.Pages.Supervisor
         public async Task<IActionResult> OnPostAssignAsync(int id, string? guardId, string? howToHandle)
         {
             var (e, err) = await LoadOwnedAsync(id);
-            if (e == null) { IncidentAssignment.Audit(_db, Me, "Assign incident to guard", $"Denied: OB #{id} not in supervisor scope", "Failed"); await _db.SaveChangesAsync(); return Done(false, err!); }
+            if (e == null) { IncidentAssignment.Audit(_db, Me, "Assign incident to guard", "Denied: OB entry not in supervisor scope", "Failed"); await _db.SaveChangesAsync(); return Done(false, err!); }
             if (!IncidentAssignment.IsAssignable(e))
-                return Done(false, e.Status == "Resolved" ? "This incident is already resolved." : $"OB #{e.Id} is {e.Priority} priority (not delegated to a supervisor) or escalated, so it stays with the admin and can't be assigned to a guard.");
+                return Done(false, e.Status == "Resolved" ? "This incident is already resolved." : $"{RefLabels.Ob(e)} is {e.Priority} priority (not delegated to a supervisor) or escalated, so it stays with the admin and can't be assigned to a guard.");
             if (string.IsNullOrWhiteSpace(guardId)) return Done(false, "Select a guard.");
             howToHandle = (howToHandle ?? "").Trim();
             if (howToHandle.Length > 1000) return Done(false, "How to handle must be at most 1000 characters.");
@@ -70,18 +70,18 @@ namespace Security_firm_project.Pages.Supervisor
             var g = eligible.FirstOrDefault(x => string.Equals(x.GuardId, guardId.Trim(), StringComparison.OrdinalIgnoreCase));
             if (g == null)
             {
-                IncidentAssignment.Audit(_db, Me, "Assign incident to guard", $"Denied: '{guardId}' is not a guard of {e.Property!.Name} (OB #{e.Id})", "Failed");
+                IncidentAssignment.Audit(_db, Me, "Assign incident to guard", $"Denied: '{guardId}' is not a guard of {e.Property!.Name} ({RefLabels.Ob(e)})", "Failed");
                 await _db.SaveChangesAsync();
                 return Done(false, $"That guard is not assigned to {e.Property!.Name}.");
             }
             if (string.Equals(e.AssignedGuardId, g.GuardId, StringComparison.OrdinalIgnoreCase) && e.GuardStatus != "Resolved")
             {
                 // Same guard: just update the instructions.
-                if ((e.HandlingInstructions ?? "") == howToHandle) return Done(false, $"OB #{e.Id} is already assigned to {g.GuardId}.");
+                if ((e.HandlingInstructions ?? "") == howToHandle) return Done(false, $"{RefLabels.Ob(e)} is already assigned to {g.GuardId}.");
                 e.HandlingInstructions = howToHandle.Length == 0 ? null : howToHandle;
-                IncidentAssignment.Audit(_db, Me, "Update handling instructions", $"OB #{e.Id} instructions updated for {g.GuardId}");
+                IncidentAssignment.Audit(_db, Me, "Update handling instructions", $"{RefLabels.Ob(e)} instructions updated for {g.GuardId}");
                 await _db.SaveChangesAsync();
-                return Done(true, $"Instructions for OB #{e.Id} updated.");
+                return Done(true, $"Instructions for {RefLabels.Ob(e)} updated.");
             }
 
             var previous = e.AssignedGuardId;
@@ -96,15 +96,15 @@ namespace Security_firm_project.Pages.Supervisor
             if (string.IsNullOrEmpty(e.AssignedSupervisor)) e.AssignedSupervisor = Me;
             var action = previous == null ? "Assign incident to guard" : "Reassign incident to guard";
             IncidentAssignment.Audit(_db, Me, action, previous == null
-                ? $"OB #{e.Id} ({e.Priority}, {e.Property!.Name}) assigned to {g.GuardId}"
-                : $"OB #{e.Id} ({e.Priority}, {e.Property!.Name}) reassigned from {previous} to {g.GuardId}");
+                ? $"{RefLabels.Ob(e)} ({e.Priority}, {e.Property!.Name}) assigned to {g.GuardId}"
+                : $"{RefLabels.Ob(e)} ({e.Priority}, {e.Property!.Name}) reassigned from {previous} to {g.GuardId}");
             GuardNotifications.Add(_db, await GuardIdentity.FindGuardAsync(_db, g.GuardId), GuardNotifications.IncidentAssigned,
-                $"OB #{e.Id} ({e.Priority}) {e.IncidentType} at {e.Property!.Name} was assigned to you by {Me}.{(howToHandle.Length > 0 ? " Instructions: " + howToHandle : "")}",
+                $"{RefLabels.Ob(e)} ({e.Priority}) at {e.Property!.Name} was assigned to you by {Me}.{(howToHandle.Length > 0 ? " Instructions: " + howToHandle : "")}",
                 GuardNotifications.IncidentLink(e.Id), CriticalIncidents.IsCritical(e));
             await CriticalIncidents.AddTimelineAsync(_db, e, Me, "Supervisor", "Update",
                 $"{(previous == null ? "Assigned" : $"Reassigned from {previous}")} to guard {g.GuardId}.{(howToHandle.Length > 0 ? " Instructions: " + howToHandle : "")}");
             await _db.SaveChangesAsync();
-            return Done(true, previous == null ? $"OB #{e.Id} assigned to {g.GuardId}." : $"OB #{e.Id} reassigned from {previous} to {g.GuardId}.");
+            return Done(true, previous == null ? $"{RefLabels.Ob(e)} assigned to {g.GuardId}." : $"{RefLabels.Ob(e)} reassigned from {previous} to {g.GuardId}.");
         }
     }
 }

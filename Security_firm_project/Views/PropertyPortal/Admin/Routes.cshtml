@@ -114,7 +114,7 @@
                                 @if (links.Count == 0) { <div class="mk-muted mb-2">None.</div> }
                                 else { <ol class="mb-2 ps-3">@foreach (var l in links) { <li>@cpName.GetValueOrDefault(l.PatrolCheckpointId, "?")</li> }</ol> }
                                 <div class="mk-note-label mb-1">GUARDS</div>
-                                <div class="mb-2">@(guardIds.Count == 0 ? "Open route: any guard on duty at this property can run it" : string.Join(", ", guardIds.Select(g => Model.GuardNames.GetValueOrDefault(g, "#" + g))))</div>
+                                <div class="mb-2">@(guardIds.Count == 0 ? "Open route: any guard on duty at this property can run it" : string.Join(", ", guardIds.Select(g => Model.GuardNames.GetValueOrDefault(g, "Unknown guard"))))</div>
                                 <div class="mk-note-label mb-1">SCHEDULE</div>
                                 <div class="mb-1">@PatrolService.ScheduleLabel(r)</div>
                                 <div class="mb-2"><a href="@Model.Base/security/schedule#route-@r.Id">Change schedule and guards</a></div>

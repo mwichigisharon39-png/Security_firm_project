@@ -250,7 +250,7 @@ namespace Security_firm_project.Controllers
             await _db.SaveChangesAsync();
             var addedTo = await PatrolPostLinks.AddToRoutesAsync(_db, cp, routeIds);
             await _db.SaveChangesAsync();
-            await Audit(id.HasValue ? "Patrol Checkpoint Updated" : "Patrol Checkpoint Added", $"{cp.Name} at {property.Name} (#{cp.Id}){(addedTo > 0 ? $"; added to {addedTo} route(s)" : "")}.");
+            await Audit(id.HasValue ? "Patrol Checkpoint Updated" : "Patrol Checkpoint Added", $"{cp.Name} at {property.Name}{(addedTo > 0 ? $"; added to {addedTo} route(s)" : "")}.");
             var routeNote = addedTo > 0 ? $" Added to {addedTo} route(s)." : (id.HasValue ? "" : " It is not on any route yet: add it to a route so it gets scanned.");
             return BackToProperty(propertyId, (id.HasValue ? $"Checkpoint \"{cp.Name}\" saved." : $"Checkpoint \"{cp.Name}\" added. Print its QR code from the QR sheet.") + routeNote, true, "#checkpoints");
         }
@@ -268,14 +268,14 @@ namespace Security_firm_project.Controllers
             {
                 cp.IsActive = false;
                 await _db.SaveChangesAsync();
-                await Audit("Patrol Checkpoint Switched Off", $"{cp.Name} (#{cp.Id}) has patrol history, so it was switched off instead of deleted.");
+                await Audit("Patrol Checkpoint Switched Off", $"{cp.Name} has patrol history, so it was switched off instead of deleted.");
                 return BackToProperty(cp.PropertyId, $"\"{cp.Name}\" has patrol history, so it was switched off instead of deleted.", true, "#checkpoints");
             }
             await PatrolPostLinks.DeletedAsync(_db, cp); // clears the legacy "located at" link (the post itself is left alone)
             _db.PatrolRouteCheckpoints.RemoveRange(_db.PatrolRouteCheckpoints.Where(l => l.PatrolCheckpointId == id));
             _db.PatrolCheckpoints.Remove(cp);
             await _db.SaveChangesAsync();
-            await Audit("Patrol Checkpoint Deleted", $"{cp.Name} (#{cp.Id}).");
+            await Audit("Patrol Checkpoint Deleted", $"{cp.Name}.");
             return BackToProperty(cp.PropertyId, $"Checkpoint \"{cp.Name}\" deleted.", true, "#checkpoints");
         }
 
@@ -288,7 +288,7 @@ namespace Security_firm_project.Controllers
             if (cp == null || await OrgPropertyAsync(cp.PropertyId) == null) return NotFound();
             cp.Token = await PatrolService.UniqueTokenAsync(_db);
             await _db.SaveChangesAsync();
-            await Audit("Patrol QR Replaced", $"{cp.Name} (#{cp.Id}) got a new QR code.");
+            await Audit("Patrol QR Replaced", $"{cp.Name} got a new QR code.");
             return BackToProperty(cp.PropertyId, $"New QR code for \"{cp.Name}\". Print and replace the old sticker; the old one no longer works.", true, "#checkpoints");
         }
 
@@ -339,7 +339,7 @@ namespace Security_firm_project.Controllers
             foreach (var x in ordered) route.Checkpoints.Add(new PatrolRouteCheckpoint { PatrolCheckpointId = x.Id, Order = i++ });
             await _db.SaveChangesAsync();
             await Audit(id.HasValue ? "Patrol Route Updated" : "Patrol Route Added",
-                $"{route.Name} at {property.Name} (#{route.Id}): {PatrolService.ScheduleLabel(route)}; {ordered.Count} checkpoint(s).");
+                $"{route.Name} at {property.Name}: {PatrolService.ScheduleLabel(route)}; {ordered.Count} checkpoint(s).");
             return BackToProperty(propertyId, $"Route \"{route.Name}\" saved.", true, "#routes");
         }
 
@@ -357,7 +357,7 @@ namespace Security_firm_project.Controllers
             _db.PatrolRouteCheckpoints.RemoveRange(_db.PatrolRouteCheckpoints.Where(l => l.PatrolRouteId == id));
             _db.PatrolRoutes.Remove(route);
             await _db.SaveChangesAsync();
-            await Audit("Patrol Route Deleted", $"{route.Name} (#{route.Id}).");
+            await Audit("Patrol Route Deleted", $"{route.Name}.");
             return BackToProperty(route.PropertyId, $"Route \"{route.Name}\" deleted. Its patrol history is kept.", true, "#routes");
         }
 

@@ -61,7 +61,7 @@ else
                         }
                         @{
                             var sg = Model.PostShifts.GetValueOrDefault(p.Id) ?? new Security_firm_project.Services.PatrolAllocation.ShiftGuards(new List<int>(), new List<int>());
-                            string Nm(int gid) => Model.GuardNames.GetValueOrDefault(gid) ?? tied.Where(t => t.Id == gid).Select(t => Security_firm_project.Services.GuardIdentity.CanonicalId(t)).FirstOrDefault() ?? ("#" + gid);
+                            string Nm(int gid) => Model.GuardNames.GetValueOrDefault(gid) ?? tied.Where(t => t.Id == gid).Select(t => Security_firm_project.Services.GuardIdentity.CanonicalId(t)).FirstOrDefault() ?? "Unknown guard";
                             string Cur(int gid) => sg.Day.Contains(gid) && sg.Night.Contains(gid) ? "Both" : sg.Day.Contains(gid) ? "Day" : sg.Night.Contains(gid) ? "Night" : "";
                             var opts = p.Shift == "Day" ? new[] { "Day" } : p.Shift == "Night" ? new[] { "Night" } : new[] { "Day", "Night", "Both" };
                             var mineIds = mine.Distinct().ToList();

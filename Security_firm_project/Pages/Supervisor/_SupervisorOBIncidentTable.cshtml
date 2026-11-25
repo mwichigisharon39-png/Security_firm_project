@@ -1,4 +1,9 @@
 @model List<Security_firm_project.Models.DigitalOB>
+@inject Security_firm_project.Data.Security_firm_projectContext SvDb
+@{
+    // NAN-26: "All properties" groups this list by property (heading + count), never mixed.
+    var sv = await SupervisorView.ForRequestAsync(SvDb, Context);
+}
 <div class="ob-sections">
 @foreach (var __sec in Security_firm_project.Services.IncidentSections.Split(Model, awaiting: User.IsInRole("Admin") || User.IsInRole("Supervisor")))
 {
@@ -13,8 +18,9 @@
     <table class="table table-sm mb-0">
         <thead><tr><th>OB #</th><th>Priority</th><th>Property</th><th>Description</th><th>Media</th><th>Status</th><th>Logged</th></tr></thead>
         <tbody>
-        @foreach (var e in __sec.Items)
+        @foreach (var (e, head) in SupervisorView.WithHeads(__sec.Items, x => (int?)x.PropertyId, sv))
         {
+            if (head != null) { <partial name="_SvHead" model="(head, 7)" /> }
             <tr data-ob-id="@e.Id">
                 <td>@e.Id</td>
                 <td><span class="badge @(e.Priority is "High" or "Critical" ? "bg-danger" : e.Priority == "Medium" ? "bg-warning text-dark" : "bg-secondary")">@e.Priority</span></td>

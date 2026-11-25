@@ -135,9 +135,10 @@ namespace Security_firm_project.Pages.DigitalOBPages
 
             _context.DigitalOB.Add(NewEntry);
             var orgForLog = await _context.Properties.Where(p => p.Id == NewEntry.PropertyId).Select(p => (int?)p.OrganizationId).FirstOrDefaultAsync();
+            var obPropName = await _context.Properties.Where(p => p.Id == NewEntry.PropertyId).Select(p => p.Name).FirstOrDefaultAsync();
             var obCat = NewEntry.EntryType == "Complaint" ? "Complaint" : NewEntry.EntryType == "Occurrence" ? "Occurrence" : "Incident";
             AuditTrail.Add(_context, obCat, AuditTrail.ObAction(NewEntry.EntryType, "logged"), User.Identity?.Name,
-                $"{NewEntry.IncidentType} at property #{NewEntry.PropertyId}", "Success", orgForLog, NewEntry.PropertyId);
+                $"{NewEntry.IncidentType} at {obPropName ?? "the property"}", "Success", orgForLog, NewEntry.PropertyId);
             await _context.SaveChangesAsync();
             await CriticalIncidents.OnCreatedAsync(_context, _email, _logger, NewEntry, User);
             IsSuccess = true;
@@ -264,7 +265,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
             if (string.Equals(entry.Status, "Resolved", StringComparison.OrdinalIgnoreCase))
             {
                 IsSuccess = false;
-                StatusMessage = $"OB #{entry.Id} is already resolved. Reopen it before changing assignment.";
+                StatusMessage = $"{RefLabels.Ob(entry)} is already resolved. Reopen it before changing assignment.";
                 return RedirectToPage();
             }
 
@@ -273,7 +274,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
             entry.Status = entry.AssignedSupervisor == null && entry.AssignedAdmin == null ? "Open" : "Assigned";
             var orgForLog = await _context.Properties.Where(p => p.Id == entry.PropertyId).Select(p => (int?)p.OrganizationId).FirstOrDefaultAsync();
             AuditTrail.Add(_context, "Incident", AuditTrail.ObAction(entry.EntryType, "updated"), User.Identity?.Name,
-                $"OB #{entry.Id} assignment saved", "Success", orgForLog, entry.PropertyId);
+                $"{RefLabels.Ob(entry)} assignment saved", "Success", orgForLog, entry.PropertyId);
             await _context.SaveChangesAsync();
             IsSuccess = true;
             StatusMessage = "Assignment saved.";
@@ -305,7 +306,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
             if (string.Equals(entry.Status, "Resolved", StringComparison.OrdinalIgnoreCase))
             {
                 IsSuccess = false;
-                StatusMessage = $"OB #{entry.Id} was already resolved.";
+                StatusMessage = $"{RefLabels.Ob(entry)} was already resolved.";
                 return RedirectToPage();
             }
 
@@ -350,14 +351,14 @@ namespace Security_firm_project.Pages.DigitalOBPages
             if (rows == 0)
             {
                 IsSuccess = false;
-                StatusMessage = $"OB #{entry.Id} was resolved by someone else just now.";
+                StatusMessage = $"{RefLabels.Ob(entry)} was resolved by someone else just now.";
                 return RedirectToPage();
             }
             entry.ResolutionNotes = notes; entry.Status = "Resolved"; entry.ResolvedAt = now;
             IncidentVerification.MarkResolved(entry, by, now, photo);
             CriticalIncidents.AdminActed(User, entry);
             await CriticalIncidents.AddTimelineAsync(_context, entry, by, CriticalIncidents.RoleOf(User), "Resolved", notes, photo);
-            IncidentVerification.Audit(_context, by, AuditTrail.ObAction(entry.EntryType, "resolved"), $"OB #{entry.Id} resolved (pending verification): {notes}", "Success",
+            IncidentVerification.Audit(_context, by, AuditTrail.ObAction(entry.EntryType, "resolved"), $"{RefLabels.Ob(entry)} resolved (pending verification): {notes}", "Success",
                 await _context.Properties.Where(p => p.Id == entry.PropertyId).Select(p => (int?)p.OrganizationId).FirstOrDefaultAsync(), entry.PropertyId);
             await _context.SaveChangesAsync();
             await _context.Entry(entry).Reference(x => x.Property).LoadAsync();
@@ -392,7 +393,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 CriticalIncidents.AdminActed(User, entry);
                 await CriticalIncidents.AddTimelineAsync(_context, entry, CurrentGuardId, CriticalIncidents.RoleOf(User), "Reopened", "Reopened.");
                 var orgForLog = await _context.Properties.Where(p => p.Id == entry.PropertyId).Select(p => (int?)p.OrganizationId).FirstOrDefaultAsync();
-                AuditTrail.Add(_context, "Incident", AuditTrail.ObAction(entry.EntryType, "updated"), User.Identity?.Name, $"OB #{entry.Id} reopened", "Success", orgForLog, entry.PropertyId);
+                AuditTrail.Add(_context, "Incident", AuditTrail.ObAction(entry.EntryType, "updated"), User.Identity?.Name, $"{RefLabels.Ob(entry)} reopened", "Success", orgForLog, entry.PropertyId);
                 await _context.SaveChangesAsync();
             }
             IsSuccess = false;

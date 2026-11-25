@@ -51,8 +51,9 @@ namespace Security_firm_project.Pages.Supervisor
                 Status = "Open"
             };
             _db.DigitalOB.Add(entry);
+            var obPropName = await _db.Properties.Where(p => p.Id == entry.PropertyId).Select(p => p.Name).FirstOrDefaultAsync();
             IncidentAssignment.Audit(_db, Me, AuditTrail.ObAction(entry.EntryType, "logged"),
-                $"Supervisor logged {entry.EntryType} ({entry.Priority}) at property #{entry.PropertyId}", "Success", sup?.OrganizationId, entry.PropertyId);
+                $"Supervisor logged {entry.EntryType} ({entry.Priority}) at {obPropName ?? "the property"}", "Success", sup?.OrganizationId, entry.PropertyId);
             await _db.SaveChangesAsync();
             await CriticalIncidents.OnCreatedAsync(_db, _email, _logger, entry, User);
             IsSuccess = true; StatusMessage = "OB entry logged.";

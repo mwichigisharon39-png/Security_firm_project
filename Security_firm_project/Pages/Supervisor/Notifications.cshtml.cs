@@ -30,10 +30,13 @@ namespace Security_firm_project.Pages.Supervisor
         {
             var me = await MeAsync();
             if (me == null) return new JsonResult(new { bell = new { count = 0, items = Array.Empty<object>() } });
-            var rows = await _db.UserNotifications.AsNoTracking()
+            // NAN-27: only notifications for the property chosen in the "Viewing" switcher (text match; see SupervisorView.HiddenByView).
+            var view = await SupervisorView.ForRequestAsync(_db, HttpContext);
+            var unread = SupervisorView.FilterByView(await _db.UserNotifications.AsNoTracking()
                 .Where(n => n.UserId == me.Id && n.ReadAt == null)
-                .OrderByDescending(n => n.CreatedAt).Take(10).ToListAsync();
-            var count = await _db.UserNotifications.CountAsync(n => n.UserId == me.Id && n.ReadAt == null);
+                .OrderByDescending(n => n.CreatedAt).ToListAsync(), n => n.Message, view);
+            var rows = unread.Take(10).ToList();
+            var count = unread.Count;
             return new JsonResult(new
             {
                 bell = new
@@ -43,7 +46,7 @@ namespace Security_firm_project.Pages.Supervisor
                     {
                         id = n.Id,
                         icon = GuardNotifications.Icon(n.Type),
-                        text = n.Message,
+                        text = RefLabels.NoIds(n.Message),
                         at = EmergencyExitService.Eat(n.CreatedAt),
                         urgent = n.IsUrgent
                     })
@@ -66,7 +69,9 @@ namespace Security_firm_project.Pages.Supervisor
             var me = await MeAsync();
             if (me == null) return Forbid();
             var now = DateTime.UtcNow;
-            foreach (var n in await _db.UserNotifications.Where(x => x.UserId == me.Id && x.ReadAt == null).ToListAsync()) n.ReadAt = now;
+            // NAN-27: "mark all read" only marks what this view shows.
+            var view = await SupervisorView.ForRequestAsync(_db, HttpContext);
+            foreach (var n in SupervisorView.FilterByView(await _db.UserNotifications.Where(x => x.UserId == me.Id && x.ReadAt == null).ToListAsync(), x => x.Message, view)) n.ReadAt = now;
             await _db.SaveChangesAsync();
             return !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl) : RedirectToPage();
         }
@@ -102,8 +107,8 @@ namespace Security_firm_project.Pages.Supervisor
             Properties = scope.Properties;
             var me = scope.Supervisor ?? await MeAsync();
             if (me != null)
-                Items = await _db.UserNotifications.AsNoTracking().Where(n => n.UserId == me.Id)
-                    .OrderByDescending(n => n.CreatedAt).Take(200).ToListAsync();
+                Items = SupervisorView.FilterByView(await _db.UserNotifications.AsNoTracking().Where(n => n.UserId == me.Id)
+                    .OrderByDescending(n => n.CreatedAt).Take(200).ToListAsync(), n => n.Message, await SupervisorView.ForRequestAsync(_db, HttpContext));   // NAN-27
             if (me?.OrganizationId == null) return;
             var now = DateTime.UtcNow;
             var ids = scope.PropertyIds;

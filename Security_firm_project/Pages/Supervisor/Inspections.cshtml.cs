@@ -91,7 +91,8 @@ namespace Security_firm_project.Pages.Supervisor
             _db.AuditLogs.Add(new AuditLog
             {
                 Actor = visit.SupervisorId, Category = "Supervision", Action = "Property Inspection Recorded",
-                Detail = $"Inspection at {property.Name} (property #{propertyId}).", Status = visit.IsPropertySatisfactory ? "Success" : "Warning",
+                Detail = $"Inspection at {property.Name}.", Status = visit.IsPropertySatisfactory ? "Success" : "Warning",
+                OrganizationId = property.OrganizationId > 0 ? property.OrganizationId : null, PropertyId = property.Id, // NAN-25
                 Timestamp = DateTime.UtcNow
             });
             await _db.SaveChangesAsync();
@@ -115,7 +116,7 @@ namespace Security_firm_project.Pages.Supervisor
             if (scope.PropertyIds.Count == 0) return;
             Selected = propertyId is int pid && scope.PropertyIds.Contains(pid)
                 ? scope.Properties.FirstOrDefault(p => p.Id == pid)
-                : scope.Properties.FirstOrDefault();
+                : scope.Properties.FirstOrDefault(p => p.Id == scope.SelectedPropertyId) ?? scope.Properties.FirstOrDefault();   // NAN-26: default = "Viewing" choice
             if (Selected != null)
             {
                 Items = await ItemsForAsync(Selected);

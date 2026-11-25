@@ -82,12 +82,11 @@
     {
         <div class="table-responsive">
             <table class="table table-sm table-striped align-middle small" id="guardComplaintsTable">
-                <thead><tr><th>#</th><th>Logged (EAT)</th><th>Property</th><th>Raised by</th><th>Category</th><th>Priority</th><th>Description</th><th>Status</th><th></th></tr></thead>
+                <thead><tr><th>Logged (EAT)</th><th>Property</th><th>Raised by</th><th>Category</th><th>Priority</th><th>Description</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                 @foreach (var o in Model.GuardComplaints)
                 {
                     <tr>
-                        <td>@o.Id</td>
                         <td class="text-nowrap">@Eat(o.Timestamp)</td>
                         <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(o.Property)" /></td>
                         <td>@o.GuardId</td>
@@ -113,12 +112,11 @@ else
     {
         <div class="table-responsive">
             <table class="table table-sm table-striped align-middle small" id="clientComplaintsTable">
-                <thead><tr><th>#</th><th>Submitted (EAT)</th><th>Client</th><th>Property</th><th>Subject</th><th>Description</th><th>Status</th></tr></thead>
+                <thead><tr><th>Submitted (EAT)</th><th>Client</th><th>Property</th><th>Subject</th><th>Description</th><th>Status</th></tr></thead>
                 <tbody>
                 @foreach (var c in Model.ClientComplaints)
                 {
                     <tr>
-                        <td>@c.Id</td>
                         <td class="text-nowrap">@Eat(c.CreatedAt)</td>
                         <td>@c.ClientUserId</td>
                         <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(c.Property)" /></td>

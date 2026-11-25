@@ -90,7 +90,7 @@ namespace Security_firm_project.Pages.Incidents
             var (e, _) = await LoadAsync(id);
             if (e == null) return NotFound();
             var msg = await CriticalIncidents.AcknowledgeAsync(_db, User, e);
-            return Done(id, msg == null, msg ?? $"OB #{e.Id} acknowledged.", returnUrl);
+            return Done(id, msg == null, msg ?? $"{RefLabels.Ob(e)} acknowledged.", returnUrl);
         }
 
         public async Task<IActionResult> OnPostPriorityAsync(int id, string? priority)
@@ -109,7 +109,7 @@ namespace Security_firm_project.Pages.Incidents
             if (!IsAdmin) return Forbid();
             var (e, v) = await LoadAsync(id);
             if (e == null) return NotFound();
-            if (e.Status == "Resolved") return Done(id, false, $"OB #{id} is already resolved. Reopen it before changing assignment.");
+            if (e.Status == "Resolved") return Done(id, false, "This OB entry is already resolved. Reopen it before changing assignment.");
             var sup = string.IsNullOrWhiteSpace(assignedSupervisor) ? null : assignedSupervisor.Trim();
             if (sup != null && !await _db.Users.AnyAsync(u => u.Role == "Supervisor" && u.Email == sup && u.OrganizationId == v.OrgId))
                 return Done(id, false, "Choose a supervisor from your organization.");
@@ -119,7 +119,7 @@ namespace Security_firm_project.Pages.Incidents
             await CriticalIncidents.AddTimelineAsync(_db, e, CriticalIncidents.NameOf(User), "Admin", "Update",
                 e.AssignedSupervisor != null ? $"Assigned to supervisor {e.AssignedSupervisor}." : "Supervisor assignment cleared.");
             await _db.SaveChangesAsync();
-            return Done(id, true, e.Status == "Assigned" ? $"OB #{id} assigned." : $"Assignment cleared for OB #{id} (status back to Open).");
+            return Done(id, true, e.Status == "Assigned" ? "OB entry assigned." : "Assignment cleared (status back to Open).");
         }
 
         /// <summary>Admin: reopen a resolved incident (same rules as the former Admin/ReopenOB).</summary>
@@ -128,7 +128,7 @@ namespace Security_firm_project.Pages.Incidents
             if (!IsAdmin) return Forbid();
             var (e, _) = await LoadAsync(id);
             if (e == null) return NotFound();
-            if (e.Status != "Resolved") return Done(id, false, $"OB #{id} is not resolved.");
+            if (e.Status != "Resolved") return Done(id, false, "This OB entry is not resolved.");
             e.Status = (e.AssignedSupervisor != null || (e.AssignedGuardId != null && e.GuardStatus != "Resolved")) ? "Assigned" : "Open";
             e.ResolvedAt = null;
             e.ResolutionNotes = null;
@@ -136,7 +136,7 @@ namespace Security_firm_project.Pages.Incidents
             e.LastAdminActionAt = DateTime.UtcNow;
             await CriticalIncidents.AddTimelineAsync(_db, e, CriticalIncidents.NameOf(User), "Admin", "Reopened", "Reopened by admin.");
             await _db.SaveChangesAsync();
-            return Done(id, true, $"OB #{id} reopened.");
+            return Done(id, true, "OB entry reopened.");
         }
 
         /// <summary>Admin: delete the entry and its voice note (same as the former Digital OB delete).</summary>
@@ -151,9 +151,9 @@ namespace Security_firm_project.Pages.Incidents
                 if (System.IO.File.Exists(filePath)) System.IO.File.Delete(filePath);
             }
             _db.DigitalOB.Remove(e);
-            CriticalIncidents.Audit(_db, CriticalIncidents.NameOf(User), "Delete OB entry", $"OB #{e.Id} ({e.IncidentType}) deleted", "Warning");
+            CriticalIncidents.Audit(_db, CriticalIncidents.NameOf(User), "Delete OB entry", $"{RefLabels.Ob(e)} deleted", "Warning");
             await _db.SaveChangesAsync();
-            TempData["OBStatus"] = $"OB #{id} deleted.";
+            TempData["OBStatus"] = $"{RefLabels.Ob(e)} deleted.";
             return Redirect("/Admin/Incidents");
         }
 

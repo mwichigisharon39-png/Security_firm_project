@@ -122,7 +122,7 @@ namespace Security_firm_project.Pages.Supervisor
             _db.AuditLogs.Add(new AuditLog
             {
                 Actor = actor, Category = "Supervision", Action = "Bulk Property Inspection Recorded",
-                Detail = EmergencyExitService.Trunc($"Bulk inspection at {property.Name} (property #{propertyId}), batch {batch}: {present.Count} inspected, {failedGuards} with exceptions, {absent.Count} absent.", 1000),
+                Detail = EmergencyExitService.Trunc($"Bulk inspection at {property.Name}, batch {batch}: {present.Count} inspected, {failedGuards} with exceptions, {absent.Count} absent.", 1000),
                 Status = failedGuards == 0 ? "Success" : "Warning", Timestamp = now
             });
             await _db.SaveChangesAsync(); // one SaveChanges = one DB transaction for all rows

@@ -204,7 +204,7 @@ namespace Security_firm_project.Controllers
                 _context.AuditLogs.Add(new AuditLog
                 {
                     Actor = email, Category = "Client", Action = "Client Linked To Property",
-                    Detail = $"{displayName} chose property {property.Name} ({(property.Zone != null ? "zone " + property.Zone.Name : "standalone")}) at registration (invitation #{invite.Id}, org {orgId})",
+                    Detail = $"{displayName} chose property {property.Name} ({(property.Zone != null ? "zone " + property.Zone.Name : "standalone")}) at registration (via their invitation)",
                     Status = "Success", Timestamp = DateTime.UtcNow
                 });
             }
@@ -224,7 +224,7 @@ namespace Security_firm_project.Controllers
                 Status = "Success", Timestamp = DateTime.UtcNow
             });
             _context.AuditLogs.Add(new AuditLog { Actor = email, Category = "Client", Action = "Client Registered",
-                Detail = $"{displayName} completed registration via invitation #{invite.Id} and set their own password", Status = "Success", Timestamp = DateTime.UtcNow });
+                Detail = $"{displayName} completed registration via their invitation and set their own password", Status = "Success", Timestamp = DateTime.UtcNow });
             await _context.SaveChangesAsync();
 
             TempData["SuccessMessage"] = "Registration complete! You can now log in.";

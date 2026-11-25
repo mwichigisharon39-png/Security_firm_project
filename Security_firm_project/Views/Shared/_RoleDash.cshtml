@@ -1,0 +1,139 @@
+﻿@model Security_firm_project.Services.RoleDashVm
+@* NAN-26: role dashboard header (welcome, stat cards, key insights, three tables) in the dark navy style; light theme via html[data-bs-theme=light]. *@
+@{
+    var m = Model;
+    string Tone(string t) => t switch { "up" => "rd-up", "down" => "rd-down", "warn" => "rd-warn", _ => "rd-muted" };
+}
+<link rel="stylesheet" href="~/css/role-dash.css" asp-append-version="true" />
+<section class="rd" aria-label="@m.Title">
+    <div class="rd-head">
+        <svg class="rd-pulse" viewBox="0 0 44 30" aria-hidden="true"><polyline points="0,16 10,16 14,6 19,26 24,3 28,20 31,16 44,16" /></svg>
+        <div class="rd-head-text">
+            <h1>@m.Title</h1>
+            <p>@m.Subtitle</p>
+        </div>
+    </div>
+
+    <div class="rd-welcome">
+        <div class="rd-logos">
+            @foreach (var l in m.Logos)
+            {
+                <img src="@l.Src" alt="@l.Alt" class="@(l.IsFallback ? "rd-logo rd-logo-mark" : "rd-logo")" />
+            }
+        </div>
+        <div class="rd-welcome-text">
+            <h2>@m.Welcome</h2>
+            <p>@m.WelcomeSub</p>
+        </div>
+        @if (m.Switcher.Count > 1)
+        {
+            <label class="rd-switch">
+                <span><i class="bi bi-building"></i> @(m.SwitcherLabel ?? "Property")</span>
+                <select onchange="if(this.value) window.location.href=this.value" aria-label="Switch property">
+                    @foreach (var o in m.Switcher)
+                    {
+                        <option value="@o.Href" selected="@(o.Selected ? "selected" : null)">@o.Text</option>
+                    }
+                </select>
+            </label>
+        }
+        else
+        {
+            <div class="rd-date"><i class="bi bi-calendar3"></i> Today</div>
+        }
+    </div>
+
+    <div class="rd-stats">
+        @foreach (var s in m.Stats)
+        {
+            <a class="rd-stat rd-@s.Tone" href="@(string.IsNullOrEmpty(s.Href) ? null : s.Href)">
+                <span class="rd-stat-ico"><i class="bi bi-@s.Icon"></i></span>
+                <span class="rd-stat-body">
+                    <span class="rd-stat-v">@s.Value@if (!string.IsNullOrEmpty(s.Of)) {<small> / @s.Of</small>}</span>
+                    <span class="rd-stat-l">@s.Label</span>
+                    @if (!string.IsNullOrEmpty(s.Delta)) { <span class="rd-stat-d @Tone(s.DeltaTone)">@s.Delta</span> }
+                </span>
+                <i class="bi bi-@s.Deco rd-stat-deco" aria-hidden="true"></i>
+            </a>
+        }
+    </div>
+
+    @if (m.Insights.Count > 0)
+    {
+        <div class="rd-panel">
+            <div class="rd-ph">
+                <i class="bi bi-lightbulb-fill rd-bulb"></i><h3>Key insights</h3>
+                @if (!string.IsNullOrEmpty(m.InsightsHref)) { <a class="rd-va" href="@m.InsightsHref">@m.InsightsLinkText <i class="bi bi-arrow-right"></i></a> }
+            </div>
+            <div class="rd-ins">
+                @foreach (var i in m.Insights)
+                {
+                    var inner = $"<span class=\"rd-ii rd-{i.Tone}\"><i class=\"bi bi-{i.Icon}\"></i></span>";
+                    @if (string.IsNullOrEmpty(i.Href))
+                    {
+                        <div class="rd-in">@Html.Raw(inner)<span><b>@i.Title</b>@if (!string.IsNullOrEmpty(i.Sub)) {<small>@i.Sub</small>}</span></div>
+                    }
+                    else
+                    {
+                        <a class="rd-in" href="@i.Href">@Html.Raw(inner)<span><b>@i.Title</b>@if (!string.IsNullOrEmpty(i.Sub)) {<small>@i.Sub</small>}</span></a>
+                    }
+                }
+            </div>
+        </div>
+    }
+
+    @if (m.Tables.Count > 0)
+    {
+        <div class="rd-tables">
+            @foreach (var t in m.Tables)
+            {
+                <div class="rd-panel">
+                    <div class="rd-ph">
+                        <i class="bi bi-@t.Icon rd-ti rd-t-@t.Tone"></i><h3>@t.Title</h3>
+                        @if (!string.IsNullOrEmpty(t.Href)) { <a class="rd-va" href="@t.Href">View all <i class="bi bi-arrow-right"></i></a> }
+                    </div>
+                    @if (t.Rows.Count == 0)
+                    {
+                        <p class="rd-empty">@t.Empty</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="rd-table">
+                                <thead><tr>@foreach (var h in t.Headers) { <th>@h</th> }</tr></thead>
+                                <tbody>
+                                    @foreach (var r in t.Rows)
+                                    {
+                                        <tr>
+                                            @foreach (var c in r)
+                                            {
+                                                <td>
+                                                    @if (c.Pill != null)
+                                                    {
+                                                        <span class="rd-pill rd-p-@c.Pill">@c.Text</span>
+                                                    }
+                                                    else if (c.Avatar)
+                                                    {
+                                                        var ini = string.Concat(c.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
+                                                        <span class="rd-g"><span class="rd-av">@ini</span><span>@c.Text@if (c.Sub != null) {<small>@c.Sub</small>}</span></span>
+                                                    }
+                                                    else
+                                                    {
+                                                        @if (c.Dot != null) { <span class="rd-dot rd-d-@c.Dot"></span> }
+                                                        @c.Text
+                                                        @if (c.Sub != null) { <small>@c.Sub</small> }
+                                                    }
+                                                </td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(t.Note)) { <p class="rd-note">@t.Note</p> }
+                </div>
+            }
+        </div>
+    }
+</section>

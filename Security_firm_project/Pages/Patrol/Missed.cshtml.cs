@@ -44,7 +44,7 @@ namespace Security_firm_project.Pages.Patrol
                 .GroupBy(l => l.PatrolRouteId).ToDictionary(g => g.Key, g => g.Select(l => l.PatrolCheckpoint?.Name ?? "?").ToList());
             foreach (var r in rounds)
             {
-                var property = PropertyNames.GetValueOrDefault(r.PropertyId) ?? $"Property #{r.PropertyId}";
+                var property = PropertyNames.GetValueOrDefault(r.PropertyId) ?? "Unknown property";
                 var at = r.StartedAt ?? r.ScheduledFor;
                 IEnumerable<string> names = r.Status == PatrolService.Missed
                     ? (r.PatrolRouteId.HasValue ? routePoints.GetValueOrDefault(r.PatrolRouteId.Value) ?? new() : new())
@@ -73,6 +73,8 @@ namespace Security_firm_project.Pages.Patrol
                 if (me != null)
                     Alerts = await _db.UserNotifications.AsNoTracking().Where(n => n.UserId == me.Id && n.Type == PatrolService.NotifType && n.ReadAt == null)
                         .OrderByDescending(n => n.CreatedAt).Take(50).Select(n => new Alert(n.Id, n.Message, n.Link, n.CreatedAt)).ToListAsync();
+                // NAN-27: only alerts for the property chosen in the "Viewing" switcher.
+                Alerts = SupervisorView.FilterByView(Alerts, a => a.Message, await SupervisorView.ForRequestAsync(_db, HttpContext));
             }
         }
 

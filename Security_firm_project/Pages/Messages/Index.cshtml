@@ -168,7 +168,7 @@
                             <td class="small text-nowrap">@EmergencyExitService.Eat(m.SentAt)<div class="text-muted">by @m.SenderName</div></td>
                             <td><span class="badge @GuardMessaging.Badge(m.Type)">@m.Type</span>@if (m.BulkKey != null) { <div class="small text-muted">bulk</div> }</td>
                             <td><a href="/Messages/History?guard=@m.GuardUserId">@m.GuardName</a></td>
-                            <td>@m.Subject @if (m.DigitalOBId != null) { <a class="small ms-1" href="@CriticalIncidents.DetailLink(m.DigitalOBId.Value)">OB #@m.DigitalOBId</a> }</td>
+                            <td>@m.Subject @if (m.DigitalOBId != null) { <a class="small ms-1" href="@CriticalIncidents.DetailLink(m.DigitalOBId.Value)">OB entry</a> }</td>
                             <td class="small">@(m.RecipientRole == GuardMessaging.ToSupervisor ? "-" : m.Copies.Count > 0 ? string.Join(", ", m.Copies.Select(c => c.SupervisorName)) : (m.CcNote ?? GuardMessaging.NoSupervisor))</td>
                             <td class="small">
                                 @if (m.AcknowledgedAt != null) { <span class="text-success">Acknowledged @EmergencyExitService.Eat(m.AcknowledgedAt)</span> }

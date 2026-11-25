@@ -1,0 +1,34 @@
+﻿@model (Security_firm_project.Services.SupervisorView.GroupHead Head, int Cols)
+@* NAN-27: property heading on a grouped "All properties" list. Clicking it drills in: sets the "Viewing" switcher to that property. *@
+@{
+    var h = Model.Head;
+    var here = Context.Request.Path + Context.Request.QueryString;
+}
+@if (Model.Cols > 0)
+{
+    <tr class="sv-group-row"><th colspan="@Model.Cols">
+        @if (h.PropertyId is int pid)
+        {
+            <form method="post" action="/Supervisor/PickProperty" class="d-inline m-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="property" value="@pid" /><input type="hidden" name="ReturnUrl" value="@here" />
+                <button type="submit" class="sv-drill" title="Show only @h.Name"><i class="bi bi-building me-1"></i>@h.Name<span class="badge">@h.Count</span><span class="sv-drill-hint">Show only this property <i class="bi bi-arrow-right"></i></span></button>
+            </form>
+        }
+        else { <i class="bi bi-building me-1"></i>@h.Name<span class="badge">@h.Count</span> }
+    </th></tr>
+}
+else
+{
+    <div class="sv-group-head">
+        @if (h.PropertyId is int pid)
+        {
+            <form method="post" action="/Supervisor/PickProperty" class="d-inline m-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="property" value="@pid" /><input type="hidden" name="ReturnUrl" value="@here" />
+                <button type="submit" class="sv-drill" title="Show only @h.Name"><i class="bi bi-building me-1"></i>@h.Name<span class="badge">@h.Count</span><span class="sv-drill-hint">Show only this property <i class="bi bi-arrow-right"></i></span></button>
+            </form>
+        }
+        else { <i class="bi bi-building me-1"></i>@h.Name<span class="badge">@h.Count</span> }
+    </div>
+}

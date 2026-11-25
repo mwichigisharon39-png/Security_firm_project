@@ -144,6 +144,8 @@ namespace Security_firm_project.Controllers
                 return Redirect(PropertyPortal.DashboardUrl(p));
             ViewBag.Error = TempData["PropertyLoginError"] as string;
             ViewBag.Notice = TempData["PropertyLoginNotice"] as string;
+            LoginRedirect.ApplyTo(this);
+            if (ViewBag.Notice == null) ViewBag.Notice = ViewBag.LoginNotice as string;
             Brand(p);
             return View("Login", p);
         }
@@ -171,15 +173,28 @@ namespace Security_firm_project.Controllers
             var cred = username?.Trim() ?? string.Empty;
             // Owner / admin / supervisor: username or email + password. Guard: work ID or username + phone number in the
             // password field (same as the company guard sign-in), looked up in this property's company only.
-            var user = await authService.ValidatePasswordAsync(cred, password ?? string.Empty)
-                       ?? await authService.ValidateCompanyGuardAsync(p!.OrganizationId, cred, password ?? string.Empty);
-            var role = user == null ? null : await PropertyPortal.LoginRoleAsync(_db, p!, user);
-            if (user == null || role == null)
+            // NAN-24: one check with lockout; guards of every company are looked up so a guard on the wrong page is sent to theirs.
+            var check = await authService.CheckAnyAsync(cred, password ?? string.Empty);
+            await LoginRedirect.AuditLocksAsync(this, _db, check, $"{p!.Name} property sign-in");
+            if (check.Outcome != LoginOutcome.Ok)
             {
                 await AuditAsync(string.IsNullOrEmpty(cred) ? "Unknown" : cred, "Failed Login Attempt",
-                    $"Attempted Credential: '{cred}' | Method: property sign-in | IP: {ClientIp()} | Reason: Invalid email or password", "Failed", p!.OrganizationId, p.Id);
-                TempData["PropertyLoginError"] = GenericLoginError;
-                return Redirect(PropertyPortal.LoginUrl(p!));
+                    $"Attempted Credential: '{cred}' | Method: property sign-in | IP: {ClientIp()} | Reason: {(check.Outcome == LoginOutcome.Locked ? "Locked (too many failed attempts)" : "Invalid email or password")}", "Failed", p.OrganizationId, p.Id);
+                TempData["PropertyLoginError"] = check.Outcome == LoginOutcome.Locked ? LoginRedirect.LockedMessage : GenericLoginError;
+                return Redirect(PropertyPortal.LoginUrl(p));
+            }
+
+            User? user = null;
+            string? role = null;
+            foreach (var candidate in check.Users)
+            {
+                role = await PropertyPortal.LoginRoleAsync(_db, p, candidate);
+                if (role != null) { user = candidate; break; }
+            }
+            if (user == null || role == null)
+            {
+                // Verified, but not linked to this property: nobody is signed in; go to their own sign-in page, prefilled.
+                return await LoginRedirect.SendAsync(this, _db, check.Users, cred, $"{p.Name} property sign-in ({p.Organization?.Name})");
             }
 
             // Guards and supervisors get their normal dashboards: the same session the main login creates (so check-in,
@@ -193,6 +208,8 @@ namespace Security_firm_project.Controllers
                 await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
                     new ClaimsPrincipal(new ClaimsIdentity(normal, CookieAuthenticationDefaults.AuthenticationScheme)),
                     new AuthenticationProperties { IsPersistent = rememberMe, ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8) });
+                // NAN-26: signing in through a property's own link presets the supervisor's "Viewing" switcher to that property (no picker).
+                if (role == PropertyPortal.RoleSupervisor) SupervisorView.Write(Response, p.Id);
                 await AuditAsync(user.Username ?? DisplayName(user), role == PropertyPortal.RoleGuard ? "Guard Login" : "User Login",
                     $"Credential: {cred} | Role: {user.Role} | Property sign-in: {p.Name} | IP: {ClientIp()}", "Success", p.OrganizationId, p.Id);
                 if (mustChange) return Redirect("/Account/ChangePassword");

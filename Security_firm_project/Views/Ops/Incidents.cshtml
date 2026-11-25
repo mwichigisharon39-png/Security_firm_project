@@ -59,7 +59,7 @@
 </form>
 <div class="ops-card">
     <table class="ops-table">
-        <thead><tr><th>#</th><th>Logged</th><th>Property</th><th>Type</th><th>Priority</th><th>Status</th><th>Guard</th></tr></thead>
+        <thead><tr><th></th><th>Logged</th><th>Property</th><th>Type</th><th>Priority</th><th>Status</th><th>Guard</th></tr></thead>
         <tbody>
         @if (Model.Count == 0)
         {
@@ -68,7 +68,7 @@
         @foreach (var o in Model)
         {
             <tr>
-                <td><a href="/Ops/Incidents/@o.Id">@o.Id</a></td>
+                <td><a href="/Ops/Incidents/@o.Id">View</a></td>
                 <td>@o.Timestamp.AddHours(3).ToString("dd MMM HH:mm")</td>
                 <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(o.Property)" /></td>
                 <td>@o.IncidentType <div class="ops-muted" style="font-size:.75rem;">@o.EntryType</div></td>

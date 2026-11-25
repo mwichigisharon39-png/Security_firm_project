@@ -20,7 +20,7 @@
     {
         var nm = name.ToLowerInvariant();
         var su = SupNavDb.Users.AsNoTracking().FirstOrDefault(u => u.Role == "Supervisor" && ((u.Email != null && u.Email.ToLower() == nm) || (u.Username != null && u.Username.ToLower() == nm)));
-        if (su != null) unread = SupNavDb.UserNotifications.Count(n => n.UserId == su.Id && n.ReadAt == null);
+        if (su != null) unread = await SupervisorView.UnreadCountInViewAsync(SupNavDb, Context, su.Id);   // NAN-27: chosen property only
         eeCount = EmergencyExitService.NavBadge(SupNavDb, User).Count;
     }
     catch { }

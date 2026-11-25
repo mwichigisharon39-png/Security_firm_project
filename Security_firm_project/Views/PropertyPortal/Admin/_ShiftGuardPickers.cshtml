@@ -2,7 +2,7 @@
 @using Security_firm_project.Services
 @{
     var vm = Model.Vm;
-    string Nm(int id) => vm.GuardNames.GetValueOrDefault(id, "#" + id);
+    string Nm(int id) => vm.GuardNames.GetValueOrDefault(id, "Unknown guard");
     var lists = new[] { (Key: "Day", Field: "dayGuardIds", Title: "Day guards", Ids: Model.Day), (Key: "Night", Field: "nightGuardIds", Title: "Night guards", Ids: Model.Night) };
 }
 <input type="hidden" name="shiftGuards" value="1" form="@Model.FormId" />

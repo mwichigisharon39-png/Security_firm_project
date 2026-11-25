@@ -20,7 +20,8 @@
             var user = ClientNavDb.Users.AsNoTracking().FirstOrDefault(u => u.Role == "Client" && ((u.Username != null && u.Username.ToLower() == key) || (u.Email != null && u.Email.ToLower() == key)));
             if (!string.IsNullOrWhiteSpace(user?.AssignedProperty)) property = user.AssignedProperty;
         }
-        openComplaints = ClientNavDb.ClientComplaints.Count(c => c.ClientUserId == name && c.Status == "Open");
+        var cSel = Security_firm_project.Services.ClientView.SelectionFor(name);   // NAN-27: chosen property only
+        openComplaints = ClientNavDb.ClientComplaints.Count(c => c.ClientUserId == name && c.Status == "Open" && (cSel == null || c.PropertyId == cSel));
     }
     catch { }
     var roleLine = string.IsNullOrWhiteSpace(org) ? "Property owner" : "Secured by " + org.Trim();
