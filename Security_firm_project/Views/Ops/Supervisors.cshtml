@@ -11,7 +11,7 @@
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
     <div>
         <h1>Supervisors</h1>
-        <p class="ops-sub mb-0">Allocate supervisors to properties, and edit their phone, email, next of kin and password. The first supervisor on a property is its <b>main</b> supervisor, later ones <b>cover</b> it. Zone and region cover is set on the zone or region.</p>
+        <p class="ops-sub mb-0">Allocate supervisors to properties, and edit their phone, email, next of kin and password. A property can have several supervisors; they are all equal. Zone and region cover is set on the zone or region.</p>
     </div>
     <a class="ops-btn" href="/Ops/Users/Create?role=Supervisor"><i class="bi bi-person-plus"></i> Add user</a>
 </div>
@@ -70,14 +70,14 @@
                     @foreach (var m in s.Main)
                     {
                         <div class="d-flex align-items-center gap-1 mb-1">
-                            <span class="ops-badge on" title="Main supervisor">Main</span> <span>@m.Name</span>@if (!string.IsNullOrEmpty(m.Zone)) { <span class="ops-muted" style="font-size:.72rem;">· @m.Zone</span> }
+                            <span>@m.Name</span>@if (!string.IsNullOrEmpty(m.Zone)) { <span class="ops-muted" style="font-size:.72rem;">· @m.Zone</span> }
                             <form method="post" action="/Ops/Supervisors/Remove" class="m-0 ms-1" onsubmit="return confirm('Remove @sname from @m.Name?');">@Html.AntiForgeryToken()<input type="hidden" name="supervisorUserId" value="@s.User.Id" /><input type="hidden" name="propertyId" value="@m.Id" /><input type="hidden" name="returnUrl" value="@back" /><button type="submit" class="ops-btn-ghost small" title="Remove from @m.Name" aria-label="Remove from @m.Name">&times;</button></form>
                         </div>
                     }
                     @foreach (var m in s.Covering)
                     {
                         <div class="d-flex align-items-center gap-1 mb-1">
-                            <span class="ops-badge" title="Covering supervisor">Covering</span> <span>@m.Name</span>@if (!string.IsNullOrEmpty(m.Zone)) { <span class="ops-muted" style="font-size:.72rem;">· @m.Zone</span> }
+                            <span>@m.Name</span>@if (!string.IsNullOrEmpty(m.Zone)) { <span class="ops-muted" style="font-size:.72rem;">· @m.Zone</span> }
                             <form method="post" action="/Ops/Supervisors/Remove" class="m-0 ms-1" onsubmit="return confirm('Remove @sname from @m.Name?');">@Html.AntiForgeryToken()<input type="hidden" name="supervisorUserId" value="@s.User.Id" /><input type="hidden" name="propertyId" value="@m.Id" /><input type="hidden" name="returnUrl" value="@back" /><button type="submit" class="ops-btn-ghost small" title="Remove from @m.Name" aria-label="Remove from @m.Name">&times;</button></form>
                         </div>
                     }

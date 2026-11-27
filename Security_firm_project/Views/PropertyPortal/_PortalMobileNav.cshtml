@@ -3,14 +3,15 @@
 @{
     var p = ViewData["PortalProperty"] as Property;
     if (p == null) { return; }
-    var isAdmin = string.Equals(User.FindFirst(PropertyPortal.PortalRoleClaim)?.Value, PropertyPortal.RoleAdmin, StringComparison.Ordinal);
+    var opsView = PropertyPortal.IsOpsView(Context);
+    var isAdmin = opsView || string.Equals(User.FindFirst(PropertyPortal.PortalRoleClaim)?.Value, PropertyPortal.RoleAdmin, StringComparison.Ordinal);
     var baseUrl = PropertyPortal.Url(p);
     var path = (Context.Request.Path.Value ?? "").ToLowerInvariant();
     var name = (User.Identity?.Name ?? (isAdmin ? "Property admin" : "Property owner")).Trim();
     if (name.Length == 0) name = isAdmin ? "Property admin" : "Property owner";
     var initial = char.ToUpperInvariant(name[0]).ToString();
     var org = p.Organization?.Name;
-    var roleLine = isAdmin ? "Property admin" : (string.IsNullOrWhiteSpace(org) ? "Property owner" : "Secured by " + org.Trim());
+    var roleLine = opsView ? "Operations admin" : isAdmin ? "Property admin" : (string.IsNullOrWhiteSpace(org) ? "Property owner" : "Secured by " + org.Trim());
 
     var openIncidents = 0;
     var openComplaints = 0;
@@ -31,7 +32,8 @@
         }
         else
         {
-            openComplaints = PortalNavDb.ClientComplaints.Count(c => c.PropertyId == p.Id && c.ClientUserId == name && c.Status == "Open");
+            var cliIds = (ViewData["Cli"] as ClientCtx)?.Ids ?? new List<int> { p.Id };
+            openComplaints = PortalNavDb.ClientComplaints.Count(c => c.PropertyId != null && cliIds.Contains(c.PropertyId.Value) && c.Status == "Open");
         }
     }
     catch { }
@@ -42,6 +44,10 @@
     var opsOn = path.Contains("/operations/attendance");
     var dashOn = path.EndsWith("/dashboard");
     var complaintsOn = path.Contains("/complaints");
+    var cq = ViewData["CliQs"] as string ?? "";
+    var obOn = path.EndsWith("/ob");
+    var cGuardsOn = path.EndsWith("/guards");
+    var cReportsOn = path.Contains("/reports");
     var moreOn = isAdmin && !overviewOn && !guardsOn && !inspectOn && !opsOn && (
         path.Contains("/info") || path.Contains("/users/supervisors") || path.Contains("/complaints")
         || path.Contains("/shifts/") || path.Contains("/security/") || path.Contains("/activity")
@@ -81,16 +87,14 @@
     else
     {
         <nav class="g-tabbar" aria-label="Property owner">
-            <a class="g-tab @(dashOn ? "is-on" : null)" data-pn-home href="@baseUrl/dashboard"><i class="bi bi-grid-1x2"></i><span>Dashboard</span></a>
-            <a class="g-tab" data-pn-hash="coverage" href="@baseUrl/dashboard#coverage"><i class="bi bi-shield-check"></i><span>Coverage</span></a>
-            <a class="g-tab" data-pn-hash="incidents" href="@baseUrl/dashboard#incidents">
-                <i class="bi bi-exclamation-triangle"></i><span>Incidents</span>
-                @if (openIncidents > 0) { <span class="g-tab-badge">@Badge(openIncidents)</span> }
-            </a>
-            <a class="g-tab @(complaintsOn ? "is-on" : null)" href="@baseUrl/complaints">
-                <i class="bi bi-chat-left-text"></i><span>Complaints</span>
+            @* NAN-40: the simple client menu (Contact and guard-change requests are under More). *@
+            <a class="g-tab @(dashOn ? "is-on" : null)" href="@(baseUrl)/dashboard@(cq)"><i class="bi bi-grid-1x2"></i><span>Dashboard</span></a>
+            <a class="g-tab @(obOn ? "is-on" : null)" href="@(baseUrl)/ob@(cq)">
+                <i class="bi bi-journal-text"></i><span>Digital OB</span>
                 @if (openComplaints > 0) { <span class="g-tab-badge">@Badge(openComplaints)</span> }
             </a>
+            <a class="g-tab @(cGuardsOn ? "is-on" : null)" href="@(baseUrl)/guards@(cq)"><i class="bi bi-people"></i><span>Guards</span></a>
+            <a class="g-tab @(cReportsOn ? "is-on" : null)" href="@(baseUrl)/reports@(cq)"><i class="bi bi-file-earmark-bar-graph"></i><span>Reports</span></a>
             <button type="button" class="g-tab g-tab-more" data-g-open="more"><i class="bi bi-grid-3x3-gap"></i><span>More</span></button>
         </nav>
     }
@@ -108,7 +112,7 @@
                 else
                 {
                     <div class="g-who-name" id="paMoreTitle">@name · Property owner</div>
-                    <div class="g-sub">@p.Name · Read-only access</div>
+                    <div class="g-sub">@p.Name@(string.IsNullOrWhiteSpace(org) ? "" : " · Secured by " + org.Trim())</div>
                 }
             </div>
             <button type="button" class="g-x" data-g-close aria-label="Close">&times;</button>
@@ -144,7 +148,7 @@
             <div class="g-grid">
                 <a class="g-tile" href="@baseUrl/activity"><i class="bi bi-list-check"></i><span>Activity log</span></a>
                 <button type="button" class="g-tile" data-theme-toggle><i class="bi bi-sun"></i><span>Switch theme</span></button>
-                <form method="post" action="@baseUrl/logout" class="g-form-reset">
+                <form method="post" action="@(opsView ? "/Account/Logout" : baseUrl + "/logout")" class="g-form-reset">
                     @Html.AntiForgeryToken()
                     <button type="submit" class="g-tile g-tile-out"><i class="bi bi-box-arrow-right"></i><span>Sign out</span></button>
                 </form>
@@ -154,12 +158,14 @@
         {
             <div class="g-sec">REQUESTS</div>
             <div class="g-list">
-                <a class="g-row g-row-hot" href="@baseUrl/complaints#new"><i class="bi bi-plus-lg"></i><span>Raise a complaint</span><i class="bi bi-chevron-right"></i></a>
+                <a class="g-row g-row-hot" href="@baseUrl/ob?tab=complaints@(cq.Length > 0 ? "&" + cq.TrimStart('?') : "")#new"><i class="bi bi-plus-lg"></i><span>Raise a complaint</span><i class="bi bi-chevron-right"></i></a>
+                <a class="g-row" href="/Client/GuardRequirements"><i class="bi bi-people"></i><span>Request guard changes</span><i class="bi bi-chevron-right"></i></a>
+                <a class="g-row" href="@(baseUrl)/contact@(cq)"><i class="bi bi-telephone"></i><span>Contact the security company</span><i class="bi bi-chevron-right"></i></a>
             </div>
             <div class="g-sec">ACCOUNT</div>
             <div class="g-list">
                 <button type="button" class="g-row-btn" data-theme-toggle><i class="bi bi-sun"></i><span>Switch theme</span><i class="bi bi-chevron-right"></i></button>
-                <form method="post" action="@baseUrl/logout" class="g-form-reset">
+                <form method="post" action="@(opsView ? "/Account/Logout" : baseUrl + "/logout")" class="g-form-reset">
                     @Html.AntiForgeryToken()
                     <button type="submit" class="g-row g-row-out"><i class="bi bi-box-arrow-right"></i><span>Sign out</span><i class="bi bi-chevron-right"></i></button>
                 </form>

@@ -1,0 +1,18 @@
+@* NAN-33: Properties page tabs (ops admin): Properties | Clients. Set ViewData["PropTab"] = "properties" | "clients". Account and password management stays on Users > Clients. *@
+@{
+    var ptTab = ViewData["PropTab"] as string ?? "properties";
+    string PtOn(string k) => k == ptTab ? "is-on" : "";
+}
+<style>
+    .pt-tabs { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 14px; border-bottom:1px solid color-mix(in srgb, var(--rl-accent) 25%, transparent); }
+    .pt-tabs a { color:var(--rl-muted); font-weight:650; font-size:.86rem; padding:8px 12px; margin-bottom:-1px; border-bottom:2px solid transparent; text-decoration:none; }
+    .pt-tabs a:hover { color:var(--rl-fg); }
+    .pt-tabs a.is-on { color:var(--rl-fg); border-bottom-color:var(--rl-accent); }
+</style>
+<nav class="pt-tabs" aria-label="Properties">
+    <a class="@PtOn("properties")" href="/Ops/Properties"><i class="bi bi-house-door me-1"></i>Properties</a>
+    @if (User.IsInRole("OpsAdmin"))
+    {
+        <a class="@PtOn("clients")" href="/Ops/Properties/Clients"><i class="bi bi-people me-1"></i>Clients</a>
+    }
+</nav>

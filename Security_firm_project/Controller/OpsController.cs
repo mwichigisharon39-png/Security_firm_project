@@ -89,7 +89,7 @@ namespace Security_firm_project.Controllers
 
             var board = await OpsSupport.LiveBoardAsync(_db, orgId, shift.Name, today);
             var openAtt = await _db.Attendance.AsNoTracking()
-                .CountAsync(a => a.CheckOutTimestamp == null);
+                .CountAsync(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc());
             var todayAtt = await _db.Attendance.AsNoTracking()
                 .CountAsync(a => a.Timestamp >= fromUtc && a.Timestamp < toUtc);
             // NAN-26: count only this organisation's unresolved incidents (was every unresolved OB entry in the database).
@@ -129,9 +129,11 @@ namespace Security_firm_project.Controllers
             vm.OrgName = User.FindFirst("OrganizationName")?.Value ?? "";
             var propIds = board.Select(b => b.PropertyId).ToList();
             var openIds = propIds.Count == 0 ? new List<string>() : await _db.Attendance.AsNoTracking()
-                .Where(a => a.CheckOutTimestamp == null && a.PropertyId != null && propIds.Contains(a.PropertyId.Value))
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc() && a.PropertyId != null && propIds.Contains(a.PropertyId.Value))
                 .Select(a => a.GuardId).ToListAsync();
             vm.PersonnelOnDuty = openIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            vm.PendingGuardRequests = await GuardRequirementReview.PendingCountAsync(_db, orgId)
+                + await _db.GuardShiftRequests.AsNoTracking().CountAsync(r => r.OrganizationId == orgId && r.Status == GuardAllocationService.Requested);
             if (propIds.Count > 0)
             {
                 var roster = await _db.ShiftAssignments.AsNoTracking().Include(a => a.GuardUser)
@@ -142,73 +144,12 @@ namespace Security_firm_project.Controllers
                 vm.RosteredOnDuty = rosterUsers.Count(u => openIds.Any(id => OpsSupport.MatchesGuard(OpsSupport.GuardKeys(u), id)));
                 vm.ShowDeployment = vm.RosteredToday > 0;
                 vm.OpenCriticalIncidents = await _db.DigitalOB.CountAsync(o => propIds.Contains(o.PropertyId) && o.EntryType == "Incident" && o.Status != "Resolved" && (o.Priority == "High" || o.Priority == "Critical"));
-                vm.IncidentsToday = await _db.DigitalOB.CountAsync(o => propIds.Contains(o.PropertyId) && o.EntryType == "Incident" && o.Timestamp >= fromUtc && o.Timestamp < toUtc);
-                var roundRows = await _db.PatrolRounds.AsNoTracking()
-                    .Where(r => r.OrganizationId == orgId && propIds.Contains(r.PropertyId)
-                        && ((r.ScheduledFor >= fromUtc && r.ScheduledFor < toUtc) || (r.StartedAt >= fromUtc && r.StartedAt < toUtc)))
-                    .Select(r => new { r.PropertyId, r.Status }).ToListAsync();
-                var names = board.ToDictionary(b => b.PropertyId, b => b.PropertyName);
-                vm.Compliance = roundRows.GroupBy(r => r.PropertyId)
-                    .Select(g => new OpsComplianceRow
-                    {
-                        PropertyName = names.TryGetValue(g.Key, out var n) ? n : "Property",
-                        Total = g.Count(),
-                        Done = g.Count(x => x.Status == PatrolService.Completed || x.Status == PatrolService.Late)
-                    })
-                    .Where(x => x.Total > 0)
-                    .OrderBy(x => x.PropertyName)
-                    .Take(8)
-                    .ToList();
-                vm.PendingEmergencies = await _db.EmergencyExitRequests.AsNoTracking().Include(r => r.Property)
-                    .Where(r => r.OrganizationId == orgId && r.Status == "Pending")
-                    .OrderByDescending(r => r.RequestedAt).Take(5).ToListAsync();
-                // NAN-25: Recent activity = activity rows only (no security/login rows, same rule as /Ops/ActivityLog)
-                // merged with OB entries, newest first. "... logged" audit rows are skipped because the OB entry itself is shown.
-                var obLogged = new[] { "Incident logged", "Daily occurrence logged", "Complaint logged" };
-                vm.RecentAudit = await _db.AuditLogs.AsNoTracking()
-                    .Where(a => a.OrganizationId == orgId)
-                    .Where(AuditTrail.ActivityRows())
-                    .Where(a => !obLogged.Contains(a.Action))
-                    .OrderByDescending(a => a.Timestamp).ThenByDescending(a => a.Id).Take(RecentFeedSize).ToListAsync();
-                vm.RecentOb = await _db.DigitalOB.AsNoTracking().Include(d => d.Property)
-                    .Where(d => propIds.Contains(d.PropertyId))
-                    .OrderByDescending(d => d.Timestamp).Take(RecentFeedSize).ToListAsync();
-                vm.RecentFeed = vm.RecentAudit
-                    .Select(a => new OpsFeedItem
-                    {
-                        AtUtc = a.Timestamp,
-                        Title = a.Action,
-                        Meta = a.Category + " · " + a.Actor,
-                        Detail = FeedText(RefLabels.NoIds(a.Detail)),
-                        Status = a.Status
-                    })
-                    .Concat(vm.RecentOb.Select(d => new OpsFeedItem
-                    {
-                        AtUtc = d.Timestamp,
-                        Title = AuditTrail.ObAction(d.EntryType, "logged") + (string.IsNullOrWhiteSpace(d.IncidentType) ? "" : " · " + d.IncidentType),
-                        Meta = (d.Property?.Name ?? "Property") + (string.IsNullOrWhiteSpace(d.GuardId) ? "" : " · " + d.GuardId),
-                        Detail = FeedText(RefLabels.NoIds(d.Description)),
-                        Status = d.Priority,
-                        IsOb = true
-                    }))
-                    .OrderByDescending(i => i.AtUtc)
-                    .Take(RecentFeedSize)
-                    .ToList();
             }
-            vm.PropertyLinks = await _db.Properties.AsNoTracking()
-                .Where(p => p.OrganizationId == orgId).OrderBy(p => p.Name).Take(8).ToListAsync();
+            // NAN-36: Emergency console, Operational health, Properties and Recent activity panels were removed from Views/Ops/Home.cshtml; their dedicated data loads went with them. RoleDashBuilder.OpsAsync and the classic header fallback still use the loads above.
             // NAN-26: dark navy role dashboard header (company logo, stat cards, insights, tables).
             try { vm.Dash = await RoleDashBuilder.OpsAsync(_db, orgId, Actor, board, vm.PersonnelOnDuty, vm.RosteredToday); }
             catch { vm.Dash = null; /* fall back to the classic header */ }
             return View(vm);
-        }
-
-        private const int RecentFeedSize = 10;
-
-        private static string FeedText(string? s)
-        {
-            var t = (s ?? "").Trim();
-            return t.Length <= 160 ? t : t[..157] + "...";
         }
 
         // ---- 2. Live properties -------------------------------------------------------------
@@ -237,115 +178,145 @@ namespace Security_firm_project.Controllers
 
         [Authorize(Roles = "OpsAdmin")]
         [HttpGet("Roster")]
-        public async Task<IActionResult> Roster(int? regionId, int? zoneId, int? propertyId, string? shiftName, DateTime? date)
+        public async Task<IActionResult> Roster(int? regionId, int? zoneId, int? propertyId, string? shiftName, DateTime? date, DateTime? from, DateTime? to)
         {
             Nav("roster");
-            var vm = await LoadRosterAsync(regionId, zoneId, propertyId, shiftName, date);
+            var vm = await LoadRosterAsync(regionId, zoneId, propertyId, shiftName, date, from, to);
             return View(vm);
         }
 
         [Authorize(Roles = "OpsAdmin")]
         [HttpPost("Roster/Assign")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> RosterAssign(int propertyId, string shiftName, DateTime date, int[]? guardUserIds, bool asCover, string? notes)
+        public async Task<IActionResult> RosterAssign(int propertyId, string shiftName, DateTime date, int[]? guardUserIds, bool asCover, string? notes, DateTime? from, DateTime? to)
         {
             var (ok, msg, _) = await ShiftRoster.AssignAsync(_db, User, _config, propertyId, date, shiftName,
                 guardUserIds ?? Array.Empty<int>(), asCover, notes);
             TempData[ok ? "Success" : "Error"] = msg;
-            return RedirectToAction(nameof(Roster), new { propertyId, shiftName, date = date.ToString("yyyy-MM-dd") });
+            return RedirectToAction(nameof(Roster), new { propertyId, shiftName, from = from?.ToString("yyyy-MM-dd"), to = to?.ToString("yyyy-MM-dd") });
         }
 
         [Authorize(Roles = "OpsAdmin")]
         [HttpPost("Roster/Remove")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> RosterRemove(int id, int? propertyId, string? shiftName, DateTime? date)
+        public async Task<IActionResult> RosterRemove(int id, int? propertyId, string? shiftName, DateTime? from, DateTime? to)
         {
             var (ok, msg) = await ShiftRoster.RemoveAsync(_db, User, id);
             TempData[ok ? "Success" : "Error"] = msg;
-            return RedirectToAction(nameof(Roster), new { propertyId, shiftName, date = date?.ToString("yyyy-MM-dd") });
+            return RedirectToAction(nameof(Roster), new { propertyId, shiftName, from = from?.ToString("yyyy-MM-dd"), to = to?.ToString("yyyy-MM-dd") });
         }
 
-        private async Task<OpsRosterVm> LoadRosterAsync(int? regionId, int? zoneId, int? propertyId, string? shiftName, DateTime? date)
+        /// <summary>
+        /// Live roster is today up to 90 days ahead (ShiftRoster window). Older assignments are not listed here;
+        /// they belong on Reports (Roster history). A property filter is optional — the default view lists
+        /// every property that has a row in the window, grouped by property.
+        /// </summary>
+        private async Task<OpsRosterVm> LoadRosterAsync(int? regionId, int? zoneId, int? propertyId, string? shiftName, DateTime? date, DateTime? from, DateTime? to)
         {
             var orgId = OrgId;
-            var day = (date ?? KenyaTime.Today()).Date;
+            var todayEat = KenyaTime.Today().Date;
+            // Same window as every other roster screen and ShiftRoster.AssignAsync: today to +90 days (older rows are on Reports).
+            var horizonEnd = ShiftRoster.WindowEnd();
+            var horizonStart = ShiftRoster.WindowStart();
+            DateTime fromDay, toDay;
+            if (from.HasValue || to.HasValue)
+            {
+                fromDay = (from ?? to ?? horizonStart).Date;
+                toDay = (to ?? from ?? horizonEnd).Date;
+            }
+            else if (date.HasValue)
+            {
+                fromDay = toDay = date.Value.Date;
+            }
+            else
+            {
+                fromDay = horizonStart;
+                toDay = horizonEnd;
+            }
+            if (fromDay < horizonStart) fromDay = horizonStart;
+            if (toDay > horizonEnd) toDay = horizonEnd;
+            if (toDay < fromDay) toDay = fromDay;
+            var assignDay = (date ?? todayEat).Date;
+            if (assignDay < todayEat) assignDay = todayEat;
+            if (assignDay > horizonEnd) assignDay = horizonEnd;
+
+            var allProperties = await _db.Properties.AsNoTracking().Include(s => s.Zone).Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).ToListAsync();
+            var visible = allProperties.AsEnumerable();
+            if (regionId is int rid)
+                visible = visible.Where(s => (s.Zone?.RegionId ?? 0) == rid);
+            if (zoneId is int zid)
+                visible = visible.Where(s => s.ZoneId == zid);
+            if (propertyId is int sid)
+                visible = visible.Where(s => s.Id == sid);
+            var visibleList = visible.ToList();
+            var visibleIds = visibleList.Select(s => s.Id).ToList();
+
             var vm = new OpsRosterVm
             {
                 RegionId = regionId,
                 ZoneId = zoneId,
                 PropertyId = propertyId,
-                Date = day,
+                Date = assignDay,
+                From = fromDay,
+                To = toDay,
+                HorizonStart = horizonStart,
+                HorizonEnd = horizonEnd,
                 MinRestHours = ShiftRoster.MinRestHours(_config),
                 Regions = await _db.Regions.AsNoTracking().Where(r => r.OrganizationId == orgId && r.IsActive).OrderBy(r => r.Name).ToListAsync(),
                 Zones = await _db.Zones.AsNoTracking().Where(z => z.OrganizationId == orgId).OrderBy(z => z.Name).ToListAsync(),
-                Properties = await _db.Properties.AsNoTracking().Include(s => s.Zone).Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).ToListAsync(),
-                Slots = await ShiftRoster.SlotsForDateAsync(_db, orgId, day, propertyId)
+                Properties = allProperties,
+                Slots = await ShiftRoster.SlotsForDateAsync(_db, orgId, assignDay, propertyId)
             };
-            if (string.IsNullOrWhiteSpace(shiftName) || ShiftRoster.FindSlot(vm.Slots, shiftName) == null)
-                shiftName = vm.Slots.FirstOrDefault()?.Name ?? "Day";
-            vm.ShiftName = shiftName;
-            if (propertyId is int sid && vm.Properties.Any(s => s.Id == sid))
+            vm.ShiftName = string.IsNullOrWhiteSpace(shiftName) ? "" : shiftName.Trim();
+            if (!string.IsNullOrWhiteSpace(vm.ShiftName) && ShiftRoster.FindSlot(vm.Slots, vm.ShiftName) == null)
+                vm.ShiftName = "";
+
+            var q = _db.ShiftAssignments.AsNoTracking()
+                .Include(a => a.GuardUser).Include(a => a.Property)
+                .Where(a => a.OrganizationId == orgId && a.Date >= fromDay && a.Date <= toDay && visibleIds.Contains(a.PropertyId));
+            if (!string.IsNullOrWhiteSpace(vm.ShiftName))
             {
-                var property = vm.Properties.First(s => s.Id == sid);
+                var sn = vm.ShiftName.ToLower();
+                q = q.Where(a => a.ShiftName.ToLower() == sn);
+            }
+            var rows = await q.OrderBy(a => a.Property != null ? a.Property.Name : "").ThenBy(a => a.Date).ThenBy(a => a.StartTime).ThenBy(a => a.GuardUser != null ? a.GuardUser.Username : "").ToListAsync();
+            vm.Rows = rows;
+            var byProperty = rows.GroupBy(a => a.PropertyId).ToDictionary(g => g.Key, g => g.ToList());
+            foreach (var p in visibleList)
+            {
+                if (!byProperty.TryGetValue(p.Id, out var list) || list.Count == 0)
+                {
+                    if (propertyId is int only && only == p.Id)
+                        vm.Groups.Add(new OpsRosterPropertyGroup { PropertyId = p.Id, PropertyName = p.Name, Rows = new() });
+                    continue;
+                }
+                vm.Groups.Add(new OpsRosterPropertyGroup { PropertyId = p.Id, PropertyName = p.Name, Rows = list });
+            }
+
+            if (propertyId is int pid && vm.Properties.Any(s => s.Id == pid))
+            {
+                var property = vm.Properties.First(s => s.Id == pid);
                 vm.ZoneId ??= property.ZoneId;
                 vm.RegionId ??= property.Zone?.RegionId;
-                var slot = ShiftRoster.FindSlot(vm.Slots, shiftName)!;
-                vm.Candidates = await ShiftRoster.CandidatesAsync(_db, orgId, property, day, slot, vm.MinRestHours);
-                vm.Rows = await ShiftRoster.ForPropertyDateAsync(_db, sid, day);
+                var assignShift = !string.IsNullOrWhiteSpace(vm.ShiftName) ? vm.ShiftName : (vm.Slots.FirstOrDefault()?.Name ?? "Day");
+                vm.ShiftName = assignShift;
+                var slot = ShiftRoster.FindSlot(vm.Slots, assignShift);
+                if (slot != null)
+                    vm.Candidates = await ShiftRoster.CandidatesAsync(_db, orgId, property, assignDay, slot, vm.MinRestHours);
             }
             return vm;
         }
 
         // ---- 4. Guards -----------------------------------------------------------------
 
+        /// <summary>NAN-34: the old Guards page is now Shifts &amp; deployment &gt; Allocations. Old links (with the property filter) land there.</summary>
         [Authorize(Roles = "OpsAdmin")]
         [HttpGet("Guards")]
-        public async Task<IActionResult> Guards(string? q, string? propertyId)
-        {
-            Nav("guards");
-            var orgId = OrgId;
-            var guards = await _db.Users.AsNoTracking()
-                .Where(u => u.Role == "Guard" && u.OrganizationId == orgId)
-                .OrderBy(u => u.Username)
-                .ToListAsync();
-            // Property filter: "0" = unallocated guards only, an id = guards allocated to that property.
-            if (propertyId == "0") guards = guards.Where(g => g.AssignedPropertyId == null).ToList();
-            else if (int.TryParse(propertyId, out var filterPid) && filterPid > 0) guards = guards.Where(g => g.AssignedPropertyId == filterPid).ToList();
-            if (!string.IsNullOrWhiteSpace(q))
-            {
-                var s = q.Trim().ToLower();
-                guards = guards.Where(g =>
-                    (g.Username ?? "").ToLower().Contains(s) ||
-                    (g.Email ?? "").ToLower().Contains(s) ||
-                    (g.WorkId ?? "").ToLower().Contains(s) ||
-                    (PropertyAllocation.HomeName(g) ?? "").ToLower().Contains(s) ||
-                    (g.PhoneNumber ?? "").Contains(s)).ToList();
-            }
-            var open = await _db.Attendance.AsNoTracking()
-                .Where(a => a.CheckOutTimestamp == null)
-                .ToListAsync();
-            var rows = guards.Select(g =>
-            {
-                var keys = OpsSupport.GuardKeys(g).ToList();
-                var att = open.FirstOrDefault(a => OpsSupport.MatchesGuard(keys, a.GuardId));
-                return new OpsGuardRow
-                {
-                    User = g,
-                    OnDuty = att != null,
-                    DutyProperty = att?.PropertyId,
-                    LastCheckInUtc = att?.Timestamp
-                };
-            }).ToList();
-            var properties = await _db.Properties.AsNoTracking().Where(s => s.OrganizationId == orgId).ToDictionaryAsync(s => s.Id, s => s.Name);
-            foreach (var r in rows)
-                if (r.DutyProperty is int sid && properties.TryGetValue(sid, out var name))
-                    r.DutyPropertyName = name;
-            ViewBag.Query = q;
-            ViewBag.PropertyFilter = propertyId;
-            ViewBag.Properties = (await _db.Properties.AsNoTracking().Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).Select(s => new { s.Id, s.Name }).ToListAsync())
-                .Select(s => (s.Id, s.Name)).ToList();
-            return View(rows);
-        }
+        public IActionResult Guards(string? q, string? propertyId, string? property)
+            => Redirect(AllocationsUrl(string.IsNullOrWhiteSpace(propertyId) ? property : propertyId));
+
+        private static string AllocationsUrl(string? propertyId)
+            => string.IsNullOrWhiteSpace(propertyId) ? "/Ops/Allocations" : "/Ops/Allocations?propertyId=" + Uri.EscapeDataString(propertyId.Trim());
 
         /// <summary>Allocate one or many guards to a property (propertyId 0 = remove the allocation). Ops admin: any property of the company.</summary>
         [Authorize(Roles = "OpsAdmin")]
@@ -354,7 +325,7 @@ namespace Security_firm_project.Controllers
         public async Task<IActionResult> AllocateGuards(int[]? guardUserIds, int propertyId, string? q, string? filter)
         {
             var orgId = OrgId;
-            IActionResult Back() => RedirectToAction(nameof(Guards), new { q, propertyId = filter });
+            IActionResult Back() => Redirect(AllocationsUrl(filter));
             var wanted = (guardUserIds ?? Array.Empty<int>()).Distinct().ToList();
             if (wanted.Count == 0) { TempData["Error"] = "Choose at least one guard."; return Back(); }
             Property? property = null;
@@ -402,6 +373,8 @@ namespace Security_firm_project.Controllers
             if (widErr != null) ModelState.AddModelError("", widErr);
             if (phoneNorm == null)
                 ModelState.AddModelError("", "A valid phone number is required. Use digits (optional +); a leading letter O is corrected to 0.");
+            else if (await PhoneNumbers.TakenAsync(_db, phoneNorm))
+                ModelState.AddModelError("", PhoneNumbers.TakenMessage);
             if (mail != null && mail.StartsWith("invalid:", StringComparison.Ordinal))
                 ModelState.AddModelError("", "Enter a valid email address, or leave Email empty.");
             var guardPassword = PasswordPolicy.IsSharedDefault(input.Password) ? null : input.Password;
@@ -505,13 +478,14 @@ namespace Security_firm_project.Controllers
             var supLinks = await SupervisorManagement.LinksAsync(_db, orgId);
             var rows = supers.Select(s =>
             {
-                var myLinks = supLinks.Where(l => l.SupervisorUserId == s.Id).GroupBy(l => l.PropertyId).ToDictionary(g => g.Key, g => g.Any(l => l.IsMain));
-                bool IsMainOf(Property x) => x.SupervisorUserId == s.Id || (myLinks.TryGetValue(x.Id, out var m) && m);
+                // No main/covering split: every property this supervisor is linked to is listed once, all equal.
+                var myLinks = supLinks.Where(l => l.SupervisorUserId == s.Id).Select(l => l.PropertyId).ToHashSet();
+                bool IsMainOf(Property x) => x.SupervisorUserId == s.Id || myLinks.Contains(x.Id);
                 var main = allProps.Where(IsMainOf).Select(x => (Id: x.Id, Name: x.Name, Zone: x.Zone?.Name)).ToList();
-                var covering = allProps.Where(x => !IsMainOf(x) && myLinks.ContainsKey(x.Id)).Select(x => (Id: x.Id, Name: x.Name, Zone: x.Zone?.Name)).ToList();
+                var covering = new List<(int Id, string Name, string? Zone)>();
                 var zoneIds = s.SupervisorZones.Select(sz => sz.ZoneId).ToHashSet();
                 var regionIds = s.SupervisorRegions.Select(sr => sr.RegionId).ToHashSet();
-                var covered = allProps.Where(x => IsMainOf(x) || myLinks.ContainsKey(x.Id)
+                var covered = allProps.Where(x => IsMainOf(x)
                         || (x.ZoneId is int zid && zoneIds.Contains(zid))
                         || (x.Zone?.RegionId is int rid && regionIds.Contains(rid)))
                     .Select(x => x.Id).ToHashSet();
@@ -549,7 +523,7 @@ namespace Security_firm_project.Controllers
 
         private static string Joined(IEnumerable<string> msgs) { var s = string.Join(" ", msgs); return s.Length > 700 ? s[..700] + "…" : s; }
 
-        /// <summary>Allocate one or many supervisors to one or many properties: main when the property has no main supervisor, else covering.</summary>
+        /// <summary>Allocate one or many supervisors to one or many properties: every supervisor is added as an equal supervisor (nobody is replaced).</summary>
         [Authorize(Roles = "OpsAdmin")]
         [HttpPost("Supervisors/Allocate")]
         [ValidateAntiForgeryToken]
@@ -577,7 +551,7 @@ namespace Security_firm_project.Controllers
             return SupBack(returnUrl);
         }
 
-        /// <summary>Remove a supervisor's main and/or covering link to one property.</summary>
+        /// <summary>Remove a supervisor's link to one property.</summary>
         [Authorize(Roles = "OpsAdmin")]
         [HttpPost("Supervisors/Remove")]
         [ValidateAntiForgeryToken]
@@ -735,7 +709,8 @@ namespace Security_firm_project.Controllers
         {
             Nav("incidents");
             var orgId = OrgId;
-            var query = ObPropertyLocation.WithPlace(_db.DigitalOB.AsNoTracking());
+            var query = ObPropertyLocation.WithPlace(_db.DigitalOB.AsNoTracking())
+                .Where(o => o.Property != null && o.Property.OrganizationId == orgId);
             if (!string.IsNullOrWhiteSpace(status)) query = query.Where(o => o.Status == status);
             if (!string.IsNullOrWhiteSpace(priority)) query = query.Where(o => o.Priority == priority);
             if (!string.IsNullOrWhiteSpace(category)) query = query.Where(o => o.IncidentType == category);
@@ -745,7 +720,7 @@ namespace Security_firm_project.Controllers
             if (!string.IsNullOrWhiteSpace(q))
             {
                 var s = q.Trim();
-                query = query.Where(o => o.Description.Contains(s) || o.GuardId.Contains(s) || o.IncidentType.Contains(s)
+                query = query.Where(o => (o.Description != null && o.Description.Contains(s)) || o.GuardId.Contains(s) || o.IncidentType.Contains(s)
                     || (o.Property != null && o.Property.Name.Contains(s)));
             }
             var items = await query.OrderByDescending(o => o.Timestamp).Take(300).ToListAsync();
@@ -830,12 +805,21 @@ namespace Security_firm_project.Controllers
                 return RedirectToAction(nameof(IncidentDetail), new { id });
             }
             var by = EmergencyExitService.Trunc(Actor, 120);
-            IncidentVerification.MarkResolved(entry, by, now, photo);
             entry.ResolutionNotes = notes;
+            entry.Status = "Resolved";
+            entry.ResolvedAt = now;
+            entry.GuardStatus = "Resolved";
+            entry.GuardResolvedAt = now;
+            IncidentVerification.MarkResolved(entry, by, now, photo);
             entry.LastAdminActionAt = now;
-            await CriticalIncidents.AddTimelineAsync(_db, entry, Actor, "Admin", "Resolved", notes, photo);
-            AuditTrail.Add(_db, "Incident", AuditTrail.ObAction(entry.EntryType, "resolved"), Actor, $"{RefLabels.Ob(entry)} resolved: {notes}", "Success", entry.Property?.OrganizationId, entry.PropertyId);
             await _db.SaveChangesAsync();
+            try
+            {
+                await CriticalIncidents.AddTimelineAsync(_db, entry, Actor, "Admin", "Resolved", notes, photo);
+                AuditTrail.Add(_db, "Incident", AuditTrail.ObAction(entry.EntryType, "resolved"), Actor, $"{RefLabels.Ob(entry)} resolved: {notes}", "Success", entry.Property?.OrganizationId, entry.PropertyId);
+                await _db.SaveChangesAsync();
+            }
+            catch (Exception ex) { _logger.LogWarning(ex, "Resolve timeline failed for OB #{Id}; status was already saved as Resolved", id); }
             try { await IncidentVerification.OnResolvedAsync(_db, _email, _logger, entry, Actor); }
             catch (Exception ex) { _logger.LogWarning(ex, "OnResolved hook failed for OB #{Id}", id); }
             TempData["Success"] = "Incident resolved.";
@@ -876,35 +860,21 @@ namespace Security_firm_project.Controllers
 
         [Authorize(Roles = "OpsAdmin")]
         [HttpGet("Attendance")]
-        public async Task<IActionResult> Attendance(string? guard, int? propertyId, DateTime? from, DateTime? to)
+        public async Task<IActionResult> Attendance(int? propertyId)
         {
             Nav("attendance");
             var orgId = OrgId;
-            if (!from.HasValue && !to.HasValue)
-            {
-                from = KenyaTime.Today();
-                to = KenyaTime.Today();
-            }
-            var fromUtc = from?.Date.AddHours(-3);
-            var toUtc = to?.Date.AddDays(1).AddHours(-3);
+            // Live board: only open check-ins, any start date. History (all / late / missed) lives on Reports > Attendance.
             var q = _db.Attendance.AsNoTracking().Include(a => a.Property)
-                .Where(a => a.Property != null && a.Property.OrganizationId == orgId);
-            if (fromUtc is DateTime f) q = q.Where(a => a.Timestamp >= f);
-            if (toUtc is DateTime t) q = q.Where(a => a.Timestamp < t);
+                .Where(a => a.CheckOutTimestamp == null && a.Property != null && a.Property.OrganizationId == orgId);
             if (propertyId is int sid) q = q.Where(a => a.PropertyId == sid);
-            if (!string.IsNullOrWhiteSpace(guard))
-            {
-                var g = guard.Trim();
-                q = q.Where(a => a.GuardId == g);
-            }
-            var rows = await q.OrderByDescending(a => a.Timestamp).Take(500).ToListAsync();
-            ViewBag.Guard = guard; ViewBag.PropertyId = propertyId; ViewBag.From = from; ViewBag.To = to;
-            ViewBag.SubmittedHandoverIds = await AttendanceSignOut.SubmittedOutgoingIdsAsync(_db, rows.Where(a => a.CheckOutTimestamp == null).Select(a => a.Id));
-            ViewBag.UnacceptedIncomingIds = await AttendanceSignOut.UnacceptedIncomingIdsAsync(_db, rows.Where(a => a.CheckOutTimestamp == null).Select(a => a.Id));
+            var rows = await q.OrderBy(a => a.Property!.Name).ThenBy(a => a.Timestamp).Take(500).ToListAsync();
+            ViewBag.PropertyId = propertyId;
+            ViewBag.SubmittedHandoverIds = await AttendanceSignOut.SubmittedOutgoingIdsAsync(_db, rows.Select(a => a.Id));
+            ViewBag.UnacceptedIncomingIds = await AttendanceSignOut.UnacceptedIncomingIdsAsync(_db, rows.Select(a => a.Id));
             ViewBag.Properties = await _db.Properties.AsNoTracking().Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).ToListAsync();
-            ViewBag.OnShift = rows.Count(a => a.CheckOutTimestamp == null);
-            ViewBag.TodayLabel = (from ?? KenyaTime.Today()).ToString("dd MMM yyyy") +
-                                 ((to ?? from) != from ? " – " + (to ?? from)!.Value.ToString("dd MMM yyyy") : "");
+            // NAN-43: open check-ins older than 24h are stale (forgotten sign-outs): still listed so Ops can close them, but not counted as on duty.
+            ViewBag.OnShift = rows.Count(a => a.Timestamp >= ShiftRoster.StaleCutoffUtc());
             return View(rows);
         }
 
@@ -929,8 +899,13 @@ namespace Security_firm_project.Controllers
 
         // ---- 9. Clients & properties --------------------------------------------------------
 
+        /// <summary>NAN-33: Clients is now the Clients tab on the Properties item.</summary>
         [Authorize(Roles = "OpsAdmin")]
         [HttpGet("Clients")]
+        public IActionResult ClientsRedirect() => Redirect("/Ops/Properties/Clients");
+
+        [Authorize(Roles = "OpsAdmin")]
+        [HttpGet("Properties/Clients")]
         public async Task<IActionResult> Clients()
         {
             Nav("clients");
@@ -974,7 +949,7 @@ namespace Security_firm_project.Controllers
 
         [Authorize(Roles = "OpsAdmin")]
         [HttpGet("Reports")]
-        public async Task<IActionResult> Reports(string? type, DateTime? from, DateTime? to, int? propertyId, int? zoneId, int? regionId, string? guard, string? status, string? kind, int? days, int? saved)
+        public async Task<IActionResult> Reports(string? type, DateTime? from, DateTime? to, int? propertyId, int? zoneId, int? regionId, string? guard, string? status, string? kind, int? days, string? view, int? saved)
         {
             Nav("reports");
             string? presetName = null;
@@ -992,9 +967,9 @@ namespace Security_firm_project.Controllers
                 try { f = System.Text.Json.JsonSerializer.Deserialize<OpsReportRunner.OpsFilters>(preset.FiltersJson) ?? new(); }
                 catch { f = new(); }
                 from = f.From; to = f.To; propertyId = f.PropertyId; zoneId = f.ZoneId; regionId = f.RegionId;
-                guard = f.Guard; status = f.Status; kind = f.Kind; days = f.Days;
+                guard = f.Guard; status = f.Status; kind = f.Kind; days = f.Days; view = f.View ?? view;
             }
-            var result = await OpsReportRunner.RunAsync(_db, type, from, to, propertyId, zoneId, regionId, guard, status, kind, days);
+            var result = await OpsReportRunner.RunAsync(_db, type, from, to, propertyId, zoneId, regionId, guard, status, kind, days, view, _config);
             ViewBag.Defs = OpsReportRunner.Defs;
             ViewBag.Presets = await MyOpsPresets().AsNoTracking().OrderBy(s => s.Name).ToListAsync();
             ViewBag.PresetName = presetName;
@@ -1004,9 +979,9 @@ namespace Security_firm_project.Controllers
 
         [Authorize(Roles = "OpsAdmin")]
         [HttpGet("Reports/Csv")]
-        public async Task<IActionResult> ReportsCsv(string? type, DateTime? from, DateTime? to, int? propertyId, int? zoneId, int? regionId, string? guard, string? status, string? kind, int? days)
+        public async Task<IActionResult> ReportsCsv(string? type, DateTime? from, DateTime? to, int? propertyId, int? zoneId, int? regionId, string? guard, string? status, string? kind, int? days, string? view)
         {
-            var result = await OpsReportRunner.RunAsync(_db, type, from, to, propertyId, zoneId, regionId, guard, status, kind, days);
+            var result = await OpsReportRunner.RunAsync(_db, type, from, to, propertyId, zoneId, regionId, guard, status, kind, days, view, _config);
             var csv = OpsReportRunner.ToCsv(result);
             var name = $"ops-{result.Type}-{KenyaTime.Today():yyyyMMdd}.csv";
             return File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", name);
@@ -1015,11 +990,11 @@ namespace Security_firm_project.Controllers
         [Authorize(Roles = "OpsAdmin")]
         [HttpPost("Reports/Save")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ReportsSave(string? name, string? type, DateTime? from, DateTime? to, int? propertyId, int? zoneId, int? regionId, string? guard, string? status, string? kind, int? days)
+        public async Task<IActionResult> ReportsSave(string? name, string? type, DateTime? from, DateTime? to, int? propertyId, int? zoneId, int? regionId, string? guard, string? status, string? kind, int? days, string? view)
         {
             var orgId = OrgId;
             if (string.IsNullOrWhiteSpace(type) || !OpsReportRunner.Defs.ContainsKey(type)) type = "incidents";
-            var back = new { type, from = from?.ToString("yyyy-MM-dd"), to = to?.ToString("yyyy-MM-dd"), propertyId, zoneId, regionId, guard, status, kind, days };
+            var back = new { type, from = from?.ToString("yyyy-MM-dd"), to = to?.ToString("yyyy-MM-dd"), propertyId, zoneId, regionId, guard, status, kind, days, view };
             var clean = (name ?? "").Trim();
             if (clean.Length == 0 || clean.Length > 120)
             {
@@ -1040,7 +1015,7 @@ namespace Security_firm_project.Controllers
             {
                 From = from, To = to, PropertyId = propertyId, ZoneId = zoneId, RegionId = regionId,
                 Guard = string.IsNullOrWhiteSpace(guard) ? null : guard.Trim(), Status = string.IsNullOrWhiteSpace(status) ? null : status,
-                Kind = string.IsNullOrWhiteSpace(kind) ? null : kind, Days = days
+                Kind = string.IsNullOrWhiteSpace(kind) ? null : kind, Days = days, View = string.IsNullOrWhiteSpace(view) ? null : view.Trim()
             });
             var sameName = await _db.SavedReports.FirstOrDefaultAsync(x => x.OrganizationId == orgId && x.Name == clean);
             var me = Actor;
@@ -1113,7 +1088,50 @@ namespace Security_firm_project.Controllers
             ViewBag.RegionCount = await _db.Regions.CountAsync(r => r.OrganizationId == OrgId);
             ViewBag.ZoneCount = await _db.Zones.CountAsync(z => z.OrganizationId == OrgId);
             ViewBag.PropertyCount = await _db.Properties.CountAsync(s => s.OrganizationId == OrgId);
+            // NAN-37: "Use property admins" switch, the links that turning it off would remove, and the last removal that can be restored.
+            ViewBag.PaLinks = await PropertyAdminSetting.LinksAsync(_db, OrgId);
+            ViewBag.PaUndo = await PropertyAdminSetting.PendingUndoAsync(_db, OrgId);
             return View(org);
+        }
+
+        /// <summary>
+        /// NAN-37: switch "Use property admins". Off removes every property admin link of this company after recording the exact rows
+        /// in the audit log (needs confirmRemove when there are links). On can restore the links from the latest removal record.
+        /// </summary>
+        [Authorize(Roles = "OpsAdmin")]
+        [HttpPost("Settings/PropertyAdmins")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetUsePropertyAdmins(bool usePropertyAdmins, bool confirmRemove = false, bool restoreLinks = false)
+        {
+            var org = await _db.Organizations.FirstOrDefaultAsync(o => o.Id == OrgId);
+            if (org == null) return NotFound();
+            if (usePropertyAdmins == org.UsePropertyAdmins)
+            {
+                TempData["Success"] = usePropertyAdmins ? "Property admins are already on." : "Property admins are already off.";
+                return Redirect("/Ops/Settings#property-admins");
+            }
+            if (!usePropertyAdmins)
+            {
+                var links = await PropertyAdminSetting.LinksAsync(_db, org.Id);
+                if (links.Count > 0 && !confirmRemove)
+                {
+                    TempData["Error"] = "Nothing changed. Tick the box to confirm removing the property admin links listed below.";
+                    return Redirect("/Ops/Settings#property-admins");
+                }
+                var removed = await PropertyAdminSetting.TurnOffAsync(_db, org, Actor);
+                TempData["Success"] = removed.Count == 0
+                    ? "Property admins are off. You manage every property with your own login."
+                    : $"Property admins are off. {removed.Count} property admin link(s) removed and recorded so they can be restored: "
+                      + string.Join(", ", removed.Select(l => l.User + " at " + l.Property)) + ".";
+            }
+            else
+            {
+                var (restored, skipped) = await PropertyAdminSetting.TurnOnAsync(_db, org, Actor, restoreLinks);
+                TempData["Success"] = "Property admins are on."
+                    + (restored.Count > 0 ? $" {restored.Count} link(s) restored: " + string.Join(", ", restored.Select(l => l.User + " at " + l.Property)) + "." : "")
+                    + (skipped.Count > 0 ? $" {skipped.Count} could not be restored (user or property no longer in this company)." : "");
+            }
+            return Redirect("/Ops/Settings#property-admins");
         }
 
         [Authorize(Roles = "OpsAdmin")]
@@ -1258,9 +1276,9 @@ namespace Security_firm_project.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateZone(string name, string? description, int? regionId)
         {
-            if (string.IsNullOrWhiteSpace(name))
+            if (PlaceNames.Validate(name, "Zone name") is string zoneErr)
             {
-                TempData["Error"] = "Zone name is required.";
+                TempData["Error"] = zoneErr;
                 return RedirectToAction(nameof(Zones));
             }
             int? rid = regionId is > 0 ? regionId : null;
@@ -1483,35 +1501,19 @@ namespace Security_firm_project.Controllers
         public string UserName { get; set; } = "";
         public string OrgName { get; set; } = "";
         public int PersonnelOnDuty { get; set; }
+        /// <summary>NAN-43: client guard-requirement requests + new extra-guard requests waiting for Ops.</summary>
+        public int PendingGuardRequests { get; set; }
         public int RosteredToday { get; set; }
         public int RosteredOnDuty { get; set; }
         public bool ShowDeployment { get; set; }
         public int OpenCriticalIncidents { get; set; }
-        public int IncidentsToday { get; set; }
-        public List<OpsComplianceRow> Compliance { get; set; } = new();
-        public List<EmergencyExitRequest> PendingEmergencies { get; set; } = new();
-        public List<AuditLog> RecentAudit { get; set; } = new();
-        public List<DigitalOB> RecentOb { get; set; } = new();
-        /// <summary>NAN-25: activity rows + OB entries merged, newest first (what the Recent activity panel shows).</summary>
-        public List<OpsFeedItem> RecentFeed { get; set; } = new();
-        public List<Property> PropertyLinks { get; set; } = new();
     }
 
-    public sealed class OpsFeedItem
+    public class OpsRosterPropertyGroup
     {
-        public DateTime AtUtc { get; set; }
-        public string Title { get; set; } = "";
-        public string Meta { get; set; } = "";
-        public string Detail { get; set; } = "";
-        public string Status { get; set; } = "";
-        public bool IsOb { get; set; }
-    }
-
-    public sealed class OpsComplianceRow
-    {
+        public int PropertyId { get; set; }
         public string PropertyName { get; set; } = "";
-        public int Done { get; set; }
-        public int Total { get; set; }
+        public List<ShiftAssignment> Rows { get; set; } = new();
     }
 
     public class OpsRosterVm
@@ -1521,6 +1523,10 @@ namespace Security_firm_project.Controllers
         public int? PropertyId { get; set; }
         public string? ShiftName { get; set; }
         public DateTime Date { get; set; }
+        public DateTime From { get; set; }
+        public DateTime To { get; set; }
+        public DateTime HorizonStart { get; set; }
+        public DateTime HorizonEnd { get; set; }
         public int MinRestHours { get; set; }
         public List<Region> Regions { get; set; } = new();
         public List<Zone> Zones { get; set; } = new();
@@ -1528,6 +1534,7 @@ namespace Security_firm_project.Controllers
         public List<ShiftRoster.SlotInfo> Slots { get; set; } = new();
         public List<ShiftRoster.GuardStatus> Candidates { get; set; } = new();
         public List<ShiftAssignment> Rows { get; set; } = new();
+        public List<OpsRosterPropertyGroup> Groups { get; set; } = new();
     }
 
     public class OpsGuardRow
@@ -1557,7 +1564,7 @@ namespace Security_firm_project.Controllers
         public List<string> Regions { get; set; } = new();
         public List<string> Zones { get; set; } = new();
         public List<string> Properties { get; set; } = new();
-        /// <summary>Properties this supervisor is the main supervisor of / covers (PropertySupervisors), with zone name.</summary>
+        /// <summary>Properties this supervisor is linked to (PropertySupervisors), with zone name. Covering is always empty (no main/covering split).</summary>
         public List<(int Id, string Name, string? Zone)> Main { get; set; } = new();
         public List<(int Id, string Name, string? Zone)> Covering { get; set; } = new();
         /// <summary>Every property covered: main, covering, or through a headed zone/region.</summary>

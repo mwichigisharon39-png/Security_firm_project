@@ -304,7 +304,7 @@
             </div>
             <div class="col-md-6" id="tempPwWrap">
                 <label class="form-label" for="TemporaryPassword">Temporary password</label>
-                <input type="password" class="form-control" id="TemporaryPassword" name="TemporaryPassword" value="@(string.IsNullOrEmpty(input?.TemporaryPassword) ? PasswordPolicy.SharedDefault : input.TemporaryPassword)" autocomplete="new-password" data-rv="Password" />
+                <input type="password" class="form-control" id="TemporaryPassword" name="TemporaryPassword" value="@(input?.TemporaryPassword)" placeholder="Leave blank to generate one" autocomplete="new-password" data-rv="Password" />
                 <div class="wz-hint">Filled in for every new account. They must change it the first time they sign in.</div>
                 <partial name="_PasswordChecklist" model='new PasswordChecklistModel("TemporaryPassword")' />
             </div>
@@ -319,7 +319,7 @@
                 <div class="wz-toggle">
                     <div>
                         <div class="fw-semibold">Must change on first login</div>
-                        <div class="wz-hint mt-0">The filled-in temporary password always has to be changed. This switch applies only if you type a different password.</div>
+                        <div class="wz-hint mt-0">A temporary password the system generates always has to be changed. This switch applies only if you type your own password.</div>
                     </div>
                     <div class="form-check form-switch m-0">
                         <input class="form-check-input" type="checkbox" role="switch" id="StaffMustChange" name="MustChangePassword" value="true" @(mustChange ? "checked" : null) data-rv="Must change on first login" data-rv-bool="1" />
@@ -428,11 +428,11 @@
         <div class="row g-3">
             <div class="col-md-3">
                 <label class="form-label" for="DayGuardsRequired">Day guards per property</label>
-                <input type="number" min="0" max="50" class="form-control" id="DayGuardsRequired" name="DayGuardsRequired" value="@(input?.DayGuardsRequired ?? 1)" data-rv="Day guards per property" />
+                <input type="number" min="1" max="50" class="form-control" id="DayGuardsRequired" name="DayGuardsRequired" value="@(input?.DayGuardsRequired ?? 1)" data-rv="Day guards per property" />
             </div>
             <div class="col-md-3">
                 <label class="form-label" for="NightGuardsRequired">Night guards per property</label>
-                <input type="number" min="0" max="50" class="form-control" id="NightGuardsRequired" name="NightGuardsRequired" value="@(input?.NightGuardsRequired ?? 1)" data-rv="Night guards per property" />
+                <input type="number" min="1" max="50" class="form-control" id="NightGuardsRequired" name="NightGuardsRequired" value="@(input?.NightGuardsRequired ?? 1)" data-rv="Night guards per property" />
             </div>
         </div>
         <div class="wz-hint mt-2">Guard numbers are applied to the linked properties. With an invitation, only the first property is pre-filled and properties are linked later.</div>

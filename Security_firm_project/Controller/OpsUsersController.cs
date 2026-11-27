@@ -63,9 +63,12 @@ namespace Security_firm_project.Controllers
         };
 
         [HttpGet("Users")]
-        public async Task<IActionResult> Index(string? tab, string? role, string? q)
+        public async Task<IActionResult> Index(string? tab, string? role, string? q, string? propertyId)
         {
             Nav("users");
+            // NAN-34: where a guard is allocated now lives on Shifts & deployment > Allocations; keep old filtered links working.
+            if (string.Equals((tab ?? "").Trim(), "guards", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(propertyId))
+                return Redirect("/Ops/Allocations?propertyId=" + Uri.EscapeDataString(propertyId.Trim()));
             var orgId = OrgId;
             if (orgId <= 0)
             {
@@ -85,6 +88,41 @@ namespace Security_firm_project.Controllers
             ViewBag.Query = q;
             ViewBag.Tabs = UserTabs;
             return View("~/Views/Ops/Users.cshtml", rows);
+        }
+
+        /// <summary>NAN-34: Shifts &amp; deployment &gt; Allocations. Where every guard is allocated: Unallocated first, then by property, with today's shift
+        /// (open check-in or today's roster) and the Allocate / Change actions (POST /Ops/Guards/Allocate). Read-only here; no schema change.</summary>
+        [HttpGet("Allocations")]
+        public async Task<IActionResult> Allocations(string? propertyId)
+        {
+            Nav("users");
+            ViewBag.OpsNav = "guardrequests";
+            var orgId = OrgId;
+            var vm = new OpsAllocVm { Filter = string.IsNullOrWhiteSpace(propertyId) ? null : propertyId.Trim() };
+            if (orgId <= 0) return View("~/Views/Ops/Allocations.cshtml", vm);
+            var props = await _db.Properties.AsNoTracking().Where(p => p.OrganizationId == orgId).OrderBy(p => p.Name).ToListAsync();
+            vm.Properties = props.Select(p => (p.Id, p.Name, p.IsActive)).ToList();
+            var names = props.ToDictionary(p => p.Id, p => p.Name);
+            var guards = await _db.Users.AsNoTracking().Where(u => u.OrganizationId == orgId && u.Role == "Guard").OrderBy(u => u.Username ?? u.Email).ToListAsync();
+            var today = KenyaTime.Today();
+            var open = await _db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).ToListAsync();
+            var roster = await _db.ShiftAssignments.AsNoTracking().Where(a => a.OrganizationId == orgId && a.Date >= today && a.Date < today.AddDays(1)).ToListAsync();
+            foreach (var u in guards)
+            {
+                var keys = OpsSupport.GuardKeys(u).ToList();
+                var att = open.FirstOrDefault(a => OpsSupport.MatchesGuard(keys, a.GuardId));
+                var ro = roster.Where(a => a.GuardUserId == u.Id).OrderBy(a => a.StartTime).FirstOrDefault();
+                string? dutyProp = null, rosterProp = null;
+                if (att?.PropertyId is int sid) names.TryGetValue(sid, out dutyProp);
+                if (ro != null) names.TryGetValue(ro.PropertyId, out rosterProp);
+                vm.Guards.Add(new OpsAllocRow
+                {
+                    Id = u.Id, Name = u.Username ?? u.Email ?? RefLabels.NoName, PropertyId = u.AssignedPropertyId,
+                    OnDuty = att != null, DutyShift = att?.Shift, DutyProperty = dutyProp, DutyPropertyId = att?.PropertyId,
+                    RosterShift = ro?.ShiftName, RosterProperty = rosterProp
+                });
+            }
+            return View("~/Views/Ops/Allocations.cshtml", vm);
         }
 
         [HttpGet("Users/{id:int}")]
@@ -110,6 +148,7 @@ namespace Security_firm_project.Controllers
                 ViewBag.SupInCharge = SupervisorManagement.InCharge(row.User, orgProps, await SupervisorManagement.LinksAsync(_db, orgId));
                 ViewBag.SupAllProps = orgProps.Select(p => (p.Id, p.Name)).ToList();
             }
+            ViewBag.UsePropertyAdmins = await PropertyAdminSetting.EnabledAsync(_db, OrgId);   // NAN-37
             return View("~/Views/Ops/UserDetails.cshtml", row);
         }
 
@@ -119,6 +158,11 @@ namespace Security_firm_project.Controllers
         {
             var user = await LoadAssignableAdminAsync(id);
             if (user == null) return NotFound();
+            if (!await PropertyAdminSetting.EnabledAsync(_db, OrgId))
+            {
+                TempData["Error"] = "Property admins are switched off for this company (Settings), so admins cannot be assigned to properties.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
             var property = await _db.Properties.FirstOrDefaultAsync(p => p.Id == propertyId && p.OrganizationId == OrgId);
             if (property == null)
             {
@@ -201,7 +245,7 @@ namespace Security_firm_project.Controllers
                 .Select(a => new { a.UserId, a.PropertyId })
                 .ToListAsync();
             var open = users.Any(u => u.Role == "Guard")
-                ? await _db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null).ToListAsync()
+                ? await _db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).ToListAsync()
                 : new List<Attendance>();
             var propertyNames = properties.ToDictionary(s => s.Id, s => s.Name);
 
@@ -303,20 +347,21 @@ namespace Security_firm_project.Controllers
         private Task<User?> LoadPasswordTargetAsync(int id) =>
             _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.OrganizationId == OrgId && PasswordActionRoles.Contains(u.Role));
 
-        /// <summary>Reset to the system default password. The client must choose their own at next sign-in. The value is never shown or logged.</summary>
+        /// <summary>NAN-42: issues a fresh random temporary password (the old shared default is retired). Shown once to the admin, never logged or audited; the user must choose their own at next sign-in.</summary>
         [HttpPost("Users/{id:int}/ResetToDefaultPassword")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ResetToDefaultPassword(int id)
         {
             var user = await LoadPasswordTargetAsync(id);
             if (user == null) return NotFound();
-            user.PasswordHash = Hasher.HashPassword(user, PasswordPolicy.SharedDefault);
+            var temp = PasswordPolicy.GenerateTemporary();
+            user.PasswordHash = Hasher.HashPassword(user, temp);
             user.MustChangePassword = true;
             await _db.SaveChangesAsync();
             var who = user.Username ?? user.Email ?? RefLabels.NoName;
             await OpsSupport.LogAuditAsync(_db, Actor, AuditTrail.Security, "Password Reset To Default",
-                $"{user.Role} {who} reset to the system default password; change required at next login");
-            TempData["Success"] = $"{who} was reset to the system default password. They must set a new password at next login.";
+                $"{user.Role} {who} given a new random temporary password; change required at next login");
+            TempData["Success"] = $"{who} was given a new temporary password. They must set their own at next login." + PasswordPolicy.ShownOnce(temp);
             return RedirectToAction(nameof(Index), new { tab = "clients" });
         }
 
@@ -798,6 +843,28 @@ namespace Security_firm_project.Controllers
     }
 
     /// <summary>One row on the Ops Users tabs / detail page.</summary>
+    /// <summary>NAN-34: one guard on the Allocations page.</summary>
+    public class OpsAllocRow
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public int? PropertyId { get; set; }
+        public bool OnDuty { get; set; }
+        public string? DutyShift { get; set; }
+        public string? DutyProperty { get; set; }
+        public int? DutyPropertyId { get; set; }
+        public string? RosterShift { get; set; }
+        public string? RosterProperty { get; set; }
+    }
+
+    public class OpsAllocVm
+    {
+        /// <summary>null = all, "0" = unallocated, otherwise a property id.</summary>
+        public string? Filter { get; set; }
+        public List<(int Id, string Name, bool Active)> Properties { get; set; } = new();
+        public List<OpsAllocRow> Guards { get; set; } = new();
+    }
+
     public class OpsUserRow
     {
         public User User { get; set; } = null!;

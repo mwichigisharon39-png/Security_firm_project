@@ -172,9 +172,11 @@ namespace Security_firm_project.Pages.Guard
                 .OrderByDescending(a => a.Timestamp)
                 .ToListAsync();
 
-            var todayUtc = DateTime.UtcNow.Date;
+            // "Today" is the Kenya (EAT) day; timestamps are UTC, so compare on the EAT day boundaries.
+            var todayStartUtc = Security_firm_project.Services.KenyaTime.TodayStartUtc();
+            var todayEndUtc = todayStartUtc.AddDays(1);
             TotalAttendanceCount = allAttendance.Count;
-            TodayAttendanceCount = allAttendance.Count(a => a.Timestamp.Date == todayUtc);
+            TodayAttendanceCount = allAttendance.Count(a => a.Timestamp >= todayStartUtc && a.Timestamp < todayEndUtc);
             WithinGeofenceCount = allAttendance.Count(a => a.IsWithinGeofence);
             OutsideGeofenceCount = allAttendance.Count(a => !a.IsWithinGeofence);
             RecentAttendance = allAttendance.Take(8).ToList();
@@ -194,14 +196,14 @@ namespace Security_firm_project.Pages.Guard
                 .ToListAsync();
 
             TotalIncidentCount = allIncidents.Count;
-            TodayIncidentCount = allIncidents.Count(d => d.Timestamp.Date == todayUtc);
+            TodayIncidentCount = allIncidents.Count(d => d.Timestamp >= todayStartUtc && d.Timestamp < todayEndUtc);
             RecentIncidents = allIncidents.Take(5).ToList();
             OpenIncidentCount = allIncidents.Count(d => !IncidentSections.IsResolvedForGuard(d));
 
             // Summary counts (local calendar week starting Monday / month), all within GuardIncidentScope.
-            var nowLocal = DateTime.Now;
-            var monthStartUtc = new DateTime(nowLocal.Year, nowLocal.Month, 1, 0, 0, 0, DateTimeKind.Local).ToUniversalTime();
-            var weekStartUtc = nowLocal.Date.AddDays(-(((int)nowLocal.DayOfWeek + 6) % 7)).ToUniversalTime();
+            var nowLocal = Security_firm_project.Services.KenyaTime.Now(); // Kenya (EAT) calendar, independent of the server's time zone
+            var monthStartUtc = Security_firm_project.Services.KenyaTime.EatDateStartUtc(new DateTime(nowLocal.Year, nowLocal.Month, 1));
+            var weekStartUtc = Security_firm_project.Services.KenyaTime.EatDateStartUtc(nowLocal.Date.AddDays(-(((int)nowLocal.DayOfWeek + 6) % 7)));
             bool Mine(DigitalOB d)
             {
                 var g = (d.GuardId ?? "").ToLower();

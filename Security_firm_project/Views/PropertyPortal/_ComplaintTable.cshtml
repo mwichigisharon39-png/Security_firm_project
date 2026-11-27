@@ -16,7 +16,7 @@ else
                         <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(c.Property)" /></td>
                         <td>@c.Subject</td>
                         <td><span class="ops-badge @((c.Status ?? "").Replace(" ", "").ToLowerInvariant())">@c.Status</span></td>
-                        <td>@(c.Description.Length > 140 ? c.Description[..140] + "…" : c.Description)</td>
+                        <td>@((c.Description ?? "").Length > 140 ? (c.Description ?? "")[..140] + "…" : (c.Description ?? ""))</td>
                     </tr>
                 }
             </tbody>

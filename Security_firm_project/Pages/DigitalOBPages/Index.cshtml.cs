@@ -87,13 +87,32 @@ namespace Security_firm_project.Pages.DigitalOBPages
             }
 
             if (!await Security_firm_project.Services.SupervisorScope.CanSeePropertyAsync(_context, User, NewEntry.PropertyId)) return Forbid();
+            if (User.IsInRole("Guard"))
+            {
+                var guardUser = await GuardIdentity.FindGuardAsync(_context, CurrentGuardId);
+                if (guardUser == null || !await GuardDutyScope.MayUsePropertyAsync(_context, guardUser, NewEntry.PropertyId))
+                {
+                    IsSuccess = false;
+                    StatusMessage = "You can only log an OB entry at a property you are assigned or rostered to.";
+                    await LoadAsync();
+                    return Page();
+                }
+            }
+            if (string.IsNullOrWhiteSpace(NewEntry.Description))
+            {
+                IsSuccess = false;
+                StatusMessage = "A description is required.";
+                await LoadAsync();
+                return Page();
+            }
+            NewEntry.Description = NewEntry.Description.Trim();
             NewEntry.Timestamp = DateTime.UtcNow;
             if (User.IsInRole("Guard"))
             {
-                // Guards never choose the shift: their open check-in's shift, else the shift clock right now.
                 NewEntry.Shift = await GuardShiftAsync(NewEntry.GuardId);
             }
-            else if (NewEntry.Shift is not ("Day" or "Night")) NewEntry.Shift = "Day";
+            else
+                NewEntry.Shift = await ShiftKind.ResolveAsync(_context, await ShiftResolver.ResolveOrgIdAsync(_context, User), NewEntry.Shift, NewEntry.Timestamp);
             SanitizeNewEntry(NewEntry, User);
 
             var (photoOk, photoError) = await TrySaveIncidentPhotoAsync();
@@ -153,6 +172,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
         internal static void SanitizeNewEntry(DigitalOB e, ClaimsPrincipal user)
         {
             e.Id = 0;
+            e.Description ??= "";
             e.Status = "Open";
             e.Priority = CriticalIncidents.Priorities.FirstOrDefault(p => string.Equals(p, e.Priority, StringComparison.OrdinalIgnoreCase)) ?? "Low";
             e.ResolutionNotes = null; e.ResolvedAt = null; e.ResolvedBy = null; e.ResolutionPhotoPath = null;
@@ -223,7 +243,9 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 StatusMessage = "Only an Admin can delete an OB entry.";
                 return RedirectToPage();
             }
-            var entry = await _context.DigitalOB.FindAsync(id);
+            var entry = await OrgScope.FindObAsync(_context, id);
+            if (entry == null) return NotFound();
+            if (!await SupervisorScope.CanSeePropertyAsync(_context, User, entry.PropertyId)) return Forbid();
             if (entry != null)
             {
                 if (!string.IsNullOrEmpty(entry.VoiceNotePath))
@@ -255,7 +277,8 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 return RedirectToPage();
             }
 
-            var entry = await _context.DigitalOB.FindAsync(AssignId);
+            var entry = await OrgScope.FindObAsync(_context, AssignId);
+            if (entry != null && !await SupervisorScope.CanSeePropertyAsync(_context, User, entry.PropertyId)) return Forbid();
             if (entry == null)
             {
                 IsSuccess = false;
@@ -296,7 +319,8 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 return RedirectToPage();
             }
 
-            var entry = await _context.DigitalOB.FindAsync(ResolveId);
+            var entry = await OrgScope.FindObAsync(_context, ResolveId);
+            if (entry != null && !await SupervisorScope.CanSeePropertyAsync(_context, User, entry.PropertyId)) return Forbid();
             if (entry == null)
             {
                 IsSuccess = false;
@@ -383,7 +407,9 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 return RedirectToPage();
             }
 
-            var entry = await _context.DigitalOB.FindAsync(id);
+            var entry = await OrgScope.FindObAsync(_context, id);
+            if (entry == null) return NotFound();
+            if (!await SupervisorScope.CanSeePropertyAsync(_context, User, entry.PropertyId)) return Forbid();
             if (entry != null)
             {
                 entry.Status = string.IsNullOrWhiteSpace(entry.AssignedSupervisor) && string.IsNullOrWhiteSpace(entry.AssignedAdmin)
@@ -411,13 +437,16 @@ namespace Security_firm_project.Pages.DigitalOBPages
             var open = key.Length == 0 ? null : await _context.Attendance
                 .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= since && a.GuardId.ToLower() == key)
                 .OrderByDescending(a => a.Timestamp).Select(a => a.Shift).FirstOrDefaultAsync();
-            if (open is "Day" or "Night") { GuardShiftLabel = open + " shift (from your check-in)"; return open; }
+            var orgId = await ShiftResolver.ResolveOrgIdAsync(_context, User);
+            if (!string.IsNullOrWhiteSpace(open))
+            {
+                var kind = await ShiftKind.ResolveAsync(_context, orgId, open);
+                GuardShiftLabel = open + " shift (from your check-in)";
+                return kind;
+            }
             var homeProp = key.Length == 0 ? null : await _context.Users.Where(u => u.Role == "Guard" && u.Username != null && u.Username.ToLower() == key).Select(u => u.AssignedPropertyId).FirstOrDefaultAsync();
-            var cur = await ShiftResolver.ResolveForOrgAsync(_context, await ShiftResolver.ResolveOrgIdAsync(_context, User), null, homeProp);
-            // DigitalOB.Shift is Day/Night only: map custom shift names onto the nearest of the two.
-            var name = cur.Name.Contains("Night", StringComparison.OrdinalIgnoreCase) ? "Night"
-                     : cur.Name.Contains("Day", StringComparison.OrdinalIgnoreCase) ? "Day"
-                     : (cur.Start >= new TimeSpan(18, 0, 0) || cur.Start < new TimeSpan(6, 0, 0) ? "Night" : "Day");
+            var cur = await ShiftResolver.ResolveForOrgAsync(_context, orgId, null, homeProp);
+            var name = await ShiftKind.ResolveAsync(_context, orgId, cur.Name);
             GuardShiftLabel = cur.Label;
             return name;
         }
@@ -426,6 +455,16 @@ namespace Security_firm_project.Pages.DigitalOBPages
         {
             var propertiesQ = await Security_firm_project.Services.SupervisorScope.ApplyAsync(_context, User, _context.Properties.Include(s => s.Region).Include(s => s.Zone)!.ThenInclude(z => z!.Region));
             var properties = await propertiesQ.OrderBy(s => s.Name).ToListAsync();
+            if (User.IsInRole("Guard"))
+            {
+                var g = await GuardIdentity.FindGuardAsync(_context, CurrentGuardId);
+                if (g != null)
+                {
+                    var allowed = await GuardDutyScope.AllowedPropertyIdsAsync(_context, g);
+                    properties = properties.Where(p => allowed.Contains(p.Id)).ToList();
+                }
+                else properties = new List<Property>();
+            }
             PropertyList = new SelectList(properties, "Id", "Name");
             FilterProperties = properties;
             var orgForGeo = _context.TenantOrganizationId;

@@ -2,6 +2,7 @@
 @{
     Layout = "_OpsLayout";
     ViewData["Title"] = "Incidents";
+    ViewData["ObTab"] = "incidents";
     var properties = ViewBag.Properties as List<Property> ?? new();
     var cats = ViewBag.Categories as List<string> ?? new();
     DateTime? from = ViewBag.From as DateTime?;
@@ -10,6 +11,7 @@
 }
 <h1>Incidents / OB</h1>
 <p class="ops-sub">@ViewBag.OpenCount open in this list (up to 300 rows).</p>
+<partial name="_OpsObTabs" />
 <form method="get" class="ops-filters">
     <div>
         <label class="form-label" for="q">Search</label>
@@ -70,7 +72,7 @@
             <tr>
                 <td><a href="/Ops/Incidents/@o.Id">View</a></td>
                 <td>@o.Timestamp.AddHours(3).ToString("dd MMM HH:mm")</td>
-                <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(o.Property)" /></td>
+                <td style="min-width:9rem;"><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(o.Property)" /></td>
                 <td>@o.IncidentType <div class="ops-muted" style="font-size:.75rem;">@o.EntryType</div></td>
                 <td><span class="ops-badge @(o.Priority == "Critical" || o.Priority == "High" ? "critical" : "open")">@o.Priority</span></td>
                 <td><span class="ops-badge @o.Status.ToLowerInvariant()">@o.Status</span></td>

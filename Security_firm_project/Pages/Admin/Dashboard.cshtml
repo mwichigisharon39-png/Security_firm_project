@@ -62,7 +62,7 @@
 <div class="role-header d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div>
         <h2><i class="bi bi-shield-fill-check me-2"></i>Admin Dashboard</h2>
-        <p>System-wide operations overview &mdash; @DateTime.Now.ToString("dddd, dd MMMM yyyy, HH:mm")</p>
+        <p>System-wide operations overview &mdash; @Security_firm_project.Services.KenyaTime.Now().ToString("dddd, dd MMMM yyyy, HH:mm")</p>
     </div>
     <partial name="_PushEnable" />
 </div>
@@ -122,7 +122,7 @@
     </div>
 </div>
 
-<!-- â”€â”€ Tab bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- ── Tab bar ─────────────────────────────────────────────────────── -->
 <ul class="nav nav-tabs mb-0" id="adminTabs" role="tablist">
     <li class="nav-item">
         <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabGuards">
@@ -153,16 +153,16 @@
 
 <div class="tab-content data-card" style="border-top:none;border-radius:0 0 12px 12px;">
 
-    <!-- â”€â”€ Tab 1: Guards / Employees â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <!-- ── Tab 1: Guards / Employees ─────────────────────────────── -->
     <div class="tab-pane fade show active p-0" id="tabGuards">
         <div class="tab-section-label">
             <i class="bi bi-person-badge-fill" style="color:#22c55e;"></i>
-            Guard Name / Email &nbsp;Â·&nbsp; Assigned Property &nbsp;Â·&nbsp; Today's Check-In Status
+            Guard Name / Email &nbsp;·&nbsp; Assigned Property &nbsp;·&nbsp; Today's Check-In Status
             <span class="ms-auto badge bg-secondary">@Model.Guards.Count</span>
         </div>
         @if (!Model.Guards.Any())
         {
-            <p class="empty-msg">No guard records yet â€” submit a check-in or add seed data.</p>
+            <p class="empty-msg">No guard records yet — submit a check-in or add seed data.</p>
         }
         else
         {
@@ -193,12 +193,12 @@
                                     </a>
                                 </td>
                                 <td style="white-space:nowrap;">
-                                    @(g.LastCheckIn == DateTime.MinValue ? "â€”" : g.LastCheckIn.ToString("dd MMM yyyy HH:mm"))
+                                    @(g.LastCheckIn == DateTime.MinValue ? "—" : g.LastCheckIn.ToString("dd MMM yyyy HH:mm"))
                                 </td>
                                 <td>
                                     @if (g.IsCheckedIn)
                                     {
-                                        <span class="audit-pill audit-attendance">âœ“ Active today</span>
+                                        <span class="audit-pill audit-attendance">✓ Active today</span>
                                     }
                                     else
                                     {
@@ -272,16 +272,16 @@
         }
     </div>
 
-    <!-- â”€â”€ Tab 2: Supervisors â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <!-- ── Tab 2: Supervisors ─────────────────────────────────────── -->
     <div class="tab-pane fade p-0" id="tabSupervisors">
         <div class="tab-section-label">
             <i class="bi bi-person-video3" style="color:#60a5fa;"></i>
-            Supervisor Name / Email &nbsp;Â·&nbsp; Coverage Properties &nbsp;Â·&nbsp; Last Visit Log
+            Supervisor Name / Email &nbsp;·&nbsp; Coverage Properties &nbsp;·&nbsp; Last Visit Log
             <span class="ms-auto badge bg-secondary">@Model.Supervisors.Count</span>
         </div>
         @if (!Model.Supervisors.Any())
         {
-            <p class="empty-msg">No supervisor records yet â€” log a property visit to populate this table.</p>
+            <p class="empty-msg">No supervisor records yet — log a property visit to populate this table.</p>
         }
         else
         {
@@ -307,7 +307,7 @@
                                     @s.SupervisorId
                                 </td>
                                 <td>
-                                    <span class="audit-pill audit-supervision">@(string.IsNullOrEmpty(s.Region) ? "â€”" : s.Region)</span>
+                                    <span class="audit-pill audit-supervision">@(string.IsNullOrEmpty(s.Region) ? "—" : s.Region)</span>
                                 </td>
                                 <td class="text-truncate" style="max-width:160px;">@s.PropertiesCovered</td>
                                 <td>
@@ -316,7 +316,7 @@
                                     </a>
                                 </td>
                                 <td style="white-space:nowrap;">
-                                    @(s.LastVisit == DateTime.MinValue ? "â€”" : s.LastVisit.ToString("dd MMM yyyy HH:mm"))
+                                    @(s.LastVisit == DateTime.MinValue ? "—" : s.LastVisit.ToString("dd MMM yyyy HH:mm"))
                                 </td>
                                 <td>
                                     @if (s.TotalVisits > 0)
@@ -342,16 +342,16 @@
         }
     </div>
 
-    <!-- â”€â”€ Tab 3: Clients â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <!-- ── Tab 3: Clients ─────────────────────────────────────────── -->
     <div class="tab-pane fade p-0" id="tabClients">
         <div class="tab-section-label">
             <i class="bi bi-briefcase" style="color:#a78bfa;"></i>
-            Client Account &nbsp;Â·&nbsp; Assigned Properties &nbsp;Â·&nbsp; Complaint Summary
+            Client Account &nbsp;·&nbsp; Assigned Properties &nbsp;·&nbsp; Complaint Summary
             <span class="ms-auto badge bg-secondary">@Model.Clients.Count</span>
         </div>
         @if (!Model.Clients.Any())
         {
-            <p class="empty-msg">No client records yet â€” clients appear here once they submit a complaint or are linked to a property.</p>
+            <p class="empty-msg">No client records yet — clients appear here once they submit a complaint or are linked to a property.</p>
         }
         else
         {
@@ -381,7 +381,7 @@
                                     </a>
                                 </td>
                                 <td class="text-truncate" style="max-width:200px;">
-                                    @(string.IsNullOrEmpty(c.AssignedProperties) ? "â€”" : c.AssignedProperties)
+                                    @(string.IsNullOrEmpty(c.AssignedProperties) ? "—" : c.AssignedProperties)
                                 </td>
                                 <td>@c.ContactPhone</td>
                                 <td>
@@ -406,11 +406,11 @@
         }
     </div>
 
-    <!-- â”€â”€ Tab 4: Attendance Logs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <!-- ── Tab 4: Attendance Logs ─────────────────────────────────── -->
     <div class="tab-pane fade p-0" id="tabAttendance">
         <div class="tab-section-label">
             <i class="bi bi-geo-alt-fill" style="color:#22c55e;"></i>
-            All system check-ins â€” most recent 20 entries
+            All system check-ins — most recent 20 entries
             <span class="ms-auto badge bg-secondary">@Model.RecentCheckIns.Count</span>
         </div>
         @if (!Model.RecentCheckIns.Any())
@@ -431,17 +431,17 @@
                         {
                             <tr>
                                 <td>@a.GuardId</td>
-                                <td>@(a.Property?.Name ?? "â€”")</td>
+                                <td>@(a.Property?.Name ?? "—")</td>
                                 <td>@a.Latitude.ToString("F5")</td>
                                 <td>@a.Longitude.ToString("F5")</td>
                                 <td>
                                     @if (a.IsWithinGeofence)
                                     {
-                                        <span class="audit-pill audit-attendance">âœ“ Within</span>
+                                        <span class="audit-pill audit-attendance">✓ Within</span>
                                     }
                                     else
                                     {
-                                        <span class="audit-pill audit-incident">âœ— Outside</span>
+                                        <span class="audit-pill audit-incident">✗ Outside</span>
                                     }
                                 </td>
                                 <td>
@@ -488,11 +488,11 @@
         }
     </div>
 
-    <!-- â”€â”€ System Audit â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <!-- ── System Audit ───────────────────────────────────────────── -->
     <div class="tab-pane fade p-0" id="tabAudit">
         <div class="tab-section-label">
             <i class="bi bi-journal-check" style="color:#f38b1c;"></i>
-            Unified audit trail â€” last 40 entries across all operational tables
+            Unified audit trail — last 40 entries across all operational tables
         </div>
         @if (!Model.AuditLog.Any())
         {

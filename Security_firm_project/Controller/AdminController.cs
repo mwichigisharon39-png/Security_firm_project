@@ -33,7 +33,7 @@ namespace Security_firm_project.Controllers
 
         private int CurrentOrgId { get { var claim = User.Claims.FirstOrDefault(c => c.Type == "OrganizationId"); return claim != null && int.TryParse(claim.Value, out var orgId) ? orgId : -1; } }
 
-        // â”€â”€ Live GPS beacon store (in-memory, per-guard) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Live GPS beacon store (in-memory, per-guard) ──────────────────────
         public record LiveGpsEntry(double Lat, double Lng, DateTime UpdatedAt);
         public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, LiveGpsEntry>
             LiveGpsStore = new(StringComparer.OrdinalIgnoreCase);
@@ -82,7 +82,7 @@ namespace Security_firm_project.Controllers
             public DateTime? LiveUpdatedAt { get; set; }
             public bool HasLiveGps => LiveLatitude.HasValue && LiveLongitude.HasValue;
 
-            // Effective coords â€” prefer live, fallback to check-in
+            // Effective coords — prefer live, fallback to check-in
             public double? EffectiveLat => HasLiveGps ? LiveLatitude : LastLatitude;
             public double? EffectiveLng => HasLiveGps ? LiveLongitude : LastLongitude;
             public bool HasGps => EffectiveLat.HasValue && EffectiveLng.HasValue &&
@@ -211,7 +211,7 @@ namespace Security_firm_project.Controllers
         [HttpGet("Dashboard")]
         public async Task<IActionResult> Dashboard()
         {
-            var today = DateTime.UtcNow.Date;
+            var today = KenyaTime.TodayStartUtc(); // start of today in Kenya (EAT), as UTC
             var monthStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
 
             var orgId = CurrentOrgId; var totalProperties = await _context.Properties.CountAsync(s => s.OrganizationId == orgId);
@@ -393,7 +393,7 @@ namespace Security_firm_project.Controllers
             try { pendingExitItems = await _context.EmergencyExitRequests.AsNoTracking().Include(r => r.Property).Where(r => r.OrganizationId == orgId && r.Status == "Pending").OrderBy(r => r.RequestedAt).Take(3).ToListAsync(); } catch { }
             var curBoard = isDayNow ? dayBoard : nightBoard;
 
-            // Temporary shift cover (Digital OB "Guard Cover") â€” never mutates AssignedProperty.
+            // Temporary shift cover (Digital OB "Guard Cover") — never mutates AssignedProperty.
             // Attach candidates / covers to the current-shift board so Assign cover is inline.
             try
             {
@@ -542,7 +542,7 @@ namespace Security_firm_project.Controllers
                 }
             }
 
-            var today = DateTime.UtcNow.Date;
+            var today = KenyaTime.TodayStartUtc(); // start of today in Kenya (EAT), as UTC
             var todayAttendanceList = await _context.Attendance
                 .Include(a => a.Property)
                 .Where(a => a.Property != null && a.Property.OrganizationId == orgId && a.Timestamp >= today)
@@ -696,6 +696,12 @@ namespace Security_firm_project.Controllers
             if (string.IsNullOrWhiteSpace(uName) || phoneNorm == null)
             {
                 ModelState.AddModelError("", "Username and a valid phone number are required. Use digits (optional +); a leading letter O is corrected to 0.");
+                ViewBag.AvailableProperties = _context.Properties.Include(s => s.Zone).Where(s => s.OrganizationId == CurrentOrgId).OrderBy(s => s.Name).ToList(); ViewBag.AvailableZones = _context.Zones.Where(z => z.OrganizationId == CurrentOrgId).OrderBy(z => z.Name).ToList(); ViewBag.AvailableRegions = _context.Regions.Where(r => r.OrganizationId == CurrentOrgId && r.IsActive).OrderBy(r => r.Name).ToList();
+                return View();
+            }
+            if (await PhoneNumbers.TakenAsync(_context, phoneNorm))
+            {
+                ModelState.AddModelError("", PhoneNumbers.TakenMessage);
                 ViewBag.AvailableProperties = _context.Properties.Include(s => s.Zone).Where(s => s.OrganizationId == CurrentOrgId).OrderBy(s => s.Name).ToList(); ViewBag.AvailableZones = _context.Zones.Where(z => z.OrganizationId == CurrentOrgId).OrderBy(z => z.Name).ToList(); ViewBag.AvailableRegions = _context.Regions.Where(r => r.OrganizationId == CurrentOrgId && r.IsActive).OrderBy(r => r.Name).ToList();
                 return View();
             }
@@ -1028,16 +1034,21 @@ namespace Security_firm_project.Controllers
             await _context.SaveChangesAsync();
             if (startProperty != null)
             {
-                // Same rule as Allocate: main supervisor when the property has none, otherwise covering (PropertySupervisors).
+                // Same rule as Allocate: added as one of the property's supervisors (all equal, nobody replaced).
                 await SupervisorManagement.AllocateAsync(_context, newUser, startProperty, User.Identity?.Name ?? "admin");
                 await _context.SaveChangesAsync();
                 assignedProperty = newUser.AssignedProperty ?? string.Empty;
             }
 
-            // Do not keep supervisor passwords in the in-memory Users map â€” DB PasswordHash is authoritative.
+            // Do not keep supervisor passwords in the in-memory Users map — DB PasswordHash is authoritative.
             AccountController.Users[email.Trim().ToLower()] = (string.Empty, "Supervisor", assignedProperty, region ?? string.Empty);
             AccountController.UserOrganizations[email.Trim().ToLower()] = CurrentOrgId;
 
+            if (PasswordPolicy.WantsGenerated(password))
+            {
+                TempData["TempPasswordFor"] = newUser.Email;
+                TempData["TempPassword"] = supPw;
+            }
             return RedirectToAction(nameof(Supervisors));
         }
 
@@ -1072,11 +1083,10 @@ namespace Security_firm_project.Controllers
             {
                 var direct = (assignedProperty ?? "").Trim();
                 var mine = userId == null ? new Dictionary<int, bool>()
-                    : supLinks.Where(l => l.SupervisorUserId == userId).GroupBy(l => l.PropertyId).ToDictionary(g => g.Key, g => g.Any(l => l.IsMain));
-                bool IsMain(Property st) => userId != null && (st.SupervisorUserId == userId || (mine.TryGetValue(st.Id, out var m) && m));
+                    : supLinks.Where(l => l.SupervisorUserId == userId).GroupBy(l => l.PropertyId).ToDictionary(g => g.Key, g => false);
                 return properties.Where(st => !(st.ZoneId != null && zoneIds.Contains(st.ZoneId.Value))
                         && ((userId != null && (st.SupervisorUserId == userId || mine.ContainsKey(st.Id))) || (assignedPropertyId == null && mine.Count == 0 && direct.Length > 0 && string.Equals(st.Name, direct, StringComparison.OrdinalIgnoreCase))))
-                    .Select(st => new CoveredPropertyInfo { Name = st.Name, Group = IsMain(st) ? "Main" : "Covering" })
+                    .Select(st => new CoveredPropertyInfo { Name = st.Name, Group = "Property" })
                     .OrderBy(c => c.Name).ToList();
             }
 
@@ -1526,9 +1536,9 @@ namespace Security_firm_project.Controllers
             return RedirectBack();
         }
 
-        // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+        // ═══════════════════════════════════════════════════════════════════════
         //  ZONES & PROPERTIES MANAGEMENT
-        // â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+        // ═══════════════════════════════════════════════════════════════════════
 
 
         // ===================== REGIONS MANAGEMENT =====================
@@ -1698,7 +1708,7 @@ namespace Security_firm_project.Controllers
             public List<SupervisorInfo> AllSupervisors { get; set; } = new();
             public List<Zone> AllZonesList { get; set; } = new();
             public List<Region> AllRegions { get; set; } = new();
-            /// <summary>propertyId â†’ list of (Label, Value) credential pairs stored for that property.</summary>
+            /// <summary>propertyId → list of (Label, Value) credential pairs stored for that property.</summary>
             public Dictionary<int, List<(string Label, string Value)>> PropertyCredentials { get; set; } = new();
         }
 
@@ -1870,9 +1880,9 @@ namespace Security_firm_project.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CreateZone(string name, string? description, int? regionId = null, List<int>? supervisorIds = null, List<int>? propertyIds = null)
         {
-            if (string.IsNullOrWhiteSpace(name))
+            if (PlaceNames.Validate(name, "Zone name") is string zoneErr)
             {
-                TempData["Error"] = "Zone name is required.";
+                TempData["Error"] = zoneErr;
                 return RedirectToAction(nameof(Zones));
             }
 
@@ -2192,7 +2202,7 @@ namespace Security_firm_project.Controllers
 
                 string zoneMsg = property.ZoneId.HasValue ? $"under Zone ID {property.ZoneId}" : "as a Standalone Property (no zone)";
                 string supMsg = assignedSupervisorId.HasValue ? $", with direct supervisor assigned" : "";
-                await LogAuditAsync("Property", "Property Created", $"New property created: {property.Name} ({property.Address}) {zoneMsg} â€” buffer {property.GeofenceBufferMeters}m{supMsg}; guards required day {property.DayGuardsRequired} / night {property.NightGuardsRequired}");
+                await LogAuditAsync("Property", "Property Created", $"New property created: {property.Name} ({property.Address}) {zoneMsg} — buffer {property.GeofenceBufferMeters}m{supMsg}; guards required day {property.DayGuardsRequired} / night {property.NightGuardsRequired}");
                 TempData["Success"] = $"Property '{property.Name}' created successfully ({zoneMsg}).";
             }
 
@@ -2265,7 +2275,7 @@ namespace Security_firm_project.Controllers
             }
 
             await _context.SaveChangesAsync();
-            await LogAuditAsync("Property", "Property Updated", $"Property updated: {property.Name} â€” buffer +{property.GeofenceBufferMeters} m");
+            await LogAuditAsync("Property", "Property Updated", $"Property updated: {property.Name} — buffer +{property.GeofenceBufferMeters} m");
             if (oldDay != property.DayGuardsRequired || oldNight != property.NightGuardsRequired)
                 await LogAuditAsync("Property", "Guard Requirements Updated", $"{property.Name}: day {oldDay} -> {property.DayGuardsRequired}, night {oldNight} -> {property.NightGuardsRequired} (set by admin)");
             var changes = new List<string>();
@@ -2943,7 +2953,7 @@ namespace Security_firm_project.Controllers
         {
             var orgId = CurrentOrgId;
 
-            // â”€â”€ Guard check-ins â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── Guard check-ins ────────────────────────────────────────────────
             var query = _context.Attendance
                 .Include(a => a.Property)
                 .Where(a => a.Property != null && a.Property.OrganizationId == orgId)
@@ -2960,7 +2970,7 @@ namespace Security_firm_project.Controllers
 
             var records = await query.OrderByDescending(a => a.Timestamp).Take(200).ToListAsync();
 
-            // â”€â”€ Supervisor visits (attendance) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── Supervisor visits (attendance) ─────────────────────────────────
             var svQuery = _context.Supervisorvisits
                 .Include(v => v.Property)
                 .Where(v => v.Property != null && v.Property.OrganizationId == orgId)
@@ -3284,7 +3294,8 @@ namespace Security_firm_project.Controllers
                 Security_firm_project.Controllers.AccountController.UserOrganizations[email] = CurrentOrgId;
 
                 await LogAuditAsync("Client", "Client Created Manually", $"Client account {email} created manually by admin (must change password on first login)");
-                TempData["Success"] = $"Client {email} created. They must change the temporary password on first login at /client/login.";
+                TempData["Success"] = $"Client {email} created. They must change the temporary password on first login on their property's sign-in page."
+                    + (PasswordPolicy.WantsGenerated(temporaryPassword) ? PasswordPolicy.ShownOnce(tempPw) : "");
 
                 if (!string.IsNullOrWhiteSpace(assignedProperty) && (dayGuardsRequired.HasValue || nightGuardsRequired.HasValue))
                 {
@@ -3389,10 +3400,10 @@ namespace Security_firm_project.Controllers
 
             if (!string.IsNullOrWhiteSpace(newPhone))
             {
-                var phoneNorm = NormalizeGuardPhone(newPhone);
+                var (phoneNorm, phoneErr) = await PhoneNumbers.ValidateAsync(_context, newPhone, user.Id, required: true, label: "New phone number");
                 if (phoneNorm == null)
                 {
-                    TempData["ResetGuardError"] = "New phone number is invalid. Use digits (optional +); leading letter O becomes 0.";
+                    TempData["ResetGuardError"] = phoneErr ?? "New phone number is invalid. Use digits (optional +); leading letter O becomes 0.";
                     return RedirectToAction(nameof(AddGuard));
                 }
                 user.PhoneNumber = phoneNorm;
@@ -3420,7 +3431,7 @@ namespace Security_firm_project.Controllers
 
             if (changes.Count == 0)
             {
-                TempData["ResetGuardError"] = "Nothing to update â€” enter a new username, phone number or password.";
+                TempData["ResetGuardError"] = "Nothing to update — enter a new username, phone number or password.";
                 return RedirectToAction(nameof(AddGuard));
             }
 
@@ -3588,7 +3599,7 @@ namespace Security_firm_project.Controllers
                 var email = (u?.Email ?? "").Trim();
                 string label;
                 if (name.Length > 0 && email.Length > 0 && !name.Equals(email, StringComparison.OrdinalIgnoreCase))
-                    label = $"{name} Â· {email}";
+                    label = $"{name} · {email}";
                 else if (email.Length > 0) label = email;
                 else if (name.Length > 0) label = name;
                 else label = string.IsNullOrWhiteSpace(r.ClientUserId) ? "Unknown client" : r.ClientUserId;
@@ -3883,7 +3894,7 @@ namespace Security_firm_project.Controllers
             return list.OrderByDescending(x => x.Timestamp).ToList();
         }
 
-        // â”€â”€ Helper: Aggregate security authentication logs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ── Helper: Aggregate security authentication logs ─────────────────────
         private async Task<List<SecurityLogItem>> GetSecurityLogsAsync()
         {
             var list = new List<SecurityLogItem>();
@@ -4003,12 +4014,13 @@ namespace Security_firm_project.Controllers
 
             // Stats for summary cards and tabs
             var allOrgEntries = _context.DigitalOB.Include(d => d.Property).Where(d => d.Property != null && d.Property.OrganizationId == orgId);
+            var todayStartUtc = KenyaTime.TodayStartUtc(); // today in Kenya (EAT), as UTC
             ViewBag.TotalEntries = await allOrgEntries.CountAsync();
             ViewBag.UnresolvedCount = await allOrgEntries.CountAsync(d => d.Status != "Resolved");
             ViewBag.ResolvedCount = await allOrgEntries.CountAsync(d => d.Status == "Resolved");
             ViewBag.CriticalCount = await allOrgEntries.CountAsync(d => d.Priority == "Critical" && d.Status != "Resolved");
             ViewBag.HighCount = await allOrgEntries.CountAsync(d => d.Priority == "High" && d.Status != "Resolved");
-            ViewBag.TodayCount = await allOrgEntries.CountAsync(d => d.Timestamp >= DateTime.UtcNow.Date);
+            ViewBag.TodayCount = await allOrgEntries.CountAsync(d => d.Timestamp >= todayStartUtc);
 
             // Org-scoped staff for the assign dropdowns (mirrors the supervisor/guard OB page)
             var staff = await _context.Users
@@ -4153,13 +4165,13 @@ namespace Security_firm_project.Controllers
             TempData["OBStatus"] = "Incident reopened.";
             return Redirect("/Admin/Incidents");
         }
-        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-        //  LIVE GPS BEACON  â€” called by the guard's browser every 30 s
-        // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ────────────────────────────────────────────────────────────────
+        //  LIVE GPS BEACON  — called by the guard's browser every 30 s
+        // ────────────────────────────────────────────────────────────────
 
         /// <summary>
         /// Guard browser posts {lat, lng} every 30 s.
-        /// Stored in memory â€” no DB write, no migration.
+        /// Stored in memory — no DB write, no migration.
         /// </summary>
         [HttpPost("UpdateGuardLocation")]
         // NAN-25: the class-level [Authorize(Roles = "Admin,Office")] also applied here, so every guard ping was
@@ -4199,6 +4211,11 @@ namespace Security_firm_project.Controllers
         [HttpGet("GuardLocation/{guardId}")]
         public async Task<IActionResult> GetGuardLiveLocation(string guardId)
         {
+            // NAN-42: only this company's own guards and supervisors can be located (the id comes from the URL).
+            var orgId = CurrentOrgId;
+            var staffIds = new HashSet<string>(await OrgFieldStaffIdsAsync(orgId), StringComparer.OrdinalIgnoreCase);
+            if (orgId <= 0 || string.IsNullOrWhiteSpace(guardId) || !staffIds.Contains(guardId.Trim())) return NotFound();
+
             // Check live store first
             if (LiveGpsStore.TryGetValue(guardId, out var live)
                 && (DateTime.UtcNow - live.UpdatedAt).TotalMinutes < 5) // stale after 5 min
@@ -4214,9 +4231,9 @@ namespace Security_firm_project.Controllers
             }
 
             // Fallback: latest check-in from DB
-            var orgId = CurrentOrgId;
             var att = await _context.Attendance
-                .Where(a => a.GuardId.ToLower() == guardId.ToLower())
+                .Where(a => a.GuardId.ToLower() == guardId.ToLower()
+                    && a.PropertyId != null && _context.Properties.Any(p => p.Id == a.PropertyId && p.OrganizationId == orgId))
                 .OrderByDescending(a => a.Timestamp)
                 .FirstOrDefaultAsync();
 
@@ -4345,10 +4362,17 @@ namespace Security_firm_project.Controllers
             if (input.Position == null) return "Position is required.";
             if (input.Email != null && !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(input.Email))
                 return $"'{input.Email}' is not a valid email address.";
-            if (input.Phone != null && !System.Text.RegularExpressions.Regex.IsMatch(input.Phone, @"^\+?[0-9 ()\-]{7,30}$"))
-                return $"'{input.Phone}' is not a valid phone number.";
+            if (input.Phone != null)
+            {
+                // Same phone format rule as user accounts (PhoneNumbers.Normalize). Directory entries are not sign-in users, so no uniqueness check.
+                var norm = PhoneNumbers.Normalize(input.Phone);
+                if (norm == null) return $"'{input.Phone}': {PhoneNumbers.InvalidMessage}";
+                input.Phone = norm;
+            }
             var orgId = CurrentOrgId;
             Zone? zone = null;
+            if (input.ZoneId < 0) return "Selected zone does not belong to your company.";
+            if (input.PropertyId is int pidCheck && pidCheck <= 0) input.PropertyId = null;
             if (input.ZoneId > 0)
             {
                 zone = await _context.Zones.FirstOrDefaultAsync(z => z.Id == input.ZoneId.Value && z.OrganizationId == orgId);

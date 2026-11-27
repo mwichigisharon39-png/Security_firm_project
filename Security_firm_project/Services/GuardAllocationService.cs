@@ -237,7 +237,8 @@ namespace Security_firm_project.Services
         private static Attendance? FindAttendance(IEnumerable<Attendance> atts, int propertyId, List<string> keys, DateTime start, DateTime end)
         {
             var from = start.AddMinutes(-90);
-            return atts.Where(a => a.PropertyId == propertyId && keys.Contains((a.GuardId ?? "").ToLower()))
+            return atts.Where(a => a.PropertyId == propertyId && keys.Contains((a.GuardId ?? "").ToLower())
+                    && a.CheckOutTimestamp == null)
                 .Select(a => (a, eat: PatrolService.ToEat(a.Timestamp)))
                 .Where(x => x.eat >= from && x.eat < end).OrderBy(x => x.eat).Select(x => x.a).FirstOrDefault();
         }
@@ -552,6 +553,13 @@ namespace Security_firm_project.Services
         {
             var ids = new HashSet<int>();
             if (admins) foreach (var i in await db.PropertyAdmins.AsNoTracking().Where(a => a.PropertyId == propertyId).Select(a => a.UserId).ToListAsync()) ids.Add(i);
+            // NAN-37: company without property admins: what went to the property admin goes to the operations admins.
+            if (admins)
+            {
+                var orgId = await db.Properties.IgnoreQueryFilters().AsNoTracking().Where(p => p.Id == propertyId).Select(p => p.OrganizationId).FirstOrDefaultAsync();
+                if (orgId > 0 && !await PropertyAdminSetting.EnabledAsync(db, orgId))
+                    foreach (var u in await OpsAdminsAsync(db, orgId)) ids.Add(u.Id);
+            }
             if (supervisors) foreach (var i in await db.PropertySupervisors.AsNoTracking().Where(a => a.PropertyId == propertyId).Select(a => a.SupervisorUserId).ToListAsync()) ids.Add(i);
             return ids.Count == 0 ? new() : await db.Users.IgnoreQueryFilters().Where(u => ids.Contains(u.Id)).ToListAsync();
         }
@@ -744,7 +752,7 @@ namespace Security_firm_project.Services
             }
             pool.Fallback = true;
             var today = KenyaTime.Today();
-            var open = (await db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null).Select(a => a.GuardId).ToListAsync())
+            var open = (await db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).Select(a => a.GuardId).ToListAsync())
                 .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.ToLower()).ToHashSet();
             var rostered = (await db.ShiftAssignments.AsNoTracking().Where(a => a.OrganizationId == orgId && a.Date == today).Select(a => a.GuardUserId).ToListAsync()).ToHashSet();
             var onLoan = (await db.GuardShiftRequestGuards.AsNoTracking()

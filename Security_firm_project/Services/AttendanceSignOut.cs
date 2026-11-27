@@ -105,6 +105,8 @@ namespace Security_firm_project.Services
                 Action = "Staff Signed Out Guard",
                 Detail = $"Guard: {att.GuardId} | Property: {att.Property?.Name} | Check-in: {att.Timestamp:O} | Sign-out: {now:O}. Guard forgot to sign out.",
                 Status = "Success",
+                OrganizationId = att.Property?.OrganizationId,
+                PropertyId = att.PropertyId,
                 Timestamp = now
             });
             await db.SaveChangesAsync();

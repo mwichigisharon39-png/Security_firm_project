@@ -154,6 +154,14 @@ namespace Security_firm_project.Services
         public static DateTime ShiftDay(DateTime eat, TimeSpan start, TimeSpan end) =>
             end <= start && eat.TimeOfDay < end ? eat.Date.AddDays(-1) : eat.Date;
 
+        /// <summary>
+        /// The one rule for which EAT day a shift's activity is filed under when only the time and the Day/Night kind are known:
+        /// a night shift belongs to the day it STARTED, so night activity before noon counts for the previous day. Prefer
+        /// <see cref="ShiftDay"/> when the shift's start/end times are known.
+        /// </summary>
+        public static DateTime ShiftStartDay(DateTime eat, bool night) =>
+            night && eat.Hour < 12 ? eat.Date.AddDays(-1) : eat.Date;
+
         /// <summary>"Day" or "Night" for an EAT wall-clock time on the org's shift clock.</summary>
         public static string ShiftAt(ShiftClock clock, DateTime eat)
         {

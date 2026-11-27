@@ -28,6 +28,8 @@ namespace Security_firm_project.Services
                 : org.FirstOrDefault(s => string.Equals(s.Name, client.AssignedProperty.Trim(), StringComparison.OrdinalIgnoreCase));
             var mine = org.Where(s => s.ClientUserId == client.Id || (assigned != null && s.Id == assigned.Id)).ToList();
             if (applyView) mine = ClientView.Apply(mine, name);
+            // NAN-38: no AssignedPropertyId and no matching name: "Current property" is the property linked to this client (Properties.ClientUserId). Read only, nothing is written.
+            assigned ??= mine.FirstOrDefault(s => s.ClientUserId == client.Id) ?? org.FirstOrDefault(s => s.ClientUserId == client.Id);
             return new(client, mine, assigned, org);
         }
     }

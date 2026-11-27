@@ -14,7 +14,7 @@
 <div class="ops-grid-2">
     <div class="ops-card">
         <h2>Details</h2>
-        <p><strong>Status:</strong> <span class="ops-badge @Model.Status.ToLowerInvariant()">@Model.Status</span>
+        <p><strong>Status:</strong> <span class="ops-badge @((Model.Status ?? "Open").ToLowerInvariant())">@(Model.Status ?? "Open")</span>
            &nbsp; <strong>Shift:</strong> @Model.Shift
            &nbsp; <strong>Guard:</strong> @Model.GuardId</p>
         <p>@Model.Description</p>

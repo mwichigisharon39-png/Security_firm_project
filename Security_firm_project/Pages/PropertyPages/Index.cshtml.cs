@@ -68,7 +68,7 @@ namespace Security_firm_project.Pages.PropertyPages
                 return RedirectToPage();
             }
 
-            // Never trust a posted OrganizationId â€” a property belongs to the caller's tenant.
+            // Never trust a posted OrganizationId — a property belongs to the caller's tenant.
             NewProperty.OrganizationId = orgId.Value;
             var (typeId, subTypeId) = await PropertyDefaults.EnsureTypeAsync(_context, orgId.Value);
             if (NewProperty.PropertyTypeId <= 0) NewProperty.PropertyTypeId = typeId;
@@ -110,7 +110,7 @@ namespace Security_firm_project.Pages.PropertyPages
             var scopeIds = await SupervisorScope.VisiblePropertyIdsAsync(_context, User);
             Properties = await _context.Properties.Include(s => s.Zone)!.ThenInclude(z => z!.Region).Where(s => scopeIds == null || scopeIds.Contains(s.Id)).ToListAsync();
 
-            var today = DateTime.UtcNow.Date;
+            var today = KenyaTime.TodayStartUtc(); // start of today in Kenya (EAT), as UTC
 
             var checkIns = await _context.Attendance
                 .Where(a => a.Timestamp >= today && a.PropertyId.HasValue && (scopeIds == null || scopeIds.Contains(a.PropertyId.Value)))

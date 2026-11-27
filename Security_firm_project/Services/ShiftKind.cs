@@ -28,6 +28,22 @@ namespace Security_firm_project.Services
             return day == night ? null : day ? Day : Night;
         }
 
+        /// <summary>
+        /// Day/Night kind of the shift a guard is working now, always derived from the org's configured shifts (no fixed hour split):
+        /// the guard's open check-in shift (which came from the roster), else the shift configured for the property that is running now.
+        /// </summary>
+        public static async Task<string> ForGuardNowAsync(Security_firm_projectContext db, int orgId, string? guardId, int? propertyId)
+        {
+            var key = (guardId ?? "").Trim().ToLower();
+            var since = DateTime.UtcNow - Security_firm_project.Pages.AttendancePages.CheckOutModel.MaxShiftLength;
+            var open = key.Length == 0 ? null : await db.Attendance.IgnoreQueryFilters().AsNoTracking()
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= since && a.GuardId.ToLower() == key)
+                .OrderByDescending(a => a.Timestamp).Select(a => a.Shift).FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(open)) return await ResolveAsync(db, orgId, open);
+            var cur = await ShiftResolver.ResolveForOrgAsync(db, orgId, null, propertyId);
+            return await ResolveAsync(db, orgId, cur.Name);
+        }
+
         /// <summary>Day/Night for an instant, using the org's day/night clock.</summary>
         public static string FromClock(PatrolService.ShiftClock clock, DateTime utc) =>
             PatrolService.ShiftAt(clock, PatrolService.ToEat(utc));
@@ -52,7 +68,7 @@ namespace Security_firm_project.Services
                     var len = def.EndTime > def.StartTime ? def.EndTime - def.StartTime : def.EndTime + TimeSpan.FromHours(24) - def.StartTime;
                     var mid = def.StartTime + TimeSpan.FromTicks(len.Ticks / 2);
                     if (mid >= TimeSpan.FromHours(24)) mid -= TimeSpan.FromHours(24);
-                    return PatrolService.ShiftAt(clock, DateTime.Today.Add(mid));
+                    return PatrolService.ShiftAt(clock, KenyaTime.Today().Add(mid));
                 }
             }
             return FromClock(clock, checkInUtc ?? DateTime.UtcNow);

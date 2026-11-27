@@ -67,7 +67,7 @@ namespace Security_firm_project.Pages.Supervisor
 
             // Include every org guard so rostered cross-site covers appear in expected/missing math.
             var guards = await _db.Users.Where(u => u.Role == "Guard" && u.OrganizationId == orgId).ToListAsync();
-            var open = await _db.Attendance.Where(a => a.CheckOutTimestamp == null).ToListAsync();
+            var open = await _db.Attendance.Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).ToListAsync();
             var shiftStartUtc = DateTime.UtcNow.AddHours(-16);
             var covers = await _db.DigitalOB.Where(o => o.IncidentType == Category && propertyIds.Contains(o.PropertyId)
                 && o.Timestamp >= shiftStartUtc && o.Shift == Shift.Name).OrderByDescending(o => o.Timestamp).ToListAsync();

@@ -47,6 +47,9 @@ namespace Security_firm_project.Controllers
             }
         }
 
+        // The views live in Views/Admin (the URL is /Admin/...), but this controller is named CreateUser, so MVC would look in Views/CreateUser.
+        private const string CreateUserViewPath = "~/Views/Admin/CreateUser.cshtml";
+
         private bool IsSupervisorOnly => User.IsInRole("Supervisor") && !User.IsInRole("Admin") && !User.IsInRole("SuperAdmin");
 
         public class CreateUserInput
@@ -90,7 +93,7 @@ namespace Security_firm_project.Controllers
             ViewBag.SelectedRole = selected ?? allowed.FirstOrDefault() ?? "Guard";
             ViewBag.AllowedRoles = allowed;
             ViewBag.EmailConfigured = _emailSender.IsConfigured;
-            return View();
+            return View(CreateUserViewPath);
         }
 
         [HttpPost("CreateUser")]
@@ -194,7 +197,7 @@ namespace Security_firm_project.Controllers
             ViewBag.Grid = grid;
             ViewBag.Catalog = PermissionKeys.Catalog;
             ViewBag.GridRoles = PermissionKeys.GridRoles;
-            return View();
+            return View("~/Views/Admin/RolePermissions.cshtml");
         }
 
         [HttpPost("RolePermissions")]
@@ -249,7 +252,7 @@ namespace Security_firm_project.Controllers
             ViewBag.AllowedRoles = allowed;
             ViewBag.EmailConfigured = _emailSender.IsConfigured;
             ViewBag.Input = input;
-            return View("CreateUser");
+            return View(CreateUserViewPath);
         }
 
         private async Task PopulateCreateUserLookupsAsync()
@@ -261,12 +264,12 @@ namespace Security_firm_project.Controllers
 
             if (IsSupervisorOnly)
             {
-                var regionIds = await SupervisorScope.VisibleRegionIdsAsync(_context, User) ?? new List<int>();
-                var zoneIds = await SupervisorScope.VisibleZoneIdsAsync(_context, User) ?? new List<int>();
-                var propertyIds = await SupervisorScope.VisiblePropertyIdsAsync(_context, User) ?? new List<int>();
-                regionsQ = regionsQ.Where(r => regionIds.Contains(r.Id)).OrderBy(r => r.Name);
-                zonesQ = zonesQ.Where(z => zoneIds.Contains(z.Id)).OrderBy(z => z.Name);
-                propertiesQ = propertiesQ.Where(s => propertyIds.Contains(s.Id)).OrderBy(s => s.Name);
+                if (await SupervisorScope.VisibleRegionIdsAsync(_context, User) is { Count: > 0 } regionIds)
+                    regionsQ = regionsQ.Where(r => regionIds.Contains(r.Id)).OrderBy(r => r.Name);
+                if (await SupervisorScope.VisibleZoneIdsAsync(_context, User) is { Count: > 0 } zoneIds)
+                    zonesQ = zonesQ.Where(z => zoneIds.Contains(z.Id)).OrderBy(z => z.Name);
+                if (await SupervisorScope.VisiblePropertyIdsAsync(_context, User) is { } propertyIds)
+                    propertiesQ = propertiesQ.Where(s => propertyIds.Contains(s.Id)).OrderBy(s => s.Name);
             }
 
             ViewBag.AvailableRegions = await regionsQ.ToListAsync();

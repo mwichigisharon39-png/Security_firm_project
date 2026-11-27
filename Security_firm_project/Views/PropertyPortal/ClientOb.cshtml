@@ -1,0 +1,152 @@
+@model Security_firm_project.Controllers.ClientObVm
+@{
+    Layout = "_PortalLayout";
+    var c = Model.C;
+    ViewData["CliTitle"] = "Digital OB";
+    ViewData["CliSub"] = (c.All ? "All your properties" : c.Current.Name) + " · complaints and incidents";
+    var vq = c.Qs.Length > 0 ? "&" + c.Qs.TrimStart('?') : "";
+    string Tone(string? st) => st == "Open" ? "a" : st == "Resolved" || st == "Closed" ? "g" : "b";
+    bool comp = Model.Tab == "complaints";
+}
+<link rel="stylesheet" href="~/css/client-portal.css" asp-append-version="true" />
+<div class="cp">
+    <partial name="~/Views/PropertyPortal/_ClientHeader.cshtml" />
+
+    <div class="cp-tabs">
+        <a class="@(comp ? "on" : "")" href="@(c.Base + "/ob?tab=complaints" + vq)"><i class="bi bi-chat-left-text"></i> Complaints@(Model.ComplaintsOpen > 0 ? " (" + Model.ComplaintsOpen + " open)" : "")</a>
+        <a class="@(!comp ? "on" : "")" href="@(c.Base + "/ob?tab=incidents" + vq)"><i class="bi bi-exclamation-triangle"></i> Incidents</a>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.Success)) { <div class="alert alert-success py-2" role="status"><i class="bi bi-check-circle me-1"></i>@Model.Success</div> }
+    @if (!string.IsNullOrEmpty(Model.Error)) { <div class="alert alert-danger py-2" role="alert"><i class="bi bi-exclamation-triangle me-1"></i>@Model.Error</div> }
+
+    @if (comp)
+    {
+        <section class="cp-card cp-red" id="new">
+            <h2><i class="bi bi-plus-circle"></i> Raise a complaint</h2>
+            <form method="post" action="@(c.Base + "/complaints")" autocomplete="off">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="view" value="@(c.Multi && !c.All ? "one" : "")" />
+                <div class="row g-3">
+                    @if (c.Multi)
+                    {
+                        <div class="col-md-4">
+                            <label class="form-label" for="propertyId">Property</label>
+                            <select class="form-select" id="propertyId" name="propertyId" required>
+                                @if (c.All) { <option value="">Select a property</option> }
+                                @foreach (var mp in c.Mine) { <option value="@mp.Id" selected="@(!c.All && mp.Id == c.Current.Id)">@mp.Name</option> }
+                            </select>
+                        </div>
+                    }
+                    <div class="@(c.Multi ? "col-md-8" : "col-12")">
+                        <label class="form-label" for="subject">Subject</label>
+                        <input class="form-control" id="subject" name="subject" maxlength="200" required />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="description">What happened?</label>
+                        <textarea class="form-control" id="description" name="description" rows="4" maxlength="4000" required></textarea>
+                    </div>
+                </div>
+                <button type="submit" class="cp-btn mt-3"><i class="bi bi-send"></i> Submit complaint</button>
+            </form>
+        </section>
+
+        <section class="cp-card cp-violet">
+            <h2><i class="bi bi-list-check"></i> My complaints <small>@Model.Complaints.Count shown</small></h2>
+            @if (Model.Complaints.Count == 0) { <p class="cp-empty">You have not raised a complaint yet.</p> }
+            else
+            {
+                <table class="cp-table" style="--a:var(--cp-violet)">
+                    <thead><tr><th>#</th><th>Subject</th>@if (c.Multi) { <th>Property</th> }<th>Raised</th><th>Status</th></tr></thead>
+                    <tbody>
+                    @foreach (var x in Model.Complaints)
+                    {
+                        <tr>
+                            <td>@x.Id</td>
+                            <td><a href="@(c.Base + "/ob?tab=complaints&id=" + x.Id + vq + "#detail")">@x.Subject</a></td>
+                            @if (c.Multi) { <td>@x.Property?.Name</td> }
+                            <td>@ClientPortal.Eat(x.CreatedAt)</td>
+                            <td><span class="cp-pill @Tone(x.Status)">@x.Status</span></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </section>
+
+        @if (Model.Open != null)
+        {
+            var o = Model.Open;
+            <section class="cp-card cp-blue" id="detail">
+                <h2><i class="bi bi-chat-square-text"></i> Complaint #@o.Id: @o.Subject <small><span class="cp-pill @Tone(o.Status)">@o.Status</span></small></h2>
+                <dl class="cp-kv mb-3">
+                    <dt>Property</dt><dd>@o.Property?.Name</dd>
+                    <dt>Raised</dt><dd>@ClientPortal.Eat(o.CreatedAt, "d MMM yyyy HH:mm")</dd>
+                    <dt>Your description</dt><dd style="white-space:pre-wrap">@o.Description</dd>
+                </dl>
+                <h2 style="font-size:.95rem">Updates</h2>
+                @foreach (var t in Model.Timeline)
+                {
+                    <div class="cp-line">
+                        <div class="t">@t.Title</div>
+                        <div class="d">@ClientPortal.Eat(t.AtUtc, "d MMM yyyy HH:mm")</div>
+                        @if (!string.IsNullOrWhiteSpace(t.Note)) { <div class="n">@t.Note</div> }
+                    </div>
+                }
+                @if (Model.Timeline.Count == 1) { <div class="cp-note">No update yet. It will appear here as soon as @Model.Company responds.</div> }
+            </section>
+        }
+    }
+    else
+    {
+        <section class="cp-card cp-amber">
+            <form method="get" action="@(c.Base + "/ob")" class="cp-form cp-noprint mb-3">
+                <input type="hidden" name="tab" value="incidents" />
+                @if (c.Multi && !c.All) { <input type="hidden" name="view" value="one" /> }
+                @if (c.Multi)
+                {
+                    <div>
+                        <label for="ip">Property</label>
+                        <select class="form-select form-select-sm" id="ip" name="propertyId">
+                            <option value="">@(c.All ? "All my properties" : c.Current.Name)</option>
+                            @foreach (var mp in c.Mine) { <option value="@mp.Id" selected="@(Model.PropertyId == mp.Id)">@mp.Name</option> }
+                        </select>
+                    </div>
+                }
+                <div><label for="if">From</label><input type="date" class="form-control form-control-sm" id="if" name="from" value="@Model.From.ToString("yyyy-MM-dd")" /></div>
+                <div><label for="it">To</label><input type="date" class="form-control form-control-sm" id="it" name="to" value="@Model.To.ToString("yyyy-MM-dd")" /></div>
+                <div>
+                    <label for="is">Status</label>
+                    <select class="form-select form-select-sm" id="is" name="status">
+                        <option value="">All</option>
+                        <option value="Open" selected="@(Model.Status == "Open")">Open</option>
+                        <option value="Resolved" selected="@(Model.Status == "Resolved")">Resolved</option>
+                    </select>
+                </div>
+                <button type="submit" class="cp-btn pri sm"><i class="bi bi-funnel"></i> Show</button>
+            </form>
+            <h2><i class="bi bi-exclamation-triangle"></i> Incidents <small>@Model.Incidents.Count shown · summary only</small></h2>
+            @if (Model.Incidents.Count == 0) { <p class="cp-empty">No incidents in this period.</p> }
+            else
+            {
+                <table class="cp-table" style="--a:var(--cp-amber)">
+                    <thead><tr><th>#</th><th>Type</th>@if (c.Multi) { <th>Property</th> }<th>Priority</th><th>Reported</th><th>Status</th><th>Resolved</th></tr></thead>
+                    <tbody>
+                    @foreach (var d in Model.Incidents)
+                    {
+                        <tr>
+                            <td>@d.Id</td><td>@d.IncidentType</td>
+                            @if (c.Multi) { <td>@d.Property?.Name</td> }
+                            <td>@d.Priority</td>
+                            <td>@ClientPortal.Eat(d.Timestamp, "d MMM yyyy HH:mm")</td>
+                            <td><span class="cp-pill @(d.Status == "Resolved" ? "g" : "a")">@d.Status</span></td>
+                            <td>@(d.ResolvedAt.HasValue ? ClientPortal.Eat(d.ResolvedAt, "d MMM HH:mm") : "")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+            <div class="cp-note">Your security company keeps the full write-up. Contact them if you need more detail on an incident.</div>
+        </section>
+    }
+</div>

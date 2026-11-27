@@ -134,11 +134,11 @@ namespace Security_firm_project.Controllers
             // Signed-out visitors get the portal chooser (/portal); the old combined form is still shown after a failed
             // POST to /Account/Login or /Account/GuardLogin (TempData error) so those older forms keep working.
             if (User.Identity?.IsAuthenticated != true && TempData.Peek("Error") == null)
-                return Redirect(PortalUrl(LoginPortals.ChooserPath, returnUrl));
+                return Redirect(await BrandedEntry.DefaultAsync(_context));   // NAN-38: no chooser; the company page
 
             ViewBag.ReturnUrl = returnUrl;
             ViewBag.ActiveTab = TempData["ActiveTab"] as string ?? "guard";
-            // Read TempData error (if any) â€“ it will be cleared after this request
+            // Read TempData error (if any) – it will be cleared after this request
             ViewBag.Error = TempData["Error"];
             return View();
         }
@@ -156,6 +156,9 @@ namespace Security_firm_project.Controllers
             var check = await authService.CheckAnyAsync(trimmedEmail, password ?? string.Empty);
             await LoginRedirect.AuditLocksAsync(this, _context, check, "legacy staff form");
             var user = check.Users.FirstOrDefault();
+            // NAN-38: a client never signs in on this old form; verified details send them to their branded property page (not signed in).
+            if (user != null && string.Equals(user.Role, "Client", StringComparison.OrdinalIgnoreCase))
+                return await LoginRedirect.SendAsync(this, _context, check.Users, trimmedEmail, "legacy staff form");
             if (user != null)
             {
                 await LogSecurityEventAsync(trimmedEmail, "User Login", $"Credential: {trimmedEmail} | Role: {user.Role} | Login Type: Staff Credentials | IP: {GetClientIp()}", "Success", user.OrganizationId);
@@ -164,7 +167,7 @@ namespace Security_firm_project.Controllers
 
             await LogSecurityEventAsync(string.IsNullOrEmpty(trimmedEmail) ? "Unknown" : trimmedEmail, "Failed Login Attempt", $"Attempted Credential: '{trimmedEmail}' | Method: Staff Login | IP: {GetClientIp()} | Reason: {FailReason(check)}", "Failed");
 
-            // Store error in TempData and redirect back to GET â€“ prevents error persisting after refresh
+            // Store error in TempData and redirect back to GET – prevents error persisting after refresh
             TempData["Error"] = check.Outcome == LoginOutcome.Locked ? LoginRedirect.LockedMessage : "Invalid email or password.";
             TempData["ActiveTab"] = "staff";
             return RedirectToAction(nameof(Login), new { returnUrl });
@@ -201,14 +204,27 @@ namespace Security_firm_project.Controllers
         private string PortalUrl(string path, string? returnUrl) =>
             !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) && returnUrl != "/" ? path + "?returnUrl=" + Uri.EscapeDataString(returnUrl) : path;
 
+        /// <summary>
+        /// NAN-38: the old portal chooser and the old guard / supervisor / client sign-in pages no longer exist. Every old address
+        /// redirects: a signed-in client to their branded property page, a signed-in property portal session to its dashboard,
+        /// a signed-in staff user to their home, everyone else to the company page (guards: the company guard sign-in).
+        /// </summary>
         [HttpGet("/portal")]
-        public IActionResult Portal(string? returnUrl = null)
+        [HttpGet("/{portal:regex(^(guard|supervisor|client)$)}/login")]
+        public async Task<IActionResult> LegacyPortalEntry(string? portal = null)
         {
-            ViewBag.ReturnUrl = !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) && returnUrl != "/" ? returnUrl : null;
-            return View("Portal");
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                var slug = PropertyPortal.PortalSessionSlug(User);
+                var company = PropertyPortal.PortalSessionCompany(User);
+                if (slug != null && company != null) return Redirect(PropertyPortal.DashboardUrl(company, slug));
+                if (User.IsInRole("Client")) return Redirect(await BrandedEntry.ForUserIdAsync(_context, PropertyPortal.UserId(User)));
+                return Redirect(GetRoleHome());
+            }
+            return Redirect(await BrandedEntry.LegacyLoginAsync(_context, portal));
         }
 
-        [HttpGet("/{portal:regex(^(guard|supervisor|client|staff|ops)$)}/login")]
+        [HttpGet("/{portal:regex(^(staff|ops)$)}/login")]
         public async Task<IActionResult> RoleLogin(string portal, string? returnUrl = null)
         {
             var p = LoginPortals.ByKey(portal);
@@ -238,7 +254,7 @@ namespace Security_firm_project.Controllers
         /// to another portal is NOT signed in; it is told which portal to use. A guard who signs in on the supervisor
         /// page is the exception: they are signed in and sent to the guard workspace.
         /// </summary>
-        [HttpPost("/{portal:regex(^(guard|supervisor|client|staff|ops)$)}/login")]
+        [HttpPost("/{portal:regex(^(staff|ops)$)}/login")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> RoleLogin(string portal, bool rememberMe, [FromServices] IUserAuthService authService, string? returnUrl = null, string? username = null, string? password = null)
         {
@@ -407,15 +423,26 @@ namespace Security_firm_project.Controllers
             return Redirect(GetRoleHome());
         }
 
-        [HttpPost("Logout")]
         [HttpGet("Logout")]
-        public async Task<IActionResult> Logout()
+        public IActionResult Logout()
+        {
+            if (User.Identity?.IsAuthenticated != true)
+                return Redirect(LoginPortals.ChooserPath);
+            return View();
+        }
+
+        [HttpPost("Logout")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> LogoutPost()
         {
             var userName = User.Identity?.Name ?? "User";
             var userRole = User.FindFirst(ClaimTypes.Role)?.Value ?? "User";
             int.TryParse(User.FindFirst("OrganizationId")?.Value, out var logoutOrgId);
             await LogSecurityEventAsync(userName, "User Logout", $"Credential: {userName} | Role: {userRole} | IP: {GetClientIp()}", "Success", logoutOrgId);
 
+            // NAN-38: a client without a portal session (older cookie) signs out to their branded property page.
+            var clientBack = string.Equals(userRole, "Client", StringComparison.OrdinalIgnoreCase) && PropertyPortal.PortalSessionSlug(User) == null
+                ? await BrandedEntry.ForUserIdAsync(_context, PropertyPortal.UserId(User)) : null;
             var portalSlug = PropertyPortal.PortalSessionSlug(User);
             // Guards and supervisors who signed in on a property page go back to that page when they sign out.
             var signedInViaSlug = User.FindFirst(PropertyPortal.LoginViaSlugClaim)?.Value;
@@ -435,8 +462,9 @@ namespace Security_firm_project.Controllers
                 var opsSlug = await _context.Organizations.AsNoTracking().Where(o => o.Id == logoutOrgId).Select(o => o.Slug).FirstOrDefaultAsync();
                 if (!string.IsNullOrEmpty(opsSlug)) return Redirect(CompanyUrls.Login(opsSlug));
             }
+            if (clientBack != null) return Redirect(clientBack);
             var homePortal = LoginPortals.ForRole(userRole);
-            return Redirect(homePortal.Key == LoginPortals.Ops.Key ? homePortal.Path : LoginPortals.ChooserPath);
+            return Redirect(homePortal.Key == LoginPortals.Ops.Key ? homePortal.Path : await BrandedEntry.LegacyLoginAsync(_context, homePortal.Key));
         }
 
         private string GetClientIp()
@@ -470,7 +498,7 @@ namespace Security_firm_project.Controllers
             return "/";
         }
 
-        // â”€â”€â”€ FORGOT PASSWORD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ─── FORGOT PASSWORD ────────────────────────────────────────────────
 
         /// <summary>
         /// Authenticated users who hit a role gate land here (see Cookie AccessDeniedPath).
@@ -644,7 +672,7 @@ namespace Security_firm_project.Controllers
 
             if (!userExists)
             {
-                // Don't reveal whether an email exists â€” always show success message
+                // Don't reveal whether an email exists — always show success message
                 ViewBag.Success = "If an account with that email exists, a password reset link has been sent. Please check your inbox.";
                 return View();
             }

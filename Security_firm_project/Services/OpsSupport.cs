@@ -82,7 +82,7 @@ namespace Security_firm_project.Services
 
             var propertyIds = properties.Select(s => s.Id).ToList();
             var openAtt = await db.Attendance.AsNoTracking()
-                .Where(a => a.CheckOutTimestamp == null && a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value))
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc() && a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value))
                 .ToListAsync();
 
             // Each property has its own shifts (Morning/Noon/Night, Day/Night...): resolve the current one per property, then read its

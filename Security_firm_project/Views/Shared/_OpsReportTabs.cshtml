@@ -1,0 +1,30 @@
+@*
+    NAN-31: one Reports switcher (Attendance | Patrols | Inspections | Roster history | Handover history),
+    styled like Digital OB / Patrols tabs. Set ViewData["ReportTab"] and optional ViewData["ReportQs"]
+    (e.g. "&from=2026-11-24&to=2026-11-26&propertyId=2") so filters travel with the tab.
+    NAN-35: Property (default All properties) is part of ReportQs and is kept when switching Attendance / Patrols / Inspections / Roster history / Handover history (and Attendance all / late / missed).
+    Old URLs (/Ops/Reports?type=..., /Ops/Handovers/Report) still work.
+*@
+@{
+    var tab = ViewData["ReportTab"] as string ?? "";
+    string On(string k) => string.Equals(k, tab, StringComparison.OrdinalIgnoreCase) ? "is-on" : "";
+    var qs = ViewData["ReportQs"] as string ?? "";
+    if (!string.IsNullOrEmpty(qs) && !qs.StartsWith("&") && !qs.StartsWith("?")) { qs = "&" + qs; }
+    string OpsHref(string type) => "/Ops/Reports?type=" + type + qs;
+    var hoQs = string.IsNullOrEmpty(qs) ? "" : "?" + qs.TrimStart('&').TrimStart('?');
+}
+<style>
+    .rp-tabs { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 14px; border-bottom:1px solid color-mix(in srgb, var(--rl-accent) 25%, transparent); }
+    .rp-tabs a { color:var(--rl-muted); font-weight:650; font-size:.86rem; padding:8px 12px; margin-bottom:-1px; border-bottom:2px solid transparent; text-decoration:none; }
+    .rp-tabs a:hover { color:var(--rl-fg); }
+    .rp-tabs a.is-on { color:var(--rl-fg); border-bottom-color:var(--rl-accent); }
+    .rp-subtabs { margin-top:-8px; margin-bottom:14px; }
+    .rp-subtabs a { font-size:.8rem; padding:6px 10px; }
+</style>
+<nav class="rp-tabs" aria-label="Reports">
+    <a class="@On("attendance")" href="@OpsHref("attendance")"><i class="bi bi-clock-history me-1"></i>Attendance</a>
+    <a class="@On("patrols")" href="@OpsHref("patrols")"><i class="bi bi-signpost-split me-1"></i>Patrols</a>
+    <a class="@On("inspections")" href="@OpsHref("inspections")"><i class="bi bi-clipboard-check me-1"></i>Inspections</a>
+    <a class="@On("rosterhistory")" href="@OpsHref("rosterhistory")"><i class="bi bi-calendar-week me-1"></i>Roster history</a>
+    <a class="@On("handovers")" href="/Ops/Handovers/Report@(hoQs)"><i class="bi bi-arrow-left-right me-1"></i>Handover history</a>
+</nav>

@@ -35,6 +35,7 @@ namespace Security_firm_project.Pages.Client
 
         public async Task OnGetAsync()
         {
+            await PortalShell.ApplyAsync(_db, User, ViewData, "guards");
             var scope = await ClientScope.ResolveAsync(_db, Me);
             Properties = scope.Properties;
             if (scope.Client != null)
@@ -53,8 +54,10 @@ namespace Security_firm_project.Pages.Client
             if (scope.Client == null) return Done(false, "Your client account was not found.");
             var property = scope.Properties.FirstOrDefault(s => s.Id == PropertyId);
             if (property == null) return Done(false, "Select one of your properties.");
-            if (DayGuards < GuardCoverage.MinGuards || DayGuards > GuardCoverage.MaxGuards || NightGuards < GuardCoverage.MinGuards || NightGuards > GuardCoverage.MaxGuards)
-                return Done(false, $"Guards must be between {GuardCoverage.MinGuards} and {GuardCoverage.MaxGuards} for each shift.");
+            // NAN-43: a request must ask for at least one guard on each shift (0 would leave the site unguarded).
+            const int MinRequested = 1;
+            if (DayGuards < MinRequested || DayGuards > GuardCoverage.MaxGuards || NightGuards < MinRequested || NightGuards > GuardCoverage.MaxGuards)
+                return Done(false, $"Guards must be between {MinRequested} and {GuardCoverage.MaxGuards} for each shift. To stop a shift's guarding, please call your security company.");
             if (DayGuards == property.DayGuardsRequired && NightGuards == property.NightGuardsRequired)
                 return Done(false, "These are already your current numbers.");
             var reason = (Reason ?? "").Trim();

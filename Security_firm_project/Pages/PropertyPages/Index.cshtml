@@ -29,7 +29,7 @@
 <div class="page-hdr d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div>
         <h2><i class="bi bi-building me-2"></i>Property Directory</h2>
-        <p>@Model.Properties.Count properties registered &mdash; @DateTime.Now.ToString("dd MMMM yyyy")</p>
+        <p>@Model.Properties.Count properties registered &mdash; @Security_firm_project.Services.KenyaTime.Now().ToString("dd MMMM yyyy")</p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
         @if (User.IsInRole("Supervisor") || User.IsInRole("Admin"))
@@ -136,7 +136,7 @@ else
                             {
                                 <div class="cc-missing">
                                     <div class="text-danger mb-1" style="font-size:.8rem;"><i class="bi bi-exclamation-triangle me-1"></i>@missing guard@(missing == 1 ? "" : "s") missing</div>
-                                    <p class="mb-2" style="font-size:.7rem;color:#9ca3af;">Temporary cover for this shift at this property only â€” does not change the guard&rsquo;s permanent property.</p>
+                                    <p class="mb-2" style="font-size:.7rem;color:#9ca3af;">Temporary cover for this shift at this property only — does not change the guard&rsquo;s permanent property.</p>
                                     @if (cover.Candidates.Count == 0)
                                     {
                                         <div style="font-size:.72rem;color:#9ca3af;"><i class="bi bi-info-circle me-1"></i>No free guard available to cover.</div>
@@ -210,7 +210,7 @@ else
     </div>
 }
 
-<!-- â”€â”€ Add Property Modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- ── Add Property Modal ───────────────────────────────────────── -->
 @if (User.IsInRole("Admin"))
 {
     <div class="modal fade" id="addPropertyModal" tabindex="-1" aria-labelledby="addPropertyLabel" aria-hidden="true">
@@ -264,7 +264,7 @@ else
         </div>
     </div>
 
-    <!-- â”€â”€ Edit Property Modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <!-- ── Edit Property Modal ─────────────────────────────────── -->
     <div class="modal fade" id="editPropertyModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content" style="background:#1e1e1e;border:1px solid #2a2a2a;border-radius:14px;">

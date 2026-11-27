@@ -1,0 +1,15 @@
+@* NAN-32: Digital OB switcher for the ops admin (Incidents | Complaints), styled like the Patrols tabs. Set ViewData["ObTab"] = "incidents" or "complaints". *@
+@{
+    var obTab = ViewData["ObTab"] as string ?? "incidents";
+    string ObOn(string k) => k == obTab ? "is-on" : "";
+}
+<style>
+    .ob-tabs { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 14px; border-bottom:1px solid color-mix(in srgb, var(--rl-accent) 25%, transparent); }
+    .ob-tabs a { color:var(--rl-muted); font-weight:650; font-size:.86rem; padding:8px 12px; margin-bottom:-1px; border-bottom:2px solid transparent; text-decoration:none; }
+    .ob-tabs a:hover { color:var(--rl-fg); }
+    .ob-tabs a.is-on { color:var(--rl-fg); border-bottom-color:var(--rl-accent); }
+</style>
+<nav class="ob-tabs" aria-label="Digital OB">
+    <a class="@ObOn("incidents")" href="/Ops/Incidents"><i class="bi bi-exclamation-octagon me-1"></i>Incidents</a>
+    <a class="@ObOn("complaints")" href="/Ops/Complaints"><i class="bi bi-chat-left-text me-1"></i>Complaints</a>
+</nav>

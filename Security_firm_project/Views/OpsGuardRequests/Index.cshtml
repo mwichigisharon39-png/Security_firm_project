@@ -3,6 +3,17 @@
     Layout = "_OpsLayout";
     ViewData["Title"] = "Guard allocation";
 }
+@{
+    ViewData["OpsOuterTabs"] = true;
+    var dpReqTab = string.Equals(Model.Tab, "requests", StringComparison.OrdinalIgnoreCase);
+    ViewData["DeployTab"] = dpReqTab ? "requests" : "coverage";
+    if (Model.Property != null)
+    {
+        ViewData["DeployCoverageUrl"] = Model.Url(tab: "summary");
+        ViewData["DeployRequestsUrl"] = Model.Url(tab: "requests");
+    }
+}
+<partial name="_OpsDeployTabs" />
 @if (Model.Property == null)
 {
     <div class="ops-card">No active properties yet.</div>

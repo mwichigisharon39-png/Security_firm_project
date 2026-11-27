@@ -3,8 +3,8 @@ using System;
 namespace Security_firm_project.Models
 {
     /// <summary>
-    /// Supervisor-to-property link. A property has at most one MAIN supervisor (IsMain) and any number of covering
-    /// supervisors; a supervisor can be main on / cover several properties. Properties.SupervisorUserId (main) and
+    /// Supervisor-to-property link. All supervisors linked to a property are equal (no main supervisor; IsMain is
+    /// kept in the schema but no longer used). Properties.SupervisorUserId and
     /// Users.AssignedPropertyId (first covering) are kept as mirrors for one release.
     /// </summary>
     public class PropertySupervisor

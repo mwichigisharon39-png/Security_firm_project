@@ -1,0 +1,166 @@
+@* NAN-28: Add property wizard (step 1 property + geofence, step 2 client, step 3 confirm), the New client pop-up
+   and the client details pop-up. Driven by wwwroot/js/ops-add-property.js; data comes from #apData. *@
+<div class="nsap-ov" id="apWizard" hidden>
+    <div class="nsap-md" role="dialog" aria-modal="true" aria-labelledby="apTitle">
+        <div class="nsap-mh">
+            <div><h3 id="apTitle">Add property</h3><p id="apSub">Only the name is required. Everything else can be filled in later.</p></div>
+            <button type="button" class="nsap-x" data-ap-close aria-label="Close"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="nsap-steps" id="apSteps">
+            <div data-step-label="1"><b>1</b><span>Property &amp; geofence</span></div>
+            <div data-step-label="2"><b>2</b><span>Client</span></div>
+            <div data-step-label="3"><b>3</b><span>Confirm</span></div>
+        </div>
+        <form id="apForm" autocomplete="off" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="ClientMode" id="apClientMode" value="none" />
+            <input type="hidden" name="ExistingClientId" id="apExistingClientId" value="" />
+            <input type="hidden" name="NewClientName" id="apNcName" value="" />
+            <input type="hidden" name="NewClientPhone" id="apNcPhone" value="" />
+            <input type="hidden" name="NewClientPhone2" id="apNcPhone2" value="" />
+            <input type="hidden" name="NewClientEmail" id="apNcEmail" value="" />
+            <input type="hidden" name="NewClientAccess" id="apNcAccess" value="link" />
+            <input type="hidden" name="PhotoRetentionDays" value="14" />
+            <div class="nsap-body">
+                <div class="nsap-errors" id="apErrors" hidden></div>
+
+                <section data-pane="1">
+                    <div class="mb-3">
+                        <label class="form-label" for="apName">Property name <span class="nsap-rq">*</span></label>
+                        <input class="form-control" id="apName" name="Name" maxlength="150" placeholder="e.g. Greenpark Court" />
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="apType">Type</label>
+                            <select class="form-select" id="apType" name="PropertyTypeId"></select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="apSubType">Sub type</label>
+                            <select class="form-select" id="apSubType" name="PropertySubTypeId"></select>
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="apRegion">Region <span class="ops-muted">(optional)</span></label>
+                            <select class="form-select" id="apRegion" name="RegionId"></select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="apZone">Zone <span class="ops-muted">(optional)</span></label>
+                            <select class="form-select" id="apZone" name="ZoneId"></select>
+                            <input class="form-control mt-2" id="apNewZone" name="NewZoneName" maxlength="150" placeholder="Name of the new zone" hidden />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Guards day / night</label>
+                            <div class="d-flex gap-2">
+                                <input class="form-control" type="number" min="0" max="50" id="apDay" name="DayGuardsRequired" value="1" aria-label="Day guards required" />
+                                <input class="form-control" type="number" min="0" max="50" id="apNight" name="NightGuardsRequired" value="1" aria-label="Night guards required" />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="nsap-box mb-3">
+                        <div class="nsap-geo-head">
+                            <b><i class="bi bi-geo-alt-fill"></i> Geofence</b>
+                            <span class="ops-muted">Guards check in and out against this point and radius. You can also set it later.</span>
+                            <div class="nsap-seg" role="group" aria-label="How to set the geofence">
+                                <button type="button" class="on" data-geo-mode="manual">Enter manually</button>
+                                <button type="button" data-geo-mode="map">Pick on map</button>
+                            </div>
+                        </div>
+                        <div class="nsap-geo">
+                            <div>
+                                <div class="row g-2">
+                                    <div class="col-6"><label class="form-label" for="apLat">Latitude</label><input class="form-control" id="apLat" name="Latitude" type="number" step="any" min="-90" max="90" placeholder="-1.265050" /></div>
+                                    <div class="col-6"><label class="form-label" for="apLng">Longitude</label><input class="form-control" id="apLng" name="Longitude" type="number" step="any" min="-180" max="180" placeholder="36.803850" /></div>
+                                    <div class="col-6"><label class="form-label" for="apRadius">Radius (m)</label><input class="form-control" id="apRadius" name="GeofenceRadiusMeters" type="number" min="10" max="5000" value="100" /><div class="form-text">Hard boundary.</div></div>
+                                    <div class="col-6"><label class="form-label" for="apBuffer">Buffer (m)</label><input class="form-control" id="apBuffer" name="GeofenceBufferMeters" type="number" min="0" max="1000" value="50" /><div class="form-text">Check-ins inside it are warnings.</div></div>
+                                </div>
+                                <div class="d-flex gap-2 flex-wrap mt-2">
+                                    <button type="button" class="ops-btn-ghost nsap-sm" id="apPickMap"><i class="bi bi-map"></i> Pick on map</button>
+                                    <button type="button" class="ops-btn-ghost nsap-sm" id="apMyLoc"><i class="bi bi-crosshair"></i> Use my current location</button>
+                                    <span class="ops-muted" id="apLocStatus" style="font-size:.78rem;"></span>
+                                </div>
+                            </div>
+                            <div class="nsap-thumb" id="apThumb"><div class="nsap-thumb-empty"><i class="bi bi-geo"></i><span>No location yet</span></div></div>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="apAddress">Address <span class="ops-muted">(optional)</span></label>
+                        <input class="form-control" id="apAddress" name="Address" maxlength="300" placeholder="e.g. Lower Kabete Rd, Westlands" />
+                    </div>
+                </section>
+
+                <section data-pane="2" hidden>
+                    <div class="d-flex gap-2 mb-2">
+                        <div class="nsap-search"><i class="bi bi-search"></i><input type="search" id="apClientSearch" placeholder="Search clients by name, phone or email" aria-label="Search clients" /></div>
+                        <button type="button" class="ops-btn nsap-primary" id="apNewClientBtn"><i class="bi bi-person-plus"></i> New client</button>
+                    </div>
+                    <div id="apNewClientCard"></div>
+                    <div class="nsap-list" id="apClientList" role="radiogroup" aria-label="Clients"></div>
+                    <p class="ops-muted mt-2 mb-0" style="font-size:.78rem;">A client can be the client of more than one property. Not in the list? Use <b>New client</b>.</p>
+                </section>
+
+                <section data-pane="3" hidden>
+                    <div id="apReview"></div>
+                </section>
+
+                <section data-pane="done" hidden>
+                    <div id="apDone"></div>
+                </section>
+            </div>
+            <div class="nsap-mf">
+                <button type="button" class="ops-btn-ghost" id="apBack"><i class="bi bi-arrow-left"></i> Back</button>
+                <button type="button" class="ops-btn-ghost" id="apCancel" data-ap-close>Cancel</button>
+                <span class="flex-grow-1"></span>
+                <button type="button" class="ops-btn-ghost" id="apSkip">Skip, add client later</button>
+                <button type="button" class="ops-btn nsap-primary" id="apNext">Next: client <i class="bi bi-arrow-right"></i></button>
+                <button type="button" class="ops-btn nsap-primary" id="apSave" hidden><i class="bi bi-check2"></i> Save</button>
+                <button type="button" class="ops-btn nsap-primary" id="apDoneBtn" hidden>Done</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="nsap-ov nsap-ov2" id="apNewClient" hidden>
+    <div class="nsap-md nsap-md-sm" role="dialog" aria-modal="true" aria-labelledby="apNcTitle">
+        <div class="nsap-mh">
+            <div><h3 id="apNcTitle">New client</h3><p id="apNcSub">Creates the client's account and makes them the client of this property.</p></div>
+            <button type="button" class="nsap-x" data-nc-close aria-label="Close"><i class="bi bi-x-lg"></i></button>
+        </div>
+        <div class="nsap-body">
+            <div class="nsap-errors" id="apNcErrors" hidden></div>
+            <div class="mb-3">
+                <label class="form-label" for="ncName">Full name <span class="nsap-rq">*</span></label>
+                <input class="form-control" id="ncName" maxlength="150" />
+            </div>
+            <div class="row g-3 mb-2">
+                <div class="col-md-6"><label class="form-label" for="ncPhone">Phone <span class="nsap-rq">*</span></label><input class="form-control" id="ncPhone" maxlength="30" inputmode="tel" /></div>
+                <div class="col-md-6"><label class="form-label" for="ncEmail">Email (used to sign in) <span class="nsap-rq">*</span></label><input class="form-control" id="ncEmail" type="email" maxlength="150" /></div>
+            </div>
+            <div class="mb-3">
+                <button type="button" class="nsap-link" id="ncAddPhone2"><i class="bi bi-plus"></i> Add another contact number</button>
+                <div id="ncPhone2Wrap" hidden>
+                    <label class="form-label" for="ncPhone2">Another contact number <span class="ops-muted">(optional)</span></label>
+                    <div class="d-flex gap-2"><input class="form-control" id="ncPhone2" maxlength="30" inputmode="tel" /><button type="button" class="ops-btn-ghost nsap-sm" id="ncRemovePhone2" aria-label="Remove the other number"><i class="bi bi-x-lg"></i></button></div>
+                </div>
+            </div>
+            <label class="form-label">How they get access</label>
+            <div class="nsap-opts">
+                <label class="nsap-opt"><input type="radio" name="ncAccess" value="link" checked /><span><b>Email a set-password link (default)</b><small>They choose their own password. No password is shown here.</small></span></label>
+                <label class="nsap-opt"><input type="radio" name="ncAccess" value="invite" /><span><b>Send a registration invite</b><small>They fill in their own details and confirm guards. The other number can be added after they register.</small></span></label>
+                <label class="nsap-opt"><input type="radio" name="ncAccess" value="none" /><span><b>No sign-in yet</b><small>The account is created switched off; give access later from the client pop-up.</small></span></label>
+            </div>
+            <p class="ops-muted mt-2 mb-0" style="font-size:.78rem;" id="ncEmailNote"></p>
+        </div>
+        <div class="nsap-mf">
+            <button type="button" class="ops-btn-ghost" data-nc-close>Cancel</button>
+            <span class="flex-grow-1"></span>
+            <button type="button" class="ops-btn nsap-primary" id="ncAdd"><i class="bi bi-check2"></i> Add client</button>
+        </div>
+    </div>
+</div>
+
+<div class="nsap-ov" id="apClientCard" hidden>
+    <div class="nsap-md nsap-md-sm" role="dialog" aria-modal="true" aria-labelledby="ccName">
+        <div id="ccBody"></div>
+    </div>
+</div>

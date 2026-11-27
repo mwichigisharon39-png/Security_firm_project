@@ -9,7 +9,7 @@
 }
 <p class="mb-1"><a href="/Ops/Properties/@p.Id" class="ops-muted">&larr; Back to property</a></p>
 <h1>Sign-in page: @p.Name</h1>
-<p class="ops-sub">The property's own sign-in page and dashboard. The property owner, its property admins, its allocated guards and its supervisors can sign in there.</p>
+<p class="ops-sub">The property's own sign-in page and dashboard. The property’s client, its property admins, its allocated guards and its supervisors can sign in there.</p>
 
 @if (!string.IsNullOrEmpty(ok))
 {
@@ -39,11 +39,11 @@
         }
     }
     <hr />
-    <p class="mb-1 small">Owner who can sign in: <strong>@(Model.OwnerName ?? "none set")</strong></p>
+    <p class="mb-1 small">Client who can sign in: <strong>@(Model.OwnerName ?? "none set")</strong></p>
     <p class="mb-0 small">Property admins who can sign in: <strong>@Model.AdminCount</strong> <a href="/Ops/Properties/@p.Id" class="ms-1">manage</a></p>
     @if (Model.OwnerName == null && Model.AdminCount == 0)
     {
-        <p class="text-warning small mt-2 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>Set an owner or add a property admin, otherwise nobody can use the page.</p>
+        <p class="text-warning small mt-2 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>Set a client or add a property admin, otherwise nobody can use the page.</p>
     }
     @if (!p.IsActive)
     {

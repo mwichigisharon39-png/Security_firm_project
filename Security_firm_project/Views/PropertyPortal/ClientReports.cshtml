@@ -1,0 +1,80 @@
+@model Security_firm_project.Controllers.ClientReportsVm
+@{
+    Layout = "_PortalLayout";
+    var c = Model.C;
+    ViewData["CliTitle"] = "Reports";
+    ViewData["CliSub"] = "Attendance and patrols at your properties only";
+    var r = Model.Result;
+    var vq = c.Qs.Length > 0 ? "&" + c.Qs.TrimStart('?') : "";
+    string Shown(string? v) =>
+        v != null && System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d{4}-\d\d-\d\d \d\d:\d\d$")
+            ? System.DateTime.ParseExact(v, "yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture).ToString("d MMM yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+            : v ?? "";
+}
+<link rel="stylesheet" href="~/css/client-portal.css" asp-append-version="true" />
+<div class="cp">
+    <partial name="~/Views/PropertyPortal/_ClientHeader.cshtml" />
+
+    <section class="cp-card cp-blue cp-noprint">
+        <form method="get" action="@(c.Base + "/reports")" class="cp-form">
+            <input type="hidden" name="run" value="true" />
+            @if (c.Multi && !c.All) { <input type="hidden" name="view" value="one" /> }
+            <div>
+                <label for="rr">Report</label>
+                <select class="form-select form-select-sm" id="rr" name="report">
+                    <option value="attendance" selected="@(Model.Report == "attendance")">Attendance</option>
+                    <option value="patrols" selected="@(Model.Report == "patrols")">Patrols</option>
+                </select>
+            </div>
+            @if (c.Multi)
+            {
+                <div>
+                    <label for="rp">Property</label>
+                    <select class="form-select form-select-sm" id="rp" name="propertyId">
+                        <option value="@(c.All ? "" : "0")" selected="@(Model.PropertyId == null || (c.All && Model.PropertyId == 0))">@(c.All ? "All my properties" : c.Current.Name)</option>
+                        @if (!c.All) { <option value="0" selected="@(Model.PropertyId == 0)">All my properties</option> }
+                        @foreach (var mp in c.Mine.Where(x => c.All || x.Id != c.Current.Id)) { <option value="@mp.Id" selected="@(Model.PropertyId == mp.Id)">@mp.Name</option> }
+                    </select>
+                </div>
+            }
+            <div><label for="rf">From</label><input type="date" class="form-control form-control-sm" id="rf" name="from" value="@Model.From.ToString("yyyy-MM-dd")" /></div>
+            <div><label for="rt">To</label><input type="date" class="form-control form-control-sm" id="rt" name="to" value="@Model.To.ToString("yyyy-MM-dd")" /></div>
+            <button type="submit" class="cp-btn pri sm"><i class="bi bi-play-fill"></i> Show report</button>
+            @if (r != null)
+            {
+                <span class="flex-grow-1"></span>
+                <a class="cp-btn ghost sm" href="@(c.Base + "/reports.csv?" + Model.Qs)"><i class="bi bi-filetype-csv"></i> CSV</a>
+                <a class="cp-btn ghost sm" href="#" onclick="window.print();return false;"><i class="bi bi-printer"></i> Print</a>
+            }
+        </form>
+    </section>
+
+    @if (r == null)
+    {
+        <section class="cp-card cp-violet"><p class="cp-empty">Choose a report and dates, then press Show report.</p></section>
+    }
+    else
+    {
+        <section class="cp-card cp-violet">
+            <h2><i class="bi bi-file-earmark-bar-graph"></i> @(Model.Report == "patrols" ? "Patrols" : "Attendance")
+                <small>@Model.From.ToString("d MMM yyyy") – @Model.To.ToString("d MMM yyyy") · @(Model.PropertyId is int mpid && mpid > 0 ? c.Mine.First(x => x.Id == mpid).Name : c.Multi && (c.All || Model.PropertyId == 0) ? "All my properties" : c.Current.Name) · @r.Rows.Count rows</small></h2>
+            @if (r.Rows.Count == 0) { <p class="cp-empty">Nothing recorded for these dates.</p> }
+            else
+            {
+                <div style="overflow-x:auto">
+                <table class="cp-table" style="--a:var(--cp-violet)">
+                    <thead><tr>@foreach (var col in r.ShownCols) { <th>@col.Label.Replace(" (EAT)", "")</th> }</tr></thead>
+                    <tbody>
+                    @foreach (var row in r.Rows)
+                    {
+                        <tr>@foreach (var col in r.ShownCols) { <td>@Shown(row.TryGetValue(col.Key, out var v) ? v : "")</td> }</tr>
+                    }
+                    </tbody>
+                </table>
+                </div>
+            }
+            @if (r.Truncated) { <div class="cp-note">Showing the first rows only. Narrow the dates to see the rest.</div> }
+            <div class="cp-note">Times are East Africa Time.</div>
+        </section>
+    }
+</div>

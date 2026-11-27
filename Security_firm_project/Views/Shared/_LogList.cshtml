@@ -36,6 +36,17 @@
     .log-empty { padding: 2.5rem 1rem; text-align: center; color: #9ca3af; }
     .log-pager { display: flex; gap: .5rem; align-items: center; margin-top: .85rem; color: #9ca3af; font-size: .85rem; }
     .log-pager a.disabled { opacity: .4; pointer-events: none; }
+    /* NAN-39: light theme. The table stays readable instead of navy text on a black card (was 1.28:1); dark theme is unchanged. */
+    html[data-bs-theme="light"] .log-card { background: #ffffff; border-color: #7b8da3; }
+    html[data-bs-theme="light"] .log-filters input { background: #ffffff; color: #1a2b49; border-color: #7b8da3; color-scheme: light; }
+    html[data-bs-theme="light"] .log-table th, html[data-bs-theme="light"] .log-table td { color: #1a2b49; border-bottom-color: #c5d0dc; }
+    html[data-bs-theme="light"] .log-table th { color: #5a6b85; }
+    html[data-bs-theme="light"] .log-table td.detail { color: #334155; }
+    html[data-bs-theme="light"] .log-page .log-sub, html[data-bs-theme="light"] .log-filters label,
+    html[data-bs-theme="light"] .log-pager, html[data-bs-theme="light"] .log-empty { color: #5a6b85; }
+    html[data-bs-theme="light"] .log-status-ok { background: #dcfce7; color: #166534; }
+    html[data-bs-theme="light"] .log-status-failed { background: #fee2e2; color: #9f1d1d; }
+    html[data-bs-theme="light"] .log-status-warning { background: #fef3c7; color: #92400e; }
 </style>
 <div class="log-page">
     <h1>@Model.Title</h1>

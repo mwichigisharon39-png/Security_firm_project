@@ -76,7 +76,7 @@ namespace Security_firm_project.Services
                 .Where(a => a.CheckOutTimestamp == null && keys.Contains(a.GuardId.ToLower()))
                 .OrderByDescending(a => a.Timestamp).FirstOrDefaultAsync();
 
-        public static string Trunc(string s, int max) => s.Length <= max ? s : s[..(max - 3)] + "...";
+        public static string Trunc(string? s, int max) { s ??= ""; return s.Length <= max ? s : s[..(max - 3)] + "..."; } // null-safe (e.g. old OB rows with no description)
 
         /// <summary>In-app notifications (+ email when configured) for app users. Email failures are logged, never thrown.</summary>
         public static async Task NotifyUsersAsync(Security_firm_projectContext db, IEmailSender email, ILogger logger, int orgId,

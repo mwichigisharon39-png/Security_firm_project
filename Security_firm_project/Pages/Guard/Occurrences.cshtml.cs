@@ -30,7 +30,8 @@ namespace Security_firm_project.Pages.Guard
             Description = (Description ?? "").Trim();
             if (me == null || Property == null) { StatusMessage = "You need an assigned property before you can log an occurrence."; IsSuccess = false; return RedirectToPage(); }
             if (Description.Length < 5) { StatusMessage = "Write what happened in a few words."; IsSuccess = false; await LoadAsync(); return Page(); }
-            var h = PatrolService.ToEat(DateTime.UtcNow).Hour;
+            // Shift kind from the org's configured shifts (open check-in, else the property's current shift), not a fixed 06-18 split.
+            var shiftKind = await ShiftKind.ForGuardNowAsync(_db, me.OrganizationId ?? Property.OrganizationId, GuardIdentity.CanonicalId(me), Property.Id);
             _db.DigitalOB.Add(new DigitalOB
             {
                 GuardId = GuardIdentity.CanonicalId(me),
@@ -40,7 +41,7 @@ namespace Security_firm_project.Pages.Guard
                 Description = Description.Length > 1000 ? Description[..1000] : Description,
                 Timestamp = DateTime.UtcNow,
                 Priority = "Low",
-                Shift = h >= 6 && h < 18 ? "Day" : "Night",
+                Shift = shiftKind,
                 Status = "Open"
             });
             AuditTrail.Add(_db, "Occurrence", "Daily occurrence logged", GuardIdentity.CanonicalId(me),

@@ -287,11 +287,16 @@ namespace Security_firm_project.Services
         /// path segments, so /nanosec/a/beven2 is not /nanosec/a/beven), sign-out, change-password and error
         /// pages. Static files and /uploads are served before this check runs. Everything else goes to the dashboard.
         /// </summary>
-        public static bool IsAllowedInPortalSession(PathString path, string company, string slug)
+        public static bool IsAllowedInPortalSession(PathString path, string company, string slug, bool isClient = false)
         {
             if (Key(company).Length == 0 || Key(slug).Length == 0) return false;
             if (path.StartsWithSegments(Url(company, slug), StringComparison.OrdinalIgnoreCase)) return true;
             var p = path.Value ?? "";
+            // NAN-40: a client with several properties moves between their own property addresses of the same company
+            // (the controller 404s any property that is not theirs). Their guard-change request page opens inside the shell.
+            if (isClient && path.StartsWithSegments("/nanosec/" + Key(company), StringComparison.OrdinalIgnoreCase)) return true;
+            if (isClient && p.Equals("/Client/GuardRequirements", StringComparison.OrdinalIgnoreCase))
+                return true;
             return p.Equals("/Account/ChangePassword", StringComparison.OrdinalIgnoreCase)
                 || p.Equals("/Account/Logout", StringComparison.OrdinalIgnoreCase)
                 || p.Equals("/Logout", StringComparison.OrdinalIgnoreCase)
@@ -299,6 +304,20 @@ namespace Security_firm_project.Services
                 || path.StartsWithSegments("/Error", StringComparison.OrdinalIgnoreCase)
                 || p.Equals("/favicon.ico", StringComparison.OrdinalIgnoreCase);
         }
+
+        /// <summary>
+        /// NAN-37: HttpContext.Items key set when an operations admin opens a property's admin area with their own (normal Ops) login.
+        /// There is no portal session and no other account: the request runs as the operations admin.
+        /// </summary>
+        public const string OpsViewItem = "PortalOpsView";
+        /// <summary>HttpContext.Items key: (Id, Name) of the company's properties for the operations admin's property switcher.</summary>
+        public const string OpsPropertiesItem = "PortalOpsProperties";
+
+        /// <summary>True when this request is an operations admin inside a property's admin area (see <see cref="OpsViewItem"/>).</summary>
+        public static bool IsOpsView(HttpContext? ctx) => ctx?.Items[OpsViewItem] is true;
+
+        /// <summary>Where the operations admin enters a property's admin area (OpsPropertiesController.OpenPropertyAdmin).</summary>
+        public static string OpsOpenUrl(int propertyId) => "/Ops/Properties/" + propertyId + "/PropertyAdmin";
 
         public static int UserId(ClaimsPrincipal user) =>
             int.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;

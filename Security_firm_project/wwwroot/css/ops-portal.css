@@ -303,6 +303,13 @@ body.ops-portal.ops-app { min-height: 100vh; }
 }
 .ops-card h2 { font-size: 1.05rem; font-weight: 700; margin: 0 0 12px; }
 .ops-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.ops-card, .ops-main { overflow-x: auto; }
+@media (max-width: 768px) {
+  .ops-table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .ops-filters .form-control, .ops-filters .form-select { min-width: 0; width: 100%; }
+  .ops-kpis { grid-template-columns: 1fr 1fr; }
+  .ops-shell { overflow-x: hidden; }
+}
 .ops-table th, .ops-table td { padding: 8px 10px; border-bottom: 1px solid color-mix(in srgb, var(--rl-accent) 16%, transparent); vertical-align: middle; }
 .ops-table th { color: var(--rl-muted); font-weight: 600; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; }
 .ops-table tbody tr:hover { background: color-mix(in srgb, var(--rl-accent) 8%, transparent); }
@@ -373,3 +380,56 @@ html[data-bs-theme="light"] .ops-topbar { background: #fff; }
 .ops-nav .nav-acc-panel { display: none; flex-direction: column; gap: 1px; margin: 2px 0 4px 18px; padding-left: 6px; border-left: 1px solid color-mix(in srgb, var(--rl-accent) 28%, transparent); }
 .ops-nav .nav-acc.open > .nav-acc-panel { display: flex; }
 .ops-nav .nav-acc-panel .ops-nav-link { padding: 6px 10px; font-size: .88rem; font-weight: 500; }
+
+/* ==== NAN-39 lighting fixes (CSS only). Measured WCAG contrast is in findings / fix-shots report. ==== */
+/* Button fill: a darker mix of the accent so white labels reach 4.5:1 in dark theme (keeps a property's brand hue in the client portal).
+   Light theme keeps the accent as-is (already 5.4:1). */
+:root { --rl-btn: color-mix(in srgb, var(--rl-accent) 72%, #000); }
+html[data-bs-theme="light"] { --rl-btn: var(--rl-accent); }
+.ops-btn, .rl-submit { background: var(--rl-btn); }
+.rl-submit:hover, .rl-submit:focus { background: var(--rl-btn); }
+
+/* Dark theme: inputs and textareas inside the app shell (ops admin + signed-in property/client portal) were bright white. Login pages are not .ops-app and keep their look. */
+html[data-bs-theme="dark"] body.ops-app .form-control {
+  background-color: #0f1722;
+  color: var(--rl-fg);
+  color-scheme: dark;
+}
+html[data-bs-theme="dark"] body.ops-app .form-control::placeholder { color: var(--rl-muted); opacity: 1; }
+html[data-bs-theme="dark"] body.ops-app .form-control:focus { background-color: #0f1722; color: var(--rl-fg); }
+html[data-bs-theme="dark"] body.ops-app .form-control:disabled,
+html[data-bs-theme="dark"] body.ops-app .form-control[readonly] { background-color: #131c28; color: var(--rl-muted); }
+
+/* Dark theme: red status text on its 22% red tint was 3.65-4.18:1. */
+html[data-bs-theme="dark"] .ops-badge.uncovered, html[data-bs-theme="dark"] .ops-badge.off, html[data-bs-theme="dark"] .ops-badge.missed,
+html[data-bs-theme="dark"] .ops-badge.abandoned, html[data-bs-theme="dark"] .ops-badge.critical { color: #f6a8a8; }
+
+/* Light theme: badges, KPI figures, borders. The pastel-on-pastel dark-theme recipe fell to 1.6-2.7:1 on white. */
+html[data-bs-theme="light"] .ops-badge.covered, html[data-bs-theme="light"] .ops-badge.on, html[data-bs-theme="light"] .ops-badge.completed { background: #dcfce7; color: #166534; }
+html[data-bs-theme="light"] .ops-badge.short, html[data-bs-theme="light"] .ops-badge.late, html[data-bs-theme="light"] .ops-badge.assigned { background: #fef3c7; color: #92400e; }
+html[data-bs-theme="light"] .ops-badge.uncovered, html[data-bs-theme="light"] .ops-badge.off, html[data-bs-theme="light"] .ops-badge.missed,
+html[data-bs-theme="light"] .ops-badge.abandoned, html[data-bs-theme="light"] .ops-badge.critical { background: #fee2e2; color: #9f1d1d; }
+html[data-bs-theme="light"] .ops-kpi.ok .val { color: #15803d; }
+html[data-bs-theme="light"] .ops-kpi.warn .val { color: #b45309; }
+html[data-bs-theme="light"] .ops-kpi.bad .val { color: #b42318; }
+/* Handover type pills carry inline colours from ShiftHandoverService.TypeBadgeHtml (#cbd5e1 on #f2f4f6 was 1.35:1 on white). */
+html[data-bs-theme="light"] .badge.rounded-pill[style*="rgba(148,163,184"] { background: #e2e8f0 !important; color: #334155 !important; border-color: #94a3b8 !important; }
+html[data-bs-theme="light"] .badge.rounded-pill[style*="rgba(167,139,250"] { background: #ede9fe !important; color: #5b21b6 !important; border-color: #7c3aed !important; }
+html[data-bs-theme="light"] .ops-card, html[data-bs-theme="light"] .ops-kpi { border-color: #7b8da3; }
+html[data-bs-theme="light"] .ops-table th, html[data-bs-theme="light"] .ops-table td { border-bottom-color: #c5d0dc; }
+html[data-bs-theme="light"] .ops-portal .form-control, html[data-bs-theme="light"] .ops-portal .form-select,
+html[data-bs-theme="light"] .ops-filters .form-control, html[data-bs-theme="light"] .ops-filters .form-select { border-color: #7b8da3; }
+
+/* NAN-39b: dark-theme field edges reach 3:1 against the page and cards (WCAG 1.4.11). */
+html[data-bs-theme="dark"] body.ops-app .form-control,
+html[data-bs-theme="dark"] body.ops-app .form-select { border-color: #6b7f96; }
+
+
+/* NAN2 item 25: phone widths (390px). The base .ops-filters min-width:140px rule sits after the 768px block above and won, so it is repeated here. */
+@media (max-width: 768px) {
+  .ops-filters > div { flex: 1 1 140px; min-width: 0; }
+  .ops-filters .form-control, .ops-filters .form-select { min-width: 0; width: 100%; }
+}
+@media (max-width: 480px) {
+  .ops-topbar-user { display: none; } /* email + role overlapped the company name; the sign-out button stays */
+}

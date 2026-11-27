@@ -24,7 +24,7 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <p class="small text-muted mb-2">Tick the properties to add. A property with no main supervisor gets this supervisor as <b>main</b>; otherwise they become a <b>covering</b> supervisor (one covering property at a time for now). Use Remove to take someone off a property.</p>
+                    <p class="small text-muted mb-2">Tick the properties to add. They are added as a supervisor of each ticked property; existing supervisors stay (all supervisors are equal). Use Remove to take someone off a property.</p>
                     <div style="max-height:260px;overflow:auto;" class="border rounded p-2">
                         @foreach (var p in Model.Properties)
                         {

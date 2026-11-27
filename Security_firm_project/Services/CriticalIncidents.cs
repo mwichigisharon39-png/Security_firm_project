@@ -135,6 +135,23 @@ namespace Security_firm_project.Services
                     if (role == "Admin") e.LastAdminActionAt = now;
                     Audit(db, actor, "Critical incident reported", $"{RefLabels.Ob(e)} reported as Critical by {actor} ({role})");
                 }
+                if (string.Equals(e.EntryType, "Complaint", StringComparison.OrdinalIgnoreCase))
+                {
+                    var org = e.Property?.OrganizationId
+                        ?? await db.Properties.IgnoreQueryFilters().Where(p => p.Id == e.PropertyId).Select(p => (int?)p.OrganizationId).FirstOrDefaultAsync();
+                    if (org is int oid && oid > 0)
+                    {
+                        db.AdminNotifications.Add(new AdminNotification
+                        {
+                            OrganizationId = oid,
+                            Type = "ClientComplaint",
+                            Message = EmergencyExitService.Trunc($"New complaint {RefLabels.Ob(e)}: {e.IncidentType}", 300),
+                            Link = "/Ops/Complaints",
+                            CreatedBy = EmergencyExitService.Trunc(actor, 120),
+                            CreatedAt = DateTime.UtcNow
+                        });
+                    }
+                }
                 await AddHighCriticalNoticesAsync(db, e);
                 await db.SaveChangesAsync();
                 if (IsCritical(e))

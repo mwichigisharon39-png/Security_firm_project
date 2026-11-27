@@ -104,9 +104,35 @@ namespace Security_firm_project.Controllers
         private async Task<(Session? S, IActionResult? Fail)> SessionAsync(string slug)
         {
             var p = await FindPropertyAsync(slug);
+
+            // NAN-37: an operations admin opens any property of their own company with their normal Ops login (no portal session,
+            // no other account). Another company's operations admin never gets in: the property must belong to the org in their
+            // sign-in claim AND to the org of their user row, which must still be an enabled OpsAdmin.
+            if (p != null && User.Identity?.IsAuthenticated == true && PropertyPortal.PortalSessionSlug(User) == null && OpsAccess.IsOpsAdmin(User))
+            {
+                if (!p.IsActive || string.IsNullOrEmpty(p.Slug) || OpsAccess.OrgId(User) != p.OrganizationId) return (null, NotAvailable());
+                var opsId = PropertyPortal.UserId(User);
+                var ops = await _db.Users.IgnoreQueryFilters().AsNoTracking()
+                    .FirstOrDefaultAsync(u => u.Id == opsId && u.Role == OpsAccess.OpsAdmin && u.OrganizationId == p.OrganizationId && !u.IsDisabled);
+                if (ops == null) return (null, NotAvailable());
+                HttpContext.Items[PropertyPortal.OpsViewItem] = true;
+                HttpContext.Items[PropertyPortal.OpsPropertiesItem] = await _db.Properties.IgnoreQueryFilters().AsNoTracking()
+                    .Where(x => x.OrganizationId == p.OrganizationId && x.IsActive)
+                    .OrderBy(x => x.Name).Select(x => new KeyValuePair<int, string>(x.Id, x.Name)).ToListAsync();
+                return (new Session(p, ops, PropertyPortal.RoleAdmin), null);
+            }
+
             if (!PropertyPortal.IsOpen(p)) return (null, NotAvailable());
 
-            if (User.Identity?.IsAuthenticated != true || PropertyPortal.SessionPropertyId(User) != p!.Id)
+            // NAN-40: a signed-in client owner may open any property they own (same session, no re-login); a property that is not
+            // theirs is a 404, never a redirect to somebody else's sign-in.
+            var clientSession = User.Identity?.IsAuthenticated == true && PropertyPortal.PortalSessionSlug(User) != null
+                && string.Equals(User.FindFirst(PropertyPortal.PortalRoleClaim)?.Value, PropertyPortal.RoleClient, StringComparison.Ordinal);
+            if (clientSession)
+            {
+                if (p!.ClientUserId != PropertyPortal.UserId(User)) return (null, NotAvailable());
+            }
+            else if (User.Identity?.IsAuthenticated != true || PropertyPortal.SessionPropertyId(User) != p!.Id)
                 return (null, Redirect(PropertyPortal.LoginUrl(p!)));
 
             if (User.HasClaim("MustChangePassword", "true"))
@@ -140,7 +166,9 @@ namespace Security_firm_project.Controllers
             if (!PropertyPortal.IsOpen(p)) return NotAvailable();
             if (!string.Equals(slug, p!.Slug, StringComparison.Ordinal) || !string.Equals(RouteCompany, p.Organization?.Slug, StringComparison.Ordinal))
                 return Redirect(PropertyPortal.Url(p));
-            if (User.Identity?.IsAuthenticated == true && PropertyPortal.SessionPropertyId(User) == p.Id)
+            if (User.Identity?.IsAuthenticated == true && (PropertyPortal.SessionPropertyId(User) == p.Id
+                || (PropertyPortal.PortalSessionSlug(User) != null && p.ClientUserId == PropertyPortal.UserId(User)
+                    && string.Equals(User.FindFirst(PropertyPortal.PortalRoleClaim)?.Value, PropertyPortal.RoleClient, StringComparison.Ordinal))))
                 return Redirect(PropertyPortal.DashboardUrl(p));
             ViewBag.Error = TempData["PropertyLoginError"] as string;
             ViewBag.Notice = TempData["PropertyLoginNotice"] as string;
@@ -263,10 +291,12 @@ namespace Security_firm_project.Controllers
         // ---- dashboards ----------------------------------------------------------------
 
         [HttpGet("/nanosec/{company}/{slug}/dashboard")]
-        public async Task<IActionResult> Dashboard(string slug)
+        public async Task<IActionResult> Dashboard(string slug, string? view)
         {
             var (s, fail) = await SessionAsync(slug);
             if (s == null) return fail!;
+            // NAN-40: the property owner has the simple client dashboard (PropertyPortalController.Client.cs).
+            if (s.Role == PropertyPortal.RoleClient) return await ClientDashboardAsync(slug, view);
             // Property admins use the sectioned property admin dashboard (PropertyAdminPortalController).
             if (s.Role == PropertyPortal.RoleAdmin) return Redirect(PropertyPortal.Url(s.Property) + "/overview");
             var vm = await BuildDashboardAsync(s);
@@ -280,6 +310,8 @@ namespace Security_firm_project.Controllers
         {
             var (s, fail) = await SessionAsync(slug);
             if (s == null) return fail!;
+            // NAN-40: for the owner, complaints live under Digital OB.
+            if (s.Role == PropertyPortal.RoleClient) return Redirect(PropertyPortal.Url(s.Property) + "/ob?tab=complaints");
             var vm = await BuildDashboardAsync(s);
             Brand(s.Property);
             ViewData["PortalNav"] = "complaints";
@@ -288,50 +320,7 @@ namespace Security_firm_project.Controllers
             return View("Complaints", vm);
         }
 
-        /// <summary>Client complaint for one of this property (same record as /Client/Dashboard writes).</summary>
-        [HttpPost("/nanosec/{company}/{slug}/complaints")]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CreateComplaint(string slug, int? propertyId, string? subject, string? description)
-        {
-            var (s, fail) = await SessionAsync(slug);
-            if (s == null) return fail!;
-            var back = PropertyPortal.Url(s.Property) + "/complaints";
-            if (s.Role != PropertyPortal.RoleClient)
-            {
-                TempData["PortalError"] = "Only the property owner can raise a complaint here.";
-                return Redirect(back);
-            }
-            subject = subject?.Trim();
-            description = description?.Trim();
-            if (propertyId is not int posted || posted <= 0) propertyId = s.Property.Id;
-            var propertyOk = propertyId is int sid && await _db.Properties.AnyAsync(x => x.Id == sid && x.Id == s.Property.Id && x.OrganizationId == s.Property.OrganizationId);
-            if (!propertyOk)
-            {
-                TempData["PortalError"] = "Choose this property.";
-                return Redirect(back);
-            }
-            if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(description))
-            {
-                TempData["PortalError"] = "Subject and description are required.";
-                return Redirect(back);
-            }
-            if (subject.Length > 200) subject = subject[..200];
-            if (description.Length > 4000) description = description[..4000];
-
-            _db.ClientComplaints.Add(new ClientComplaints
-            {
-                PropertyId = propertyId,
-                ClientUserId = User.Identity?.Name ?? DisplayName(s.User),
-                Subject = subject,
-                Description = description,
-                Status = "Open",
-                CreatedAt = DateTime.UtcNow
-            });
-            AuditTrail.Add(_db, "Complaint", "Complaint logged", User.Identity?.Name, $"Subject: {subject}", "Success", s.Property.OrganizationId, propertyId);
-            await _db.SaveChangesAsync();
-            TempData["PortalSuccess"] = "Your complaint has been submitted and is under review.";
-            return Redirect(back);
-        }
+        // NAN-40: POST /complaints (owner raises a complaint) now lives in PropertyPortalController.Client.cs.
 
         private async Task<PropertyPortalDashboardVm> BuildDashboardAsync(Session s)
         {

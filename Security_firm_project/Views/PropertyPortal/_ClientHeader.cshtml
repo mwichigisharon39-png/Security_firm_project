@@ -1,0 +1,26 @@
+@* NAN-40: page title + property switcher (only when the client owns more than one property). *@
+@{
+    var c = (ClientCtx)ViewData["Cli"]!;
+    var page = ViewData["CliPage"] as string ?? "dashboard";
+    var title = ViewData["CliTitle"] as string ?? "";
+    var sub = ViewData["CliSub"] as string ?? "";
+}
+<div class="cp-head">
+    <div>
+        <h1>@title</h1>
+        @if (sub.Length > 0) { <div class="ops-sub">@sub</div> }
+    </div>
+    @if (c.Multi)
+    {
+        <div class="cp-switch cp-noprint">
+            <label for="cpSwitch">Property</label>
+            <select id="cpSwitch" class="form-select form-select-sm" onchange="if(this.value){window.location.href=this.value;}">
+                <option value="@(c.Base + "/" + page)" selected="@c.All">All my properties</option>
+                @foreach (var mp in c.Mine)
+                {
+                    <option value="@(PropertyPortal.Url(mp) + "/" + page + "?view=one")" selected="@(!c.All && mp.Id == c.Current.Id)">@mp.Name</option>
+                }
+            </select>
+        </div>
+    }
+</div>

@@ -38,6 +38,9 @@ namespace Security_firm_project.Services
             return DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(u, Eat), DateTimeKind.Unspecified);
         }
 
+        /// <summary>UTC instant of midnight at the start of TODAY in Kenya: the "today" boundary for UTC-stored timestamps (Attendance, OB ...).</summary>
+        public static DateTime TodayStartUtc() => EatDateStartUtc(Today());
+
         /// <summary>UTC instant of midnight at the start of a Kenya calendar day.</summary>
         public static DateTime EatDateStartUtc(DateTime eatDate) =>
             TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(eatDate.Date, DateTimeKind.Unspecified), Eat);

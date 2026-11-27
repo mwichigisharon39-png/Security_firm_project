@@ -1,9 +1,9 @@
 namespace Security_firm_project.Services
 {
     /// <summary>
-    /// Role login portals (/guard/login, /supervisor/login, /client/login, /staff/login, /ops/login)
-    /// and the portal chooser (/portal). Each portal only signs in accounts whose role belongs to it.
-    /// The Ops portal is reached by direct URL and is not listed on the chooser.
+    /// NAN-38: only /staff/login and /ops/login are still sign-in pages here (Admin, Office and legacy Ops accounts have no branded page).
+    /// /portal, /client/login, /guard/login and /supervisor/login are redirects to the branded /nanosec/... pages (see BrandedEntry);
+    /// the Guard, Supervisor and Client records below are kept only so existing links and role checks keep resolving.
     /// </summary>
     public static class LoginPortals
     {
@@ -26,7 +26,7 @@ namespace Security_firm_project.Services
 
         private static readonly Portal[] Registered = { Guard, Supervisor, Client, Staff, Ops };
 
-        public const string ChooserPath = "/portal";
+        public const string ChooserPath = "/portal";   // NAN-38: no page behind it any more; /portal redirects to the branded entry
 
         public static Portal? ByKey(string? key) => Registered.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase));
 

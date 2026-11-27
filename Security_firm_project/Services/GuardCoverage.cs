@@ -7,7 +7,7 @@ namespace Security_firm_project.Services
     /// <summary>Allowed range for the per-site day/night guards-required numbers.</summary>
     public static class GuardCoverage
     {
-        public const int MinGuards = 0;
+        public const int MinGuards = 1;
         public const int MaxGuards = 50;
 
 

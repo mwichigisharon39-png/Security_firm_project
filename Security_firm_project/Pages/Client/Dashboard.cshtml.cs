@@ -114,6 +114,7 @@ namespace Security_firm_project.Pages.Client
             ComplaintForm.Status       = "Open";
 
             _context.ClientComplaints.Add(ComplaintForm);
+            await ClientComplaintAlerts.AddAsync(_context, ComplaintForm.PropertyId!.Value, ComplaintForm.Subject, ClientUserId);
             await _context.SaveChangesAsync();
 
             IsSuccess     = true;
@@ -209,9 +210,10 @@ namespace Security_firm_project.Pages.Client
 
             var propertyIds = Properties.Select(s => s.Id).ToList();
 
+            var todayStartUtc = KenyaTime.TodayStartUtc(); // today in Kenya (EAT), as UTC
             ActiveGuards = await _context.Attendance
                 .Include(a => a.Property)
-                .Where(a => a.Timestamp.Date == DateTime.Today && a.IsWithinGeofence
+                .Where(a => a.Timestamp >= todayStartUtc && a.Timestamp < todayStartUtc.AddDays(1) && a.IsWithinGeofence
                             && a.PropertyId.HasValue && propertyIds.Contains(a.PropertyId.Value))
                 .OrderByDescending(a => a.Timestamp)
                 .Take(20)
@@ -255,8 +257,8 @@ namespace Security_firm_project.Pages.Client
                 .Where(a => propertyIds.Contains(a.PropertyId) && a.Date == today)
                 .Select(a => a.GuardUserId).Distinct().CountAsync();
 
-            var openIncidents = await _context.DigitalOB.AsNoTracking()
-                .Where(d => propertyIds.Contains(d.PropertyId) && d.EntryType == "Incident" && d.Status != "Resolved")
+            var openIncidents = await ClientPortal.ClientIncidents(_context.DigitalOB.AsNoTracking()) // client-facing incidents only
+                .Where(d => propertyIds.Contains(d.PropertyId) && d.Status != "Resolved")
                 .Select(d => d.PropertyId).ToListAsync();
             OpenIncidentCount = openIncidents.Count;
             var incidentProperties = openIncidents.ToHashSet();

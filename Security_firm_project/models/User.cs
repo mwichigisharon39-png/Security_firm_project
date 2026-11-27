@@ -10,6 +10,10 @@ namespace Security_firm_project.Models
 
         public string? PhoneNumber { get; set; }
 
+        // NAN-28: optional second contact number (clients: 'Another contact number').
+        [StringLength(30)]
+        public string? SecondaryPhoneNumber { get; set; }
+
         [EmailAddress]
         public string? Email { get; set; }
 

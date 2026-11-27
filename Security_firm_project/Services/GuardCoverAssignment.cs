@@ -77,7 +77,7 @@ namespace Security_firm_project.Services
                 guardsQ = guardsQ.Where(u => u.AssignedPropertyId != null && propertyIds.Contains(u.AssignedPropertyId.Value));
             var guards = await guardsQ.ToListAsync();
 
-            var open = await db.Attendance.Where(a => a.CheckOutTimestamp == null).ToListAsync();
+            var open = await db.Attendance.Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).ToListAsync();
             var shiftStartUtc = DateTime.UtcNow.AddHours(-16);
             var covers = await db.DigitalOB.Where(o => o.IncidentType == Category && propertyIds.Contains(o.PropertyId)
                 && o.Timestamp >= shiftStartUtc && o.Shift == shift.Name)
@@ -210,7 +210,7 @@ namespace Security_firm_project.Services
             // Re-check open check-in at assign time (race-safe-ish).
             var coverKeys = EmergencyExitService.GuardKeys(cover.User);
             var stillOpen = await db.Attendance.AnyAsync(a =>
-                a.CheckOutTimestamp == null && coverKeys.Contains(a.GuardId.ToLower()));
+                a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc() && coverKeys.Contains(a.GuardId.ToLower()));
             if (stillOpen)
                 return (false, "That guard just checked in and can no longer be assigned as cover.");
 

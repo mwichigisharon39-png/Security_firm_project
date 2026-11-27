@@ -8,6 +8,7 @@
     ViewData["PropertyUrl"] = "/Ops/Properties/" + Model.Property.Id;
     ViewData["Title"] = Model.Property.Name;
     string L(User u) => !string.IsNullOrWhiteSpace(u.Username) ? u.Username! : (u.Email ?? ("User " + u.Id));
+    var usePa = ViewBag.UsePropertyAdmins as bool? ?? true;   // NAN-37
 }
 <style>
     .role-header { background:linear-gradient(135deg,#1c0a00 0%,#3d1a00 100%); border-radius:14px; padding:1.25rem 1.75rem; margin-bottom:1.5rem; }
@@ -91,6 +92,11 @@
             <p class="ops-sub">Overall for this property. Times are Kenya time (EAT).</p>
         </div>
         <div class="pad-actions">
+            @if (Security_firm_project.Services.OpsAccess.IsOpsAdmin(User) && pr.IsActive)
+            {
+                @* NAN-37: open this property's admin area with the operations admin's own login. *@
+                <a class="ops-btn" id="open-property-admin" href="@PropertyPortal.OpsOpenUrl(pr.Id)"><i class="bi bi-grid-1x2"></i> Open property admin</a>
+            }
             <a class="ops-btn-ghost" href="/Ops/Properties/@pr.Id/Edit">Edit</a>
             <a class="ops-btn-ghost" href="/Ops/Properties/@pr.Id/PortalPage">Sign-in page</a>
             @if (pr.IsLoginEnabled && !string.IsNullOrEmpty(pr.Slug))
@@ -222,7 +228,7 @@ else
 <div class="role-header d-flex align-items-center justify-content-between flex-wrap gap-2">
     <div>
         <h2><i class="bi bi-shield-fill-check me-2"></i>@Model.Property.Name</h2>
-        <p>@(Model.Property.PropertyType?.Name ?? "Property")@(Model.Property.PropertySubType == null ? "" : " / " + Model.Property.PropertySubType.Name) · @(Model.Property.Region == null && Model.Property.Zone == null ? "Region / zone not set" : (Model.Property.Region?.Name ?? "-") + " / " + (Model.Property.Zone?.Name ?? "-")) · @DateTime.Now.ToString("dddd, dd MMMM yyyy, HH:mm")</p>
+        <p>@(Model.Property.PropertyType?.Name ?? "Property")@(Model.Property.PropertySubType == null ? "" : " / " + Model.Property.PropertySubType.Name) · @(Model.Property.Region == null && Model.Property.Zone == null ? "Region / zone not set" : (Model.Property.Region?.Name ?? "-") + " / " + (Model.Property.Zone?.Name ?? "-")) · @Security_firm_project.Services.KenyaTime.Now().ToString("dddd, dd MMMM yyyy, HH:mm")</p>
     </div>
     @if (Model.CanManage)
     {
@@ -515,7 +521,11 @@ else
 {
     <div class="data-card mb-4" id="admins">
         <h3>Property admins</h3>
-        @if (Model.Admins.Count == 0)
+        @if (!usePa)
+        {
+            <div class="empty-msg" id="pa-off-note">Property admins are switched off for this company (<a href="/Ops/Settings#property-admins">Settings</a>). You manage this property with your own login: use <strong>Open property admin</strong> above. The client's contact person, guards and supervisors still use the property sign-in.</div>
+        }
+        else if (Model.Admins.Count == 0)
         {
             <div class="empty-msg">No admin assigned to this property.</div>
         }
@@ -539,7 +549,7 @@ else
                 </tbody>
             </table>
         }
-        @if (Model.AvailableAdmins.Count > 0)
+        @if (usePa && Model.AvailableAdmins.Count > 0)
         {
             <form method="post" action="/Ops/Properties/@Model.Property.Id/Admins/Add" class="d-flex flex-wrap gap-2 align-items-end p-3">
                 @Html.AntiForgeryToken()

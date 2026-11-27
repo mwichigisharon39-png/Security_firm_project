@@ -274,7 +274,8 @@ namespace Security_firm_project.Controllers
                     TempData["Error"] = "Company was registered. The operations admin was not created: " + opsError;
             }
 
-            TempData["Success"] = $"{org.Name} is registered. Company ID {org.CompanyCode}. URL {CompanyUrls.Portal(org.Slug)}.";
+            TempData["Success"] = $"{org.Name} is registered. Company ID {org.CompanyCode}. URL {CompanyUrls.Portal(org.Slug)}."
+                + (_issuedOpsPw != null ? " Operations admin temporary password (shown once, copy it now): " + _issuedOpsPw : "");
             return RedirectToAction(nameof(OrganizationDetails), new { id = org.Id });
         }
 
@@ -462,6 +463,8 @@ namespace Security_firm_project.Controllers
             var error = await CreateOpsAdminCoreAsync(org, adminEmail, temporaryPassword);
             if (error != null)
                 TempData["Error"] = error;
+            else if (_issuedOpsPw != null)
+                TempData["Success"] = "Operations admin created. They must change the temporary password on first login." + PasswordPolicy.ShownOnce(_issuedOpsPw);
             return RedirectToAction(nameof(OrganizationDetails), new { id = organizationId });
         }
 
@@ -495,6 +498,7 @@ namespace Security_firm_project.Controllers
             AccountController.UserOrganizations[email] = organizationId;
 
             var isNew = dbUser == null;
+            string? shownPw = null;
             if (dbUser != null)
             {
                 // Existing Admin: organisation updated, password and role untouched.
@@ -511,6 +515,7 @@ namespace Security_firm_project.Controllers
                         return Redirect(returnUrl);
                     return RedirectToAction(nameof(OrganizationDetails), new { id = organizationId });
                 }
+                if (PasswordPolicy.WantsGenerated(temporaryPassword)) shownPw = issued;
                 var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
                 dbUser = new User
                 {
@@ -523,6 +528,8 @@ namespace Security_firm_project.Controllers
                 _context.Users.Add(dbUser);
             }
             await _context.SaveChangesAsync();
+            if (shownPw != null)
+                TempData["Success"] = $"{email} is now an Admin of this company. They must change the temporary password on first login." + PasswordPolicy.ShownOnce(shownPw);
             AddAudit("Role Changed", $"{email} set to Admin" + (isNew ? " (new account, temporary password assigned; must change on first login)" : " (existing account)"), "Success", AuditTrail.Security, organizationId);
             if (!isNew)
                 await _context.SaveChangesAsync();
@@ -697,6 +704,9 @@ namespace Security_firm_project.Controllers
         }
 
         /// <returns>An error message, or null when the operations admin was created and the set-password link was issued.</returns>
+        /// <summary>NAN-42: set by CreateOpsAdminCoreAsync when the system issued the temporary password; the caller shows it once.</summary>
+        private string? _issuedOpsPw;
+
         private async Task<string?> CreateOpsAdminCoreAsync(Organization org, string? adminEmail, string? temporaryPassword = null)
         {
             if (string.IsNullOrWhiteSpace(adminEmail))
@@ -731,6 +741,7 @@ namespace Security_firm_project.Controllers
             AccountController.UserOrganizations[email] = org.Id;
             AddAudit("Operations Admin Created", $"{email} created as operations admin of {org.CompanyCode} {org.Name} (temporary password assigned; must change on first login)");
             await _context.SaveChangesAsync();
+            if (PasswordPolicy.WantsGenerated(temporaryPassword)) _issuedOpsPw = issued;
             return null;
         }
 

@@ -132,6 +132,14 @@ namespace Security_firm_project.Data
                 if (s.OrganizationId is int org && org > 0)
                     list.Add((org, "PropertyCreated", () => $"New property {s.Name} created by {Actor()}", () => $"/Admin/Properties#site-{s.Id}"));
             }
+            foreach (var e in ChangeTracker.Entries<ClientComplaints>().Where(e => e.State == EntityState.Added))
+            {
+                var c = e.Entity;
+                var org = c.Property?.OrganizationId
+                    ?? (c.PropertyId is int pid ? Properties.IgnoreQueryFilters().Where(p => p.Id == pid).Select(p => (int?)p.OrganizationId).FirstOrDefault() : null);
+                if (org is int oid && oid > 0)
+                    list.Add((oid, "ClientComplaint", () => $"New client complaint: {c.Subject}", () => "/Ops/Complaints"));
+            }
             foreach (var e in ChangeTracker.Entries<User>())
             {
                 var u = e.Entity;
@@ -152,6 +160,7 @@ namespace Security_firm_project.Data
         /// <summary>Admin bell/dashboard list shows only these: emergency exits (+ cover events), late guard check-ins and client self-registration.</summary>
         public static readonly System.Linq.Expressions.Expression<Func<AdminNotification, bool>> AdminBellAllowed = n =>
             n.Type == "EmergencyExit" || n.Type == "GuardShiftRequested" || n.Type == "EmergencyExitUrgent" || n.Type == "EmergencyCover" || n.Type == "LateCheckIn" || n.Type == "PatrolAlert"
+            || n.Type == "ClientComplaint"
             || (n.Type == "ClientAdded" && n.CreatedBy == "self-registration");
 
         /// <summary>Notification text for a guard-requirement request (also used to mark it read once reviewed).</summary>
@@ -195,8 +204,8 @@ namespace Security_firm_project.Data
 
         /// <summary>
         /// Keeps PropertySupervisors in step with the two legacy columns, in the same save, whoever writes them (property forms, the
-        /// provisioning wizard, ...): setting/changing Properties.SupervisorUserId makes that supervisor the property's MAIN (replacing the old
-        /// main link; a covering link of the same supervisor is promoted), and a supervisor user given Users.AssignedPropertyId gets at least a
+        /// provisioning wizard, ...): setting/changing Properties.SupervisorUserId adds a link for that supervisor (all supervisors are equal;
+        /// nobody is replaced), and a supervisor user given Users.AssignedPropertyId gets at least a
         /// covering link there. Idempotent when SupervisorManagement already wrote the rows (it does the same thing explicitly).
         /// </summary>
         private async Task SyncPropertySupervisorsAsync(CancellationToken ct)
@@ -218,18 +227,17 @@ namespace Security_firm_project.Data
                 foreach (var l in PropertySupervisors.Local.Where(x => ReferenceEquals(x.Property, prop) || (prop.Id > 0 && x.PropertyId == prop.Id)))
                     if (!rows.Contains(l)) rows.Add(l);
                 rows = rows.Where(x => Entry(x).State != EntityState.Deleted).ToList();
-                foreach (var old in rows.Where(x => x.IsMain && (desired == null || x.SupervisorUserId != desired)).ToList())
-                    PropertySupervisors.Remove(old);
+                // No main supervisor: the legacy column only ever ADDS a link for the supervisor it names. Other supervisors' links are never
+                // removed or demoted here (removal is explicit, via SupervisorManagement.Remove).
                 if (desired != null)
                 {
                     var mine = rows.FirstOrDefault(x => x.SupervisorUserId == desired && Entry(x).State != EntityState.Deleted);
                     if (mine == null)
                     {
-                        var link = new PropertySupervisor { SupervisorUserId = desired.Value, IsMain = true };
+                        var link = new PropertySupervisor { SupervisorUserId = desired.Value, IsMain = false };
                         if (prop.Id > 0) link.PropertyId = prop.Id; else link.Property = prop;
                         PropertySupervisors.Add(link);
                     }
-                    else if (!mine.IsMain) mine.IsMain = true;
                 }
             }
 
@@ -404,7 +412,7 @@ namespace Security_firm_project.Data
                 b.HasOne(x => x.Property).WithMany().HasForeignKey(x => x.PropertyId).OnDelete(DeleteBehavior.Cascade);
                 b.HasOne(x => x.SupervisorUser).WithMany().HasForeignKey(x => x.SupervisorUserId).OnDelete(DeleteBehavior.Cascade);
                 b.HasIndex(x => new { x.PropertyId, x.SupervisorUserId }).IsUnique();
-                // One MAIN supervisor per property.
+                // Legacy: IsMain is no longer written (always false), so this filtered index is inert.
                 b.HasIndex(x => x.PropertyId).IsUnique().HasFilter("[IsMain] = 1").HasDatabaseName("IX_PropertySupervisors_PropertyId_Main");
                 b.HasQueryFilter(x => TenantOrganizationId == null || (x.Property != null && x.Property.OrganizationId == TenantOrganizationId));
             });

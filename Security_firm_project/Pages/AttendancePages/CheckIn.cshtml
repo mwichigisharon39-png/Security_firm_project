@@ -220,12 +220,12 @@
                         }
                         else
                         {
-                            <div class="btn-group w-100" role="group" aria-label="Shift">
-                                <input type="radio" class="btn-check" asp-for="ChosenShift" value="Day" id="ciShiftDay" autocomplete="off" checked="@(pickedShift != "Night")" />
-                                <label class="btn btn-outline-light btn-sm" for="ciShiftDay"><i class="bi bi-sun me-1"></i>Day Shift</label>
-                                <input type="radio" class="btn-check" asp-for="ChosenShift" value="Night" id="ciShiftNight" autocomplete="off" checked="@(pickedShift == "Night")" />
-                                <label class="btn btn-outline-secondary btn-sm" for="ciShiftNight"><i class="bi bi-moon-stars me-1"></i>Night Shift</label>
+                            @* No shifts configured for this property/company: show the single shift worked out from the company's hours (no hard-coded Day/Night choice). *@
+                            <div class="form-control form-control-sm" aria-readonly="true" style="background:transparent;color:#e5e7eb;">
+                                <i class="bi @(activeShiftName.Contains("Night", StringComparison.OrdinalIgnoreCase) ? "bi-moon-stars" : "bi-sun") me-1"></i>@(Model.CurrentShift?.Label ?? activeShiftName)
                             </div>
+                            <input type="hidden" asp-for="ChosenShift" value="@activeShiftName" />
+                            <div class="small mt-1" style="color:#9ca3af;font-size:.78rem;">No shifts are set up for this property yet. Add them under Shifts so check-in follows them.</div>
                         }
                         @if (Model.CurrentShift != null && Model.IsSupervisorOrAdmin)
                         {

@@ -26,6 +26,70 @@
     }
 </div>
 
+@{
+    // NAN-37: company switch "Use property admins".
+    var paLinks = ViewBag.PaLinks as List<Security_firm_project.Services.PropertyAdminSetting.Link> ?? new();
+    var paUndo = ViewBag.PaUndo as Security_firm_project.Services.PropertyAdminSetting.UndoRecord;
+    var paOn = Model?.UsePropertyAdmins ?? true;
+}
+<div class="ops-card" id="property-admins">
+    <h2>Property admins</h2>
+    <div style="display:flex;gap:14px;align-items:flex-start;">
+        <span class="ops-badge @(paOn ? "on" : "off")" style="margin-top:2px;">@(paOn ? "On" : "Off")</span>
+        <div style="flex:1;min-width:0;">
+            <div style="font-weight:700;">Use property admins</div>
+            @if (paOn)
+            {
+                <p class="ops-muted mb-2" style="font-size:.85rem;max-width:760px;">On. Admins you assign to a property can sign in on that property's page and manage it. You can always open any property's admin area yourself with <strong>Open property admin</strong> on Properties.</p>
+            }
+            else
+            {
+                <p class="ops-muted mb-2" style="font-size:.85rem;max-width:760px;">Off. There is no property admin sign-in. You manage every property with your own login: open it from Properties with <strong>Open property admin</strong>. Guards, supervisors and the client's contact person still sign in on the property page.</p>
+            }
+            <form method="post" action="/Ops/Settings/PropertyAdmins" style="margin:0;">
+                @Html.AntiForgeryToken()
+                @if (paOn)
+                {
+                    <input type="hidden" name="usePropertyAdmins" value="false" />
+                    @if (paLinks.Count > 0)
+                    {
+                        <div class="alert alert-warning py-2" role="alert" style="max-width:760px;">
+                            <div><i class="bi bi-exclamation-triangle me-1"></i><strong>Turning this off removes @paLinks.Count property admin link(s):</strong></div>
+                            <ul class="mb-1 mt-1" id="pa-remove-list">
+                                @foreach (var l in paLinks)
+                                {
+                                    <li>@l.User at @l.Property <span class="ops-muted" style="font-size:.75rem;">(user @l.UserId, property @l.PropertyId)</span></li>
+                                }
+                            </ul>
+                            <div style="font-size:.8rem;">They can no longer sign in as property admin. The removed links are recorded so you can restore them when you turn this back on.</div>
+                            <label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-weight:600;"><input type="checkbox" name="confirmRemove" value="true" required style="width:auto" /> I understand these links will be removed</label>
+                        </div>
+                    }
+                    <button type="submit" class="ops-btn-ghost">Turn off property admins</button>
+                }
+                else
+                {
+                    <input type="hidden" name="usePropertyAdmins" value="true" />
+                    @if (paUndo != null && paUndo.Links.Count > 0)
+                    {
+                        <div class="alert alert-info py-2" style="max-width:760px;">
+                            <div><strong>@paUndo.Links.Count link(s) were removed on @paUndo.RemovedAtUtc.AddHours(3).ToString("dd MMM yyyy HH:mm") EAT</strong> by @paUndo.RemovedBy:</div>
+                            <ul class="mb-1 mt-1" id="pa-restore-list">
+                                @foreach (var l in paUndo.Links)
+                                {
+                                    <li>@l.User at @l.Property <span class="ops-muted" style="font-size:.75rem;">(user @l.UserId, property @l.PropertyId)</span></li>
+                                }
+                            </ul>
+                            <label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-weight:600;"><input type="checkbox" name="restoreLinks" value="true" checked style="width:auto" /> Restore these links when turning property admins back on</label>
+                        </div>
+                    }
+                    <button type="submit" class="ops-btn">Turn on property admins</button>
+                }
+            </form>
+        </div>
+    </div>
+</div>
+
 <div class="ops-kpis">
     <a class="ops-kpi" href="/Ops/Settings/Regions"><div class="lbl">Regions</div><div class="val">@ViewBag.RegionCount</div><div class="ops-muted" style="font-size:.8rem;">Manage</div></a>
     <a class="ops-kpi" href="/Ops/Settings/Zones"><div class="lbl">Zones</div><div class="val">@ViewBag.ZoneCount</div><div class="ops-muted" style="font-size:.8rem;">Manage</div></a>

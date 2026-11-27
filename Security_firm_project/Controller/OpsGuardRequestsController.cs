@@ -54,6 +54,30 @@ namespace Security_firm_project.Controllers
                 OpenFulfilId = TempData["GaFulfil"] is int fid ? fid : (int.TryParse(TempData["GaFulfil"]?.ToString(), out var fid2) ? fid2 : null)
             };
             await GuardAllocationService.FillAsync(_db, _config, vm);
+            // NAN-43: client guard-requirement requests (change the headcount a property needs) are reviewed here too, same logic as the Admin page.
+            if (t == "requests")
+            {
+                var (pend, recent) = await GuardRequirementReview.ListAsync(_db, OrgId, 8);
+                ViewData["ClientReqs"] = pend; ViewData["ClientReqsRecent"] = recent;
+            }
+            // NAN-34: "On duty now" (open check-ins) for the property selected in the Coverage dropdown. Read-only.
+            if (!vm.AllMode && t == "summary")
+            {
+                var open = await _db.Attendance.AsNoTracking().Where(a => a.PropertyId == p.Id && a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).OrderBy(a => a.Timestamp).ToListAsync();
+                if (open.Count > 0)
+                {
+                    var gs = await _db.Users.AsNoTracking().Where(u => u.OrganizationId == OrgId && u.Role == "Guard").ToListAsync();
+                    var list = new List<string[]>();
+                    foreach (var a in open)
+                    {
+                        var g = gs.FirstOrDefault(u => OpsSupport.MatchesGuard(OpsSupport.GuardKeys(u), a.GuardId));
+                        if (g == null) continue;
+                        list.Add(new[] { g.Username ?? g.Email ?? a.GuardId, a.Shift ?? "", KenyaTime.ToEat(a.Timestamp).ToString("HH:mm"),
+                            g.AssignedPropertyId == p.Id ? "" : (g.AssignedPropertyId == null ? "no home property" : "home property elsewhere") });
+                    }
+                    ViewData["OnDutyNow"] = list;
+                }
+            }
             return View(vm);
         }
 
@@ -61,6 +85,21 @@ namespace Security_firm_project.Controllers
         {
             TempData[ok ? "GaOk" : "GaErr"] = msg;
             return Redirect(GuardAllocationService.SafeReturn(returnUrl, "/Ops/GuardRequests"));
+        }
+
+        /// <summary>NAN-43: approve a client's guard-requirement request: applies the day / night headcount to the property.</summary>
+        [HttpPost("GuardRequests/requirements/approve"), ValidateAntiForgeryToken]
+        public async Task<IActionResult> ApproveRequirement(int id, string? note, string? returnUrl)
+        {
+            var (ok, msg) = await GuardRequirementReview.ApproveAsync(_db, OrgId, id, Me, note);
+            return Back(returnUrl, ok, msg);
+        }
+
+        [HttpPost("GuardRequests/requirements/decline"), ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeclineRequirement(int id, string? note, string? returnUrl)
+        {
+            var (ok, msg) = await GuardRequirementReview.RejectAsync(_db, OrgId, id, Me, note);
+            return Back(returnUrl, ok, msg);
         }
 
         private Task<GuardShiftRequest?> Req(int id) => _db.GuardShiftRequests.FirstOrDefaultAsync(r => r.Id == id && r.OrganizationId == OrgId);

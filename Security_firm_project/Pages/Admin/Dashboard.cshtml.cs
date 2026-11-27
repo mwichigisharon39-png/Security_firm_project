@@ -40,7 +40,7 @@ namespace Security_firm_project.Pages.Admin
 
         public async Task OnGetAsync()
         {
-            var today      = DateTime.UtcNow.Date;
+            var today      = KenyaTime.TodayStartUtc(); // start of today in Kenya (EAT), as UTC
             var monthStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
 
             // ── KPIs ─────────────────────────────────────────────────

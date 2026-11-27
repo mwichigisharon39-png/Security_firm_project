@@ -138,7 +138,8 @@ namespace Security_firm_project.Pages.Supervisor
         public async Task<IActionResult> OnPostApproveAsync(int attendanceId)
         {
             var record = await _context.Attendance.FindAsync(attendanceId);
-            if (record != null && !await SupervisorScope.CanSeePropertyAsync(_context, User, record.PropertyId)) return Forbid();
+            if (record != null && (!await OrgScope.PropertyInOrgAsync(_context, record.PropertyId)
+                || !await SupervisorScope.CanSeePropertyAsync(_context, User, record.PropertyId))) return Forbid();
             if (record != null)
             {
                 record.IsWithinGeofence = true;
@@ -151,7 +152,7 @@ namespace Security_firm_project.Pages.Supervisor
 
         private async Task LoadAsync()
         {
-            var today = DateTime.UtcNow.Date;
+            var today = KenyaTime.TodayStartUtc(); // start of today in Kenya (EAT), as UTC
             var monthStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
 
             Properties = await _context.Properties.ToListAsync();
@@ -246,7 +247,7 @@ namespace Security_firm_project.Pages.Supervisor
                 var eatStart = PatrolService.FromEat(eatDay);
                 var eatEnd = PatrolService.FromEat(eatDay.AddDays(1));
                 var onDutyIds = await _context.Attendance.AsNoTracking()
-                    .Where(a => a.CheckOutTimestamp == null && a.PropertyId != null && portalIds.Contains(a.PropertyId.Value))
+                    .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc() && a.PropertyId != null && portalIds.Contains(a.PropertyId.Value))
                     .Select(a => a.GuardId).ToListAsync();
                 GuardsOnDuty = onDutyIds.Distinct(StringComparer.OrdinalIgnoreCase).Count();
                 OpenIncidents = await _context.DigitalOB.CountAsync(o => portalIds.Contains(o.PropertyId) && o.EntryType == "Incident" && o.Status != "Resolved");

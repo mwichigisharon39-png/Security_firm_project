@@ -770,8 +770,7 @@ namespace Security_firm_project.Controllers
             if (!c.PropertyIds.Contains(propertyId)) return PaBack(c, back, err: "Choose this property.");
             if (!DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
                 return PaBack(c, back, err: "Choose a date.");
-            var today = KenyaTime.Today();
-            if (day < today.AddDays(-1) || day > today.AddDays(90)) return PaBack(c, back, err: "Allocate from yesterday up to 90 days ahead.");
+            if (!ShiftRoster.InWindow(day)) return PaBack(c, back, err: ShiftRoster.WindowMessage);
             if (!(await TiedGuardsAsync(c)).Any(g => g.Id == guardUserId))
                 return PaBack(c, back, err: "Only guards already working at this property can be allocated here. Ask the security company for other guards.");
             var (ok, msg, _) = await ShiftRoster.AssignAsync(_db, User, PaConfig, propertyId, day, shiftName ?? "", new[] { guardUserId }, asCover, notes);

@@ -25,6 +25,8 @@ namespace Security_firm_project.Services
             public string? Guard { get; set; }
             public string? Status { get; set; }
             public string? Kind { get; set; }
+            /// <summary>Attendance report sub-view: all, late, or missed.</summary>
+            public string? View { get; set; }
             public int Days { get; set; } = 7;
             public List<ReportsModel.Col> ShownCols { get; set; } = new();
             public List<Dictionary<string, string>> Rows { get; set; } = new();
@@ -62,6 +64,7 @@ namespace Security_firm_project.Services
             public string? Status { get; set; }
             public string? Kind { get; set; }
             public int? Days { get; set; }
+            public string? View { get; set; }
         }
 
         /// <summary>SavedReport.ReportType prefix marking a preset as an Ops preset (keeps staff presets separate).</summary>
@@ -126,6 +129,11 @@ namespace Security_firm_project.Services
                 Statuses = OpsComplaintsController.ClientStatuses,
                 Cols = new() { C("id","#",false), C("date","Submitted (EAT)"), C("client","Client"), C("property","Property"), C("zone","Zone"), C("region","Region",false), C("subject","Subject"), C("detail","Details",false), C("status","Status"), C("lastChange","Last update (EAT)"), C("lastBy","Updated by"), C("historyCount","History entries"), C("history","Resolution history") }
             };
+            d["rosterhistory"] = new ReportsModel.ReportDef
+            {
+                Key = "rosterhistory", Title = "Roster history", DateLabel = "Date", KindLabel = "Shift",
+                Cols = new() { C("date","Date"), C("property","Property"), C("zone","Zone"), C("region","Region",false), C("shift","Shift"), C("window","Window"), C("guard","Guard"), C("workid","Work ID",false), C("cover","Cover") }
+            };
             return d;
         }
 
@@ -140,7 +148,10 @@ namespace Security_firm_project.Services
             string? guard,
             string? status,
             string? kind,
-            int? days = null)
+            int? days = null,
+            string? view = null,
+            IConfiguration? config = null,
+            IReadOnlyCollection<int>? allowedPropertyIds = null)
         {
             if (string.IsNullOrWhiteSpace(type) || !Defs.ContainsKey(type))
                 type = "incidents";
@@ -164,6 +175,7 @@ namespace Security_firm_project.Services
                 Guard = string.IsNullOrWhiteSpace(guard) ? null : guard.Trim(),
                 Status = string.IsNullOrWhiteSpace(status) ? null : status.Trim(),
                 Kind = string.IsNullOrWhiteSpace(kind) ? null : kind.Trim(),
+                View = string.IsNullOrWhiteSpace(view) ? null : view.Trim(),
                 Days = days is int dd && dd >= 1 && dd <= 365 ? dd : 7
             };
             r.KindOptions = r.Def.Kinds.ToList();
@@ -175,11 +187,24 @@ namespace Security_firm_project.Services
             r.Zones = await db.Zones.AsNoTracking().Where(x => org == null || x.OrganizationId == org).OrderBy(x => x.Name).ToListAsync();
             r.Properties = await db.Properties.AsNoTracking().Include(s => s.Zone).Where(s => org == null || s.OrganizationId == org).OrderBy(s => s.Name).ToListAsync();
 
+            // NAN-40: the client portal passes the properties the signed-in owner may see. Everything below (results, summaries, exports)
+            // then only ever sees those properties; a property filter outside the set matches nothing.
             HashSet<int>? zoneProperties = null;
+            if (allowedPropertyIds != null)
+            {
+                var allowedSet = allowedPropertyIds.ToHashSet();
+                r.Properties = r.Properties.Where(s => allowedSet.Contains(s.Id)).ToList();
+                zoneProperties = allowedSet;
+                if (propertyId is int pidAllowed && !allowedSet.Contains(pidAllowed)) { propertyId = -1; r.PropertyId = -1; }
+            }
+            // NAN-42: whatever the filters say, only this company's / scope's properties are ever read. A property id outside that set matches nothing.
+            var scopePropertyIds = r.Properties.Select(s => s.Id).ToHashSet();
+            if (propertyId is int pidScope && !scopePropertyIds.Contains(pidScope)) { propertyId = -1; r.PropertyId = -1; }
+            zoneProperties = zoneProperties == null ? scopePropertyIds : zoneProperties.Intersect(scopePropertyIds).ToHashSet();
             if (regionId is int rid)
             {
                 var zids = r.Zones.Where(z => z.RegionId == rid).Select(z => z.Id).ToHashSet();
-                zoneProperties = r.Properties.Where(s => s.ZoneId != null && zids.Contains(s.ZoneId.Value)).Select(s => s.Id).ToHashSet();
+                zoneProperties = r.Properties.Where(s => s.ZoneId != null && zids.Contains(s.ZoneId.Value) && (zoneProperties == null || zoneProperties.Contains(s.Id))).Select(s => s.Id).ToHashSet();
             }
             if (zoneId is int zid)
             {
@@ -244,14 +269,120 @@ namespace Security_firm_project.Services
                 }
                 case "attendance":
                 {
+                    var attView = (view ?? "").Trim().ToLowerInvariant();
+                    if (attView is not ("late" or "missed")) attView = "all";
+                    r.View = attView;
+                    var grace = LateCheckIn.GraceMinutes(config);
+                    var orgId = org ?? 0;
+                    var fromDate = (fromEat ?? KenyaTime.Today()).Date;
+                    var toDateIncl = ((toEat ?? fromDate.AddDays(1)).Date).AddDays(-1);
+                    if (toDateIncl < fromDate) toDateIncl = fromDate;
+
+                    var schedule = orgId > 0
+                        ? await db.ShiftSchedules.AsNoTracking().FirstOrDefaultAsync(s => s.OrganizationId == orgId)
+                        : null;
+                    var holidays = orgId > 0
+                        ? await db.Holidays.AsNoTracking().Include(h => h.Shifts)
+                            .Where(h => h.OrganizationId == orgId && h.Date >= fromDate && h.Date <= toDateIncl)
+                            .ToListAsync()
+                        : new List<Holiday>();
+                    var dowShiftsAll = orgId > 0
+                        ? await db.ShiftDefinitions.AsNoTracking()
+                            .Where(s => s.OrganizationId == orgId && s.DayOfWeek != null && s.HolidayId == null)
+                            .ToListAsync()
+                        : new List<ShiftDefinition>();
+                    var propShiftCache = new Dictionary<int, List<ShiftDefinition>>();
+                    foreach (var pid in scopeIds)
+                        propShiftCache[pid] = await ShiftResolver.PropertyShiftsForPropertyAsync(db, orgId, pid);
+
+                    ShiftResolver.CurrentShift CurrentAt(int? pid, DateTime eat)
+                    {
+                        var holiday = holidays.FirstOrDefault(h => h.Date == eat.Date);
+                        var dayShifts = dowShiftsAll.Where(s => s.DayOfWeek == eat.DayOfWeek)
+                            .OrderBy(s => s.DisplayOrder).ThenBy(s => s.StartTime).ToList();
+                        var propertyShifts = pid is int id && propShiftCache.TryGetValue(id, out var ps) ? ps : new List<ShiftDefinition>();
+                        if (propertyShifts.Count > 0) { dayShifts = propertyShifts; holiday = null; }
+                        return ShiftResolver.EvaluateAdvanced(schedule ?? new ShiftSchedule(), holiday, dayShifts, eat, null);
+                    }
+
+                    if (attView == "missed")
+                    {
+                        r.ShownCols = new()
+                        {
+                            C("date", "Date"), C("property", "Property"), C("zone", "Zone", false),
+                            C("guard", "Guard"), C("workId", "Work ID", false), C("shift", "Shift"),
+                            C("window", "Shift window"), C("result", "Result")
+                        };
+                        var aq = db.ShiftAssignments.AsNoTracking()
+                            .Include(a => a.GuardUser)
+                            .Include(a => a.Property)
+                            .Where(a => a.Date >= fromDate && a.Date <= toDateIncl);
+                        if (orgId > 0) aq = aq.Where(a => a.OrganizationId == orgId);
+                        if (propertyId is int s) aq = aq.Where(a => a.PropertyId == s);
+                        if (zoneProperties != null) aq = aq.Where(a => zoneProperties.Contains(a.PropertyId));
+                        if (!string.IsNullOrEmpty(r.Guard))
+                        {
+                            var g = r.Guard;
+                            aq = aq.Where(a => a.GuardUser != null && (a.GuardUser.Username == g || a.GuardUser.Email == g || a.GuardUser.WorkId == g));
+                        }
+                        var assigns = await aq.OrderByDescending(a => a.Date).ThenBy(a => a.Property!.Name).Take(MaxRows + 1).ToListAsync();
+                        var attFromUtc = fromDate.AddDays(-1).AddHours(-3);
+                        var attToUtc = toDateIncl.AddDays(2).AddHours(-3);
+                        var atts = await db.Attendance.AsNoTracking()
+                            .Where(a => a.Timestamp >= attFromUtc && a.Timestamp < attToUtc
+                                && a.PropertyId != null && scopeIds.Contains(a.PropertyId.Value))
+                            .ToListAsync();
+                        var nowEat = KenyaTime.Now();
+                        foreach (var asg in assigns)
+                        {
+                            var (start, end) = ShiftRoster.Interval(asg.Date, asg.StartTime, asg.EndTime);
+                            if (nowEat < start.AddMinutes(grace)) continue; // upcoming, not yet missed
+                            var user = asg.GuardUser;
+                            Attendance? hit = null;
+                            if (user != null)
+                            {
+                                var keys = EmergencyExitService.GuardKeys(user)
+                                    .Select(k => k.ToLowerInvariant()).ToHashSet();
+                                var fromWin = start.AddMinutes(-90);
+                                hit = atts.Where(a => a.PropertyId == asg.PropertyId && keys.Contains((a.GuardId ?? "").ToLowerInvariant()))
+                                    .Select(a => (a, eat: a.Timestamp.AddHours(3)))
+                                    .Where(x => x.eat >= fromWin && x.eat < end)
+                                    .OrderBy(x => x.eat)
+                                    .Select(x => x.a)
+                                    .FirstOrDefault();
+                            }
+                            if (hit != null) continue;
+                            var gname = user?.Username ?? user?.Email ?? "Unknown guard";
+                            rows.Add(new()
+                            {
+                                ["date"] = asg.Date.ToString("yyyy-MM-dd"),
+                                ["property"] = SN(asg.PropertyId),
+                                ["zone"] = ZN(asg.PropertyId),
+                                ["guard"] = gname,
+                                ["workId"] = user?.WorkId ?? WorkIdOf(gname),
+                                ["shift"] = asg.ShiftName ?? "",
+                                ["window"] = asg.StartTime.ToString(@"hh\:mm") + " – " + asg.EndTime.ToString(@"hh\:mm") + (asg.EndTime <= asg.StartTime ? " next day" : ""),
+                                ["result"] = "Missed",
+                                ["_status"] = "Missed",
+                                ["_kind"] = asg.ShiftName ?? ""
+                            });
+                        }
+                        break;
+                    }
+
                     var q = db.Attendance.AsNoTracking().AsQueryable();
                     if (fromUtc is DateTime f) q = q.Where(a => a.Timestamp >= f);
                     if (toUtc is DateTime t) q = q.Where(a => a.Timestamp < t);
-                    if (propertyId is int s) q = q.Where(a => a.PropertyId == s);
+                    if (propertyId is int s2) q = q.Where(a => a.PropertyId == s2);
                     if (zoneProperties != null) q = q.Where(a => a.PropertyId != null && zoneProperties.Contains(a.PropertyId.Value));
                     if (!string.IsNullOrEmpty(r.Guard)) q = q.Where(a => a.GuardId == r.Guard);
                     if (!string.IsNullOrEmpty(r.Kind)) q = q.Where(a => a.Shift == r.Kind);
                     var list = await q.OrderByDescending(a => a.Timestamp).Take(MaxRows + 1).ToListAsync();
+                    if (!r.ShownCols.Any(c => c.Key == "late"))
+                    {
+                        var i = r.ShownCols.FindIndex(c => c.Key == "checkIn");
+                        r.ShownCols.Insert(i >= 0 ? i + 1 : r.ShownCols.Count, C("late", "Late"));
+                    }
                     foreach (var a in list)
                     {
                         var st = a.CheckOutByAdmin ? "Closed by admin" : a.CheckOutTimestamp == null ? "On shift" : "Checked out";
@@ -269,16 +400,22 @@ namespace Security_firm_project.Services
                             };
                             if (!match) continue;
                         }
+                        var eat = a.Timestamp.AddHours(3);
+                        var slot = LateCheckIn.SlotFor(CurrentAt(a.PropertyId, eat), a.Shift);
+                        var lateMins = LateCheckIn.MinutesLate(slot, eat, grace);
+                        if (attView == "late" && lateMins == null) continue;
                         var hours = a.WorkedDuration?.TotalHours;
                         rows.Add(new()
                         {
                             ["id"] = a.Id.ToString(), ["guard"] = a.GuardId, ["workId"] = WorkIdOf(a.GuardId),
                             ["property"] = SN(a.PropertyId), ["zone"] = ZN(a.PropertyId), ["shift"] = a.Shift ?? "",
                             ["checkIn"] = T(a.Timestamp), ["checkOut"] = T(a.CheckOutTimestamp),
+                            ["late"] = lateMins == null ? "" : LateCheckIn.FormatLate(lateMins.Value),
                             ["hours"] = hours == null ? "" : hours.Value.ToString("0.00", CultureInfo.InvariantCulture),
                             ["inGeo"] = YN(a.IsWithinGeofence), ["outGeo"] = YN(a.CheckOutWithinGeofence),
                             ["byAdmin"] = YN(a.CheckOutByAdmin), ["closedBy"] = a.CheckOutClosedBy ?? "",
-                            ["note"] = a.CheckOutNote ?? "", ["_status"] = st, ["_kind"] = a.Shift ?? ""
+                            ["note"] = a.CheckOutNote ?? "", ["_status"] = st, ["_kind"] = a.Shift ?? "",
+                            ["_late"] = lateMins == null ? "" : "Yes"
                         });
                     }
                     break;
@@ -472,7 +609,7 @@ namespace Security_firm_project.Services
                         {
                             var eat = a.Timestamp.AddHours(3);
                             var night = OpsSupport.IsNightShift(a.Shift);
-                            var day = night && eat.Hour < 12 ? eat.Date.AddDays(-1) : eat.Date;
+                            var day = PatrolService.ShiftStartDay(eat, night);
                             return new { a.PropertyId, Day = day, Night = night, Guard = (a.GuardId ?? "").Trim().ToLowerInvariant() };
                         })
                         .Where(a => a.Day >= d0 && a.Day <= d1)
@@ -501,6 +638,42 @@ namespace Security_firm_project.Services
                                 ["_req"] = (dr + nr).ToString(), ["_asg"] = (Math.Min(da, dr) + Math.Min(na, nr)).ToString(), ["_in"] = (Math.Min(di, dr) + Math.Min(ni, nr)).ToString()
                             });
                         }
+                    break;
+                }
+                case "rosterhistory":
+                {
+                    var d0 = (from ?? to)!.Value.Date;
+                    var d1 = (to ?? from)!.Value.Date;
+                    if (d1 < d0) (d0, d1) = (d1, d0);
+                    var rq = db.ShiftAssignments.AsNoTracking()
+                        .Include(a => a.GuardUser).Include(a => a.Property)
+                        .Where(a => (org == null || a.OrganizationId == org) && a.Date >= d0 && a.Date <= d1 && scopeIds.Contains(a.PropertyId));
+                    if (!string.IsNullOrEmpty(r.Guard))
+                    {
+                        var g = r.Guard.ToLower();
+                        rq = rq.Where(a => a.GuardUser != null && (
+                            (a.GuardUser.Username ?? "").ToLower().Contains(g) ||
+                            (a.GuardUser.WorkId ?? "").ToLower().Contains(g) ||
+                            (a.GuardUser.Email ?? "").ToLower().Contains(g)));
+                    }
+                    if (!string.IsNullOrEmpty(r.Kind))
+                    {
+                        var kn = r.Kind.ToLower();
+                        rq = rq.Where(a => a.ShiftName.ToLower() == kn);
+                    }
+                    foreach (var a in await rq.OrderByDescending(a => a.Date).ThenBy(a => a.Property!.Name).ThenBy(a => a.ShiftName).Take(MaxRows + 1).ToListAsync())
+                        rows.Add(new()
+                        {
+                            ["date"] = a.Date.ToString("yyyy-MM-dd"),
+                            ["property"] = a.Property?.Name ?? SN(a.PropertyId),
+                            ["zone"] = ZN(a.PropertyId),
+                            ["region"] = RN(a.PropertyId),
+                            ["shift"] = a.ShiftName,
+                            ["window"] = a.StartTime.ToString(@"hh\:mm") + "–" + a.EndTime.ToString(@"hh\:mm"),
+                            ["guard"] = a.GuardUser?.Username ?? a.GuardUser?.Email ?? "",
+                            ["workid"] = a.GuardUser?.WorkId ?? "",
+                            ["cover"] = a.IsCover ? "Cover" : ""
+                        });
                     break;
                 }
                 case "inspections":
@@ -557,7 +730,7 @@ namespace Security_firm_project.Services
                     if (clist.Count > 0)
                     {
                         var logs = await db.AuditLogs.AsNoTracking()
-                            .Where(a => a.Category == OpsComplaintsController.AuditCategory && a.Detail.StartsWith("[CC#"))
+                            .Where(a => a.Category == OpsComplaintsController.AuditCategory && a.Detail.StartsWith("[CC#") && (org == null || a.OrganizationId == org))
                             .OrderBy(a => a.Timestamp).ToListAsync();
                         var wanted = clist.Select(c => c.Id).ToHashSet();
                         foreach (var a in logs)
@@ -600,9 +773,17 @@ namespace Security_firm_project.Services
                     r.Summary.Add((g.Key, g.Count()));
             if (r.Type == "attendance")
             {
-                var hrs = r.Rows.Sum(x => double.TryParse(x.GetValueOrDefault("hours"), NumberStyles.Any, CultureInfo.InvariantCulture, out var h) ? h : 0);
-                r.Summary.Add(("Outside geofence (in)", r.Rows.Count(x => x.GetValueOrDefault("inGeo") == "No")));
-                r.Summary.Add(($"Hours worked: {hrs:0.0}", -1));
+                if (r.View == "missed")
+                {
+                    r.Summary.Add(("Missed (rostered, no check-in)", r.Rows.Count));
+                }
+                else
+                {
+                    var hrs = r.Rows.Sum(x => double.TryParse(x.GetValueOrDefault("hours"), NumberStyles.Any, CultureInfo.InvariantCulture, out var h) ? h : 0);
+                    r.Summary.Add(("Late check-ins", r.Rows.Count(x => x.GetValueOrDefault("_late") == "Yes")));
+                    r.Summary.Add(("Outside geofence (in)", r.Rows.Count(x => x.GetValueOrDefault("inGeo") == "No")));
+                    r.Summary.Add(($"Hours worked: {hrs:0.0}", -1));
+                }
             }
             r.Summary.AddRange(extra);
             AddAnalytics(r);

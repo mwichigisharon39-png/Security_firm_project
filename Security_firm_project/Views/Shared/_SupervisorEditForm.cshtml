@@ -41,7 +41,6 @@ else
     {
         <li class="d-flex align-items-center gap-2 mb-1">
             <span>@x.Property.Name</span>
-            <span class="badge @(x.Main ? "bg-primary" : "bg-secondary")">@(x.Main ? "Main" : "Covering")</span>
             <form method="post" action="@Model.RemoveUrl" class="ms-auto m-0" onsubmit="return confirm('Remove @Model.DisplayName from @x.Property.Name?');">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="supervisorUserId" value="@Model.User.Id" />

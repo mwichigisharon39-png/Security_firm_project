@@ -13,7 +13,8 @@
     var inv = System.Globalization.CultureInfo.InvariantCulture;
     string ClientLabel(User u) => !string.IsNullOrWhiteSpace(u.Username) ? u.Username! : (u.Email ?? ("User " + u.Id));
     var subJson = System.Text.Json.JsonSerializer.Serialize(subTypes.Select(s => new { id = s.Id, typeId = s.PropertyTypeId, name = s.Name + (s.IsActive ? "" : " (switched off)") }));
-    var canMapSite = User.IsInRole("Admin");
+    var canMapSite = OpsAccess.IsOpsAdmin(User) || User.IsInRole("Admin");   // NAN-28: operations admins can set the geofence
+    bool geoSet = Model.Latitude is double la && Model.Longitude is double lo && (Math.Abs(la) > 0.000001 || Math.Abs(lo) > 0.000001);
 }
 <p class="mb-1"><a href="@(isNew ? "/Ops/Properties" : "/Ops/Properties/" + Model.Id)" class="ops-muted">&larr; @(isNew ? "Properties" : "Back to property")</a></p>
 <h1>@ViewData["Title"]</h1>
@@ -58,9 +59,9 @@
     </div>
     <div class="row g-3 mb-3">
         <div class="col-md-6">
-            <label class="form-label" for="RegionId">Region</label>
-            <select class="form-select" id="RegionId" name="RegionId" required>
-                <option value="">Select region</option>
+            <label class="form-label" for="RegionId">Region <span class="ops-muted">(optional)</span></label>
+            <select class="form-select" id="RegionId" name="RegionId">
+                <option value="">No region</option>
                 @foreach (var r in regions)
                 {
                     <option value="@r.Id" selected="@(Model.RegionId == r.Id ? "selected" : null)">@r.Name@(r.IsActive ? "" : " (switched off)")</option>
@@ -72,8 +73,8 @@
             </div>
         </div>
         <div class="col-md-6">
-            <label class="form-label" for="ZoneId">Zone</label>
-            <select class="form-select" id="ZoneId" name="ZoneId" required data-selected="@Model.ZoneId">
+            <label class="form-label" for="ZoneId">Zone <span class="ops-muted">(optional)</span></label>
+            <select class="form-select" id="ZoneId" name="ZoneId" data-selected="@Model.ZoneId">
                 <option value="">Select a region first</option>
             </select>
             <input class="form-control mt-2" id="NewZoneName" name="NewZoneName" value="@Model.NewZoneName" maxlength="150" placeholder="Name of the new zone" style="display:none;" />
@@ -82,15 +83,15 @@
     </div>
     <div class="row g-3 mb-3">
         <div class="col-md-6">
-            <label class="form-label" for="ClientUserId">Owner (client) <span class="ops-muted">(optional)</span></label>
+            <label class="form-label" for="ClientUserId">Client <span class="ops-muted">(optional)</span></label>
             <select class="form-select" id="ClientUserId" name="ClientUserId">
-                <option value="">No owner yet</option>
+                <option value="">No client yet</option>
                 @foreach (var c in clients)
                 {
                     <option value="@c.Id" selected="@(Model.ClientUserId == c.Id ? "selected" : null)">@ClientLabel(c)</option>
                 }
             </select>
-            <div class="form-text">The client who owns this property and sees it in the client portal.</div>
+            <div class="form-text">The client is the property's contact person and sees it in the client portal. To create a new client, use <strong>+ Add client</strong> on the Properties list.</div>
         </div>
         <div class="col-md-6">
             <label class="form-label" for="Address">Address</label>
@@ -101,18 +102,21 @@
     <h2 class="mt-4">Location &amp; geofence</h2>
     @if (canMapSite)
     {
-    <p class="ops-muted" style="font-size:.85rem;">Required. Guards check in and out against this map point; scans outside the radius are flagged.</p>
+    <link rel="stylesheet" href="~/lib/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="~/css/ops-add-property.css" asp-append-version="true" />
+    <p class="ops-muted" style="font-size:.85rem;">Guards check in and out against this map point; scans outside the radius are flagged. Leave latitude and longitude empty if you don't know the location yet.</p>
     <div class="row g-3 mb-2">
         <div class="col-md-6">
             <label class="form-label" for="Latitude">Latitude</label>
-            <input class="form-control" id="Latitude" name="Latitude" type="number" step="any" min="-90" max="90" value="@(Model.Latitude == null ? "" : Model.Latitude.Value.ToString(inv))" required />
+            <input class="form-control" id="Latitude" name="Latitude" type="number" step="any" min="-90" max="90" value="@(geoSet ? Model.Latitude!.Value.ToString(inv) : "")" />
         </div>
         <div class="col-md-6">
             <label class="form-label" for="Longitude">Longitude</label>
-            <input class="form-control" id="Longitude" name="Longitude" type="number" step="any" min="-180" max="180" value="@(Model.Longitude == null ? "" : Model.Longitude.Value.ToString(inv))" required />
+            <input class="form-control" id="Longitude" name="Longitude" type="number" step="any" min="-180" max="180" value="@(geoSet ? Model.Longitude!.Value.ToString(inv) : "")" />
         </div>
     </div>
     <div class="mb-3">
+        <button type="button" class="ops-btn-ghost" id="pickOnMap" style="padding:4px 10px;font-size:.8rem;"><i class="bi bi-map"></i> Pick on map</button>
         <button type="button" class="ops-btn-ghost" id="useMyLocation" style="padding:4px 10px;font-size:.8rem;"><i class="bi bi-crosshair"></i> Use my current location</button>
         <span class="ops-muted" id="locStatus" style="font-size:.8rem;"></span>
     </div>
@@ -130,7 +134,7 @@
     }
     else
     {
-    <p class="ops-muted" style="font-size:.85rem;">Only a company admin can change the map location and geofence. Other details on this form can still be saved.</p>
+    <p class="ops-muted" style="font-size:.85rem;">Only an operations admin can change the map location and geofence. Other details on this form can still be saved.</p>
     <div class="row g-3 mb-3">
         <div class="col-md-3"><div class="form-label">Latitude</div><div>@(Model.Latitude?.ToString("0.######", inv) ?? "Not set")</div></div>
         <div class="col-md-3"><div class="form-label">Longitude</div><div>@(Model.Longitude?.ToString("0.######", inv) ?? "Not set")</div></div>
@@ -167,7 +171,7 @@
     </div>
 
     <h2 class="mt-4">Contact</h2>
-    <p class="ops-muted" style="font-size:.85rem;">The on-site contact can be someone other than the owner.</p>
+    <p class="ops-muted" style="font-size:.85rem;" id="contactNote">The client is the contact person. When a client is chosen above, their name, phone and email are used here automatically when you save.</p>
     <div class="row g-3 mb-3">
         <div class="col-md-4">
             <label class="form-label" for="ContactName">Contact name</label>
@@ -198,6 +202,26 @@
 </form>
 
 @section Scripts {
+<script src="~/lib/leaflet/leaflet.js"></script>
+<script src="~/js/ns-geofence-picker.js" asp-append-version="true"></script>
+<script>
+(function () {
+    // NAN-28: map picker for the geofence, and contact fields follow the chosen client.
+    var pick = document.getElementById('pickOnMap');
+    if (pick) pick.addEventListener('click', function () {
+        if (!window.NsGeoPicker) { alert('The map could not load. Enter the location manually.'); return; }
+        var la = document.getElementById('Latitude'), lo = document.getElementById('Longitude'), r = document.getElementById('GeofenceRadiusMeters'), b = document.getElementById('GeofenceBufferMeters');
+        NsGeoPicker.open({ lat: la.value, lng: lo.value, radius: r.value, buffer: b.value, title: document.getElementById('Name').value, query: document.getElementById('Address').value }, function (res) {
+            la.value = res.lat; lo.value = res.lng; r.value = res.radius; b.value = res.buffer;
+            var addr = document.getElementById('Address'); if (res.address && !addr.value.trim()) addr.value = res.address.slice(0, 300);
+            document.getElementById('locStatus').textContent = 'Location picked on the map. Save to keep it.';
+        });
+    });
+    var cl = document.getElementById('ClientUserId');
+    function lock() { ['ContactName', 'ContactPhone', 'ContactEmail'].forEach(function (id) { var i = document.getElementById(id); if (i) i.readOnly = !!cl.value; }); }
+    if (cl) { cl.addEventListener('change', lock); lock(); }
+})();
+</script>
 <script>
 (function () {
     var btn = document.getElementById('useMyLocation'), st = document.getElementById('locStatus');
@@ -262,7 +286,7 @@
         zoneSel.innerHTML = '';
         var ph = document.createElement('option');
         ph.value = '';
-        ph.textContent = !rid ? 'Select a region first' : (list.length ? 'Select zone' : 'No zones in this region yet');
+        ph.textContent = !rid ? 'Choose a region first' : 'No zone';
         zoneSel.appendChild(ph);
         list.forEach(function (z) {
             var o = document.createElement('option');

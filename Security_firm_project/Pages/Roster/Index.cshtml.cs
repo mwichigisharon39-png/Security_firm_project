@@ -85,7 +85,10 @@ namespace Security_firm_project.Pages.Roster
                 propertiesQ = propertiesQ.Where(s => scopeProperties.Contains(s.Id));
             Properties = await propertiesQ.OrderBy(s => s.Name).ToListAsync();
 
-            var day = (Date ?? KenyaTime.Today()).Date;
+            var today = KenyaTime.Today();
+            var day = (Date ?? today).Date;
+            if (day < ShiftRoster.WindowStart()) day = ShiftRoster.WindowStart();
+            if (day > ShiftRoster.WindowEnd()) day = ShiftRoster.WindowEnd();
             Date = day;
             Slots = await ShiftRoster.SlotsForDateAsync(_db, orgId, day, PropertyId);
             if (string.IsNullOrWhiteSpace(ShiftName) || ShiftRoster.FindSlot(Slots, ShiftName) == null)

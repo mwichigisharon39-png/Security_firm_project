@@ -23,8 +23,9 @@ namespace Security_firm_project.Controllers
         [HttpGet("Register")]
         public async Task<IActionResult> Register(string? token)
         {
+            // NAN-38: a missing or wrong link is the friendly "link not valid" page, never a raw 400.
             if (string.IsNullOrWhiteSpace(token))
-                return BadRequest("Missing registration token.");
+                return View("InvalidToken");
 
             var invite = await ValidInviteAsync(token);
             if (invite == null)
@@ -101,8 +102,9 @@ namespace Security_firm_project.Controllers
             int? nightGuards = null,
             int? propertyId = null)
         {
+            // NAN-38: a missing or wrong link is the friendly "link not valid" page, never a raw 400.
             if (string.IsNullOrWhiteSpace(token))
-                return BadRequest("Missing registration token.");
+                return View("InvalidToken");
 
             var invite = await ValidInviteAsync(token);
             if (invite == null)
@@ -146,7 +148,12 @@ namespace Security_firm_project.Controllers
                 ? await _context.Organizations.IgnoreQueryFilters().Where(x => x.Id == onm).Select(x => x.Name).FirstOrDefaultAsync()
                 : null;
             var displayName = !string.IsNullOrWhiteSpace(inviteOrgName) ? inviteOrgName.Trim() : email;
-            var phoneNumber = phone?.Trim() ?? string.Empty;
+            // Same phone rule as every other create/edit path (format + no duplicates). Blank stays allowed here.
+            var (phoneNorm, phoneErr) = await PhoneNumbers.ValidateAsync(_context, phone,
+                await _context.Users.IgnoreQueryFilters().Where(u => u.Email != null && u.Email.ToLower() == email).Select(u => (int?)u.Id).FirstOrDefaultAsync(),
+                label: "Phone");
+            if (phoneErr != null) ModelState.AddModelError("", phoneErr);
+            var phoneNumber = phoneNorm ?? string.Empty;
 
             var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<User>();
             var existingUser = ModelState.ErrorCount > 0 ? null
@@ -227,8 +234,9 @@ namespace Security_firm_project.Controllers
                 Detail = $"{displayName} completed registration via their invitation and set their own password", Status = "Success", Timestamp = DateTime.UtcNow });
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = "Registration complete! You can now log in.";
-            return RedirectToAction("Login", "Account");
+            // NAN-38: straight to the client's branded property sign-in (no old /portal chooser).
+            TempData["PropertyLoginNotice"] = "Registration complete. Sign in with your new password.";
+            return Redirect(await BrandedEntry.ForUserAsync(_context, client));
         }
 
         // ── GET /Client/SetPassword?token=<token> (admin-created client accounts) ──
@@ -271,8 +279,8 @@ namespace Security_firm_project.Controllers
                 Detail = $"{user.Email} set their own password via the emailed link", Status = "Success", Timestamp = DateTime.UtcNow, OrganizationId = user.OrganizationId });
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = "Your password is set. You can now log in.";
-            return RedirectToAction("Login", "Account");
+            TempData["PropertyLoginNotice"] = "Your password is set. Sign in with it.";
+            return Redirect(await BrandedEntry.ForUserAsync(_context, user));
         }
 
         /// <summary>Unused, unexpired token for an existing client account (single use, 72h).</summary>

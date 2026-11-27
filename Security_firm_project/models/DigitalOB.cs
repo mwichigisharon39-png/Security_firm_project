@@ -24,7 +24,7 @@ namespace Security_firm_project.Models
 
         [Required]
         [StringLength(1000)]
-        public string Description { get; set; } = string.Empty;
+        public string? Description { get; set; }
 
         public DateTime Timestamp { get; set; } = DateTime.UtcNow;
 

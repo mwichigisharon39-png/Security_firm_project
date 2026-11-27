@@ -1,16 +1,18 @@
 ﻿@model List<Security_firm_project.Controllers.OpsClientRow>
 @{
     Layout = "_OpsLayout";
-    ViewData["Title"] = "Clients & properties";
+    ViewData["Title"] = "Properties · Clients";
+    ViewData["PropTab"] = "clients";
     var unlinked = ViewBag.UnlinkedProperties as List<Property> ?? new();
 }
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
     <div>
-        <h1>Clients &amp; properties</h1>
-        <p class="ops-sub mb-0">Each client's properties and the day / night guard requirement on those properties.</p>
+        <h1>Properties</h1>
+        <p class="ops-sub mb-0">Each client's properties and the day / night guard requirement on those properties. Accounts and passwords are managed on Users &rarr; Clients.</p>
     </div>
     <a class="ops-btn" href="/Ops/Users/Create"><i class="bi bi-person-plus"></i> Add user</a>
 </div>
+<partial name="_OpsPropTabs" />
 @foreach (var c in Model)
 {
     <div class="ops-card">
@@ -28,7 +30,7 @@
                 {
                     <tr>
                         <td>@s.Name <div class="ops-muted" style="font-size:.75rem;">@s.Address</div></td>
-                        <td>@(s.Zone?.Region?.Name ?? "Unassigned") Â· @(s.Zone?.Name ?? "Unassigned")</td>
+                        <td>@(s.Zone?.Region?.Name ?? "Unassigned") · @(s.Zone?.Name ?? "Unassigned")</td>
                         <td>@s.DayGuardsRequired</td>
                         <td>@s.NightGuardsRequired</td>
                     </tr>
@@ -49,7 +51,7 @@
             {
                 <tr>
                     <td>@s.Name</td>
-                    <td>@(s.Zone?.Region?.Name ?? "Unassigned") Â· @(s.Zone?.Name ?? "Unassigned")</td>
+                    <td>@(s.Zone?.Region?.Name ?? "Unassigned") · @(s.Zone?.Name ?? "Unassigned")</td>
                     <td>@s.DayGuardsRequired</td>
                     <td>@s.NightGuardsRequired</td>
                 </tr>

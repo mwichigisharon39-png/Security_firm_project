@@ -22,6 +22,34 @@ namespace Security_firm_project.Services
             return v is int h && h >= 0 ? h : DefaultMinRestHours;
         }
 
+        /// <summary>NAN-43: an open check-in older than the longest allowed shift (CheckOutModel.MaxShiftLength, 24h) is stale: forgotten, not on duty.</summary>
+        public static DateTime StaleCutoffUtc(DateTime? nowUtc = null) =>
+            (nowUtc ?? DateTime.UtcNow) - Security_firm_project.Pages.AttendancePages.CheckOutModel.MaxShiftLength;
+
+        /// <summary>Length assumed for an open check-in that matches no roster row.</summary>
+        public static readonly TimeSpan FallbackShiftLength = TimeSpan.FromHours(12);
+
+        /// <summary>
+        /// EAT interval an open check-in occupies: from check-in to the end of the matching roster row (same property and shift name,
+        /// starting within 2h of check-in), else check-in + 12h. An overdue shift occupies time only up to now (the guard is still in).
+        /// </summary>
+        public static (DateTime Start, DateTime End) OccupiedEat(Attendance a, IEnumerable<ShiftAssignment>? roster, DateTime? nowUtc = null)
+        {
+            var start = PatrolService.ToEat(a.Timestamp);
+            var end = start + FallbackShiftLength;
+            var row = roster?.Where(r => r.PropertyId == a.PropertyId && string.Equals(r.ShiftName, a.Shift, StringComparison.OrdinalIgnoreCase))
+                .Select(r => Interval(r.Date, r.StartTime, r.EndTime))
+                .Where(iv => iv.Start - TimeSpan.FromHours(2) <= start && start < iv.End)
+                .Cast<(DateTime Start, DateTime End)?>().FirstOrDefault();
+            if (row != null) end = row.Value.End;
+            var nowEat = PatrolService.ToEat(nowUtc ?? DateTime.UtcNow);
+            // Still on site after the planned end only occupies the rest of *today*, not every future roster date.
+            if (end < nowEat && start.Date == nowEat.Date) end = nowEat;
+            return (start, end);
+        }
+
+        public static bool Overlaps((DateTime Start, DateTime End) a, (DateTime Start, DateTime End) b) => a.Start < b.End && b.Start < a.End;
+
         public sealed class GuardStatus
         {
             public int UserId { get; set; }
@@ -74,11 +102,25 @@ namespace Security_firm_project.Services
             // Reuse ShiftResolver slot picking without needing "now".
             var fakeNow = day.Add(schedule.DayStart.Add(TimeSpan.FromHours(1)));
             var current = ShiftResolver.EvaluateAdvanced(schedule, holiday, dayShifts, fakeNow);
-            var slots = current.AvailableShifts?.ToList() ?? new List<ShiftResolver.ShiftSlotOption>
+            var slots = current.AvailableShifts?.ToList();
+            if (slots == null || slots.Count == 0)
             {
-                new("Day", schedule.DayStart, schedule.DayEnd),
-                new("Night", schedule.NightStart, schedule.NightEnd)
-            };
+                // Nothing configured for this weekday: reuse the company's configured shifts from any weekday (one setup everywhere) ...
+                var anyDay = orgId > 0
+                    ? await db.ShiftDefinitions.AsNoTracking()
+                        .Where(s => s.OrganizationId == orgId && s.HolidayId == null && s.PropertyId == null)
+                        .OrderBy(s => s.DisplayOrder).ThenBy(s => s.StartTime).ToListAsync()
+                    : new List<ShiftDefinition>();
+                slots = anyDay.GroupBy(s => s.ShiftName.Trim(), StringComparer.OrdinalIgnoreCase)
+                    .Select(g => new ShiftResolver.ShiftSlotOption(g.First().ShiftName.Trim(), g.First().StartTime, g.First().EndTime)).ToList();
+            }
+            if (slots.Count == 0)
+                // ... and only for a company with no shifts at all, its saved day/night hours.
+                slots = new List<ShiftResolver.ShiftSlotOption>
+                {
+                    new("Day", schedule.DayStart, schedule.DayEnd),
+                    new("Night", schedule.NightStart, schedule.NightEnd)
+                };
             return slots.Select(s => new SlotInfo { Name = s.Name, Start = s.Start, End = s.End }).ToList();
         }
 
@@ -195,8 +237,11 @@ namespace Security_firm_project.Services
                 .Where(u => u.Role == "Guard" && u.OrganizationId == orgId)
                 .OrderBy(u => u.Username).ToListAsync();
 
+            var staleCut = StaleCutoffUtc();
             var open = await db.Attendance.AsNoTracking()
-                .Where(a => a.CheckOutTimestamp == null).ToListAsync();
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= staleCut).ToListAsync();
+            var nowUtc = DateTime.UtcNow;
+            var newSlot = Interval(day, slot.Start, slot.End);
 
             var existing = await db.ShiftAssignments.AsNoTracking().Include(a => a.Property)
                 .Where(a => a.OrganizationId == orgId
@@ -222,6 +267,8 @@ namespace Security_firm_project.Services
                     .OrderByDescending(a => a.Timestamp).FirstOrDefault();
 
                 var mine = existing.Where(a => a.GuardUserId == g.Id).ToList();
+                // NAN-43: an open check-in only blocks a slot that overlaps the time it occupies (a Noon check-in today does not block tomorrow).
+                if (gOpen != null && !Overlaps(OccupiedEat(gOpen, mine, nowUtc), newSlot)) gOpen = null;
                 var alreadySame = mine.Any(a => a.Date.Date == day
                     && string.Equals(a.ShiftName, slot.Name, StringComparison.OrdinalIgnoreCase));
                 var restMsg = RestConflictMessage(mine, day, slot.Name, slot.Start, slot.End, minRestHours);
@@ -283,6 +330,13 @@ namespace Security_firm_project.Services
             return result;
         }
 
+        /// <summary>The one roster date window used by every screen and by <see cref="AssignAsync"/>: today (Kenya time) up to 90 days ahead.</summary>
+        public const int HorizonDays = 90;
+        public static DateTime WindowStart() => KenyaTime.Today();
+        public static DateTime WindowEnd() => KenyaTime.Today().AddDays(HorizonDays);
+        public static bool InWindow(DateTime eatDate) => eatDate.Date >= WindowStart() && eatDate.Date <= WindowEnd();
+        public const string WindowMessage = "Roster dates run from today up to 90 days ahead (Kenya time).";
+
         /// <summary>Assign many guards in one save. Hard-blocks conflicts. Optionally records Guard Cover OB.</summary>
         public static async Task<(bool Ok, string Message, int Added)> AssignAsync(
             Security_firm_projectContext db,
@@ -297,6 +351,11 @@ namespace Security_firm_project.Services
         {
             if (guardUserIds == null || guardUserIds.Count == 0)
                 return (false, "Select at least one guard.", 0);
+
+            if (eatDate.Date < WindowStart())
+                return (false, "The roster cannot assign a past date. Pick today or a future day.", 0);
+            if (eatDate.Date > WindowEnd())
+                return (false, "The roster only accepts dates within the next 90 days.", 0);
 
             if (!await SupervisorScope.CanSeePropertyAsync(db, principal, propertyId))
                 return (false, "You do not have access to that property.", 0);

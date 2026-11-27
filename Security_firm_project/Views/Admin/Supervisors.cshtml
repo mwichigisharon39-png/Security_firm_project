@@ -71,7 +71,7 @@
                                         <div class="small"><span class="badge @(kinIds.Contains(sup.DbUserId) ? "bg-success" : "bg-secondary")">Next of kin: @(kinIds.Contains(sup.DbUserId) ? "on file" : "missing")</span></div>
                                     }
                                 </td>
-                                <td>@(string.IsNullOrEmpty(sup.Region) ? "â€”" : sup.Region)</td>
+                                <td>@(string.IsNullOrEmpty(sup.Region) ? "—" : sup.Region)</td>
                                 <td>
                                     @if (sup.AssignedZones.Any())
                                     {
@@ -105,20 +105,20 @@
                                 <td class="covered-sites">
                                     @if (!sup.CoveredProperties.Any())
                                     {
-                                        <span class="text-muted small fst-italic">â€”</span>
+                                        <span class="text-muted small fst-italic">—</span>
                                     }
                                     else
                                     {
                                         foreach (var c in sup.CoveredProperties.Take(3))
                                         {
-                                            <span class="badge site-chip" title="Assigned directly, outside the covered zones"><i class="bi bi-building me-1"></i>@c.Name <small>(@c.Group)</small></span>
+                                            <span class="badge site-chip" title="Assigned directly, outside the covered zones"><i class="bi bi-building me-1"></i>@c.Name</span>
                                         }
                                         if (sup.CoveredProperties.Count > 3)
                                         {
                                             <span class="collapse" id="moreProperties-@safeId">
                                                 @foreach (var c in sup.CoveredProperties.Skip(3))
                                                 {
-                                                    <span class="badge site-chip" title="Assigned directly, outside the covered zones"><i class="bi bi-building me-1"></i>@c.Name <small>(@c.Group)</small></span>
+                                                    <span class="badge site-chip" title="Assigned directly, outside the covered zones"><i class="bi bi-building me-1"></i>@c.Name</span>
                                                 }
                                             </span>
                                             <button type="button" class="btn btn-link btn-sm p-0 align-baseline site-more" data-bs-toggle="collapse" data-bs-target="#moreProperties-@safeId" aria-expanded="false" aria-controls="moreProperties-@safeId" data-more="+@(sup.CoveredProperties.Count - 3) more">+@(sup.CoveredProperties.Count - 3) more</button>
@@ -138,7 +138,7 @@
                                         {
                                             var supLinkRows = (ViewBag.SupLinks as List<Security_firm_project.Models.PropertySupervisor>) ?? new List<Security_firm_project.Models.PropertySupervisor>();
                                             var heldIds = string.Join(",", properties.Where(x => x.SupervisorUserId == sup.DbUserId || supLinkRows.Any(l => l.SupervisorUserId == sup.DbUserId && l.PropertyId == x.Id)).Select(x => x.Id));
-                                            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#supAllocModal" data-sup-id="@sup.DbUserId" data-sup-name="@sup.Id" data-in-charge="@heldIds" title="Make main supervisor (if the property has none) or covering supervisor">Allocate</button>
+                                            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#supAllocModal" data-sup-id="@sup.DbUserId" data-sup-name="@sup.Id" data-in-charge="@heldIds" title="Add as a supervisor of one or more properties (all supervisors are equal)">Allocate</button>
                                             <button type="button" class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#supEditModal" data-sup-name="@sup.Id" data-sup-edit="/Admin/SupervisorEdit/@sup.DbUserId?partial=true&returnUrl=/Admin/Supervisors">Edit</button>
                                         }
                                         <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteUserModal-@safeId">Delete</button>
@@ -172,11 +172,11 @@
                             <dt class="col-sm-4">Email / ID</dt>
                             <dd class="col-sm-8">@sup.Id</dd>
                             <dt class="col-sm-4">Phone</dt>
-                            <dd class="col-sm-8">@(string.IsNullOrEmpty(sup.PhoneNumber) ? "â€”" : sup.PhoneNumber)</dd>
+                            <dd class="col-sm-8">@(string.IsNullOrEmpty(sup.PhoneNumber) ? "—" : sup.PhoneNumber)</dd>
                             <dt class="col-sm-4">Role</dt>
                             <dd class="col-sm-8">@(string.IsNullOrEmpty(sup.Role) ? "Supervisor" : sup.Role)</dd>
                             <dt class="col-sm-4">Region</dt>
-                            <dd class="col-sm-8">@(string.IsNullOrEmpty(sup.Region) ? "â€”" : sup.Region)</dd>
+                            <dd class="col-sm-8">@(string.IsNullOrEmpty(sup.Region) ? "—" : sup.Region)</dd>
                             <dt class="col-sm-4">Headed Regions</dt>
                             <dd class="col-sm-8">
                                 @(sup.AssignedRegions != null && sup.AssignedRegions.Any() ? string.Join(", ", sup.AssignedRegions) : "None assigned")
@@ -196,21 +196,21 @@
                             <dd class="col-sm-8 covered-sites">
                                 @if (!sup.CoveredProperties.Any())
                                 {
-                                    <span class="text-muted">â€”</span>
+                                    <span class="text-muted">—</span>
                                 }
                                 else
                                 {
                                     foreach (var c in sup.CoveredProperties)
                                     {
-                                        <span class="badge site-chip"><i class="bi bi-building me-1"></i>@c.Name <small>(@c.Group)</small></span>
+                                        <span class="badge site-chip"><i class="bi bi-building me-1"></i>@c.Name</span>
                                     }
                                     <div class="small text-muted mt-1">Assigned directly, outside the covered zones.</div>
                                 }
                             </dd>
                             <dt class="col-sm-4">Assigned Property</dt>
-                            <dd class="col-sm-8">@(string.IsNullOrEmpty(sup.AssignedProperty) ? "â€”" : sup.AssignedProperty)</dd>
+                            <dd class="col-sm-8">@(string.IsNullOrEmpty(sup.AssignedProperty) ? "—" : sup.AssignedProperty)</dd>
                             <dt class="col-sm-4">Org Id</dt>
-                            <dd class="col-sm-8">@(orgId >= 0 ? orgId.ToString() : "â€”")</dd>
+                            <dd class="col-sm-8">@(orgId >= 0 ? orgId.ToString() : "—")</dd>
                         </dl>
                     </div>
                     <div class="modal-footer" style="background:#182234; border-top:1px solid #334155;">

@@ -7,17 +7,24 @@
     int? typeId = ViewBag.TypeId as int?;
     int? subTypeId = ViewBag.SubTypeId as int?;
     var status = ViewBag.Status as string ?? "";
+    var wizardJson = ViewBag.AddWizardJson as string ?? "{}";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    bool HasGeo(Property p) => Math.Abs(p.Latitude) > 0.000001 || Math.Abs(p.Longitude) > 0.000001;
+    var noClient = Model.Count(r => r.Client == null);
+    var noGeo = Model.Count(r => !HasGeo(r.Property));
 }
+<link rel="stylesheet" href="~/lib/leaflet/leaflet.css" />
+<link rel="stylesheet" href="~/css/ops-add-property.css" asp-append-version="true" />
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
     <div>
         <h1>Properties</h1>
-        <p class="ops-sub">Client properties, their owner and contact, and the properties under each one.</p>
+        <p class="ops-sub">Every property, its geofence and its client (the property's contact person).@if (Model.Count > 0) { <span> @Model.Count properties · @noClient without a client · @noGeo without a geofence.</span> }</p>
     </div>
-    @if (User.IsInRole("Admin"))
-    {
-        <a class="ops-btn" href="/Ops/Properties/Create"><i class="bi bi-plus-lg"></i> New property</a>
-    }
+    <button type="button" class="ops-btn nsap-primary" data-ap-open><i class="bi bi-plus-lg"></i> Add property</button>
 </div>
+
+@{ ViewData["PropTab"] = "properties"; }
+<partial name="_OpsPropTabs" />
 
 <form method="get" class="ops-filters">
     <div>
@@ -62,40 +69,63 @@
 <div class="ops-card">
     @if (Model.Count == 0)
     {
-        <p class="ops-muted mb-0">@(typeId is > 0 || subTypeId is > 0 || status != "" ? "No properties match these filters." : "No properties yet. Use New property to add the first one.")</p>
+        <p class="ops-muted mb-0">@(typeId is > 0 || subTypeId is > 0 || status != "" ? "No properties match these filters." : "No properties yet. Use Add property to add the first one.")</p>
     }
     else
     {
-        <table class="ops-table">
+        <div class="table-responsive">
+        <table class="ops-table" id="propertyTable">
             <thead>
-                <tr><th>Property</th><th>Type</th><th>Sub type</th><th>Region</th><th>Zone</th><th>Owner</th><th>Contact</th><th>Map &amp; coverage</th><th>Sign-in page</th><th>Status</th></tr>
+                <tr><th>Property</th><th>Type</th><th>Zone / region</th><th>Geofence</th><th>Guards required</th><th>Client</th><th>Sign-in page</th><th>Status</th></tr>
             </thead>
             <tbody>
             @foreach (var r in Model)
             {
                 var p = r.Property;
-                <tr>
+                var c = r.Client;
+                <tr data-property-row="@p.Id">
                     <td>
                         <a href="/Ops/Properties/@p.Id"><strong>@p.Name</strong></a>
                         @if (!string.IsNullOrEmpty(p.Address)) { <div class="ops-muted" style="font-size:.75rem;">@p.Address</div> }
-                    </td>
-                    <td>@r.TypeName</td>
-                    <td>@(string.IsNullOrEmpty(r.SubTypeName) ? "-" : r.SubTypeName)</td>
-                    <td>@if (string.IsNullOrEmpty(r.RegionName)) { <span class="ops-muted">Not set</span> } else { @r.RegionName }</td>
-                    <td>@if (string.IsNullOrEmpty(r.ZoneName)) { <span class="ops-muted">Not set</span> } else { @r.ZoneName }</td>
-                    <td>@(r.OwnerName ?? "-")</td>
-                    <td>
-                        @if (string.IsNullOrEmpty(p.ContactName) && string.IsNullOrEmpty(p.ContactPhone) && string.IsNullOrEmpty(p.ContactEmail))
-                        { <span class="ops-muted">-</span> }
-                        else
+                        @if (Security_firm_project.Services.OpsAccess.IsOpsAdmin(User) && p.IsActive)
                         {
-                            <div>@p.ContactName</div>
-                            <div class="ops-muted" style="font-size:.75rem;">@p.ContactPhone @(string.IsNullOrEmpty(p.ContactPhone) || string.IsNullOrEmpty(p.ContactEmail) ? "" : "|") @p.ContactEmail</div>
+                            @* NAN-37: open the property admin area with the operations admin's own login. *@
+                            <div style="margin-top:4px;"><a class="ops-btn-ghost open-pa" style="padding:3px 9px;font-size:.75rem;" href="@PropertyPortal.OpsOpenUrl(p.Id)"><i class="bi bi-grid-1x2"></i> Open property admin</a></div>
                         }
                     </td>
+                    <td>@r.TypeName@if (!string.IsNullOrEmpty(r.SubTypeName)) { <div class="ops-muted" style="font-size:.75rem;">@r.SubTypeName</div> }</td>
+                    <td>@if (string.IsNullOrEmpty(r.ZoneName) && string.IsNullOrEmpty(r.RegionName)) { <span class="ops-muted">Not set</span> } else { <div>@(r.ZoneName ?? "No zone")</div><div class="ops-muted" style="font-size:.75rem;">@r.RegionName</div> }</td>
                     <td>
-                        <div style="font-size:.75rem;">@p.Latitude.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture), @p.Longitude.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture) &middot; @p.GeofenceRadiusMeters.ToString("0")m</div>
-                        <div class="ops-muted" style="font-size:.75rem;">Day @p.DayGuardsRequired &middot; Night @p.NightGuardsRequired guards</div>
+                        @if (HasGeo(p))
+                        {
+                            <span class="ops-badge on" title="@p.Latitude.ToString("0.######", inv), @p.Longitude.ToString("0.######", inv)"><i class="bi bi-geo-alt-fill"></i> Set · @p.GeofenceRadiusMeters.ToString("0", inv) m</span>
+                        }
+                        else
+                        {
+                            <a href="/Ops/Properties/@p.Id/Edit" class="nsap-notset" title="Set the geofence"><i class="bi bi-geo-alt"></i> Not set</a>
+                        }
+                    </td>
+                    <td style="white-space:nowrap;">Day @p.DayGuardsRequired · Night @p.NightGuardsRequired</td>
+                    <td>
+                        @if (c != null)
+                        {
+                            <button type="button" class="nsap-client" data-client-id="@c.Id" title="Client details">@r.OwnerName <i class="bi bi-info-circle"></i></button>
+                            <div class="ops-muted" style="font-size:.75rem;">@c.PhoneNumber@(string.IsNullOrEmpty(c.PhoneNumber) || string.IsNullOrEmpty(c.Email) ? "" : " | ")@c.Email</div>
+                            @if (!string.IsNullOrEmpty(c.SecondaryPhoneNumber)) { <div class="ops-muted" style="font-size:.75rem;">Other: @c.SecondaryPhoneNumber</div> }
+                        }
+                        else
+                        {
+                            @if (!string.IsNullOrEmpty(p.ContactName))
+                            {
+                                <div>@p.ContactName <span class="nsap-notset" title="Contact only, no client account yet">No account</span></div>
+                                <div class="ops-muted" style="font-size:.75rem;">@p.ContactPhone@(string.IsNullOrEmpty(p.ContactPhone) || string.IsNullOrEmpty(p.ContactEmail) ? "" : " | ")@p.ContactEmail</div>
+                            }
+                            else
+                            {
+                                <span class="nsap-notset"><i class="bi bi-person-dash"></i> Client: not set</span>
+                            }
+                            <div><button type="button" class="nsap-link" data-add-client="@p.Id" data-property-name="@p.Name"><i class="bi bi-plus"></i> Add client</button></div>
+                        }
                     </td>
                     <td>
                         @if (p.IsLoginEnabled && !string.IsNullOrEmpty(p.Slug))
@@ -113,10 +143,18 @@
             }
             </tbody>
         </table>
+        </div>
+        <p class="ops-muted mb-0 mt-2" style="font-size:.78rem;">Click a client to see their details. A property without a geofence can't take guard check-ins yet.</p>
     }
 </div>
 
+<partial name="_AddPropertyWizard" />
+<script type="application/json" id="apData">@Html.Raw(wizardJson.Replace("</", "<\\/"))</script>
+
 @section Scripts {
+<script src="~/lib/leaflet/leaflet.js"></script>
+<script src="~/js/ns-geofence-picker.js" asp-append-version="true"></script>
+<script src="~/js/ops-add-property.js" asp-append-version="true"></script>
 <script>
 (function () {
     // Narrow the sub type filter to the chosen type.

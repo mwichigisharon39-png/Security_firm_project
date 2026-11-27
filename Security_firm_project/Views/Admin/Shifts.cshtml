@@ -37,7 +37,7 @@
                 var r = rows[i];
                 <div class="row g-2 mb-2 shift-row align-items-start">
                     <div class="col-12 col-md-5">
-                        <input type="text" name="rows[@i].Name" value="@r.Name" class="form-control form-control-@size @(r.Error != null ? "is-invalid" : "")" placeholder="e.g. Morning, Afternoon, Night" maxlength="60" list="shiftNamePresets" aria-label="Shift name" />
+                        <input type="text" name="rows[@i].Name" value="@r.Name" class="form-control form-control-@size @(r.Error != null ? "is-invalid" : "")" placeholder="e.g. Morning, Noon, Night" maxlength="60" list="shiftNamePresets" aria-label="Shift name" />
                         @if (r.Error != null)
                         {
                             <div class="invalid-feedback d-block">@r.Error</div>
@@ -56,7 +56,12 @@
         </div>
     }
 }
-<datalist id="shiftNamePresets"><option value="Morning"></option><option value="Afternoon"></option><option value="Evening"></option><option value="Night"></option><option value="Day"></option></datalist>
+@{
+    // Name suggestions come from the shifts this company already uses, so every row follows one setup.
+    var presetNames = Model.DayShifts.Select(d => d.ShiftName.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    if (presetNames.Count == 0) presetNames = new List<string> { "Morning", "Noon", "Night" };
+}
+<datalist id="shiftNamePresets">@foreach (var pn in presetNames) { <option value="@pn"></option> }</datalist>
 
 <partial name="_AdminSectionNav" />
 
@@ -360,7 +365,7 @@
                 <i class="bi bi-calendar-event text-warning"></i>
                 Public Holidays &amp; Special Holiday Shifts
             </h5>
-            <div class="small text-muted">Different holidays can have distinct shift schedules and can have more than two shifts (e.g. Morning, Afternoon, Night).</div>
+            <div class="small text-muted">Different holidays can have distinct shift schedules and can have more than two shifts (e.g. Morning, Noon, Night).</div>
         </div>
         <span class="badge bg-warning text-dark px-3 py-2">
             <i class="bi bi-star-fill me-1"></i>@Model.Holidays.Count Saved @(Model.Holidays.Count == 1 ? "Holiday" : "Holidays")

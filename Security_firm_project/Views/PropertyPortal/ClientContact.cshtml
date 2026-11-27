@@ -1,0 +1,59 @@
+@model Security_firm_project.Controllers.ClientContactVm
+@{
+    Layout = "_PortalLayout";
+    var c = Model.C;
+    var org = Model.Org;
+    var phone = org?.Phone?.Trim() ?? "";
+    var tel = phone.Replace(" ", "");
+    var email = org?.ContactEmail?.Trim() ?? "";
+    var addr = org?.Address?.Trim() ?? "";
+    ViewData["CliTitle"] = "Contact";
+    ViewData["CliSub"] = "Your security company";
+}
+<link rel="stylesheet" href="~/css/client-portal.css" asp-append-version="true" />
+<div class="cp">
+    <partial name="~/Views/PropertyPortal/_ClientHeader.cshtml" />
+
+    <section class="cp-card cp-red">
+        <h2><i class="bi bi-telephone-fill"></i> Urgent? Call the operations line</h2>
+        @if (phone.Length > 0)
+        {
+            <a class="cp-btn" href="tel:@tel"><i class="bi bi-telephone"></i> @phone</a>
+        }
+        else { <p class="cp-empty">No phone number is on file yet. Please ask your security company for one.</p> }
+    </section>
+
+    <div class="cp-two">
+        <section class="cp-card cp-blue">
+            <h2><i class="bi bi-building"></i> @(org?.Name ?? "Your security company")</h2>
+            <dl class="cp-kv">
+                @if (phone.Length > 0) { <dt>Phone</dt><dd><a href="tel:@tel">@phone</a></dd> }
+                @if (email.Length > 0) { <dt>Email</dt><dd><a href="mailto:@email">@email</a></dd> }
+                @if (addr.Length > 0) { <dt>Office</dt><dd>@addr</dd> }
+            </dl>
+        </section>
+        <section class="cp-card cp-green">
+            <h2><i class="bi bi-person-badge"></i> Your operations contact</h2>
+            @if (!Model.Supervisors.Any(s => s.Supervisor != null)) { <p class="cp-empty">No supervisor is assigned to @(c.All ? "your properties" : "this property") yet. Use the operations line above.</p> }
+            else
+            {
+                <dl class="cp-kv">
+                @foreach (var (prop, sup) in Model.Supervisors)
+                {
+                    <dt>@prop.Name</dt>
+                    <dd>
+                        @if (sup == null) { <span class="text-secondary">Not assigned</span> }
+                        else
+                        {
+                            <b>@ClientPortal.GuardName(sup.Username ?? sup.Email)</b>
+                            @if (!string.IsNullOrWhiteSpace(sup.PhoneNumber)) { var sp = sup.PhoneNumber.Trim(); var spt = sp.Replace(" ", ""); <span> · <a href="tel:@spt">@sp</a></span> }
+                            <div class="cp-tile-sub">Site supervisor</div>
+                        }
+                    </dd>
+                }
+                </dl>
+            }
+        </section>
+    </div>
+    <div class="cp-note">To report a problem so it is recorded and followed up, raise a complaint in Digital OB.</div>
+</div>

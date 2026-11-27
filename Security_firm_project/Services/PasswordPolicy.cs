@@ -42,16 +42,45 @@ namespace Security_firm_project.Services
         public static bool IsGuardRole(string? role) =>
             string.Equals(role, "Guard", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>True when the admin left the temporary password blank or kept the old shared one: the system then issues a random one.</summary>
+        public static bool WantsGenerated(string? posted) =>
+            string.IsNullOrWhiteSpace(posted) || IsSharedDefault(posted);
+
+        /// <summary>A random 12-character temporary password (letters and digits, no look-alikes). Never the shared default.</summary>
+        public static string GenerateTemporary()
+        {
+            const string letters = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
+            const string digits = "23456789";
+            const string all = letters + digits;
+            string pw;
+            do
+            {
+                var chars = new char[12];
+                for (var i = 0; i < chars.Length; i++) chars[i] = all[System.Security.Cryptography.RandomNumberGenerator.GetInt32(all.Length)];
+                // Guarantee at least one letter and one digit, in two different positions.
+                var l = System.Security.Cryptography.RandomNumberGenerator.GetInt32(chars.Length);
+                chars[l] = letters[System.Security.Cryptography.RandomNumberGenerator.GetInt32(letters.Length)];
+                var g = (l + 1 + System.Security.Cryptography.RandomNumberGenerator.GetInt32(chars.Length - 1)) % chars.Length;
+                chars[g] = digits[System.Security.Cryptography.RandomNumberGenerator.GetInt32(digits.Length)];
+                pw = new string(chars);
+            } while (Validate(pw) != null || IsSharedDefault(pw) || !pw.Any(char.IsLetter) || !pw.Any(char.IsDigit));
+            return pw;
+        }
+
+        /// <summary>The line appended to an on-screen confirmation when the system issued the temporary password. Shown once; never log or audit it.</summary>
+        public static string ShownOnce(string password) =>
+            " Temporary password (shown once, copy it now): " + password;
+
         /// <summary>
-        /// Blank or the shared default becomes the shared default and must be changed on first sign-in.
-        /// A different password is kept. <paramref name="mustChangeIfCustom"/> is the form's own
-        /// "must change" choice for that other password. The shared default always requires a change.
+        /// NAN-42: blank or the old shared default now gets a fresh RANDOM temporary password (the caller shows it once on screen),
+        /// and a change is always required at first sign-in. A different password is kept. <paramref name="mustChangeIfCustom"/>
+        /// is the form's own "must change" choice for that other password.
         /// </summary>
         public static (string Password, bool MustChange, string? Error) ResolveIssuedPassword(string? posted, bool mustChangeIfCustom)
         {
             var temp = posted?.Trim() ?? "";
-            if (temp.Length == 0 || IsSharedDefault(temp))
-                return (SharedDefault, true, null);
+            if (WantsGenerated(temp))
+                return (GenerateTemporary(), true, null);
             var err = Validate(temp);
             if (err != null) return ("", false, err);
             return (temp, mustChangeIfCustom, null);

@@ -51,7 +51,7 @@ var allZones = Model.AllZonesList;
     html[data-bs-theme="light"] .standalone-badge { color:#334155; border-color:#64748b; }
     html[data-bs-theme="light"] .standalone-row td { border-bottom-color:#e5e7eb; }
 </style>
-<!-- â”€â”€ KPI row â”€â”€ -->
+<!-- ── KPI row ── -->
 <div class="row g-3 mb-4">
     <div class="col-4">
         <div class="card border-0 shadow-sm text-center py-3" style="background:#1e293b;border-left:4px solid #3b82f6!important;border-radius:10px;">
@@ -73,11 +73,11 @@ var allZones = Model.AllZonesList;
     </div>
 </div>
 
-<!-- â”€â”€ Search + create buttons â”€â”€ -->
+<!-- ── Search + create buttons ── -->
 <div class="d-flex flex-wrap gap-2 align-items-center mb-4">
     <div class="input-group" style="max-width:280px;">
         <span class="input-group-text" style="background:#1e293b;border-color:#334155;color:#94a3b8;"><i class="bi bi-search"></i></span>
-        <input type="text" id="propertySearch" class="form-control" placeholder="Search propertiesâ€¦"
+        <input type="text" id="propertySearch" class="form-control" placeholder="Search properties…"
                oninput="doSearch(this.value)"
                style="background:#1e293b;border-color:#334155;color:#f8fafc;" />
     </div>
@@ -93,9 +93,9 @@ var allZones = Model.AllZonesList;
 </div>
 
 <h6 class="zones-heading text-uppercase small fw-bold mb-2"><i class="bi bi-diagram-3 me-1"></i>Zones</h6>
-<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+<!-- ══════════════════════════════════════════════
      ZONE CARDS
-â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+══════════════════════════════════════════════ -->
 @if (!Model.Zones.Any())
 {
     <div class="card text-center p-5" style="background:#1e293b;border:1px dashed #334155;border-radius:10px;">
@@ -144,7 +144,7 @@ else
                     }
                     @if (!string.IsNullOrEmpty(zone.Description))
                     {
-                        <small class="text-muted">â€” @zone.Description</small>
+                        <small class="text-muted">— @zone.Description</small>
                     }
                 </div>
 
@@ -209,7 +209,7 @@ else
                                                 <div style="width:3px;height:34px;background:@accent;border-radius:2px;flex-shrink:0;"></div>
                                                 <div>
                                                     <div class="fw-semibold text-white">@property.Name</div>
-                                                    <div class="small text-muted">@(property.Address ?? "â€”")</div>
+                                                    <div class="small text-muted">@(property.Address ?? "—")</div>
                                                     <div class="small text-muted"><i class="bi bi-people me-1"></i>Day @property.DayGuardsRequired / Night @property.NightGuardsRequired required</div>
                                                 </div>
                                             </div>
@@ -234,7 +234,7 @@ else
                                             {
                                                 <span class="badge bg-dark text-muted" style="font-size:.7rem;">Via zone</span>
                                             }
-                                            else { <span class="text-muted small">â€”</span> }
+                                            else { <span class="text-muted small">—</span> }
                                         </td>
                                         <td>
                                             @if (hasSCreds && sc!.Count > 0)
@@ -366,7 +366,7 @@ else
             </div>
         </div>
 
-        <!-- â”€â”€ Modal: Assign Supervisor â”€â”€ -->
+        <!-- ── Modal: Assign Supervisor ── -->
         <div class="modal fade" id="assignSup-@zone.Id" tabindex="-1">
             <div class="modal-dialog">
                 <div class="modal-content" style="background:#1e293b;color:#e2e8f0;border:1.5px solid @accent;">
@@ -374,7 +374,7 @@ else
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="zoneId" value="@zone.Id" />
                         <div class="modal-header" style="background:@bg;border-bottom:1px solid @(accent+"44");">
-                            <h5 class="modal-title">Assign Supervisor â€” @zone.Name</h5>
+                            <h5 class="modal-title">Assign Supervisor — @zone.Name</h5>
                             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                         </div>
                         <div class="modal-body">
@@ -404,12 +404,12 @@ else
                             }
                             <label class="form-label">Add Supervisor</label>
                             <select name="userId" class="form-select" required style="background:#0f172a;border-color:#475569;color:#f8fafc;">
-                                <option value="">â€” Choose â€”</option>
+                                <option value="">— Choose —</option>
                                 @foreach (var sup in Model.AllSupervisors)
                                 {
                                     var already = zone.Supervisors.Any(s => s.UserId == sup.UserId);
                                     <option value="@sup.UserId" disabled="@already">
-                                        @sup.DisplayName (@sup.Email)@(already ? " â€” Already assigned" : "")
+                                        @sup.DisplayName (@sup.Email)@(already ? " — Already assigned" : "")
                                     </option>
                                 }
                             </select>
@@ -425,9 +425,9 @@ else
     }
 }
 
-<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+<!-- ══════════════════════════════════════════════
      STANDALONE PROPERTIES (ZoneId null): kept visually separate from zones
-â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+══════════════════════════════════════════════ -->
 <div class="standalone-section card mb-4" id="standalone-sites">
     <div class="standalone-header d-flex align-items-center justify-content-between px-3 py-2"
          onclick="toggleBody('body-standalone','chev-standalone')" role="button" aria-controls="body-standalone">
@@ -465,7 +465,7 @@ else
                             <tr class="site-row standalone-row" data-search="@s.Name @s.Address" id="standalone-site-@s.Id">
                                 <td class="ps-3">
                                     <div class="fw-semibold text-white d-flex align-items-center gap-2 flex-wrap">@s.Name <span class="badge standalone-badge"><i class="bi bi-pin-map me-1"></i>Standalone</span></div>
-                                    <div class="small text-muted">@(s.Address ?? "â€”")</div>
+                                    <div class="small text-muted">@(s.Address ?? "—")</div>
                                     <div class="small text-muted"><i class="bi bi-people me-1"></i>Day @s.DayGuardsRequired / Night @s.NightGuardsRequired required</div>
                                 </td>
                                 <td>
@@ -484,7 +484,7 @@ else
                                     {
                                         <span class="badge" style="background:#4c1d95;color:#ddd6fe;">@(s.SupervisorUser.Username ?? s.SupervisorUser.Email)</span>
                                     }
-                                    else { <span class="text-muted small">â€”</span> }
+                                    else { <span class="text-muted small">—</span> }
                                 </td>
                                 <td>
                                     @if (hasCreds && sCreds!.Count > 0)
@@ -542,9 +542,9 @@ else
         }
     </div>
 </div>
-<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+<!-- ══════════════════════════════════════════════
      EDIT PROPERTY MODALS (all properties)
-â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+══════════════════════════════════════════════ -->
 @{
     var allProperties = Model.Zones.SelectMany(z => z.Properties).Concat(Model.UnassignedProperties).DistinctBy(s => s.Id).ToList();
 }
@@ -629,7 +629,7 @@ else
                         <div class="col-md-6">
                             <label class="form-label">Supervisor</label>
                             <select name="supervisorUserId" class="form-select" style="background:#0f172a;border-color:#475569;color:#f8fafc;">
-                                <option value="">â€” Zone supervisors â€”</option>
+                                <option value="">— Zone supervisors —</option>
                                 @foreach (var sup in Model.AllSupervisors) { <option value="@sup.UserId">@sup.DisplayName</option> }
                             </select>
                         </div>
@@ -789,7 +789,7 @@ else
 
 @section Scripts {
 <script>
-// â”€â”€ Move a standalone property into a zone: reuse its Edit Property pop-up and focus the Zone dropdown â”€â”€
+// ── Move a standalone property into a zone: reuse its Edit Property pop-up and focus the Zone dropdown ──
 function openMoveToZone(propertyId) {
     var modalEl = document.getElementById('editProperty-' + propertyId);
     if (!modalEl) return;
@@ -801,7 +801,7 @@ function openMoveToZone(propertyId) {
     modalEl.addEventListener('shown.bs.modal', focusZone);
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
 }
-// â”€â”€ GPS mode toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── GPS mode toggle ───────────────────────────────────────────────
 function switchGpsMode(prefix, mode) {
     var lat   = document.getElementById(prefix + '-lat');
     var lng   = document.getElementById(prefix + '-lng');
@@ -826,23 +826,23 @@ function switchGpsMode(prefix, mode) {
     }
 }
 
-// â”€â”€ GPS autopick â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── GPS autopick ──────────────────────────────────────────────────
 function autoPickGPS(latId, lngId, badgeId) {
     var badge = document.getElementById(badgeId);
     if (!navigator.geolocation) { alert('Geolocation not supported.'); return; }
-    if (badge) { badge.className = 'badge bg-warning text-dark'; badge.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Acquiringâ€¦'; }
+    if (badge) { badge.className = 'badge bg-warning text-dark'; badge.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Acquiring…'; }
     navigator.geolocation.getCurrentPosition(function(pos) {
         var el = function(id) { return document.getElementById(id); };
         if (el(latId)) el(latId).value = pos.coords.latitude.toFixed(6);
         if (el(lngId)) el(lngId).value = pos.coords.longitude.toFixed(6);
-        if (badge) { badge.className = 'badge bg-success'; badge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>Â±' + Math.round(pos.coords.accuracy) + 'm'; }
+        if (badge) { badge.className = 'badge bg-success'; badge.innerHTML = '<i class="bi bi-geo-alt-fill me-1"></i>±' + Math.round(pos.coords.accuracy) + 'm'; }
     }, function(err) {
         var msg = err.code === 1 ? 'Permission denied.' : 'GPS unavailable.';
         if (badge) { badge.className = 'badge bg-danger'; badge.textContent = msg; }
     }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
 }
 
-// â”€â”€ Buffer preview â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Buffer preview ────────────────────────────────────────────────
 function updateEffPreview(bufId, msId, tsId) {
     var v = parseInt((document.getElementById(bufId)||{}).value, 10) || 0;
     if (v < 0) v = 0;
@@ -850,7 +850,7 @@ function updateEffPreview(bufId, msId, tsId) {
     var ts = document.getElementById(tsId); if (ts) ts.textContent = 100 + v;
 }
 
-// â”€â”€ Collapse toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Collapse toggle ───────────────────────────────────────────────
 function toggleBody(bodyId, chevId) {
     var body = document.getElementById(bodyId);
     var chev = document.getElementById(chevId);
@@ -860,7 +860,7 @@ function toggleBody(bodyId, chevId) {
     if (chev) chev.style.transform = open ? '' : 'rotate(180deg)';
 }
 
-// â”€â”€ Search â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Search ────────────────────────────────────────────────────────
 function doSearch(term) {
     var q = (term || '').toLowerCase().trim();
     document.querySelectorAll('.site-row').forEach(function(r) {
@@ -868,7 +868,7 @@ function doSearch(term) {
     });
 }
 
-// â”€â”€ Credential inline toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Credential inline toggle ──────────────────────────────────────
 function toggleCreds(panelId, chevId) {
     var p = document.getElementById(panelId);
     var c = document.getElementById(chevId);
@@ -878,7 +878,7 @@ function toggleCreds(panelId, chevId) {
     if (c) c.style.transform = hidden ? 'rotate(180deg)' : '';
 }
 
-// â”€â”€ Copy to clipboard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Copy to clipboard ─────────────────────────────────────────────
 function cpClip(text) {
     navigator.clipboard.writeText(text).catch(function() {});
 }

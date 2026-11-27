@@ -197,7 +197,7 @@ namespace Security_firm_project.Controllers
                 client = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == c.Property.ClientUserId && u.OrganizationId == orgId);
             var tag = Tag(id);
             var history = await _db.AuditLogs.AsNoTracking()
-                .Where(a => a.Category == AuditCategory && a.Detail.StartsWith(tag))
+                .Where(a => a.Category == AuditCategory && a.OrganizationId == orgId && a.Detail.StartsWith(tag))
                 .OrderBy(a => a.Timestamp).ToListAsync();
             return View(new OpsComplaintDetailVm { Complaint = c, Client = client, History = history });
         }
@@ -239,7 +239,8 @@ namespace Security_firm_project.Controllers
             c.Status = target;
             await _db.SaveChangesAsync();
             await OpsSupport.LogAuditAsync(_db, Actor, AuditCategory, "Client Complaint Status Changed",
-                $"{Tag(id)} {old} -> {target} at {c.Property?.Name ?? "property"} (\"{c.Subject}\")" + (cleanNote == null ? "" : ". Note: " + cleanNote));
+                $"{Tag(id)} {old} -> {target} at {c.Property?.Name ?? "property"} (\"{c.Subject}\")" + (cleanNote == null ? "" : ". Note: " + cleanNote),
+                "Success", OrgId, c.PropertyId);
             TempData["Success"] = $"Complaint moved from {old} to {target}.";
             return RedirectToAction(nameof(Detail), new { id });
         }
@@ -257,7 +258,7 @@ namespace Security_firm_project.Controllers
             }
             var clean = note.Trim();
             if (clean.Length > 1000) clean = clean[..1000];
-            await OpsSupport.LogAuditAsync(_db, Actor, AuditCategory, "Client Complaint Note Added", $"{Tag(id)} ({c.Status}) Note: {clean}");
+            await OpsSupport.LogAuditAsync(_db, Actor, AuditCategory, "Client Complaint Note Added", $"{Tag(id)} ({c.Status}) Note: {clean}", "Success", OrgId, c.PropertyId);
             TempData["Success"] = "Note added to the complaint.";
             return RedirectToAction(nameof(Detail), new { id });
         }

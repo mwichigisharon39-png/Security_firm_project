@@ -2,17 +2,28 @@
 @{
     Layout = "_OpsLayout";
     ViewData["Title"] = "Roster";
+    var olderTo = Model.HorizonStart.AddDays(-1);
+    var olderFrom = Model.HorizonStart.AddDays(-90);
+    var olderHref = $"/Ops/Reports?type=rosterhistory&from={olderFrom:yyyy-MM-dd}&to={olderTo:yyyy-MM-dd}";
 }
+@{ ViewData["DeployTab"] = "roster"; }
+<partial name="_OpsDeployTabs" />
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-    <h1>Shift roster</h1>
-    <a class="ops-btn-ghost" href="/Ops/Shifts"><i class="bi bi-clock"></i> Shift setup</a>
+    <h2 class="dp-h2">Shift roster</h2>
+    <div class="d-flex gap-2 flex-wrap">
+        <a class="ops-btn-ghost" href="@olderHref">Older records → Reports</a>
+    </div>
 </div>
-<p class="ops-sub">Assign one or more guards to a property and shift. Double-booking and back-to-back shifts with less than @Model.MinRestHours hours' rest are blocked.</p>
+<p class="ops-sub">Showing @Model.From.ToString("dd MMM yyyy")@(Model.To != Model.From ? " – " + Model.To.ToString("dd MMM yyyy") : "") (EAT): today and the previous two days, grouped by property. A property filter is optional. Older assignments are on <a href="@olderHref">Reports → Roster history</a>. Double-booking and back-to-back shifts with less than @Model.MinRestHours hours' rest are blocked.</p>
 
 <form method="get" class="ops-filters" id="rosterFilter">
     <div>
-        <label class="form-label" for="date">Date</label>
-        <input class="form-control" type="date" name="date" id="date" value="@Model.Date.ToString("yyyy-MM-dd")" />
+        <label class="form-label" for="from">From</label>
+        <input class="form-control" type="date" name="from" id="from" value="@Model.From.ToString("yyyy-MM-dd")" min="@Model.HorizonStart.ToString("yyyy-MM-dd")" max="@Model.HorizonEnd.ToString("yyyy-MM-dd")" />
+    </div>
+    <div>
+        <label class="form-label" for="to">To</label>
+        <input class="form-control" type="date" name="to" id="to" value="@Model.To.ToString("yyyy-MM-dd")" min="@Model.HorizonStart.ToString("yyyy-MM-dd")" max="@Model.HorizonEnd.ToString("yyyy-MM-dd")" />
     </div>
     <div>
         <label class="form-label" for="regionId">Region</label>
@@ -33,8 +44,8 @@
     </div>
     <div>
         <label class="form-label" for="propertyId">Property</label>
-        <select class="form-select" name="propertyId" id="propertyId" required>
-            <option value="">Select a property</option>
+        <select class="form-select" name="propertyId" id="propertyId">
+            <option value="">All properties</option>
             @foreach (var s in Model.Properties)
             {
                 <option value="@s.Id" data-zone="@(s.ZoneId?.ToString() ?? "0")" data-region="@(s.Zone?.RegionId?.ToString() ?? "0")" selected="@(Model.PropertyId == s.Id ? "selected" : null)">@s.Name</option>
@@ -44,31 +55,38 @@
     <div>
         <label class="form-label" for="shiftName">Shift</label>
         <select class="form-select" name="shiftName" id="shiftName">
+            <option value="" selected="@(string.IsNullOrEmpty(Model.ShiftName) || Model.PropertyId == null ? "selected" : null)">All shifts</option>
             @foreach (var sl in Model.Slots)
             {
-                <option value="@sl.Name" selected="@(string.Equals(Model.ShiftName, sl.Name, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@sl.Display</option>
+                <option value="@sl.Name" selected="@(Model.PropertyId != null && string.Equals(Model.ShiftName, sl.Name, StringComparison.OrdinalIgnoreCase) ? "selected" : null)">@sl.Display</option>
             }
         </select>
     </div>
     <button type="submit" class="ops-btn">Show</button>
+    <a class="ops-btn-ghost" href="/Ops/Roster">Last 3 days</a>
 </form>
 
-@if (Model.PropertyId is int sid && Model.Slots.Count > 0)
+@if (Model.Groups.Count == 0)
+{
+    <div class="ops-card"><p class="ops-muted mb-0">Nobody is on the roster for these days.</p></div>
+}
+@foreach (var g in Model.Groups)
 {
     <div class="ops-card">
-        <h2>Assigned for @Model.Date.ToString("ddd dd MMM") — @Model.ShiftName</h2>
-        @if (Model.Rows.Count == 0)
+        <h2>@g.PropertyName</h2>
+        @if (g.Rows.Count == 0)
         {
             <p class="ops-muted">Nobody is on this roster yet.</p>
         }
         else
         {
             <table class="ops-table">
-                <thead><tr><th>Guard</th><th>Shift</th><th>Window</th><th>Cover</th><th></th></tr></thead>
+                <thead><tr><th>Date</th><th>Guard</th><th>Shift</th><th>Window</th><th>Cover</th><th></th></tr></thead>
                 <tbody>
-                @foreach (var row in Model.Rows)
+                @foreach (var row in g.Rows)
                 {
                     <tr>
+                        <td>@row.Date.ToString("ddd dd MMM")</td>
                         <td>@(row.GuardUser != null ? (row.GuardUser.Username ?? row.GuardUser.Email) : "Unknown guard")</td>
                         <td>@row.ShiftName</td>
                         <td>@row.StartTime.ToString(@"hh\:mm")–@row.EndTime.ToString(@"hh\:mm")</td>
@@ -77,9 +95,10 @@
                             <form method="post" action="/Ops/Roster/Remove" class="d-inline" onsubmit="return confirm('Remove this assignment?');">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@row.Id" />
-                                <input type="hidden" name="propertyId" value="@sid" />
+                                <input type="hidden" name="propertyId" value="@g.PropertyId" />
                                 <input type="hidden" name="shiftName" value="@Model.ShiftName" />
-                                <input type="hidden" name="date" value="@Model.Date.ToString("yyyy-MM-dd")" />
+                                <input type="hidden" name="from" value="@Model.From.ToString("yyyy-MM-dd")" />
+                                <input type="hidden" name="to" value="@Model.To.ToString("yyyy-MM-dd")" />
                                 <button type="submit" class="ops-btn-ghost" style="padding:4px 8px;font-size:.8rem;">Remove</button>
                             </form>
                         </td>
@@ -89,13 +108,19 @@
             </table>
         }
     </div>
+}
+
+@if (Model.PropertyId is int sid && Model.Slots.Count > 0)
+{
     <div class="ops-card">
-        <h2>Assign guards</h2>
+        <h2>Assign guards for @Model.Date.ToString("ddd dd MMM") — @Model.ShiftName</h2>
         <form method="post" action="/Ops/Roster/Assign">
             @Html.AntiForgeryToken()
             <input type="hidden" name="propertyId" value="@sid" />
             <input type="hidden" name="shiftName" value="@Model.ShiftName" />
             <input type="hidden" name="date" value="@Model.Date.ToString("yyyy-MM-dd")" />
+            <input type="hidden" name="from" value="@Model.From.ToString("yyyy-MM-dd")" />
+            <input type="hidden" name="to" value="@Model.To.ToString("yyyy-MM-dd")" />
             <div class="mb-2">
                 <label class="form-label">Guards</label>
                 <select class="form-select" name="guardUserIds" multiple size="10">
@@ -104,7 +129,7 @@
                         <option value="@c.UserId" disabled="@(!c.Selectable ? "disabled" : null)">@c.Name — @c.StatusLabel@(string.IsNullOrEmpty(c.Detail) ? "" : " (" + c.Detail + ")")</option>
                     }
                 </select>
-                <div class="form-text">Greyed-out guards are blocked by a clash or rest rule.</div>
+                <div class="form-text">Greyed-out guards are blocked by a clash or rest rule. Choose a property and a shift above, then press Show, to assign.</div>
             </div>
             <div class="form-check mb-2">
                 <input class="form-check-input" type="checkbox" name="asCover" value="true" id="asCover" />
@@ -117,10 +142,6 @@
             <button type="submit" class="ops-btn">Assign</button>
         </form>
     </div>
-}
-else
-{
-    <div class="ops-card"><p class="ops-muted mb-0">Pick a property and press Show to view or assign the roster.</p></div>
 }
 @section Scripts {
 <script>

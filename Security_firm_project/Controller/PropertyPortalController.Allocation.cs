@@ -66,8 +66,7 @@ namespace Security_firm_project.Controllers
             if (c == null) return fail!;
             if (!DateTime.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day))
                 return GaBack(c, returnUrl, false, "Choose a date.");
-            var today = KenyaTime.Today();
-            if (day < today.AddDays(-1) || day > today.AddDays(90)) return GaBack(c, returnUrl, false, "Allocate from yesterday up to 90 days ahead.");
+            if (!ShiftRoster.InWindow(day)) return GaBack(c, returnUrl, false, ShiftRoster.WindowMessage);
             var ids = (guardIds ?? Array.Empty<int>()).Distinct().ToList();
             var tied = await TiedGuardsAsync(c);
             if (ids.Any(i => !tied.Any(g => g.Id == i)))

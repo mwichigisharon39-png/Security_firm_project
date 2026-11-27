@@ -120,6 +120,8 @@ namespace Security_firm_project.Services
             if (widErr != null) result.Errors.Add(widErr);
             if (phoneNorm == null)
                 result.Errors.Add("A valid phone number is required. Use digits (optional +); a leading letter O is corrected to 0.");
+            else if (await PhoneNumbers.TakenAsync(_db, phoneNorm))
+                result.Errors.Add("This phone number is already used by another user.");
             if (mail != null && mail.StartsWith("invalid:", StringComparison.Ordinal))
                 result.Errors.Add("Enter a valid email address, or leave Email empty.");
 
@@ -233,12 +235,24 @@ namespace Security_firm_project.Services
                 result.Errors.Add("Pick at least one region, zone or property this supervisor heads.");
 
             var (password, mustChange, credError) = ResolveStaffCredentials(input.TemporaryPassword, input.MustChangePassword ?? true);
+            var pwGenerated = PasswordPolicy.WantsGenerated(input.TemporaryPassword);
             if (credError != null) result.Errors.Add(credError);
             if (!result.Succeeded) return result;
 
             if (await EmailTakenAsync(email!))
             {
                 result.Errors.Add("A user with this email already exists.");
+                return result;
+            }
+            var supPhone = PhoneNumbers.Normalize(input.Phone);
+            if (!string.IsNullOrWhiteSpace(input.Phone) && supPhone == null)
+            {
+                result.Errors.Add("Enter a valid phone number (digits, optional +).");
+                return result;
+            }
+            if (supPhone != null && await PhoneNumbers.TakenAsync(_db, supPhone))
+            {
+                result.Errors.Add("This phone number is already used by another user.");
                 return result;
             }
             if (!string.IsNullOrEmpty(name) && await UsernameTakenAsync(name))
@@ -300,11 +314,11 @@ namespace Security_firm_project.Services
             {
                 Username = string.IsNullOrEmpty(name) ? null : name,
                 Email = email,
-                PhoneNumber = string.IsNullOrWhiteSpace(input.Phone) ? null : input.Phone.Trim(),
+                PhoneNumber = supPhone,
                 PasswordHash = Hasher.HashPassword(null!, password!),
                 Role = "Supervisor",
-                AssignedProperty = assignedProperty,
-                AssignedPropertyId = supervisorPropertyId,
+                AssignedProperty = string.Empty,
+                AssignedPropertyId = null,
                 Region = regionName,
                 OrganizationId = orgId,
                 MustChangePassword = mustChange
@@ -317,7 +331,7 @@ namespace Security_firm_project.Services
             else if (kind == "zone" && zone != null)
                 _db.SupervisorZones.Add(new SupervisorZone { UserId = user.Id, ZoneId = zone.Id, AssignedAt = DateTime.UtcNow });
             else if (kind == "property" && property != null)
-                property.SupervisorUserId = user.Id;
+                await AllocateSupervisorAsync(user, property, actor);
             else if (kind == "multi")
             {
                 foreach (var r in multiRegions)
@@ -325,7 +339,7 @@ namespace Security_firm_project.Services
                 foreach (var z in multiZones)
                     _db.SupervisorZones.Add(new SupervisorZone { UserId = user.Id, ZoneId = z.Id, AssignedAt = DateTime.UtcNow });
                 foreach (var x in multiProperties)
-                    x.SupervisorUserId = user.Id;
+                    await AllocateSupervisorAsync(user, x, actor);
             }
             await _db.SaveChangesAsync();
 
@@ -339,8 +353,9 @@ namespace Security_firm_project.Services
             result.Email = email;
             result.Role = "Supervisor";
             result.SuccessMessage = user.MustChangePassword
-                ? $"Supervisor {email} created. They must change the temporary password on first login at /supervisor/login."
-                : $"Supervisor {email} created. They can sign in at /supervisor/login.";
+                ? $"Supervisor {email} created. They must change the temporary password on first login on their property's sign-in page."
+                : $"Supervisor {email} created. They can sign in on their property's sign-in page.";
+            if (pwGenerated) result.SuccessMessage += PasswordPolicy.ShownOnce(password!);
             return result;
         }
 
@@ -392,11 +407,14 @@ namespace Security_firm_project.Services
             }
 
             var (password, mustChange, credError) = ResolveStaffCredentials(input.TemporaryPassword, input.MustChangePassword ?? true);
+            var pwGenerated = PasswordPolicy.WantsGenerated(input.TemporaryPassword);
             if (credError != null) result.Errors.Add(credError);
             if (!result.Succeeded) return result;
 
             if (await EmailTakenAsync(email!))
                 return Fail(result, "An account for this email already exists.");
+            var (clientPhone, clientPhoneErr) = await PhoneNumbers.ValidateAsync(_db, input.Phone, null);
+            if (clientPhoneErr != null) return Fail(result, clientPhoneErr);
 
             var properties = propertyIds.Count == 0
                 ? new List<Property>()
@@ -409,7 +427,7 @@ namespace Security_firm_project.Services
             {
                 Email = email,
                 Username = string.IsNullOrWhiteSpace(input.Company) ? null : input.Company.Trim(),
-                PhoneNumber = string.IsNullOrWhiteSpace(input.Phone) ? null : input.Phone.Trim(),
+                PhoneNumber = clientPhone,
                 PasswordHash = Hasher.HashPassword(null!, password!),
                 Role = "Client",
                 AssignedProperty = assignedName,
@@ -439,8 +457,9 @@ namespace Security_firm_project.Services
             result.Role = "Client";
             result.ClientPortal = true;
             result.SuccessMessage = user.MustChangePassword
-                ? $"Client {email} created. They must change the temporary password on first login at /client/login."
-                : $"Client {email} created. They can sign in at /client/login.";
+                ? $"Client {email} created. They must change the temporary password on first login on their property's sign-in page."
+                : $"Client {email} created. They can sign in on their property's sign-in page.";
+            if (pwGenerated) result.SuccessMessage += PasswordPolicy.ShownOnce(password!);
             return result;
         }
 
@@ -452,6 +471,7 @@ namespace Security_firm_project.Services
             var email = RequiredEmail(input.Email, out var emailError);
             if (emailError != null) result.Errors.Add(emailError);
             var (password, mustChange, credError) = ResolveStaffCredentials(input.TemporaryPassword, input.MustChangePassword ?? true);
+            var pwGenerated = PasswordPolicy.WantsGenerated(input.TemporaryPassword);
             if (credError != null) result.Errors.Add(credError);
             if (!result.Succeeded) return result;
 
@@ -459,12 +479,14 @@ namespace Security_firm_project.Services
                 return Fail(result, "A user with this email already exists.");
             if (!string.IsNullOrEmpty(name) && await UsernameTakenAsync(name))
                 return Fail(result, "A user with this username already exists.");
+            var (staffPhone, staffPhoneErr) = await PhoneNumbers.ValidateAsync(_db, input.Phone, null);
+            if (staffPhoneErr != null) return Fail(result, staffPhoneErr);
 
             var user = new User
             {
                 Username = string.IsNullOrEmpty(name) ? null : name,
                 Email = email,
-                PhoneNumber = string.IsNullOrWhiteSpace(input.Phone) ? null : input.Phone.Trim(),
+                PhoneNumber = staffPhone,
                 PasswordHash = Hasher.HashPassword(null!, password!),
                 Role = role,
                 OrganizationId = orgId,
@@ -481,6 +503,7 @@ namespace Security_firm_project.Services
             result.SuccessMessage = user.MustChangePassword
                 ? string.Format(successFmt, email)
                 : $"{role} {email} created. They can sign in at /staff/login.";
+            if (pwGenerated) result.SuccessMessage += PasswordPolicy.ShownOnce(password!);
             return result;
         }
 
@@ -554,26 +577,7 @@ namespace Security_firm_project.Services
             return taken ? $"Work ID {wid} is already used by another guard in your organisation." : null;
         }
 
-        private static string? NormalizeGuardPhone(string? raw)
-        {
-            if (string.IsNullOrWhiteSpace(raw)) return null;
-            var s = raw.Trim();
-            if (s.Length > 0 && (s[0] == 'O' || s[0] == 'o'))
-                s = '0' + s.Substring(1);
-            var chars = new System.Text.StringBuilder();
-            for (int i = 0; i < s.Length; i++)
-            {
-                char c = s[i];
-                if (char.IsDigit(c)) chars.Append(c);
-                else if (c == '+' && chars.Length == 0) chars.Append(c);
-                else if (c == ' ' || c == '-' || c == '(' || c == ')') continue;
-                else return null;
-            }
-            var normalized = chars.ToString();
-            var digits = normalized.StartsWith("+") ? normalized.Substring(1) : normalized;
-            if (digits.Length < 9 || digits.Length > 15) return null;
-            return normalized;
-        }
+        private static string? NormalizeGuardPhone(string? raw) => PhoneNumbers.Normalize(raw);
 
         private void RememberUser(User user, string phone, string role, string assignedProperty, string region)
         {
@@ -601,6 +605,12 @@ namespace Security_firm_project.Services
                     Region = region
                 };
             }
+        }
+
+        /// <summary>A new supervisor ticked against a property is added as one of its supervisors; all supervisors are equal and nobody is replaced.</summary>
+        private async Task AllocateSupervisorAsync(User user, Property property, string actor)
+        {
+            await SupervisorManagement.AllocateAsync(_db, user, property, actor);
         }
 
         private async Task LogAuditAsync(string actor, string category, string action, string detail, string status = "Success")

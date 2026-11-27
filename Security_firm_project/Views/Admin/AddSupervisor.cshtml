@@ -17,7 +17,7 @@
     </div>
     <div class="col-md-6">
         <label class="form-label" for="password">Password</label>
-        <input type="password" class="form-control" id="password" name="password" value="@PasswordPolicy.SharedDefault" required autocomplete="new-password" />
+        <input type="password" class="form-control" id="password" name="password" value="" placeholder="Leave blank to generate one" autocomplete="new-password" />
         <div class="form-text">Filled in for every new supervisor. They must change it the first time they sign in.</div>
         <partial name="_PasswordChecklist" model='new PasswordChecklistModel("password")' />
     </div>

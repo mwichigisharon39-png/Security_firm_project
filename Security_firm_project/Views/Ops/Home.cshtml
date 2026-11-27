@@ -6,12 +6,14 @@
     var name = string.IsNullOrWhiteSpace(Model.UserName) ? "there" : Model.UserName;
 }
 <link rel="stylesheet" href="~/css/role-home.css" asp-append-version="true" />
+@* NAN-30: ops admin dashboard has no welcome banner (logo, 'Welcome, ...', date line, 'Today'). Hidden here only; the shared _RoleDash partial is unchanged for other roles. *@
+<style>.rh .rd-welcome{display:none !important}</style>
 
 <div class="rh">
     @if (Model.Dash != null)
     {
         <partial name="_RoleDash" model="Model.Dash" />
-        <partial name="_PushEnable" />
+        @* NAN-29: 'Enable notifications' / 'Ordinary notifications' (_PushEnable) removed from the ops admin dashboard at Sharon's request. *@
     }
     else
     {
@@ -27,11 +29,11 @@
         </div>
     </header>
 
-    <partial name="_PushEnable" />
 
     <div class="rh-stats">
         <a class="rh-stat" href="/Ops/Properties"><span class="k">Managed properties</span><span class="v">@Model.PropertiesTotal</span></a>
         <a class="rh-stat" href="/Ops/Attendance"><span class="k">Personnel on duty</span><span class="v">@Model.PersonnelOnDuty</span></a>
+        <a class="rh-stat" href="/Ops/GuardRequests?tab=requests"><span class="k">Guard requests pending</span><span class="v">@Model.PendingGuardRequests</span></a>
         @if (Model.ShowDeployment)
         {
             <div class="rh-stat"><span class="k">Deployment today</span><span class="v">@Model.RosteredOnDuty<span class="s"> on duty / @Model.RosteredToday rostered</span></span></div>
@@ -39,93 +41,6 @@
         <a class="rh-stat @(Model.OpenCriticalIncidents > 0 ? "warn" : null)" href="/Ops/Incidents"><span class="k">Open critical incidents</span><span class="v">@Model.OpenCriticalIncidents</span></a>
     </div>
     }
-
-    <div class="rh-grid two">
-        <section class="rh-panel">
-            <h2>Operational health</h2>
-            @if (Model.ShowDeployment)
-            {
-                <div class="rh-item">
-                    <div class="t">Shift coverage</div>
-                    <div class="d">@Model.RosteredOnDuty of @Model.RosteredToday rostered guards are on duty</div>
-                </div>
-            }
-            <div class="rh-item">
-                <div class="t">Incidents today</div>
-                <div class="d">@Model.IncidentsToday</div>
-            </div>
-            @if (Model.Compliance.Count == 0)
-            {
-                <p class="rh-empty">No patrol rounds are scheduled or recorded for today.</p>
-            }
-            else
-            {
-                <p class="rh-section-label">Patrols done today</p>
-                @foreach (var row in Model.Compliance)
-                {
-                    <div class="rh-item">
-                        <div class="t">@row.PropertyName</div>
-                        <div class="d">@row.Done of @row.Total</div>
-                    </div>
-                }
-            }
-        </section>
-        <section class="rh-panel rh-alert">
-            <h2>Emergency console <a href="/EmergencyExits/Review">Review</a></h2>
-            @if (Model.PendingEmergencies.Count == 0)
-            {
-                <p class="rh-empty">There are no pending emergency exits.</p>
-            }
-            else
-            {
-                @foreach (var r in Model.PendingEmergencies)
-                {
-                    <a class="rh-item" href="/EmergencyExits/Review">
-                        <div class="t">@r.Type · @(r.Property?.Name ?? "Property not stored")</div>
-                        <div class="d">@r.GuardId · @PatrolService.Eat(r.RequestedAt)</div>
-                        <div>@r.Description</div>
-                    </a>
-                }
-            }
-        </section>
-    </div>
-
-    <div class="rh-grid two">
-        <section class="rh-panel">
-            <h2>Properties <a href="/Ops/Properties">All</a></h2>
-            @if (Model.PropertyLinks.Count == 0)
-            {
-                <p class="rh-empty">There is nothing in that list yet.</p>
-            }
-            else
-            {
-                @foreach (var p in Model.PropertyLinks)
-                {
-                    <a class="rh-item" href="/Ops/Properties/@p.Id">
-                        <div class="t">@p.Name</div>
-                        @if (!string.IsNullOrWhiteSpace(p.Address)) { <div class="d">@p.Address</div> }
-                    </a>
-                }
-            }
-        </section>
-        <section class="rh-panel">
-            <h2>Recent activity <a href="/Ops/ActivityLog">Activity log</a></h2>
-            @if (Model.RecentFeed.Count == 0)
-            {
-                <p class="rh-empty">There is nothing in that list yet.</p>
-            }
-            else
-            {
-                @foreach (var i in Model.RecentFeed)
-                {
-                    <div class="rh-item">
-                        <div class="t">@i.Title</div>
-                        <div class="d">@i.Meta · @KenyaTime.ToEat(i.AtUtc).ToString("dd MMM HH:mm")</div>
-                        @if (!string.IsNullOrWhiteSpace(i.Detail)) { <div>@i.Detail</div> }
-                    </div>
-                }
-            }
-        </section>
-    </div>
 </div>
+@* NAN-36: Emergency console, Operational health, Properties and Recent activity panels removed from this page only. The shared _RoleDash partial (supervisor and other dashboards) is unchanged. *@
 <script src="~/js/role-home.js" asp-append-version="true"></script>

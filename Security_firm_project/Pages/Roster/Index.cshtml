@@ -2,7 +2,9 @@
 @model Security_firm_project.Pages.Roster.IndexModel
 @{
     ViewData["Title"] = "Shift Roster";
-    var day = (Model.Date ?? DateTime.Today).ToString("yyyy-MM-dd");
+    var day = (Model.Date ?? KenyaTime.Today()).ToString("yyyy-MM-dd");
+    var minDay = ShiftRoster.WindowStart().ToString("yyyy-MM-dd");
+    var maxDay = ShiftRoster.WindowEnd().ToString("yyyy-MM-dd");
 }
 <div class="container-fluid py-3" style="max-width:1100px;">
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
@@ -56,7 +58,7 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label small mb-0">Date (EAT)</label>
-                <input type="date" name="Date" value="@day" class="form-control form-control-sm" required />
+                <input type="date" name="Date" value="@day" min="@minDay" max="@maxDay" class="form-control form-control-sm" required />
             </div>
             <div class="col-md-2">
                 <label class="form-label small mb-0">Shift</label>

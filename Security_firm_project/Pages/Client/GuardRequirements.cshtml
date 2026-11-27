@@ -1,11 +1,13 @@
 @page
 @model Security_firm_project.Pages.Client.GuardRequirementsModel
 @{
-    ViewData["Title"] = "Guards on site";
+    ViewData["Title"] = "Request guard changes";
+    if (ViewData["PortalProperty"] != null) { Layout = "~/Views/PropertyPortal/_PortalLayout.cshtml"; }
     var pending = Model.MyRequests.Where(r => r.Status == "Pending").ToList();
 }
-<h3 class="mb-1"><i class="bi bi-people me-2"></i>Guards on site</h3>
-<p class="text-muted small mb-3">The number of guards you want at your property per shift, and how many are on site right now. Changes are reviewed by your security company before they apply.</p>
+<div class="cp">
+<h3 class="mb-1"><i class="bi bi-people me-2"></i>Request guard changes</h3>
+<p class="text-muted small mb-3">The number of guards you want at your property per shift. Changes are reviewed by your security company before they apply.</p>
 
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
@@ -22,8 +24,8 @@ else
         @foreach (var s in Model.Properties)
         {
             <div class="col-md-6">
-                <div class="card h-100">
-                    <div class="card-body">
+                <div class="cp-card cp-blue h-100" style="margin-bottom:0">
+                    <div>
                         <h6 class="fw-bold mb-1">@s.Name</h6>
                         <div class="small text-muted mb-2">@s.Address</div>
                         <div class="mb-1"><i class="bi bi-sun me-1"></i>Day: <b>@s.DayGuardsRequired</b> required</div>
@@ -38,7 +40,7 @@ else
         }
     </div>
 
-    <form method="post" class="card card-body mb-3" id="guardRequestForm">
+    <form method="post" class="cp-card cp-amber mb-3" id="guardRequestForm">
         <h6 class="fw-bold mb-2"><i class="bi bi-pencil-square me-1"></i>Request change</h6>
         <div class="row g-2">
             @if (Model.Properties.Count > 1)
@@ -59,11 +61,11 @@ else
             }
             <div class="col-6 col-md-2">
                 <label class="form-label small"><i class="bi bi-sun me-1"></i>Day guards</label>
-                <input asp-for="DayGuards" type="number" min="0" max="50" step="1" class="form-control form-control-sm" required />
+                <input asp-for="DayGuards" type="number" min="1" max="50" step="1" class="form-control form-control-sm" required />
             </div>
             <div class="col-6 col-md-2">
                 <label class="form-label small"><i class="bi bi-moon-stars me-1"></i>Night guards</label>
-                <input asp-for="NightGuards" type="number" min="0" max="50" step="1" class="form-control form-control-sm" required />
+                <input asp-for="NightGuards" type="number" min="1" max="50" step="1" class="form-control form-control-sm" required />
             </div>
             <div class="col-md-4">
                 <label class="form-label small">Reason (optional)</label>
@@ -91,10 +93,18 @@ else
                 <td>Day @r.DayGuards / Night @r.NightGuards</td>
                 <td><span class="badge @(r.Status == "Approved" ? "bg-success" : r.Status == "Rejected" ? "bg-danger" : "bg-warning text-dark")">@r.Status</span></td>
                 <td>@r.ReviewNote</td>
-                <td class="text-nowrap">@r.CreatedAt.ToLocalTime().ToString("dd MMM HH:mm")</td>
+                <td class="text-nowrap">@Security_firm_project.Services.KenyaTime.ToEat(r.CreatedAt).ToString("dd MMM HH:mm")</td>
             </tr>
         }
         </tbody>
     </table>
 }
-<a class="btn btn-sm btn-link mt-2" asp-page="/Client/Dashboard">Back to portal</a>
+@if (ViewData["PortalProperty"] is Security_firm_project.Models.Property pbk)
+{
+    <a class="btn btn-sm btn-link mt-2 px-0" href="@(Security_firm_project.Services.PropertyPortal.Url(pbk) + "/dashboard")">Back to dashboard</a>
+}
+else
+{
+    <a class="btn btn-sm btn-link mt-2 px-0" asp-page="/Client/Dashboard">Back to dashboard</a>
+}
+</div>

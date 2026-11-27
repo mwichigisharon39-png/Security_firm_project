@@ -1,0 +1,68 @@
+@model Security_firm_project.Controllers.ClientGuardsVm
+@{
+    Layout = "_PortalLayout";
+    var c = Model.C;
+    ViewData["CliTitle"] = "Guards";
+    ViewData["CliSub"] = (c.All ? "All your properties" : c.Current.Name) + " · view only";
+    var vq = c.Qs.Length > 0 ? "&" + c.Qs.TrimStart('?') : "";
+}
+<link rel="stylesheet" href="~/css/client-portal.css" asp-append-version="true" />
+<div class="cp">
+    <partial name="~/Views/PropertyPortal/_ClientHeader.cshtml" />
+
+    <section class="cp-card cp-green">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div>
+                <div class="cp-tile-label">On site now</div>
+                <div><span class="cp-tile-val">@Model.OnSite</span> <span class="cp-tile-sub">of @Model.Required required (@(Model.DayShift ? "day" : "night"))@(Model.NotYetIn > 0 ? " · " + Model.NotYetIn + " not yet in" : "")</span></div>
+            </div>
+            <a class="cp-btn pri cp-noprint" href="/Client/GuardRequirements"><i class="bi bi-people"></i> Request guard changes</a>
+        </div>
+    </section>
+
+    <section class="cp-card cp-blue">
+        <h2><i class="bi bi-people"></i> Guards, shifts and posts <small>today, @KenyaTime.Today().ToString("d MMM yyyy")</small></h2>
+        @if (Model.Shifts.Count > 0)
+        {
+            <div class="cp-chips cp-noprint">
+                <a class="@(Model.ShiftFilter == "" ? "on" : "")" href="@(c.Base + "/guards" + c.Qs)">All shifts</a>
+                @foreach (var sh in Model.Shifts)
+                {
+                    <a class="@(Model.ShiftFilter == sh ? "on" : "")" href="@(c.Base + "/guards?shift=" + Uri.EscapeDataString(sh) + vq)">@sh</a>
+                }
+            </div>
+        }
+        @if (!Model.RosterToday && Model.Rows.Count > 0)
+        {
+            <div class="cp-note" style="margin:0 0 10px">No roster has been published for today yet. Shifts shown are each guard's last rostered or last worked shift.</div>
+        }
+        @if (Model.Rows.Count == 0) { <p class="cp-empty">No guards are allocated to @(c.All ? "your properties" : "this property") yet.</p> }
+        else
+        {
+            <table class="cp-table">
+                <thead><tr><th>Guard</th><th>Work ID</th><th>Post</th>@if (c.Multi) { <th>Property</th> }<th>Shift</th><th>Today</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Rows)
+                {
+                    <tr>
+                        <td><b>@r.Name</b></td>
+                        <td>@(r.WorkId.Length > 0 ? r.WorkId : "—")</td>
+                        <td>@(r.Post.Length > 0 ? r.Post : "—")</td>
+                        @if (c.Multi) { <td>@r.Property</td> }
+                        <td>
+                            @if (r.Shift.Length == 0) { <span>—</span> }
+                            else
+                            {
+                                <span>@r.Shift@(r.Window.Length > 0 ? " · " + r.Window : "")</span>
+                                @if (r.ShiftNote.Length > 0) { <div class="cp-tile-sub">@r.ShiftNote</div> }
+                            }
+                        </td>
+                        <td><span class="cp-pill @r.Tone">@r.Status</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+        <div class="cp-note">Names and Work IDs only. To change how many guards you need, use Request guard changes.</div>
+    </section>
+</div>

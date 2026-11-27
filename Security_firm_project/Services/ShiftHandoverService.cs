@@ -249,7 +249,9 @@ namespace Security_firm_project.Services
             var fit = candidates.Where(c => inEat < c.End && inEat >= c.Start.AddHours(-3))
                 .OrderBy(c => c.Pref).ThenBy(c => Math.Abs((inEat - c.Start).TotalMinutes)).FirstOrDefault();
             if (fit.End == default)
-                return new Window(inEat.Date, name, att.Timestamp, att.Timestamp.AddHours(12));
+                // No matching slot: file the shift under the day it started (a night shift checked in after midnight belongs to the day before).
+                return new Window(PatrolService.ShiftStartDay(inEat, ShiftKind.FromName(name) == ShiftKind.Night || OpsSupport.IsNightShift(name)),
+                    name, att.Timestamp, att.Timestamp.AddHours(12));
             return new Window(fit.Date, fit.Name, PatrolService.FromEat(fit.Start), PatrolService.FromEat(fit.End));
         }
 

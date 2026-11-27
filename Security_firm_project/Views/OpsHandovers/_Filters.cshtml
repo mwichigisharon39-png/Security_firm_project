@@ -3,17 +3,20 @@
     var L = Model.Lookups;
     var action = ViewData["FilterAction"] as string ?? "/Ops/Handovers";
     var showStatus = action == "/Ops/Handovers";
+    // NAN-35: keep the Property (and Region) filter on reset / older-records links, same as the report tabs.
+    var keepQs = (Model.PropertyId is int kpid ? "&propertyId=" + kpid : "") + (Model.RegionId is int krid ? "&regionId=" + krid : "");
+    var resetHref = action + (string.IsNullOrEmpty(keepQs) ? "" : "?" + keepQs.TrimStart('&'));
 }
 <form method="get" action="@action" class="ops-filters">
     <div><label class="form-label" for="from">From</label><input class="form-control" type="date" name="from" id="from" value="@Model.From.ToString("yyyy-MM-dd")" /></div>
     <div><label class="form-label" for="to">To</label><input class="form-control" type="date" name="to" id="to" value="@Model.To.ToString("yyyy-MM-dd")" /></div>
+    <div><label class="form-label" for="propertyId">Property</label>
+        <select class="form-select" name="propertyId" id="propertyId" style="min-width:220px;font-weight:600" onchange="this.form.submit()" aria-label="Property"><option value="">All properties</option>
+            @foreach (var s in L.Properties) { <option value="@s.Id" selected="@(Model.PropertyId == s.Id ? "selected" : null)">@s.Name</option> }
+        </select></div>
     <div><label class="form-label" for="regionId">Region</label>
         <select class="form-select" name="regionId" id="regionId"><option value="">All</option>
             @foreach (var r in L.Regions) { <option value="@r.Id" selected="@(Model.RegionId == r.Id ? "selected" : null)">@r.Name</option> }
-        </select></div>
-    <div><label class="form-label" for="propertyId">Property</label>
-        <select class="form-select" name="propertyId" id="propertyId"><option value="">All properties</option>
-            @foreach (var s in L.Properties) { <option value="@s.Id" selected="@(Model.PropertyId == s.Id ? "selected" : null)">@s.Name</option> }
         </select></div>
     @if (showStatus)
     {
@@ -36,5 +39,13 @@
             </select></div>
     }
     <button type="submit" class="ops-btn">Filter</button>
-    <a class="ops-btn-ghost" href="@action">Today</a>
+    @if (showStatus)
+    {
+        <a class="ops-btn-ghost" href="@action">Last 3 days</a>
+        <a class="ops-btn-ghost" href="/Ops/Handovers/Report?from=@Model.From.AddDays(-90).ToString("yyyy-MM-dd")&amp;to=@Model.From.AddDays(-1).ToString("yyyy-MM-dd")@keepQs">Older records → Reports</a>
+    }
+    else
+    {
+        <a class="ops-btn-ghost" href="@resetHref">Reset dates</a>
+    }
 </form>

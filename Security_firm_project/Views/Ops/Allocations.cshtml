@@ -1,0 +1,198 @@
+@using Security_firm_project.Controllers
+@model OpsAllocVm
+@* NAN-34: Shifts & deployment > Allocations. Where every guard is allocated (home property): Unallocated first, then by property, with today's shift and the Allocate / Change actions.
+   Allocating here sets the guard's home property (check-in, roster expectations, patrols); putting a guard on a shift for a given day stays on the Coverage tab. *@
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Allocations";
+    ViewData["DeployTab"] = "alloc";
+    var filter = Model.Filter;
+    var all = Model.Guards;
+    var unalloc = all.Where(g => g.PropertyId == null).ToList();
+    var propNames = Model.Properties.ToDictionary(p => p.Id, p => p.Name);
+    int withGuards = Model.Properties.Count(p => all.Any(g => g.PropertyId == p.Id));
+    var unallocOnDuty = unalloc.Count(g => g.OnDuty);
+    bool Keep(int? pid) => string.IsNullOrEmpty(filter) || (filter == "0" ? pid == null : filter == pid?.ToString());
+    string? ShiftText(OpsAllocRow g) => g.OnDuty
+        ? (string.IsNullOrWhiteSpace(g.DutyShift) ? "On duty" : g.DutyShift) + " · on duty at " + (g.DutyProperty ?? "a property")
+        : (g.RosterShift != null ? g.RosterShift + " · rostered at " + (g.RosterProperty ?? "a property") : null);
+    var groups = new List<(string Title, int? PropId, List<OpsAllocRow> Rows)>();
+    if (Keep(null) && (string.IsNullOrEmpty(filter) || filter == "0")) groups.Add(("Unallocated", null, unalloc));
+    foreach (var p in Model.Properties)
+    {
+        var rows = all.Where(g => g.PropertyId == p.Id).ToList();
+        if (!Keep(p.Id)) continue;
+        if (rows.Count == 0 && string.IsNullOrEmpty(filter)) continue; // empty properties are listed in one compact card below
+        groups.Add((p.Name, p.Id, rows));
+    }
+    var emptyProps = string.IsNullOrEmpty(filter) ? Model.Properties.Where(p => p.Active && !all.Any(g => g.PropertyId == p.Id)).ToList() : new List<(int Id, string Name, bool Active)>();
+}
+<partial name="_OpsDeployTabs" />
+<style>
+    .al-stats { display:flex; gap:10px; flex-wrap:wrap; margin:0 0 12px; }
+    .al-stat { background:var(--rl-card, rgba(255,255,255,.04)); border:1px solid color-mix(in srgb, var(--rl-accent) 22%, transparent); border-radius:12px; padding:10px 14px; min-width:120px; }
+    .al-stat .v { font-size:1.3rem; font-weight:750; }
+    .al-stat .k { font-size:.72rem; color:var(--rl-muted); font-weight:650; }
+    .al-callout { border:1px solid rgba(245,176,65,.4); background:rgba(245,176,65,.1); border-radius:10px; padding:9px 12px; font-size:.86rem; margin:0 0 12px; }
+    .al-grp { margin-bottom:12px; padding:0; overflow:hidden; }
+    .al-grp.un { border-color:rgba(245,176,65,.5); }
+.ops-badge.al-duty { background:rgba(245,176,65,.16); color:#f5b041; }
+html[data-bs-theme="light"] .ops-badge.al-duty { background:#fef3c7; color:#92400e; }
+    .al-hd { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 14px; border-bottom:1px solid color-mix(in srgb, var(--rl-accent) 18%, transparent); }
+    .al-hd h3 { margin:0; font-size:1rem; font-weight:750; }
+    .al-hd .cnt { color:var(--rl-muted); font-size:.8rem; font-weight:650; }
+    .al-hd .sp { flex:1; }
+    .al-empty { padding:12px 14px; color:var(--rl-muted); }
+    .al-grp table { margin:0; }
+    .al-none { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; }
+    .al-none > div { border:1px solid color-mix(in srgb, var(--rl-accent) 20%, transparent); border-radius:10px; padding:10px 12px; display:flex; align-items:center; gap:10px; }
+</style>
+<form method="get" action="/Ops/Allocations" class="ops-filters">
+    <div>
+        <label class="form-label" for="alProp">Property</label>
+        <select class="form-select" name="propertyId" id="alProp" onchange="this.form.submit()">
+            <option value="">All properties</option>
+            <option value="0" selected="@(filter == "0")">Unallocated</option>
+            @foreach (var p in Model.Properties) { <option value="@p.Id" selected="@(filter == p.Id.ToString())">@p.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label class="form-label" for="alSearch">Find a guard</label>
+        <input type="search" class="form-control" id="alSearch" placeholder="Search guards…" style="min-width:220px" />
+    </div>
+    <noscript><button type="submit" class="ops-btn">Filter</button></noscript>
+    @if (!string.IsNullOrEmpty(filter)) { <a class="ops-btn-ghost" href="/Ops/Allocations">Clear filter</a> }
+</form>
+<p class="ops-sub">Where every guard is allocated, by property, with today's shift if they have one. This is the guard's home property (check-in, roster expectations, patrols); putting a guard on a shift for a given day stays on the Coverage tab.</p>
+<div class="al-stats">
+    <div class="al-stat"><div class="v">@all.Count</div><div class="k">Guards</div></div>
+    <div class="al-stat"><div class="v">@(all.Count - unalloc.Count)</div><div class="k">Allocated</div></div>
+    <div class="al-stat"><div class="v">@unalloc.Count</div><div class="k">Unallocated</div></div>
+    <div class="al-stat"><div class="v">@withGuards</div><div class="k">Properties with guards</div></div>
+</div>
+@if (unallocOnDuty > 0)
+{
+    <div class="al-callout"><i class="bi bi-exclamation-triangle me-1"></i>@unallocOnDuty unallocated guard@(unallocOnDuty == 1 ? " is" : "s are") on duty now without a home property. Allocate them below so check-in, roster and patrols use the right property.</div>
+}
+<form method="post" action="/Ops/Guards/Allocate" id="bulkForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="filter" value="@filter" />
+</form>
+@foreach (var g in groups)
+{
+    var isUn = g.PropId == null;
+    <div class="ops-card al-grp @(isUn ? "un" : null)">
+        <div class="al-hd">
+            <h3>@g.Title</h3><span class="cnt">@g.Rows.Count guard@(g.Rows.Count == 1 ? "" : "s")</span>
+            <div class="sp"></div>
+            @if (isUn && g.Rows.Count > 0)
+            {
+                <label class="ops-muted small mb-0" for="bulkProperty">Allocate selected to</label>
+                <select class="form-select" name="propertyId" id="bulkProperty" form="bulkForm" required style="width:auto;min-width:170px">
+                    <option value="">-- Choose property --</option>
+                    @foreach (var p in Model.Properties.Where(p => p.Active)) { <option value="@p.Id">@p.Name</option> }
+                </select>
+                <button type="submit" form="bulkForm" class="ops-btn" id="bulkBtn" disabled><i class="bi bi-building-check"></i> Allocate selected</button>
+                <span class="ops-muted small" id="bulkCount"></span>
+            }
+        </div>
+        @if (g.Rows.Count == 0)
+        {
+            <div class="al-empty">@(isUn ? "Every guard is allocated to a property." : "No guards are allocated to this property yet.")</div>
+        }
+        else
+        {
+            <table class="ops-table">
+                <thead><tr>@if (isUn) { <th style="width:32px;"><input type="checkbox" id="selAll" aria-label="Select all unallocated guards" /></th> }<th>Guard</th><th>Today's shift</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in g.Rows)
+                {
+                    var st = ShiftText(r);
+                    <tr class="al-row" data-name="@r.Name.ToLowerInvariant()">
+                        @if (isUn) { <td><input type="checkbox" class="guard-sel" form="bulkForm" name="guardUserIds" value="@r.Id" aria-label="Select @r.Name" /></td> }
+                        <td><b>@r.Name</b>
+                            @if (r.OnDuty && isUn) { <span class="ops-badge al-duty ms-1">On duty, no home property</span> }
+                            else if (r.OnDuty && r.DutyPropertyId != null && r.DutyPropertyId != r.PropertyId) { <span class="ops-badge al-duty ms-1">On duty at @r.DutyProperty</span> }</td>
+                        <td>@if (st != null) { @st } else { <span class="ops-muted">Not on today's roster</span> }</td>
+                        <td class="text-end"><button type="button" class="@(isUn ? "ops-btn" : "ops-btn-ghost") ut-more-btn alloc-btn" data-bs-toggle="modal" data-bs-target="#allocModal" data-guard-id="@r.Id" data-guard-name="@r.Name" data-property-id="@(r.PropertyId?.ToString() ?? "0")">@(isUn ? "Allocate" : "Change")</button></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+@if (emptyProps.Count > 0)
+{
+    <div class="ops-card" style="padding:12px 14px">
+        <div class="d-flex align-items-center gap-2 mb-2"><h3 style="margin:0;font-size:1rem;font-weight:750">Properties with no guards allocated</h3><span class="ops-muted small">@emptyProps.Count propert@(emptyProps.Count == 1 ? "y" : "ies")</span></div>
+        <div class="al-none">
+            @foreach (var p in emptyProps)
+            {
+                <div><div><b>@p.Name</b><div class="ops-muted small">0 guards</div></div><div class="flex-grow-1"></div><a class="ops-btn-ghost ut-more-btn" href="/Ops/Allocations?propertyId=@p.Id">Open</a></div>
+            }
+        </div>
+        <div class="ops-muted small mt-2">To fill a property, allocate guards from the Unallocated list above, or use Change on a guard.</div>
+    </div>
+}
+
+<div class="modal fade" id="allocModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form method="post" action="/Ops/Guards/Allocate">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="filter" value="@filter" />
+                <input type="hidden" name="guardUserIds" id="allocGuardId" value="" />
+                <div class="modal-header">
+                    <h5 class="modal-title">Allocate <span id="allocGuardName"></span> to a property</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label" for="allocProperty">Property</label>
+                    <select class="form-select" name="propertyId" id="allocProperty">
+                        <option value="0">Unallocated (remove allocation)</option>
+                        @foreach (var p in Model.Properties.Where(p => p.Active || all.Any(x => x.PropertyId == p.Id))) { <option value="@p.Id">@p.Name</option> }
+                    </select>
+                    <div class="form-text">The guard is notified. Check-in, roster expectations, patrols and incident assignment use this property.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    var sels = Array.prototype.slice.call(document.querySelectorAll('.guard-sel'));
+    var all = document.getElementById('selAll'), btn = document.getElementById('bulkBtn'), cnt = document.getElementById('bulkCount');
+    function refresh() {
+        var n = sels.filter(function (c) { return c.checked; }).length;
+        if (btn) btn.disabled = n === 0;
+        if (cnt) cnt.textContent = n ? n + ' selected' : '';
+        if (all) all.checked = n > 0 && n === sels.length;
+    }
+    sels.forEach(function (c) { c.addEventListener('change', refresh); });
+    if (all) all.addEventListener('change', function () {
+        sels.forEach(function (c) { var tr = c.closest('tr'); if (tr && !tr.hidden) c.checked = all.checked; });
+        refresh();
+    });
+    var modal = document.getElementById('allocModal');
+    if (modal) modal.addEventListener('show.bs.modal', function (ev) {
+        var b = ev.relatedTarget; if (!b) return;
+        document.getElementById('allocGuardId').value = b.getAttribute('data-guard-id');
+        document.getElementById('allocGuardName').textContent = b.getAttribute('data-guard-name');
+        document.getElementById('allocProperty').value = b.getAttribute('data-property-id') || '0';
+    });
+    var s = document.getElementById('alSearch');
+    if (s) s.addEventListener('input', function () {
+        var q = s.value.toLowerCase().trim();
+        document.querySelectorAll('.al-row').forEach(function (r) { r.hidden = q && (r.getAttribute('data-name') || '').indexOf(q) < 0; });
+    });
+    refresh();
+})();
+</script>
+}

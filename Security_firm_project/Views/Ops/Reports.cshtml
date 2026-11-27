@@ -7,11 +7,41 @@
     var presets = ViewBag.Presets as List<SavedReport> ?? new List<SavedReport>();
     var presetName = ViewBag.PresetName as string;
     string Q(string? v) => Uri.EscapeDataString(v ?? "");
-    var csvHref = $"/Ops/Reports/Csv?type={Q(Model.Type)}&from={Model.From?.ToString("yyyy-MM-dd")}&to={Model.To?.ToString("yyyy-MM-dd")}&propertyId={Model.PropertyId}&zoneId={Model.ZoneId}&regionId={Model.RegionId}&propertyId={Model.PropertyId}&guard={Q(Model.Guard)}&status={Q(Model.Status)}&kind={Q(Model.Kind)}&days={Model.Days}";
+    var csvHref = $"/Ops/Reports/Csv?type={Q(Model.Type)}&from={Model.From?.ToString("yyyy-MM-dd")}&to={Model.To?.ToString("yyyy-MM-dd")}&propertyId={Model.PropertyId}&zoneId={Model.ZoneId}&regionId={Model.RegionId}&guard={Q(Model.Guard)}&status={Q(Model.Status)}&kind={Q(Model.Kind)}&days={Model.Days}&view={Q(Model.View)}";
 }
 <h1>Reports</h1>
+@{
+    var reportTab = Model.Type switch
+    {
+        "attendance" => "attendance",
+        "patrols" => "patrols",
+        "inspections" => "inspections",
+        "rosterhistory" => "rosterhistory",
+        _ => ""
+    };
+    ViewData["ReportTab"] = reportTab;
+    var reportQs = "";
+    if (Model.From is DateTime rf) { reportQs += "&from=" + rf.ToString("yyyy-MM-dd"); }
+    if (Model.To is DateTime rt) { reportQs += "&to=" + rt.ToString("yyyy-MM-dd"); }
+    if (Model.PropertyId is int rpid) { reportQs += "&propertyId=" + rpid; }
+    if (Model.ZoneId is int rzid) { reportQs += "&zoneId=" + rzid; }
+    if (Model.RegionId is int rrid) { reportQs += "&regionId=" + rrid; }
+    if (Model.Type == "attendance" && !string.IsNullOrWhiteSpace(Model.View)) { reportQs += "&view=" + Uri.EscapeDataString(Model.View); }
+    ViewData["ReportQs"] = reportQs;
+}
+<partial name="_OpsReportTabs" />
+@if (Model.Type == "attendance")
+{
+    var av = string.IsNullOrWhiteSpace(Model.View) ? "all" : Model.View;
+    string AOn(string k) => string.Equals(k, av, StringComparison.OrdinalIgnoreCase) ? "is-on" : "";
+    <nav class="rp-tabs rp-subtabs" aria-label="Attendance reports">
+        <a class="@AOn("all")" href="/Ops/Reports?type=attendance&amp;view=all@(reportQs)">All check-ins</a>
+        <a class="@AOn("late")" href="/Ops/Reports?type=attendance&amp;view=late@(reportQs)">Late</a>
+        <a class="@AOn("missed")" href="/Ops/Reports?type=attendance&amp;view=missed@(reportQs)">Missed</a>
+    </nav>
+}
 <p class="ops-sub">
-    Staff report types plus Ops reports (patrol rounds, coverage, inspections, client complaints). Dates default to today (EAT).
+    Attendance, patrols, inspections, roster history and handover history are tabs below. The Attendance tab is a history: all check-ins, late check-ins, and missed (rostered with no check-in). Each tab has a date range and a Property filter (default All properties) that is kept when you switch tabs or views and is applied to the CSV export. Other report types stay in the list and at their old URLs. Dates default to today (EAT).
     @if (!string.IsNullOrEmpty(presetName)) { <span>Loaded preset: <strong>@presetName</strong>.</span> }
 </p>
 <form method="get" class="ops-filters" action="/Ops/Reports" id="opsReportForm">
@@ -50,6 +80,13 @@
         }
     }
     <div>
+        <label class="form-label" for="propertyId">Property</label>
+        <select class="form-select" name="propertyId" id="propertyId" style="min-width:220px;font-weight:600" onchange="this.form.submit()" aria-label="Property">
+            <option value="">All properties</option>
+            @foreach (var s in Model.Properties) { <option value="@s.Id" selected="@(Model.PropertyId == s.Id ? "selected" : null)">@s.Name</option> }
+        </select>
+    </div>
+    <div>
         <label class="form-label" for="regionId">Region</label>
         <select class="form-select" name="regionId" id="regionId">
             <option value="">All</option>
@@ -61,13 +98,6 @@
         <select class="form-select" name="zoneId" id="zoneId">
             <option value="">All</option>
             @foreach (var z in Model.Zones) { <option value="@z.Id" selected="@(Model.ZoneId == z.Id ? "selected" : null)">@z.Name</option> }
-        </select>
-    </div>
-    <div>
-        <label class="form-label" for="propertyId">Property</label>
-        <select class="form-select" name="propertyId" id="propertyId">
-            <option value="">All</option>
-            @foreach (var s in Model.Properties) { <option value="@s.Id" selected="@(Model.PropertyId == s.Id ? "selected" : null)">@s.Name</option> }
         </select>
     </div>
     @if (Model.Def.HasGuard)
@@ -99,6 +129,10 @@
             </select>
         </div>
     }
+    @if (Model.Type == "attendance")
+    {
+        <input type="hidden" name="view" value="@Model.View" />
+    }
     <button type="submit" class="ops-btn">Run</button>
     <a class="ops-btn-ghost" href="@csvHref">CSV</a>
 </form>
@@ -113,11 +147,11 @@
             <input type="hidden" name="propertyId" value="@Model.PropertyId" />
             <input type="hidden" name="zoneId" value="@Model.ZoneId" />
             <input type="hidden" name="regionId" value="@Model.RegionId" />
-            <input type="hidden" name="propertyId" value="@Model.PropertyId" />
             <input type="hidden" name="guard" value="@Model.Guard" />
             <input type="hidden" name="status" value="@Model.Status" />
             <input type="hidden" name="kind" value="@Model.Kind" />
             <input type="hidden" name="days" value="@Model.Days" />
+            <input type="hidden" name="view" value="@Model.View" />
             <div>
                 <label class="form-label" for="presetName">Save these filters as</label>
                 <input class="form-control" name="name" id="presetName" maxlength="120" value="@presetName" placeholder="Preset name" />

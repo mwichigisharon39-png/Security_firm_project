@@ -1,0 +1,80 @@
+/* NAN-40: simple client (property owner) portal. Card accents work in dark and light themes. */
+.cp { --cp-blue:#6aa6ff; --cp-green:#43d19e; --cp-amber:#f5b041; --cp-violet:#b39dfa; --cp-red:#f26d6d; max-width: 1100px; }
+html[data-bs-theme="light"] .cp { --cp-blue:#1d5fd8; --cp-green:#0f7d57; --cp-amber:#a85a00; --cp-violet:#6a3fd0; --cp-red:#c0262d; }
+.cp-head { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:12px 20px; margin-bottom:14px; }
+.cp-head h1 { margin:0 0 2px; }
+.cp-head .ops-sub { margin:0; }
+.cp-switch { display:flex; align-items:center; gap:8px; }
+.cp-switch label { font-size:.78rem; color:var(--rl-muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; margin:0; }
+.cp-switch select { min-width:210px; }
+
+.cp-card { --a: var(--cp-blue); background:var(--rl-card); border:1px solid color-mix(in srgb, var(--a) 42%, transparent); border-left:5px solid var(--a);
+  border-radius:12px; padding:16px 18px; margin-bottom:16px; box-shadow:0 1px 0 color-mix(in srgb, var(--a) 18%, transparent); }
+.cp-card h2 { font-size:1.02rem; font-weight:700; margin:0 0 12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.cp-card h2 .bi { color:var(--a); }
+.cp-card h2 small { font-weight:500; color:var(--rl-muted); font-size:.8rem; margin-left:auto; }
+.cp-blue { --a: var(--cp-blue); } .cp-green { --a: var(--cp-green); } .cp-amber { --a: var(--cp-amber); } .cp-violet { --a: var(--cp-violet); } .cp-red { --a: var(--cp-red); }
+
+.cp-hero { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px 24px; }
+.cp-hero h2 { font-size:1.2rem; margin:0 0 4px; }
+.cp-hero p { margin:0; color:var(--rl-muted); }
+.cp-btn { display:inline-flex; align-items:center; gap:8px; padding:11px 22px; border-radius:10px; font-weight:700; text-decoration:none; border:1px solid transparent;
+  background:var(--cp-red); color:#fff; font-size:1.02rem; }
+html:not([data-bs-theme="light"]) .cp-btn { color:#1a0c0c; }
+.cp-btn:hover { filter:brightness(1.08); color:inherit; }
+.cp-btn.sm { padding:7px 14px; font-size:.88rem; }
+.cp-btn.ghost { background:transparent; color:var(--rl-fg); border-color:color-mix(in srgb, var(--rl-fg) 30%, transparent); }
+html:not([data-bs-theme="light"]) .cp-btn.ghost { color:var(--rl-fg); }
+.cp-btn.pri { background:var(--cp-blue); }
+html[data-bs-theme="light"] .cp-btn.pri, html[data-bs-theme="light"] .cp-btn { color:#fff; }
+html[data-bs-theme="light"] .cp-btn.ghost { color:var(--rl-fg); }
+
+.cp-tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:16px; margin-bottom:16px; }
+.cp-tiles .cp-card { margin-bottom:0; display:block; text-decoration:none; color:inherit; }
+.cp-tile-label { font-size:.78rem; text-transform:uppercase; letter-spacing:.05em; color:var(--rl-muted); font-weight:600; }
+.cp-tile-val { font-size:2.3rem; font-weight:800; line-height:1.15; color:var(--a); }
+.cp-tile-sub { font-size:.84rem; color:var(--rl-muted); }
+
+.cp-two { display:grid; grid-template-columns:repeat(auto-fit,minmax(360px,1fr)); gap:16px; }
+.cp-two .cp-card { margin-bottom:0; }
+.cp-kv { display:grid; grid-template-columns:150px 1fr; gap:6px 14px; font-size:.92rem; margin:0; }
+.cp-kv dt { color:var(--rl-muted); font-weight:600; } .cp-kv dd { margin:0; }
+
+.cp-table { width:100%; border-collapse:collapse; font-size:.9rem; }
+.cp-table th, .cp-table td { padding:8px 10px; border-bottom:1px solid color-mix(in srgb, var(--a, var(--cp-blue)) 22%, transparent); vertical-align:middle; text-align:left; }
+.cp-table th { color:var(--rl-muted); font-weight:600; font-size:.74rem; text-transform:uppercase; letter-spacing:.04em; }
+.cp-table tbody tr:hover { background:color-mix(in srgb, var(--a, var(--cp-blue)) 8%, transparent); }
+.cp-table a { color:var(--rl-link); font-weight:600; }
+.cp-empty { color:var(--rl-muted); margin:0; }
+
+.cp-pill { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.76rem; font-weight:700; white-space:nowrap;
+  background:color-mix(in srgb, var(--p, var(--rl-muted)) 20%, transparent); color:var(--p, var(--rl-muted)); border:1px solid color-mix(in srgb, var(--p, var(--rl-muted)) 45%, transparent); }
+.cp-pill.g { --p: var(--cp-green); } .cp-pill.a { --p: var(--cp-amber); } .cp-pill.b { --p: var(--cp-blue); } .cp-pill.r { --p: var(--cp-red); } .cp-pill.x { --p: var(--rl-muted); }
+
+.cp-tabs { display:flex; gap:6px; margin-bottom:16px; flex-wrap:wrap; }
+.cp-tabs a { padding:8px 18px; border-radius:10px; font-weight:700; text-decoration:none; color:var(--rl-muted); border:1px solid color-mix(in srgb, var(--rl-fg) 18%, transparent); }
+.cp-tabs a.on { color:var(--rl-fg); background:color-mix(in srgb, var(--cp-blue) 20%, transparent); border-color:var(--cp-blue); }
+.cp-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.cp-chips a { padding:3px 12px; border-radius:999px; font-size:.82rem; font-weight:600; text-decoration:none; color:var(--rl-muted); border:1px solid color-mix(in srgb, var(--rl-fg) 20%, transparent); }
+.cp-chips a.on { color:var(--rl-fg); border-color:var(--cp-blue); background:color-mix(in srgb, var(--cp-blue) 18%, transparent); }
+.cp-form { display:flex; flex-wrap:wrap; gap:12px 14px; align-items:flex-end; }
+.cp-form label { display:block; font-size:.74rem; color:var(--rl-muted); font-weight:600; text-transform:uppercase; letter-spacing:.04em; margin-bottom:3px; }
+.cp-line { border-left:3px solid color-mix(in srgb, var(--cp-violet) 70%, transparent); padding:2px 0 2px 12px; margin:0 0 12px; }
+.cp-line .t { font-weight:700; } .cp-line .d { color:var(--rl-muted); font-size:.8rem; } .cp-line .n { margin-top:2px; white-space:pre-wrap; }
+.cp-note { color:var(--rl-muted); font-size:.84rem; margin-top:10px; }
+
+@media print {
+  .ops-sidebar, .ops-topbar, .cp-noprint, .cp-switch, .guard-phone-slot { display:none !important; }
+  body.ops-portal, .cp-card { background:#fff !important; color:#000 !important; }
+  .cp-card { border:1px solid #888 !important; box-shadow:none; }
+  .cp-table th, .cp-table td { border-bottom:1px solid #bbb; color:#000; }
+}
+
+/* NAN-41: on phones wide tables scroll inside their card instead of widening the page. */
+@media (max-width: 767.98px) {
+  .cp-card { overflow-x: auto; }
+  .cp-card .cp-table { min-width: 460px; }
+  .cp-tiles, .cp-two { grid-template-columns: 1fr; }
+  .cp-kv { grid-template-columns: 110px 1fr; }
+  .cp-switch select { min-width: 0; width: 100%; }
+}

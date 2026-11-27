@@ -86,7 +86,7 @@ namespace Security_firm_project.Pages.Admin
             {
                 var term = Q.Trim().ToLower();
                 q = q.Where(o => o.GuardId.ToLower().Contains(term) || o.IncidentType.ToLower().Contains(term)
-                              || o.Description.ToLower().Contains(term) || (o.Property != null && o.Property.Name.ToLower().Contains(term)));
+                              || (o.Description != null && o.Description.ToLower().Contains(term)) || (o.Property != null && o.Property.Name.ToLower().Contains(term)));
             }
             if (!string.IsNullOrEmpty(Priority)) q = q.Where(o => o.Priority == Priority);
             if (!string.IsNullOrWhiteSpace(Guard)) { var g = Guard.Trim().ToLower(); q = q.Where(o => o.GuardId.ToLower().Contains(g)); }

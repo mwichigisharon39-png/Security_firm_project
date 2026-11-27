@@ -40,8 +40,9 @@ namespace Security_firm_project.Pages
             TotalProperties = await _context.Properties.CountAsync();
 
             // Fix CS1061: Matches Attendance model property (Timestamp)
+            var todayStartUtc = Security_firm_project.Services.KenyaTime.TodayStartUtc(); // today in Kenya (EAT), as UTC
             TodayCheckIns = await _context.Attendance
-                .Where(a => a.Timestamp.Date == DateTime.Today)
+                .Where(a => a.Timestamp >= todayStartUtc && a.Timestamp < todayStartUtc.AddDays(1))
                 .CountAsync();
 
             var obScope = await GuardIncidentScope.ApplyAsync(_context, User, _context.DigitalOB);
@@ -51,7 +52,7 @@ namespace Security_firm_project.Pages
 
             // Use the actual DbSet property name (Supervisorvisits) or use _context.Set<SupervisorVisit>()
             TotalVisitsThisMonth = await _context.Supervisorvisits
-                .Where(v => v.VisitTime.Month == DateTime.Now.Month && v.VisitTime.Year == DateTime.Now.Year)
+                .Where(v => v.VisitTime.Month == Security_firm_project.Services.KenyaTime.Today().Month && v.VisitTime.Year == Security_firm_project.Services.KenyaTime.Today().Year)
                 .CountAsync();
 
             RecentIncidents = await obScope

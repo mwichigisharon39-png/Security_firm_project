@@ -2,7 +2,10 @@
 @{
     var p = (Property)ViewData["PortalProperty"]!;
     var nav = ViewData["PortalNav"] as string ?? "";
-    var isAdmin = string.Equals(User.FindFirst(PropertyPortal.PortalRoleClaim)?.Value, PropertyPortal.RoleAdmin, StringComparison.Ordinal);
+    // NAN-37: an operations admin opening this property with their own login sees the property admin sections too.
+    var opsView = PropertyPortal.IsOpsView(Context);
+    var opsProps = Context.Items[PropertyPortal.OpsPropertiesItem] as List<KeyValuePair<int, string>> ?? new();
+    var isAdmin = opsView || string.Equals(User.FindFirst(PropertyPortal.PortalRoleClaim)?.Value, PropertyPortal.RoleAdmin, StringComparison.Ordinal);
     var baseUrl = PropertyPortal.Url(p);
     bool Has(string prefix) => nav.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     string A(string key) => string.Equals(nav, key, StringComparison.OrdinalIgnoreCase) ? "active" : "";
@@ -11,7 +14,7 @@
 <!DOCTYPE html>
 <html lang="en" data-bs-theme="dark">
 <head>
-    <partial name="_PortalHead" />
+    <partial name="~/Views/PropertyPortal/_PortalHead.cshtml" />
     <title>@title — @p.Name</title>
     <style>
         .ops-nav-link.pa-sub { padding-top: .25rem; padding-bottom: .25rem; padding-left: 2.3rem; font-size: .8rem; opacity: .85; }
@@ -39,7 +42,7 @@
                     <span class="wordmark-mark">@(p.Name.Length > 0 ? p.Name[..1].ToUpperInvariant() : "P")</span>
                 }
                 <span class="wordmark-text">
-                    <span class="kicker">@(isAdmin ? "Property admin" : "Client portal")</span>
+                    <span class="kicker">@(opsView ? "Property admin · operations" : isAdmin ? "Property admin" : "Client portal")</span>
                     <span class="name">@p.Name</span>
                 </span>
             </a>
@@ -91,19 +94,24 @@
                 }
                 else
                 {
-                    <div class="ops-nav-group">Overview</div>
-                    <a class="ops-nav-link @A("dashboard")" href="@baseUrl/dashboard"><i class="bi bi-grid-1x2"></i> Dashboard</a>
-                    <a class="ops-nav-link" href="@baseUrl/dashboard#properties"><i class="bi bi-geo-alt"></i> Guard coverage</a>
-                    <a class="ops-nav-link" href="@baseUrl/dashboard#coverage"><i class="bi bi-shield-check"></i> Coverage</a>
-                    <a class="ops-nav-link" href="@baseUrl/dashboard#incidents"><i class="bi bi-exclamation-triangle"></i> Incidents</a>
+                    @* NAN-40: the simple client menu. The "view" query keeps a single-property choice for clients with several properties. *@
+                    var cq = ViewData["CliQs"] as string ?? "";
+                    <a class="ops-nav-link @A("dashboard")" href="@(baseUrl)/dashboard@(cq)"><i class="bi bi-grid-1x2"></i> Dashboard</a>
+                    <a class="ops-nav-link @A("ob")" href="@(baseUrl)/ob@(cq)"><i class="bi bi-journal-text"></i> Digital OB</a>
+                    <a class="ops-nav-link @A("guards")" href="@(baseUrl)/guards@(cq)"><i class="bi bi-people"></i> Guards</a>
+                    <a class="ops-nav-link @A("reports")" href="@(baseUrl)/reports@(cq)"><i class="bi bi-file-earmark-bar-graph"></i> Reports</a>
+                    <a class="ops-nav-link @A("contact")" href="@(baseUrl)/contact@(cq)"><i class="bi bi-telephone"></i> Contact</a>
                 }
-                <div class="ops-nav-group">Requests</div>
-                <a class="ops-nav-link @A("complaints")" href="@baseUrl/complaints"><i class="bi bi-chat-left-text"></i> Complaints</a>
+                @if (isAdmin)
+                {
+                    <div class="ops-nav-group">Requests</div>
+                    <a class="ops-nav-link @A("complaints")" href="@baseUrl/complaints"><i class="bi bi-chat-left-text"></i> Complaints</a>
+                }
             </nav>
         </aside>
         <div class="ops-content">
             <header class="ops-topbar">
-                <partial name="_PortalMobileNav" />
+                <partial name="~/Views/PropertyPortal/_PortalMobileNav.cshtml" />
                 <button type="button" class="ops-nav-toggle pn-portal-desktop-only" id="opsNavToggle" aria-label="Open menu"><i class="bi bi-list"></i></button>
                 <div class="ops-topbar-org pn-portal-desktop-only">
                     <div class="ops-topbar-orgname">@p.Name</div>
@@ -112,16 +120,33 @@
                 <div class="ops-topbar-right">
                     <div class="ops-topbar-user pn-portal-desktop-only">
                         <div class="ops-topbar-username">@User.Identity?.Name</div>
-                        <div class="ops-topbar-role">@(isAdmin ? "Property admin" : "Property owner")</div>
+                        <div class="ops-topbar-role">@(opsView ? "Operations admin" : isAdmin ? "Property admin" : "Property owner")</div>
                     </div>
                     <button type="button" class="theme-toggle ops-theme-btn" data-theme-toggle title="Switch theme" aria-label="Switch theme"><i class="bi bi-sun"></i></button>
-                    <form method="post" action="@baseUrl/logout" class="d-inline pn-portal-desktop-only">
+                    <form method="post" action="@(opsView ? "/Account/Logout" : baseUrl + "/logout")" class="d-inline pn-portal-desktop-only">
                         @Html.AntiForgeryToken()
                         <button type="submit" class="ops-signout ops-signout-compact"><i class="bi bi-box-arrow-right"></i> Sign out</button>
                     </form>
                 </div>
             </header>
             <main class="ops-main">
+                @if (opsView)
+                {
+                    @* NAN-37: operations admin bar: back to Ops and switch property (same login, no other account). *@
+                    <div class="pa-opsbar" id="pa-opsbar" style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:8px 12px;margin-bottom:14px;border:1px solid var(--bs-border-color);border-radius:10px;background:rgba(59,130,246,.08);">
+                        <a class="ops-btn-ghost" id="pa-back-ops" href="/Ops/Properties/@p.Id"><i class="bi bi-arrow-left"></i> Back to operations</a>
+                        <span class="small ops-muted">You are signed in as the operations admin. Changes are recorded under your name.</span>
+                        <form method="get" class="d-flex align-items-center gap-2" style="margin:0;" onsubmit="return false;">
+                            <label class="small ops-muted mb-0" for="pa-ops-switch">Property</label>
+                            <select id="pa-ops-switch" class="form-select form-select-sm w-auto" onchange="if(this.value){window.location.href=this.value;}">
+                                @foreach (var op in opsProps)
+                                {
+                                    <option value="@PropertyPortal.OpsOpenUrl(op.Key)" selected="@(op.Key == p.Id)">@op.Value</option>
+                                }
+                            </select>
+                        </form>
+                    </div>
+                }
                 @RenderBody()
             </main>
         </div>

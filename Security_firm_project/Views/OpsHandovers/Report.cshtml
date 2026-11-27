@@ -4,13 +4,16 @@
     Layout = "_OpsLayout";
     ViewData["Title"] = "Shift handovers report";
     ViewData["FilterAction"] = "/Ops/Handovers/Report";
+    ViewData["ReportTab"] = "handovers"; // NAN-35: ReportQs already carries propertyId so the Property filter stays on the other report tabs.
+    ViewData["ReportQs"] = $"from={Model.From:yyyy-MM-dd}&to={Model.To:yyyy-MM-dd}" + (Model.PropertyId != null ? $"&propertyId={Model.PropertyId}" : "") + (Model.RegionId != null ? $"&regionId={Model.RegionId}" : "");
     var s = Model.Stats;
-    var qs = $"from={Model.From:yyyy-MM-dd}&to={Model.To:yyyy-MM-dd}" + (Model.PropertyId != null ? $"&propertyId={Model.PropertyId}" : "") + (Model.RegionId != null ? $"&regionId={Model.RegionId}" : "") + (Model.PropertyId != null ? $"&propertyId={Model.PropertyId}" : "");
+    var qs = (string)ViewData["ReportQs"]!;
 }
 <div class="d-flex flex-wrap align-items-center gap-2">
-    <h1 class="me-auto mb-0">Shift handovers report</h1>
+    <h1 class="me-auto mb-0">Handover history</h1>
     <a class="ops-btn" href="/Ops/Handovers/Report.csv?@qs"><i class="bi bi-download"></i> Download CSV</a>
 </div>
+<partial name="_OpsReportTabs" />
 <p class="ops-sub">@Model.From.ToString("dd MMM yyyy")@(Model.To != Model.From ? " – " + Model.To.ToString("dd MMM yyyy") : "") (shift dates, EAT). On time = the relief checked in within @Model.Settings.NoReliefMinutes minutes of the shift end.</p>
 <partial name="_Filters" model="Model" />
 <div class="ops-kpis">

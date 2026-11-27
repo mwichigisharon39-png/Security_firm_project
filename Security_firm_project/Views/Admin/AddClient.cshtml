@@ -101,11 +101,11 @@
                     <div class="row g-2 mb-3">
                         <div class="col-6">
                             <label class="form-label"><i class="bi bi-sun me-1"></i>Day guards</label>
-                            <input type="number" name="dayGuardsRequired" class="form-control" min="0" max="50" step="1" value="1" required />
+                            <input type="number" name="dayGuardsRequired" class="form-control" min="1" max="50" step="1" value="1" required />
                         </div>
                         <div class="col-6">
                             <label class="form-label"><i class="bi bi-moon-stars me-1"></i>Night guards</label>
-                            <input type="number" name="nightGuardsRequired" class="form-control" min="0" max="50" step="1" value="1" required />
+                            <input type="number" name="nightGuardsRequired" class="form-control" min="1" max="50" step="1" value="1" required />
                         </div>
                         <div class="col-12 form-text">Suggested guards on site per shift. The client confirms or changes these when registering.</div>
                     </div>
@@ -156,7 +156,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Temporary password <span class="text-muted fw-normal">(optional)</span></label>
-                        <input type="password" name="temporaryPassword" class="form-control" value="@PasswordPolicy.SharedDefault" autocomplete="new-password" />
+                        <input type="password" name="temporaryPassword" class="form-control" value="" placeholder="Leave blank to generate one" autocomplete="new-password" />
                         <p class="text-muted small mb-0 mt-1"><i class="bi bi-shield-lock me-1"></i>Filled in for every new client. They must change it the first time they sign in. You can type a different password before saving.</p>
                     </div>
                     <div class="mb-3">
@@ -186,11 +186,11 @@
                     <div class="row g-2 mb-3">
                         <div class="col-6">
                             <label class="form-label"><i class="bi bi-sun me-1"></i>Day guards</label>
-                            <input type="number" name="dayGuardsRequired" class="form-control" min="0" max="50" step="1" value="1" />
+                            <input type="number" name="dayGuardsRequired" class="form-control" min="1" max="50" step="1" value="1" />
                         </div>
                         <div class="col-6">
                             <label class="form-label"><i class="bi bi-moon-stars me-1"></i>Night guards</label>
-                            <input type="number" name="nightGuardsRequired" class="form-control" min="0" max="50" step="1" value="1" />
+                            <input type="number" name="nightGuardsRequired" class="form-control" min="1" max="50" step="1" value="1" />
                         </div>
                         <div class="col-12 form-text">Applied to the assigned property (ignored when no property is chosen).</div>
                     </div>

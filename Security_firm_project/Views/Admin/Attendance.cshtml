@@ -62,7 +62,7 @@
 
 <partial name="_AdminSectionNav" />
 
-<!-- â”€â”€ Inner sub-tabs: Guards vs Supervisors â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- ── Inner sub-tabs: Guards vs Supervisors ─────────────────────────────────── -->
 <div class="d-flex align-items-center gap-2 mb-4" id="attendanceInnerTabs">
     <button class="att-tab-btn @(activeInner == "guards" ? "active" : "")"
             id="tab-guards-btn"
@@ -82,9 +82,9 @@
     </button>
 </div>
 
-<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<!-- ════════════════════════════════════════════════════════════════════════════ -->
 <!--  GUARD CHECK-INS PANEL                                                       -->
-<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<!-- ════════════════════════════════════════════════════════════════════════════ -->
 <div id="panel-guards" style="display:@(activeInner == "guards" ? "block" : "none")">
 
     @if (TempData["AttendanceSuccess"] is string attOk && !string.IsNullOrEmpty(attOk))
@@ -165,7 +165,7 @@
                             {
                                 <tr>
                                     <td><i class="bi bi-person me-1"></i>@a.GuardId</td>
-                                    <td>@(a.Property?.Name ?? "â€”")</td>
+                                    <td>@(a.Property?.Name ?? "—")</td>
                                     <td>@a.Timestamp.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
                                     <td>
                                         @if (a.CheckOutTimestamp.HasValue)
@@ -242,7 +242,7 @@
                                         }
                                         else
                                         {
-                                            <span class="text-muted">â€”</span>
+                                            <span class="text-muted">—</span>
                                         }
                                     </td>
                                     <td class="small">
@@ -319,9 +319,9 @@
     </div>
 </div>
 
-<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<!-- ════════════════════════════════════════════════════════════════════════════ -->
 <!--  SUPERVISOR ATTENDANCE PANEL                                                  -->
-<!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+<!-- ════════════════════════════════════════════════════════════════════════════ -->
 <div id="panel-supervisors" style="display:@(activeInner == "supervisors" ? "block" : "none")">
 
     <div class="card mb-4">
@@ -391,7 +391,7 @@
                                 <tr>
                                     <td><i class="bi bi-person-badge me-1"></i>@v.SupervisorId</td>
                                     <td>
-                                        <div class="fw-semibold text-light">@(v.Property?.Name ?? "â€”")</div>
+                                        <div class="fw-semibold text-light">@(v.Property?.Name ?? "—")</div>
                                         @if (v.Property != null && (v.Property.Latitude != 0 || v.Property.Longitude != 0))
                                         {
                                             <div class="d-flex align-items-center gap-1 mt-1">
@@ -429,7 +429,7 @@
                                         }
                                     </td>
                                     <td class="small text-muted" style="max-width:260px;white-space:pre-wrap;">
-                                        @(string.IsNullOrWhiteSpace(v.Remarks) ? "â€”" : v.Remarks)
+                                        @(string.IsNullOrWhiteSpace(v.Remarks) ? "—" : v.Remarks)
                                     </td>
                                 </tr>
                             }
@@ -441,7 +441,7 @@
     </div>
 </div>
 
-<!-- â”€â”€ Verification photo modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- ── Verification photo modal ──────────────────────────────────────────────── -->
 <div class="modal fade" id="adminPhotoModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content" style="background:#1e293b; color:#e2e8f0; border:1px solid #334155;">
@@ -456,9 +456,9 @@
                      class="img-fluid rounded mb-3 shadow"
                      style="max-height:420px;object-fit:contain;width:100%;border:1px solid #334155;" />
                 <div class="d-flex justify-content-between align-items-center text-muted small px-2">
-                    <div><i class="bi bi-person me-1"></i><strong id="adminPhotoGuard" class="text-light">â€”</strong></div>
-                    <div><i class="bi bi-building me-1"></i><span id="adminPhotoProperty" class="text-light">â€”</span></div>
-                    <div><i class="bi bi-clock me-1"></i><span id="adminPhotoTime" class="text-light">â€”</span></div>
+                    <div><i class="bi bi-person me-1"></i><strong id="adminPhotoGuard" class="text-light">—</strong></div>
+                    <div><i class="bi bi-building me-1"></i><span id="adminPhotoProperty" class="text-light">—</span></div>
+                    <div><i class="bi bi-clock me-1"></i><span id="adminPhotoTime" class="text-light">—</span></div>
                 </div>
             </div>
             <div class="modal-footer" style="border-top:1px solid #334155;">
@@ -468,7 +468,7 @@
     </div>
 </div>
 
-<!-- â”€â”€ Google Maps preview modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<!-- ── Google Maps preview modal ─────────────────────────────────────────────── -->
 <div class="modal fade" id="mapsPreviewModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content" style="background:#1e293b; color:#e2e8f0; border:1px solid #334155;">
@@ -517,15 +517,15 @@
         };
         if (url) { img.style.display = ''; img.src = url; }
         else { img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; img.style.display = 'none'; }
-        document.getElementById('adminPhotoProperty').textContent     = property || 'â€”';
-        document.getElementById('adminPhotoGuard').textContent    = guard || 'â€”';
-        document.getElementById('adminPhotoTime').textContent     = time || 'â€”';
+        document.getElementById('adminPhotoProperty').textContent     = property || '—';
+        document.getElementById('adminPhotoGuard').textContent    = guard || '—';
+        document.getElementById('adminPhotoTime').textContent     = time || '—';
         new bootstrap.Modal(document.getElementById('adminPhotoModal')).show();
     }
 
     function openGoogleMapsModal(lat, lng, guardId, property) {
         const url = `https://maps.google.com/maps?q=${lat},${lng}&output=embed`;
-        document.getElementById('mapsModalTitle').textContent = `${guardId} â€” ${property}`;
+        document.getElementById('mapsModalTitle').textContent = `${guardId} — ${property}`;
         document.getElementById('mapsModalFrame').src = url;
         document.getElementById('mapsModalOpenLink').href = `https://www.google.com/maps?q=${lat},${lng}`;
         new bootstrap.Modal(document.getElementById('mapsPreviewModal')).show();

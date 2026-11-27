@@ -70,6 +70,13 @@ namespace Security_firm_project.Models
 
         public DateTime? SubscriptionRenewsOn { get; set; }
 
+        /// <summary>
+        /// NAN-37: when true (default) properties may have property admins (PropertyAdmins links) who sign in on the property page.
+        /// When false the company has no property admin sign-in: the links are removed (recorded for undo in the audit log) and
+        /// the operations admin manages every property, opening its property admin area with their own login.
+        /// </summary>
+        public bool UsePropertyAdmins { get; set; } = true;
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public ICollection<Property> Properties { get; set; } = new List<Property>();

@@ -89,7 +89,7 @@
 <body class="ns-auth rl-portal">
     <button type="button" class="theme-toggle theme-toggle-floating" data-theme-toggle title="Switch to light theme" aria-label="Switch to light theme"><i class="bi bi-sun"></i></button>
     <main class="rl-wrap">
-        <div class="text-center pt-4"><a href="/portal" class="ns-pill" title="Choose another portal"><partial name="_BrandLogo" model='"lg"' /></a></div>
+        <div class="text-center pt-4"><a href="/nanosec" class="ns-pill" title="Nanosec"><partial name="_BrandLogo" model='"lg"' /></a></div>
         <div class="px-4 pt-3 pb-4">
             <div class="text-center mb-3">
                 <div class="mx-auto d-flex align-items-center justify-content-center rounded-circle rl-icon-ring" style="width:84px;height:84px">
@@ -141,6 +141,18 @@
                 @if (isGuard)
                 {
                     <div class="text-center small mt-3 rl-muted"><i class="bi bi-info-circle"></i> Staff, supervisors and clients use their own login</div>
+                }
+                else if (p.Key == "staff")
+                {
+                    <div class="text-center small mt-3 rl-muted"><i class="bi bi-lock-fill"></i> Authorised personnel only</div>
+                }
+            </div>
+
+            @if (p.Key == "guard")
+            {
+                <div class="text-center small mt-3"><a href="@CompanyUrls.GuardFinder">Don't know your company? Find it with your work ID</a></div>
+            }
+            <div class="text-center small mt-3 rl-muted"><i class="bi bi-info-circle"></i> Staff, supervisors and clients use their own login</div>
                 }
                 else if (p.Key == "staff")
                 {

@@ -16,7 +16,7 @@
     .bp-low      { background:#d1fae5; color:#065f46; font-size:.7rem; padding:2px 8px; border-radius:12px; font-weight:600; }
     .lbl { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:#6b7280; }
 
-    /* â”€â”€ Voice Recorder â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+    /* ── Voice Recorder ─────────────────────────────────────── */
     #voiceRecorderSection { margin-top:.75rem; }
     #recorderWidget {
         background:#111827;
@@ -169,7 +169,7 @@
                     <textarea asp-for="NewEntry.Description" class="form-control form-control-sm" rows="2" required></textarea>
                 </div>
 
-                <!-- â•â• Voice Recorder Section â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+                <!-- ══ Voice Recorder Section ════════════════════════════════ -->
                 <!-- Media Section: Photo and Audio -->
                 <div class="row g-2 mb-2">
                     <!-- Photo Section -->
@@ -186,13 +186,13 @@
                     <label class="form-label lbl d-flex align-items-center gap-1">
                         <i class="bi bi-mic-fill" style="color:#f87171;"></i>
                         Voice Note
-                        <span class="text-muted" style="font-weight:400;text-transform:none;letter-spacing:0;">(optional â€” required for Critical incidents)</span>
+                        <span class="text-muted" style="font-weight:400;text-transform:none;letter-spacing:0;">(optional — required for Critical incidents)</span>
                     </label>
 
                     <!-- Critical warning banner -->
                     <div id="criticalBanner">
                         <i class="bi bi-exclamation-triangle-fill"></i>
-                        <span>âš  Critical incident detected â€” please record a voice note to accompany this log entry.</span>
+                        <span>⚠ Critical incident detected — please record a voice note to accompany this log entry.</span>
                     </div>
 
                     <div id="recorderWidget" class="mt-2">
@@ -223,7 +223,7 @@
                         </div>
                     </div>
                 </div>
-                <!-- â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• -->
+                <!-- ════════════════════════════════════════════════════════ -->
 
                 <div class="mt-3 d-flex align-items-center gap-2">
                     <button type="submit" class="btn btn-primary btn-sm" id="btnSubmit">
@@ -341,7 +341,7 @@
                                 <td><span class="@typeCls">@e.EntryType</span><span class="text-muted d-block" style="font-size:.68rem;"><i class="bi @(e.Shift == "Night" ? "bi-moon-stars" : "bi-sun") me-1"></i>@(string.IsNullOrEmpty(e.Shift) ? "Day" : e.Shift)</span></td>
                                 <td><partial name="_ObPropertyLocation" model="ObPropertyLocation.For(e.Property)" /></td>
                                 <td>@e.IncidentType</td>
-                                <td class="text-truncate" style="max-width:200px;">@e.Description</td>
+                                <td class="text-truncate" style="max-width:200px;">@(e.Description ?? "")</td>
                                 <td><span class="@pc">@e.Priority</span></td>
                                 <td><span class="@statusCls">@e.Status</span></td>
                                 <td>
@@ -369,7 +369,7 @@
                                     }
                                     else
                                     {
-                                        <span class="text-muted">â€”</span>
+                                        <span class="text-muted">—</span>
                                     }
                                 </td>
                                 <td style="white-space:nowrap;">@e.Timestamp.ToString("dd MMM HH:mm")@if (__sec.Key != "unresolved") { <div class="small text-success">@Security_firm_project.Services.IncidentSections.ResolvedInfo(e)</div> }<partial name="_IncidentVerification" model="e" /></td>
@@ -483,7 +483,7 @@
 (function () {
     'use strict';
 
-    // â”€â”€ DOM refs â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── DOM refs ──────────────────────────────────────────────────
     const priorityEl      = document.getElementById('prioritySelect');
     const criticalBanner  = document.getElementById('criticalBanner');
     const btnRecord       = document.getElementById('btnRecord');
@@ -497,7 +497,7 @@
     const submitNote      = document.getElementById('submitNote');
     const form            = document.getElementById('obForm');
 
-    // â”€â”€ State â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── State ─────────────────────────────────────────────────────
     let mediaRecorder = null;
     let chunks        = [];
     let timerInterval = null;
@@ -505,7 +505,7 @@
     let recordedBlob  = null;
     let stream        = null;
 
-    // â”€â”€ Priority change â†’ show/hide critical banner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Priority change → show/hide critical banner ───────────────
     priorityEl?.addEventListener('change', () => {
         const isCritical = priorityEl.value === 'Critical';
         criticalBanner.classList.toggle('show', isCritical);
@@ -514,7 +514,7 @@
         }
     });
 
-    // â”€â”€ Timer helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Timer helpers ─────────────────────────────────────────────
     function startTimer() {
         seconds = 0;
         timerEl.textContent = '0:00';
@@ -534,7 +534,7 @@
         timerInterval = null;
     }
 
-    // â”€â”€ Start recording â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Start recording ───────────────────────────────────────────
     async function startRecording() {
         try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -559,7 +559,7 @@
         btnRecord.classList.add('recording');
         btnRecordIcon.className = 'bi bi-stop-fill';
         btnRecord.title         = 'Stop recording';
-        statusEl.textContent    = 'Recordingâ€¦';
+        statusEl.textContent    = 'Recording…';
         statusEl.className      = 'active';
         btnDiscard.style.display = 'none';
         audioPlayback.style.display = 'none';
@@ -567,7 +567,7 @@
         startTimer();
     }
 
-    // â”€â”€ Stop recording â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Stop recording ────────────────────────────────────────────
     function stopRecording() {
         if (mediaRecorder && mediaRecorder.state !== 'inactive') {
             mediaRecorder.stop();
@@ -576,7 +576,7 @@
         stream?.getTracks().forEach(t => t.stop());
     }
 
-    // â”€â”€ Recording stopped â†’ attach to form â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Recording stopped → attach to form ───────────────────────
     function onRecordingStopped() {
         const mime = mediaRecorder.mimeType || 'audio/webm';
         recordedBlob = new Blob(chunks, { type: mime });
@@ -602,7 +602,7 @@
         submitNote.style.display = 'inline';
     }
 
-    // â”€â”€ Record / stop toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Record / stop toggle ──────────────────────────────────────
     btnRecord?.addEventListener('click', () => {
         if (mediaRecorder && mediaRecorder.state === 'recording') {
             stopRecording();
@@ -611,7 +611,7 @@
         }
     });
 
-    // â”€â”€ Discard recording â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── Discard recording ─────────────────────────────────────────
     btnDiscard?.addEventListener('click', () => {
         recordedBlob = null;
         chunks       = [];
@@ -627,18 +627,18 @@
         statusEl.className           = '';
     });
 
-    // â”€â”€ Pre-submit guard: warn if Critical and no recording â”€â”€â”€â”€â”€â”€â”€
+    // ── Pre-submit guard: warn if Critical and no recording ───────
     form?.addEventListener('submit', e => {
         if (priorityEl?.value === 'Critical' && !hiddenInput.files.length) {
             const go = confirm(
-                'âš  This is a Critical incident but no voice note has been recorded.\n\n' +
+                '⚠ This is a Critical incident but no voice note has been recorded.\n\n' +
                 'Press OK to submit without a recording, or Cancel to go back and record one.'
             );
             if (!go) e.preventDefault();
         }
     });
 
-    // â”€â”€ MediaRecorder not supported â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // ── MediaRecorder not supported ───────────────────────────────
 
     if (!window.MediaRecorder) {
         if (btnRecord) {

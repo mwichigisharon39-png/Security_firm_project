@@ -45,6 +45,10 @@ namespace Security_firm_project.Services
                 context.Result = new ChallengeResult();
                 return;
             }
+            // Office is fail-closed. Admin / SuperAdmin / OpsAdmin / Supervisor keep their [Authorize(Roles)] gates;
+            // a missing permission-grid row must not turn Create User into an error page for supervisors.
+            if (user.IsInRole("Admin") || user.IsInRole("SuperAdmin") || user.IsInRole("OpsAdmin") || user.IsInRole("Supervisor"))
+                return;
             var svc = context.HttpContext.RequestServices.GetRequiredService<IPermissionService>();
             if (!await svc.HasAsync(user, Key))
                 context.Result = new ForbidResult();

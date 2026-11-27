@@ -1,7 +1,10 @@
 @model Security_firm_project.Services.GuardAllocationService.Vm
 @using Security_firm_project.Services
+@inject Security_firm_project.Data.Security_firm_projectContext GaDb
 @{
     var today = KenyaTime.Today();
+    // NAN-37: with property admins switched off there is no property admin to tell; the tick then tells the supervisors and the operations admins (GuardAllocationService.PropertyPeopleAsync).
+    var gaUsePa = await PropertyAdminSetting.EnabledAsync(GaDb, OpsAccess.OrgId(User));
     var vm = Model;
     string Tm(TimeSpan t) => t.ToString(@"hh\:mm");
     string Pill(string cls, string text) => $"<span class=\"ga-pill ga-{cls}\">{text}</span>";
@@ -11,14 +14,20 @@
         ? System.Net.WebUtility.HtmlEncode(GuardAllocationService.PeriodText(q))
         : q.IsPermanent ? Pill("neutral", "Permanent") : Pill("info", "Temporary") + (q.EndDate is DateTime e ? $" <span class=\"ga-mut\">until {e:dd MMM yyyy}</span>" : "");
     var tabs = new[] { ("summary", "Summary"), ("allocate", "Allocate"), ("requests", "Requests"), ("missing", "Missing & cover") };
+    // NAN-33: on the ops "Shifts & deployment" page, Coverage / Requests are the outer tabs, so the inner strip only lists Summary, Allocate and Missing & cover (and nothing on Requests).
+    if (ViewData["OpsOuterTabs"] as bool? == true) tabs = vm.Tab == "requests" ? new (string, string)[0] : tabs.Where(x => x.Item1 != "requests").ToArray();
     var ret = vm.Url();
     var weekPrev = vm.Url(date: vm.WeekStart.AddDays(-7));
     var weekNext = vm.Url(date: vm.WeekStart.AddDays(7));
     var shiftOptions = vm.SlotNames.Count > 0 ? vm.SlotNames : vm.ShiftNames;
     var openCount = vm.AllMode ? vm.Overview.Sum(o => o.OpenRequests) : vm.OpenRequests;
+    if (vm.Host == "ops" && ViewData["ClientReqs"] is List<GuardRequirementReview.Row> crCnt) openCount += crCnt.Count;
+    // NAN-34: on the ops "Shifts & deployment" page the side property list is replaced by a Property dropdown at the top (default: All properties).
+    var opsDrop = ViewData["OpsOuterTabs"] as bool? == true && vm.ShowSidebar;
+    var showSide = vm.ShowSidebar && !opsDrop;
 }
 <style>
-.ga{--ga-bg:var(--rl-card,#fff);--ga-fg:var(--rl-fg,#1f2937);--ga-line:rgba(120,130,150,.28);--ga-mut:#6b7280;color:var(--ga-fg)}
+.ga{--ga-bg:var(--rl-card,#fff);--ga-fg:var(--rl-fg,#1f2937);--ga-line:rgba(120,130,150,.28);--ga-mut:var(--rl-muted,#6b7280);color:var(--ga-fg)}
 .ga h1{margin:0 0 4px}.ga .ga-sub{color:var(--ga-mut);margin:0 0 12px;font-size:14px}
 .ga-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .ga-sel,.ga input[type=date],.ga select,.ga input[type=number],.ga input[type=text],.ga textarea{border:1px solid var(--ga-line);background:var(--ga-bg);color:var(--ga-fg);border-radius:8px;padding:6px 10px;font-size:14px}
@@ -27,6 +36,13 @@
 .ga-btn:hover{background:#1d4ed8;color:#fff}.ga-btn.sm{padding:3px 9px;font-size:12px}
 .ga-btn.red{background:#dc2626}.ga-btn.red:hover{background:#b91c1c}.ga-btn.green{background:#16a34a}.ga-btn.green:hover{background:#15803d}
 .ga-btn.ghost{background:transparent;color:#2563eb;border:1px solid #93b4f5}.ga-btn.ghost:hover{background:#e8f0ff}
+.ga-urgent{background:rgba(254,215,170,.25)}
+/* NAN-39: dark theme ghost buttons/links, urgent row tint and light-theme edges (was #2563eb on dark = 1.6-3.6:1; the urgent tint turned a grey-brown). */
+html[data-bs-theme="dark"] .ga-btn.ghost{color:#93c5fd;border-color:rgba(147,197,253,.5)}html[data-bs-theme="dark"] .ga-btn.ghost:hover{background:rgba(147,197,253,.16);color:#bfdbfe}
+html[data-bs-theme="dark"] .ga details summary{color:#93c5fd}html[data-bs-theme="dark"] .ga-urgent{background:rgba(245,158,11,.14)}
+html[data-bs-theme="light"] .ga{--ga-line:#c5d0dc}html[data-bs-theme="light"] .ga-card{border-color:#7b8da3}
+html[data-bs-theme="light"] .ga-sel,html[data-bs-theme="light"] .ga input[type=date],html[data-bs-theme="light"] .ga select,html[data-bs-theme="light"] .ga input[type=number],html[data-bs-theme="light"] .ga input[type=text],html[data-bs-theme="light"] .ga textarea{border-color:#7b8da3}
+html[data-bs-theme="dark"] .ga-sel,html[data-bs-theme="dark"] .ga input[type=date],html[data-bs-theme="dark"] .ga select,html[data-bs-theme="dark"] .ga input[type=number],html[data-bs-theme="dark"] .ga input[type=text],html[data-bs-theme="dark"] .ga textarea{border-color:#6b7f96}
 .ga-tabs{display:flex;gap:2px;border-bottom:1px solid var(--ga-line);margin-bottom:14px;flex-wrap:wrap}
 .ga-tabs a{padding:8px 16px;text-decoration:none;color:var(--ga-mut);font-weight:600;border-radius:10px 10px 0 0}
 .ga-tabs a.on{background:var(--ga-bg);color:#2563eb;box-shadow:0 -2px 0 #2563eb inset}
@@ -81,8 +97,8 @@
     @if (!string.IsNullOrEmpty(vm.Ok)) { <div class="ga-flash ok">@vm.Ok</div> }
     @if (!string.IsNullOrEmpty(vm.Err)) { <div class="ga-flash err">@vm.Err</div> }
 
-<div class="ga-layout@(vm.ShowSidebar ? " has-side" : "")">
-@if (vm.ShowSidebar)
+<div class="ga-layout@(showSide ? " has-side" : "")">
+@if (showSide)
 {
     <aside class="ga-side" aria-label="Properties">
         <input type="search" class="ga-find" placeholder="Find property&hellip;" oninput="gaFind(this.value)" aria-label="Find property" />
@@ -102,7 +118,7 @@
     </aside>
 }
 <div class="ga-main">
-    @if (vm.ShowSidebar && !vm.AllMode)
+    @if (showSide && !vm.AllMode)
     {
         <div class="ga-crumb"><a href="@vm.UrlFor(null, vm.Tab == "allocate" ? "summary" : null)">All properties</a> &rsaquo; <b>@vm.Property.Name</b></div>
     }
@@ -111,7 +127,7 @@
         <div class="ga-hdr">
             <div style="flex:1"><h2>All properties</h2>
                 <div class="m">@vm.Overview.Count properties &middot; @vm.Date.ToString("ddd dd MMM yyyy") &middot; Kenya time (EAT)</div>
-                <div class="m">Pick a property on the left to allocate guards or request more.</div></div>
+                <div class="m">@(opsDrop ? "Pick a property in the Property box above to see its coverage, change its required guards or allocate guards to shifts." : "Pick a property on the left to allocate guards or request more.")</div></div>
             <div class="st"><b>@vm.Overview.Sum(o => o.Required)</b>Required</div>
             <div class="st"><b>@vm.Overview.Sum(o => o.Allocated)</b>Allocated</div>
             <div class="st"><b>@vm.Overview.Sum(o => o.Short)</b>Short</div>
@@ -133,9 +149,17 @@
 
     <form method="get" action="@vm.PageUrl" class="ga-bar">
         <input type="hidden" name="tab" value="@vm.Tab" />
-        @if (vm.Host != "portal" && !vm.AllMode) { <input type="hidden" name="propertyId" value="@vm.Property.Id" /> }
+        @if (opsDrop)
+        {
+            <label class="ga-mut" for="gaProp" style="margin:0 2px 0 0">Property</label>
+            <select id="gaProp" name="propertyId" onchange="gaPick(this)" style="min-width:220px;font-weight:600" aria-label="Property">
+                <option value="" selected="@vm.AllMode">All properties</option>
+                @foreach (var gp in vm.Properties) { <option value="@gp.Id" selected="@(!vm.AllMode && gp.Id == vm.Property.Id)">@gp.Name</option> }
+            </select>
+        }
+        else if (vm.Host != "portal" && !vm.AllMode) { <input type="hidden" name="propertyId" value="@vm.Property.Id" /> }
         <a class="ga-btn ghost sm" href="@vm.Url(date: vm.Date.AddDays(-1))">&larr;</a>
-        <input type="date" name="date" value="@vm.Date.ToString("yyyy-MM-dd")" onchange="this.form.submit()" />
+        <input type="date" name="date" value="@vm.Date.ToString("yyyy-MM-dd")" min="@Security_firm_project.Services.ShiftRoster.WindowStart().ToString("yyyy-MM-dd")" max="@Security_firm_project.Services.ShiftRoster.WindowEnd().ToString("yyyy-MM-dd")" onchange="this.form.submit()" />
         <a class="ga-btn ghost sm" href="@vm.Url(date: vm.Date.AddDays(1))">&rarr;</a>
         <a class="ga-btn ghost sm" href="@vm.Url(date: today)">Today</a>
         @if (vm.AllowCross && vm.Tab == "allocate" && !vm.AllMode)
@@ -148,12 +172,15 @@
         }
     </form>
 
+    @if (tabs.Length > 0)
+    {
     <div class="ga-tabs">
         @foreach (var (k, label) in tabs)
         {
             <a class="@(vm.Tab == k ? "on" : "")" href="@vm.Url(tab: k)">@label@if (k == "requests" && openCount > 0) { <span class="ga-cnt">@openCount</span> }</a>
         }
     </div>
+    }
 
 @foreach (var d in vm.DueBack)
 {
@@ -181,7 +208,7 @@
 
 @if (vm.AllMode && vm.Tab == "allocate")
 {
-    <div class="ga-card">Guards are allocated one property at a time. Choose a property from the list on the left.</div>
+    <div class="ga-card">Guards are allocated one property at a time. Choose a property @(opsDrop ? "in the Property box above" : "from the list on the left").</div>
 }
 else if (vm.AllMode && vm.Tab == "summary")
 {
@@ -193,9 +220,10 @@ else if (vm.AllMode && vm.Tab == "summary")
                 <td>@foreach (var c in o.Cells) { <span style="margin-right:12px">@c.Shift @Html.Raw(Pill(CellCls(c), $"{c.Allocated}/{c.Required}")) <span class="ga-mut">@c.CheckedIn on site</span></span> }</td>
                 <td>@Html.Raw(Pill(o.Status, o.Short == 0 ? "Covered" : $"Short {o.Short}"))</td>
                 <td class="ga-c">@(o.OpenRequests > 0 ? o.OpenRequests.ToString() : "–")</td>
-                <td><a class="ga-btn ghost sm" href="@vm.UrlFor(o.Property.Id, "allocate")">Allocate &rarr;</a></td></tr>
+                <td class="text-nowrap"><a class="ga-btn ghost sm" href="@vm.UrlFor(o.Property.Id, "allocate")">Allocate &rarr;</a>@if (vm.CanEditRequirements) { <text> </text><a class="ga-btn ghost sm" href="@(vm.UrlFor(o.Property.Id, "summary"))#required">Edit required</a> }</td></tr>
         }
-        </tbody></table></div>
+        </tbody></table>
+        <div class="ga-mut" style="margin-top:8px">Required = the headcount saved for each shift (weekday / weekend / holiday) plus approved extra-guard requests. A shift with no saved headcount uses the property's Day / Night guards setting. @(vm.CanEditRequirements ? "Use Edit required to change it for a property." : "")</div></div>
     @if (vm.Requests.Count > 0)
     {
         <div class="ga-card"><b>Latest requests</b> <a href="@vm.Url(tab: "requests")" class="ga-mut">see all</a>
@@ -211,6 +239,10 @@ else if (vm.Tab == "summary")
 {
     var dayCells = vm.ShiftNames.Select(n => vm.Grid.TryGetValue((vm.Date, n), out var c) ? c : null).Where(c => c != null).Select(c => c!).ToList();
     var weekShort = vm.Grid.Values.Where(c => c.Date >= today).Sum(c => c.Short);
+    @if (vm.CanEditRequirements)
+    {
+        <div class="ga-mut" style="margin:-2px 0 8px"><a href="#required"><i class="bi bi-pencil-square"></i> Change required guards for @vm.Property.Name</a></div>
+    }
     <div class="ga-grid4">
         <div class="ga-card"><div class="ga-pn">@vm.Property.Name</div><div class="ga-k">REQUIRED · @vm.Date.ToString("ddd dd MMM")</div><div class="ga-n">@dayCells.Sum(c => c.Required)</div><div class="ga-mut">guard-shifts</div></div>
         <div class="ga-card"><div class="ga-pn">@vm.Property.Name</div><div class="ga-k">ALLOCATED</div><div class="ga-n">@dayCells.Sum(c => c.Allocated)</div>@if (dayCells.Sum(c => c.Short) > 0) { <span class="ga-pill ga-warn">@dayCells.Sum(c => c.Short) short</span> }</div>
@@ -231,6 +263,11 @@ else if (vm.Tab == "summary")
             </div>
         }
     </div>
+    @if (ViewData["OnDutyNow"] is List<string[]> odn && odn.Count > 0)
+    {
+        <div class="ga-card"><b>On duty now · @vm.Property.Name</b> <span class="ga-mut">&nbsp;open check-ins</span>
+            <div style="margin-top:6px">@foreach (var od in odn) { <span class="ga-chip in">@od[0]@(od[1].Length > 0 ? " · " + od[1] : "") · since @od[2]@(od[3].Length > 0 ? " · " + od[3] : "")</span> }</div></div>
+    }
     <div class="ga-card">
         <b>Coverage for the week · @vm.Property.Name</b> <span class="ga-mut">&nbsp;allocated / required · green covered, amber partly, red none · click a cell to allocate</span>
         <div style="margin:6px 0"><a class="ga-btn ghost sm" href="@weekPrev">&larr; Previous week</a> <b>Week of @vm.WeekStart.ToString("dd MMM yyyy")</b> <a class="ga-btn ghost sm" href="@weekNext">Next week &rarr;</a></div>
@@ -255,7 +292,7 @@ else if (vm.Tab == "summary")
             </tbody>
         </table>
     </div>
-    <div class="ga-card">
+    <div class="ga-card" id="required">
         <b>Required headcount · @vm.Property.Name</b> <span class="ga-mut">&nbsp;current values (what the client contracted)@(vm.CanEditRequirements ? "" : " · changed by operations only; use Request more guards")</span>
         <table style="margin-top:6px">
             <thead><tr><th>Shift</th><th>Weekday</th><th>Weekend</th><th>Holiday</th></tr></thead>
@@ -350,6 +387,57 @@ else if (vm.Tab == "allocate")
 }
 else if (vm.Tab == "requests")
 {
+    @if (vm.Host == "ops" && ViewData["ClientReqs"] is List<GuardRequirementReview.Row> crPending)
+    {
+        var crRecent = ViewData["ClientReqsRecent"] as List<GuardRequirementReview.Row> ?? new();
+        var crReturn = vm.Url(tab: "requests");
+        <div class="ga-card" style="overflow:visible" id="client-requirement-requests">
+            <b>Client requests to change guards on site</b> <span class="ga-cnt">@crPending.Count</span>
+            <div class="ga-mut">A client asked for a different number of day / night guards. Approving sets the property's required headcount; declining leaves it as is.</div>
+            @if (crPending.Count == 0) { <div class="ga-mut" style="margin-top:6px">No pending client requests.</div> }
+            else
+            {
+                <table style="margin-top:6px"><thead><tr><th>Client</th><th>Property</th><th>Now</th><th>Requested</th><th>Reason</th><th>Sent (EAT)</th><th style="width:300px">Action</th></tr></thead><tbody>
+                @foreach (var cr in crPending)
+                {
+                    <tr>
+                        <td>@cr.Client</td>
+                        <td>@(cr.Target?.Name ?? "No property yet")</td>
+                        <td style="white-space:nowrap">@(cr.Target != null ? $"Day {cr.Target.DayGuardsRequired} / Night {cr.Target.NightGuardsRequired}" : "-")</td>
+                        <td style="white-space:nowrap"><b>Day @cr.R.DayGuards / Night @cr.R.NightGuards</b></td>
+                        <td>@cr.R.Reason</td>
+                        <td style="white-space:nowrap">@PatrolService.ToEat(cr.R.CreatedAt).ToString("dd MMM HH:mm")</td>
+                        <td>
+                            <form method="post" action="/Ops/GuardRequests/requirements/approve" style="display:flex;gap:4px">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@cr.R.Id" /><input type="hidden" name="returnUrl" value="@crReturn" />
+                                <input name="note" maxlength="1000" placeholder="Note (optional)" aria-label="Approval note" />
+                                <button class="ga-btn sm" disabled="@(cr.Target == null)">Approve</button>
+                            </form>
+                            <form method="post" action="/Ops/GuardRequests/requirements/decline" style="display:flex;gap:4px;margin-top:4px">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@cr.R.Id" /><input type="hidden" name="returnUrl" value="@crReturn" />
+                                <input name="note" maxlength="1000" placeholder="Reason (optional)" aria-label="Decline reason" />
+                                <button class="ga-btn sm ghost">Decline</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody></table>
+            }
+            @if (crRecent.Count > 0)
+            {
+                <details style="margin-top:8px"><summary class="ga-mut">Recently reviewed (@crRecent.Count)</summary>
+                    <table style="margin-top:6px"><thead><tr><th>Client</th><th>Property</th><th>Requested</th><th>Decision</th><th>By</th><th>Note</th></tr></thead><tbody>
+                    @foreach (var cr in crRecent)
+                    {
+                        <tr><td>@cr.Client</td><td>@(cr.Target?.Name ?? "-")</td><td style="white-space:nowrap">Day @cr.R.DayGuards / Night @cr.R.NightGuards</td><td>@(cr.R.Status == "Rejected" ? "Declined" : cr.R.Status)</td><td>@cr.R.ReviewedBy</td><td>@cr.R.ReviewNote</td></tr>
+                    }
+                    </tbody></table>
+                </details>
+            }
+        </div>
+    }
     <div class="ga-bar">
         @if (vm.Host != "portal" && vm.Properties.Count > 1)
         {
@@ -374,7 +462,7 @@ else if (vm.Tab == "requests")
             {
                 var r = x.R;
                 var hasPick = vm.CanManageRequests && x.NewStyle && (r.Status == "Approved" || r.Status == "Partially fulfilled");
-                <tr id="req-@r.Id" style="@(r.Priority == "Urgent" && GuardAllocationService.IsOpen(r.Status) ? "background:rgba(254,215,170,.25)" : "")">
+                <tr id="req-@r.Id" class="@(r.Priority == "Urgent" && GuardAllocationService.IsOpen(r.Status) ? "ga-urgent" : "")">
                     <td><b>@x.PropertyName</b><div class="ga-mut">@r.Reason</div>
                         @if (!string.IsNullOrWhiteSpace(r.ReviewNote)) { <div class="ga-mut">Ops: @r.ReviewNote (@r.ReviewedBy)</div> }</td>
                     <td><b>@r.ExtraGuards</b>@if (x.NewStyle && x.Sent > 0) { <div class="ga-mut">@x.Sent of @r.ExtraGuards sent</div> }
@@ -400,7 +488,7 @@ else if (vm.Tab == "requests")
                                     <form method="post" action="@vm.Post("approve")" onsubmit="return gaApprove(event, this, @r.Id)">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@r.Id" /><input type="hidden" name="returnUrl" value="@ret" />
                                         <label>Note (optional)</label>
                                         <textarea name="note" rows="2" maxlength="1000" placeholder="Sent to the supervisor with your decision"></textarea>
-                                        <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="notifyPa" value="true" style="width:auto" checked="@(r.Source != "Client")" /> tell property admin</label>
+                                        <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="notifyPa" value="true" style="width:auto" checked="@(r.Source != "Client")" /> @(gaUsePa ? "tell property admin" : "tell supervisors & operations admins")</label>
                                         @if (x.NewStyle && r.IsPermanent) { <div class="ga-hint">Permanent: the required headcount goes up when the supervisor allocates each received guard to Day / Night.</div> }
                                         <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
                                             <button class="ga-btn red" formaction="@vm.Post("decline")" data-decline="1">&#10005; Decline</button>
@@ -421,7 +509,7 @@ else if (vm.Tab == "requests")
                             <select name="guardIds" multiple size="@Math.Clamp(pool.Count, 2, 6)" style="width:100%">@foreach (var g in pool) { <option value="@g.UserId">@g.Name · @g.StatusLabel@(g.HomeProperty != null ? " · " + g.HomeProperty : "")</option> }</select>
                             <div class="ga-mut">Pick @r.ExtraGuards or more. They are rostered as cover for every date in the request.</div>
                             <input type="text" name="note" maxlength="500" placeholder="Note to property (optional)" style="width:100%;margin:4px 0" />
-                            <label class="ga-mut"><input type="checkbox" name="notifyPa" value="true" checked="@(r.Source != "Client")" /> tell property admin &amp; supervisors</label>
+                            <label class="ga-mut"><input type="checkbox" name="notifyPa" value="true" checked="@(r.Source != "Client")" /> @(gaUsePa ? "tell property admin & supervisors" : "tell supervisors & operations admins")</label>
                             <button class="ga-btn green sm">Allocate &amp; mark fulfilled</button></form></details>
                     }
                     @if (vm.CanRequest && r.Status == "Requested")
@@ -455,7 +543,7 @@ else if (vm.Tab == "requests")
                         }
                         @if (pool.Fallback && pool.HiddenBusy > 0) { <div class="ga-mut">Hidden: @pool.HiddenBusy guard(s) checked in, rostered today or on loan.</div> }
                         <input type="text" name="note" maxlength="500" placeholder="Note to property (optional)" style="margin-top:8px" />
-                        <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="notifyPa" value="true" style="width:auto" checked="@(r.Source != "Client")" /> tell property admin &amp; supervisors</label>
+                        <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="notifyPa" value="true" style="width:auto" checked="@(r.Source != "Client")" /> @(gaUsePa ? "tell property admin & supervisors" : "tell supervisors & operations admins")</label>
                         <div style="display:flex;gap:8px;align-items:center;margin-top:12px"><b class="ga-cnt-lbl">Selected 0 of @x.Remaining needed</b><span class="ga-mut">· @pool.Guards.Count available</span>
                             <button type="button" class="ga-btn ghost" style="margin-left:auto" onclick="this.closest('.ga-modal').classList.remove('open')">Cancel</button><button class="ga-btn green" disabled>Fulfil</button></div>
                     </form>
@@ -541,6 +629,7 @@ else if (vm.Tab == "missing")
 </div>
 </div>
 <script>
+function gaPick(s) { var f = s.form; if (!s.value) { var t = f.querySelector("input[name=tab]"); if (t && t.value === "allocate") t.value = "summary"; } f.submit(); }
 function gaFind(q) { q = (q || "").toLowerCase().trim(); document.querySelectorAll(".ga-pi").forEach(function (a) { a.style.display = !q || (a.getAttribute("data-name") || "").indexOf(q) >= 0 ? "" : "none"; }); }
 function gaOpen() {
     var m = document.getElementById('ga-modal'); if (!m) return;

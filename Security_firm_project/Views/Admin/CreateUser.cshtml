@@ -113,7 +113,7 @@
                 </div>
                 <div class="col-md-6" data-roles="Supervisor,Client,Office">
                     <label class="form-label" for="TemporaryPassword">Temporary password</label>
-                    <input type="password" class="form-control" id="TemporaryPassword" name="TemporaryPassword" value="@(string.IsNullOrEmpty(input?.TemporaryPassword) ? PasswordPolicy.SharedDefault : input.TemporaryPassword)" autocomplete="new-password" />
+                    <input type="password" class="form-control" id="TemporaryPassword" name="TemporaryPassword" value="@(input?.TemporaryPassword)" placeholder="Leave blank to generate one" autocomplete="new-password" />
                     <div class="form-text">Filled in for every new account. They must change it the first time they sign in. You can type a different password before saving.</div>
                     <partial name="_PasswordChecklist" model='new PasswordChecklistModel("TemporaryPassword")' />
                 </div>
@@ -285,11 +285,11 @@
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Day guards</label>
-                    <input type="number" class="form-control" name="DayGuardsRequired" min="0" max="50" value="1" />
+                    <input type="number" class="form-control" name="DayGuardsRequired" min="1" max="50" value="1" />
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Night guards</label>
-                    <input type="number" class="form-control" name="NightGuardsRequired" min="0" max="50" value="1" />
+                    <input type="number" class="form-control" name="NightGuardsRequired" min="1" max="50" value="1" />
                 </div>
             </div>
         </div>

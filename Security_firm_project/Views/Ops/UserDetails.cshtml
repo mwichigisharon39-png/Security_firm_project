@@ -12,7 +12,8 @@
     List<string> One(string? s) => string.IsNullOrWhiteSpace(s) ? new List<string>() : new List<string> { s! };
     var showKin = u.Role == "Guard" || u.Role == "Supervisor";
     var roleLabel = u.Role == "OpsAdmin" ? "Operations Admin" : u.Role == "PropertyAdmin" ? "Property Admin" : u.Role;
-    var canAssignProperty = OpsAccess.CanAssignProperty(u.Role);
+    var usePa = ViewBag.UsePropertyAdmins as bool? ?? true;   // NAN-37: property admins switched off = no property assignment
+    var canAssignProperty = OpsAccess.CanAssignProperty(u.Role) && (usePa || Model.AssignedProperties.Count > 0);
     var openProperties = ViewBag.AvailableProperties as List<Property> ?? new();
 }
 <style>
@@ -48,7 +49,7 @@
     <div class="ud-grid">
         <div><div class="k">Username</div><div class="v">@D(u.Username)</div></div>
         <div><div class="k">@(u.Role == "Client" ? "Login email" : "Email")</div><div class="v">@D(u.Email)</div></div>
-        <div><div class="k">@(u.Role == "Client" ? "Contact phone" : "Phone")</div><div class="v">@D(u.PhoneNumber)</div></div>
+        <div><div class="k">@(u.Role == "Client" ? "Contact phone" : "Phone")</div><div class="v">@D(u.PhoneNumber)</div></div>@if (u.Role == "Client" || !string.IsNullOrWhiteSpace(u.SecondaryPhoneNumber)) { <div><div class="k">Other number</div><div class="v">@D(u.SecondaryPhoneNumber)</div></div> }
         @if (u.Role == "Guard")
         {
             <div><div class="k">Work ID</div><div class="v">@D(u.WorkId)</div></div>
@@ -96,7 +97,7 @@
                 {
                     <tr>
                         <td><a href="/Ops/Properties/@x.Property.Id">@x.Property.Name</a></td>
-                        <td><span class="ops-badge @(x.Main ? "on" : "")">@(x.Main ? "Main" : "Covering")</span></td>
+                        <td><span class="ops-badge on">Supervisor</span></td>
                         <td class="text-end">
                             <form method="post" action="/Ops/Supervisors/Remove" class="m-0" onsubmit="return confirm('Remove this supervisor from @x.Property.Name?');">
                                 @Html.AntiForgeryToken()
@@ -149,7 +150,11 @@
                 </tbody>
             </table>
         }
-        @if (openProperties.Count > 0)
+        @if (!usePa)
+        {
+            <p class="ops-muted mb-0" style="font-size:.85rem;">Property admins are switched off for this company (<a href="/Ops/Settings#property-admins">Settings</a>).</p>
+        }
+        else if (openProperties.Count > 0)
         {
             <form method="post" action="/Ops/Users/@u.Id/Properties/Assign" class="ops-filters mt-2" style="margin-bottom:0;">
                 @Html.AntiForgeryToken()
@@ -178,6 +183,7 @@
         <h2>Contact details</h2>
         <div class="ud-grid mb-3">
             <div><div class="k">Contact phone</div><div class="v">@D(u.PhoneNumber)</div></div>
+            <div><div class="k">Other number</div><div class="v">@D(u.SecondaryPhoneNumber)</div></div>
             <div><div class="k">Login email</div><div class="v">@D(u.Email)</div></div>
         </div>
         @if (Model.OwnedProperties.Count == 0)

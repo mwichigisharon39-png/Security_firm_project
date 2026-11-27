@@ -38,8 +38,8 @@ namespace Security_firm_project.Services
 
     /// <summary>
     /// Supervisor-to-property allocation and account details, shared by the Ops and Admin portals. Nothing here saves:
-    /// callers SaveChanges once. Links live in PropertySupervisors: "main" (IsMain, one per property; a supervisor may be main on many) and "covering"
-    /// (any number per property and per supervisor). Properties.SupervisorUserId and Users.AssignedPropertyId are mirrors kept for one release.
+    /// callers SaveChanges once. Links live in PropertySupervisors; all supervisors linked to a property are
+    /// equal (no main/covering split; the IsMain column is no longer used). Properties.SupervisorUserId and Users.AssignedPropertyId are mirrors kept for one release.
     /// </summary>
     public static class SupervisorManagement
     {
@@ -52,19 +52,16 @@ namespace Security_firm_project.Services
         private static string Who(User u) => !string.IsNullOrWhiteSpace(u.Username) ? u.Username! : (u.Email ?? RefLabels.NoName);
 
         /// <summary>
-        /// Properties this supervisor is directly in charge of, by name: main (IsMain link or Properties.SupervisorUserId) or covering (any other
-        /// PropertySupervisors link). Zone/region cover is separate. Pass the links of the organisation's properties (see <see cref="LinksAsync"/>).
+        /// Properties this supervisor is directly in charge of, by name: any PropertySupervisors link or Properties.SupervisorUserId (all equal). Zone/region cover is separate. Pass the links of the organisation's properties (see <see cref="LinksAsync"/>).
         /// </summary>
         public static List<(Property Property, bool Main)> InCharge(User sup, IEnumerable<Property> orgProperties, IEnumerable<PropertySupervisor>? links = null)
         {
+            // No main/covering split: every supervisor linked to a property is equal. The bool is kept for callers and is always false.
             var mine = (links ?? Enumerable.Empty<PropertySupervisor>()).Where(l => l.SupervisorUserId == sup.Id)
-                .GroupBy(l => l.PropertyId).ToDictionary(g => g.Key, g => g.Any(l => l.IsMain));
+                .Select(l => l.PropertyId).ToHashSet();
             var list = new List<(Property, bool)>();
             foreach (var p in orgProperties.OrderBy(p => p.Name))
-            {
-                if (p.SupervisorUserId == sup.Id || (mine.TryGetValue(p.Id, out var main) && main)) list.Add((p, true));
-                else if (mine.ContainsKey(p.Id)) list.Add((p, false));
-            }
+                if (p.SupervisorUserId == sup.Id || mine.Contains(p.Id)) list.Add((p, false));
             return list;
         }
 
@@ -94,8 +91,10 @@ namespace Security_firm_project.Services
         public static void SyncAssignedMirror(Security_firm_projectContext db, User sup)
         {
             var rows = RowsOfSupervisor(db, sup.Id);
-            int? target = rows.Where(r => !r.IsMain).OrderBy(r => r.PropertyId).Select(r => (int?)r.PropertyId).FirstOrDefault();
-            if (target == null && sup.AssignedPropertyId is int cur && rows.Any(r => r.PropertyId == cur && r.IsMain)) target = cur;
+            // All supervisor links are equal: keep the current mirror while it is still linked, else the lowest linked property.
+            int? target = sup.AssignedPropertyId is int cur && rows.Any(r => r.PropertyId == cur)
+                ? cur
+                : rows.OrderBy(r => r.PropertyId).Select(r => (int?)r.PropertyId).FirstOrDefault();
             if (sup.AssignedPropertyId == target) return;
             if (target == null) { PropertyAllocation.Set(sup, null); return; }
             var prop = db.Properties.IgnoreQueryFilters().FirstOrDefault(x => x.Id == target.Value);
@@ -116,41 +115,33 @@ namespace Security_firm_project.Services
         }
 
         /// <summary>
-        /// Allocates the supervisor to a property: main supervisor when the property has none, otherwise covering supervisor.
-        /// A supervisor may be main on, or cover, any number of properties (PropertySupervisors). Properties.SupervisorUserId (main) and
+        /// Allocates the supervisor to a property as one of its (equal) supervisors; nobody is replaced.
+        /// A supervisor may be linked to any number of properties (PropertySupervisors). Properties.SupervisorUserId and
         /// Users.AssignedPropertyId (first covering) are kept in step as mirrors.
         /// </summary>
         public static Task<Result> AllocateAsync(Security_firm_projectContext db, User sup, Property property, string actor)
         {
             if (!string.Equals(sup.Role, "Supervisor", StringComparison.OrdinalIgnoreCase)) return Task.FromResult(new Result(false, $"{Who(sup)} is not a supervisor."));
             if (property.OrganizationId <= 0 || sup.OrganizationId != property.OrganizationId) return Task.FromResult(new Result(false, $"{property.Name}: not in this supervisor's organisation."));
+            // No main supervisor: every supervisor linked to a property is equal. Allocating only adds this supervisor's link; nobody else is
+            // displaced. Properties.SupervisorUserId is a legacy mirror filled only when it is empty.
             var rows = RowsOfProperty(db, property.Id);
             var mine = rows.FirstOrDefault(r => r.SupervisorUserId == sup.Id);
-            var hasMain = property.SupervisorUserId != null || rows.Any(r => r.IsMain);
-            if (property.SupervisorUserId == sup.Id || mine?.IsMain == true)
+            if (property.SupervisorUserId == null)
             {
-                if (mine == null) db.PropertySupervisors.Add(new PropertySupervisor { PropertyId = property.Id, SupervisorUserId = sup.Id, IsMain = true });
-                else mine.IsMain = true;
-                property.SupervisorUserId = sup.Id;
-                SyncAssignedMirror(db, sup);
-                return Task.FromResult(new Result(true, $"{property.Name}: already their main property."));
+                var trackedMirror = db.Properties.IgnoreQueryFilters().Where(p => p.Id == property.Id).Select(p => p.SupervisorUserId).FirstOrDefault();
+                property.SupervisorUserId = trackedMirror ?? sup.Id;
             }
-            if (!hasMain)
+            if (mine != null)
             {
-                if (mine != null) mine.IsMain = true; // was covering, now main
-                else db.PropertySupervisors.Add(new PropertySupervisor { PropertyId = property.Id, SupervisorUserId = sup.Id, IsMain = true });
-                property.SupervisorUserId = sup.Id;
                 SyncAssignedMirror(db, sup);
-                Record(db, sup, property, actor, "Supervisor allocated (main)", $"{Who(sup)} is now the main supervisor of {property.Name}",
-                    $"You are now the main supervisor of {property.Name} ({actor}).");
-                return Task.FromResult(new Result(true, $"{property.Name}: now main supervisor."));
+                return Task.FromResult(new Result(true, $"{property.Name}: already a supervisor there."));
             }
-            if (mine != null) return Task.FromResult(new Result(true, $"{property.Name}: already covering."));
             db.PropertySupervisors.Add(new PropertySupervisor { PropertyId = property.Id, SupervisorUserId = sup.Id, IsMain = false });
             SyncAssignedMirror(db, sup);
-            Record(db, sup, property, actor, "Supervisor allocated (covering)", $"{Who(sup)} now covers {property.Name} (main supervisor is someone else)",
-                $"You are now a covering supervisor at {property.Name} ({actor}).");
-            return Task.FromResult(new Result(true, $"{property.Name}: now covering."));
+            Record(db, sup, property, actor, "Supervisor allocated", $"{Who(sup)} is now a supervisor of {property.Name}",
+                $"You are now a supervisor at {property.Name} ({actor}).");
+            return Task.FromResult(new Result(true, $"{property.Name}: now a supervisor there."));
         }
 
         /// <summary>Removes the supervisor's main and/or covering link to the property. Zone or region cover is not touched.</summary>
@@ -158,13 +149,13 @@ namespace Security_firm_project.Services
         {
             if (sup.OrganizationId != property.OrganizationId) return new(false, $"{property.Name}: not in this supervisor's organisation.");
             var was = new List<string>();
-            var mine = RowsOfProperty(db, property.Id).FirstOrDefault(r => r.SupervisorUserId == sup.Id);
-            if (property.SupervisorUserId == sup.Id || mine?.IsMain == true)
-            {
-                property.SupervisorUserId = null; was.Add("main supervisor");
-                if (mine != null) db.PropertySupervisors.Remove(mine);
-            }
-            else if (mine != null) { db.PropertySupervisors.Remove(mine); was.Add("covering supervisor"); }
+            var rows = RowsOfProperty(db, property.Id);
+            var mine = rows.FirstOrDefault(r => r.SupervisorUserId == sup.Id);
+            if (mine != null) db.PropertySupervisors.Remove(mine);
+            if (mine != null || property.SupervisorUserId == sup.Id) was.Add("supervisor");
+            if (property.SupervisorUserId == sup.Id)
+                // Legacy mirror: hand it to another supervisor still linked there (all are equal), or clear it.
+                property.SupervisorUserId = rows.Where(r => r.SupervisorUserId != sup.Id).OrderBy(r => r.Id).Select(r => (int?)r.SupervisorUserId).FirstOrDefault();
             if (was.Count == 0) return new(false, $"{Who(sup)} is not directly in charge of {property.Name} (zone or region cover is managed on the zone or region).");
             SyncAssignedMirror(db, sup);
             Record(db, sup, property, actor, "Supervisor removed from property", $"{Who(sup)} removed as {string.Join(" and ", was)} of {property.Name}",
@@ -179,18 +170,15 @@ namespace Security_firm_project.Services
             if (AccountController.UserOrganizations.TryGetValue(oldKey, out var o)) { AccountController.UserOrganizations.Remove(oldKey); AccountController.UserOrganizations[newKey] = o; }
         }
 
-        /// <summary>Validates and applies phone (Kenyan, normalised to +254...) and email (required, unique). Returns errors, or the names of fields changed.</summary>
+        /// <summary>Validates and applies phone (PhoneNumbers.ValidateAsync: format + unique) and email (required, unique). Returns errors, or the names of fields changed.</summary>
         public static async Task<(List<string> Errors, List<string> Changed)> UpdateContactAsync(Security_firm_projectContext db, User sup, string? phone, string? email)
         {
             var errors = new List<string>();
             var changed = new List<string>();
 
-            string? newPhone = null;
-            if (!string.IsNullOrWhiteSpace(phone))
-            {
-                newPhone = NextOfKinInput.NormalizeKenyanPhone(phone);
-                if (newPhone == null) errors.Add("Enter a valid Kenyan phone number, e.g. 0712 345 678 or +254 712 345 678.");
-            }
+            // One shared phone rule (format + no duplicates across all users), same as every other create/edit path.
+            var (newPhone, phoneError) = await PhoneNumbers.ValidateAsync(db, phone, sup.Id);
+            if (phoneError != null) errors.Add(phoneError);
 
             var mail = (email ?? "").Trim().ToLowerInvariant();
             if (mail.Length == 0) errors.Add("Email is required (it is the supervisor's sign-in).");

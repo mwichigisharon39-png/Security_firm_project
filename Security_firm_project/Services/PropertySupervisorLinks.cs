@@ -6,7 +6,7 @@ namespace Security_firm_project.Services
 {
     /// <summary>
     /// Reads of the PropertySupervisors table (the source of truth for "who is in charge of which property").
-    /// MAIN = IsMain row (mirrored to Properties.SupervisorUserId); everyone else is COVERING. The column
+    /// All linked supervisors are equal (no main supervisor). The column
     /// Properties.SupervisorUserId is still honoured as a safety net for one release (it is kept in step by
     /// Security_firm_projectContext.SyncPropertySupervisorsAsync and SupervisorManagement).
     /// All reads here ignore tenant query filters; callers scope by organisation themselves.

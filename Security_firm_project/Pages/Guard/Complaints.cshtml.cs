@@ -31,6 +31,7 @@ namespace Security_firm_project.Pages.Guard
             Description = (Description ?? "").Trim();
             if (me == null || Property == null) { StatusMessage = "You need an assigned property before you can log a complaint."; IsSuccess = false; return RedirectToPage(); }
             if (Description.Length < 5) { StatusMessage = "Write the complaint in a few words."; IsSuccess = false; await LoadAsync(); return Page(); }
+            var shiftKind = await ShiftKind.ForGuardNowAsync(_db, me.OrganizationId ?? Property.OrganizationId, GuardIdentity.CanonicalId(me), Property.Id);
             var pri = Priority is "Low" or "Medium" or "High" or "Critical" ? Priority : "Medium";
             _db.DigitalOB.Add(new DigitalOB
             {
@@ -41,7 +42,7 @@ namespace Security_firm_project.Pages.Guard
                 Description = Description.Length > 1000 ? Description[..1000] : Description,
                 Timestamp = DateTime.UtcNow,
                 Priority = pri,
-                Shift = ShiftNow(),
+                Shift = shiftKind,
                 Status = "Open"
             });
             AuditTrail.Add(_db, "Complaint", "Complaint logged", GuardIdentity.CanonicalId(me),
@@ -67,12 +68,6 @@ namespace Security_firm_project.Pages.Guard
         {
             if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) return null;
             return await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.Role == "Guard");
-        }
-
-        private static string ShiftNow()
-        {
-            var h = PatrolService.ToEat(DateTime.UtcNow).Hour;
-            return h >= 6 && h < 18 ? "Day" : "Night";
         }
     }
 }

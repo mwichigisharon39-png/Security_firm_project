@@ -41,7 +41,8 @@ namespace Security_firm_project.Pages.SupervisorVisitPages
         public async Task<IActionResult> OnPostDeleteAsync(int id)
         {
             var visit = await _context.Supervisorvisits.FindAsync(id);
-            if (visit != null && !await Security_firm_project.Services.SupervisorScope.CanSeePropertyAsync(_context, User, visit.PropertyId)) return Forbid();
+            if (visit != null && (!await Security_firm_project.Services.OrgScope.PropertyInOrgAsync(_context, visit.PropertyId)
+                || !await Security_firm_project.Services.SupervisorScope.CanSeePropertyAsync(_context, User, visit.PropertyId))) return Forbid();
             if (visit != null) { _context.Supervisorvisits.Remove(visit); await _context.SaveChangesAsync(); }
             StatusMessage = "Visit deleted.";
             IsSuccess     = false;

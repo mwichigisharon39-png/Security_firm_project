@@ -37,7 +37,15 @@ namespace Security_firm_project.Pages.AttendancePages
 
         public bool IsSupervisorOrAdmin => User.IsInRole("Supervisor") || User.IsInRole("Admin");
 
-        [BindProperty] public Attendance CheckInForm { get; set; } = default!;
+        /// <summary>NAN-42: the only fields a guard may post for a check-in. Id, guard, time, shift, photo and every check-out field are set by the server.</summary>
+        public class CheckInInput
+        {
+            public int? PropertyId { get; set; }
+            public double Latitude { get; set; }
+            public double Longitude { get; set; }
+        }
+
+        [BindProperty] public CheckInInput CheckInForm { get; set; } = new();
         [BindProperty] public string? PhotoBase64 { get; set; }
 
         /// <summary>
@@ -66,6 +74,49 @@ namespace Security_firm_project.Pages.AttendancePages
 
         /// <summary>Shift the org's shift clock says is running now; pre-selects the form and names the fallback.</summary>
         public ShiftResolver.CurrentShift? CurrentShift { get; set; }
+
+        /// <summary>NAN-43: how long before a rostered shift starts a guard may check in.</summary>
+        public static readonly TimeSpan EarlyRosterWindow = TimeSpan.FromMinutes(60);
+
+        public sealed class RosterPick
+        {
+            public string? Shift { get; set; }
+            /// <summary>EAT roster date of the picked row (the day the shift STARTED; an overnight shift keeps the day before).</summary>
+            public DateTime? RosterDate { get; set; }
+            public string? Block { get; set; }
+            public string? UpcomingShift { get; set; }
+            public DateTime UpcomingStart { get; set; }
+        }
+
+        /// <summary>
+        /// The shift this guard is rostered for at this property right now: a row whose interval contains <paramref name="nowEat"/>, else one
+        /// starting within <see cref="EarlyRosterWindow"/>. Null when the guard has no roster row that applies (use the clock). A Block message
+        /// is returned when the guard is rostered later today and it is too early to start.
+        /// </summary>
+        public static async Task<RosterPick?> RosterShiftAsync(Security_firm_projectContext db, int guardUserId, int propertyId, DateTime nowEat)
+        {
+            var today = nowEat.Date;
+            var rows = await db.ShiftAssignments.AsNoTracking()
+                .Where(r => r.GuardUserId == guardUserId && r.PropertyId == propertyId && r.Date >= today.AddDays(-1) && r.Date <= today).ToListAsync();
+            if (rows.Count == 0) return null;
+            var ivs = rows.Select(r => (Row: r, Iv: ShiftRoster.Interval(r.Date, r.StartTime, r.EndTime))).ToList();
+            var running = ivs.Where(x => x.Iv.Start <= nowEat && nowEat < x.Iv.End).OrderBy(x => x.Iv.Start).FirstOrDefault();
+            if (running.Row != null) return new RosterPick { Shift = running.Row.ShiftName, RosterDate = running.Row.Date.Date };
+            // Late for a rostered shift that already started (and has not exceeded MaxShiftLength from its start): keep that shift, never the clock.
+            var late = ivs.Where(x => nowEat >= x.Iv.Start && nowEat < x.Iv.Start + CheckOutModel.MaxShiftLength)
+                .OrderByDescending(x => x.Iv.Start).FirstOrDefault();
+            if (late.Row != null) return new RosterPick { Shift = late.Row.ShiftName, RosterDate = late.Row.Date.Date };
+            var upcoming = ivs.Where(x => x.Iv.Start > nowEat).OrderBy(x => x.Iv.Start).FirstOrDefault();
+            if (upcoming.Row == null) return null;
+            var opens = upcoming.Iv.Start - EarlyRosterWindow;
+            if (nowEat >= opens) return new RosterPick { Shift = upcoming.Row.ShiftName, RosterDate = upcoming.Row.Date.Date };
+            return new RosterPick
+            {
+                UpcomingShift = upcoming.Row.ShiftName, UpcomingStart = upcoming.Iv.Start,
+                Block = $"You are rostered for the {upcoming.Row.ShiftName} shift ({upcoming.Iv.Start:HH:mm}-{upcoming.Iv.End:HH:mm}) at this property. " +
+                        $"Check-in opens at {opens:HH:mm} (up to {(int)EarlyRosterWindow.TotalMinutes} minutes before the shift starts). Please check in then, or ask your supervisor if you were asked to start earlier."
+            };
+        }
 
         [TempData] public bool ShowCheckOutLink { get; set; }
 
@@ -204,6 +255,7 @@ namespace Security_firm_project.Pages.AttendancePages
             }
 
             var property = await _context.Properties.FindAsync(CheckInForm.PropertyId);
+            if (property != null && !_context.IsInCurrentTenant(property)) property = null;
             if (property == null)
             {
                 StatusMessage = "Selected property not found.";
@@ -212,12 +264,13 @@ namespace Security_firm_project.Pages.AttendancePages
                 return Page();
             }
 
-            // NAN-20: a guard checks in only at their assigned property (the posted PropertyId is not trusted). Exceptions: a roster
-            // row at that property for today (cover) or an approved emergency-exit relief there. Supervisor/admin check-ins unchanged.
-            if (!IsSupervisorOrAdmin && targetGuardUser?.AssignedPropertyId is int assignedId && assignedId != property.Id
-                && !await MayCoverPropertyAsync(targetGuardUser.Id, property.Id))
+            // Guards check in only at an allowed property (home, roster cover, emergency relief). The posted PropertyId is not trusted.
+            if (!IsSupervisorOrAdmin && targetGuardUser != null
+                && !await GuardDutyScope.MayUsePropertyAsync(_context, targetGuardUser, property.Id))
             {
-                var assignedName = await _context.Properties.Where(p => p.Id == assignedId).Select(p => p.Name).FirstOrDefaultAsync() ?? "your assigned property";
+                var assignedName = targetGuardUser.AssignedPropertyId is int assignedId
+                    ? await _context.Properties.Where(p => p.Id == assignedId).Select(p => p.Name).FirstOrDefaultAsync() ?? "your assigned property"
+                    : "your assigned property";
                 StatusMessage = $"You can only check in at your assigned property ({assignedName}), not {property.Name}. Ask your supervisor if you have been moved.";
                 IsSuccess = false;
                 AuditTrail.Add(_context, "Attendance", "Check-in Refused", targetGuardId,
@@ -236,17 +289,35 @@ namespace Security_firm_project.Pages.AttendancePages
                 CheckInForm.Latitude, CheckInForm.Longitude,
                 property.GeofenceRadiusMeters, property.GeofenceBufferMeters);
 
+            var att = new Attendance { PropertyId = property.Id, Latitude = CheckInForm.Latitude, Longitude = CheckInForm.Longitude };
+
             // Always persist the canonical username so email/phone login never splits attendance.
-            CheckInForm.GuardId = await GuardIdentity.ResolveCanonicalGuardIdAsync(_context, targetGuardId);
-            CheckInForm.Timestamp = DateTime.UtcNow;
-            CheckInForm.IsWithinGeofence = zone != GeofenceZone.Outside;
+            att.GuardId = await GuardIdentity.ResolveCanonicalGuardIdAsync(_context, targetGuardId);
+            att.Timestamp = DateTime.UtcNow;
+            att.IsWithinGeofence = zone != GeofenceZone.Outside;
 
             // Recompute at save time; guards never choose their shift (any posted value is ignored).
             CurrentShift = await ShiftResolver.ResolveForOrgAsync(_context, await ShiftResolver.ResolveOrgIdAsync(_context, User), ShiftResolver.EarlyCheckInTolerance, property.Id);
             if (!IsSupervisorOrAdmin) ChosenShift = null;
             var allowedShift = CurrentShift.AvailableShifts?.FirstOrDefault(s => string.Equals(s.Name, ChosenShift?.Trim(), StringComparison.OrdinalIgnoreCase))?.Name
-                ?? (ChosenShift?.Trim() is "Day" or "Night" ? ChosenShift.Trim() : null);
-            CheckInForm.Shift = allowedShift ?? CurrentShift.Name;
+                ?? (string.Equals(ChosenShift?.Trim(), CurrentShift.Name, StringComparison.OrdinalIgnoreCase) ? CurrentShift.Name : null); // only configured shifts, never a hard-coded Day/Night
+            // NAN-43: the shift comes from the guard's roster when they have a row at this property (today, or yesterday's overnight shift that
+            // is still running). Early check-in is allowed within EarlyRosterWindow of the start; earlier than that is refused with a clear
+            // message. The clock decides only for an unrostered guard (or a supervisor/admin who explicitly picked the shift).
+            var rosterPick = allowedShift == null && targetGuardUser != null
+                ? await RosterShiftAsync(_context, targetGuardUser.Id, property.Id, PatrolService.ToEat(att.Timestamp))
+                : null;
+            if (rosterPick?.Block != null)
+            {
+                StatusMessage = rosterPick.Block;
+                IsSuccess = false;
+                AuditTrail.Add(_context, "Attendance", "Check-in Refused", targetGuardId,
+                    $"Property: {property.Name} | Too early for rostered {rosterPick.UpcomingShift} shift ({rosterPick.UpcomingStart:HH:mm} EAT)", "Failed", property.OrganizationId, property.Id);
+                await _context.SaveChangesAsync();
+                await LoadDataAsync(targetGuardId);
+                return Page();
+            }
+            att.Shift = allowedShift ?? rosterPick?.Shift ?? CurrentShift.Name;
 
             // Photo is MANDATORY for every guard check-in (day and night). Validate before saving anything.
             var imageBytes = TryDecodeCheckInPhoto(PhotoBase64);
@@ -259,7 +330,7 @@ namespace Security_firm_project.Pages.AttendancePages
             }
 
             // Shrink and burn this check-in time (EAT) into the JPEG. The original camera frame is not stored.
-            var stampedPhoto = CheckInPhoto.Prepare(imageBytes, CheckInForm.Timestamp);
+            var stampedPhoto = CheckInPhoto.Prepare(imageBytes, att.Timestamp);
             if (stampedPhoto == null)
             {
                 StatusMessage = "Your photo could not be saved, so the check-in was not recorded. Please retake the photo and try again.";
@@ -299,13 +370,13 @@ namespace Security_firm_project.Pages.AttendancePages
                 return Page();
             }
 
-            CheckInForm.PhotoPath = savedPhotoPath;
-            CheckInForm.PhotoRemoved = false;
+            att.PhotoPath = savedPhotoPath;
+            att.PhotoRemoved = false;
 
-            _context.Attendance.Add(CheckInForm);
+            _context.Attendance.Add(att);
             AuditTrail.Add(_context, "Attendance", "Check-in", targetGuardId,
-                $"Property: {property.Name}" + (CheckInForm.IsWithinGeofence ? "" : " | Outside geofence"),
-                CheckInForm.IsWithinGeofence ? "Success" : "Warning", property.OrganizationId, property.Id);
+                $"Property: {property.Name}" + (att.IsWithinGeofence ? "" : " | Outside geofence"),
+                att.IsWithinGeofence ? "Success" : "Warning", property.OrganizationId, property.Id);
             await _context.SaveChangesAsync();
 
             // Emergency cover: if this guard is the assigned replacement for an approved emergency exit at this property
@@ -314,31 +385,31 @@ namespace Security_firm_project.Pages.AttendancePages
                 var log = HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>();
                 try
                 {
-                    await EmergencyExitService.OnGuardCheckedInAsync(_context, HttpContext.RequestServices.GetRequiredService<IEmailSender>(), log, targetGuardUser, CheckInForm);
+                    await EmergencyExitService.OnGuardCheckedInAsync(_context, HttpContext.RequestServices.GetRequiredService<IEmailSender>(), log, targetGuardUser, att);
                 }
-                catch (Exception ex) { log.LogWarning(ex, "Linking emergency cover check-in for attendance {Id} failed", CheckInForm.Id); }
+                catch (Exception ex) { log.LogWarning(ex, "Linking emergency cover check-in for attendance {Id} failed", att.Id); }
             }
 
             // Shift handover: this check-in becomes the relief for an open handover at the property (closes a no-relief one).
             if (targetGuardUser != null)
                 await ShiftHandoverService.OnGuardCheckedInAsync(_context, HttpContext.RequestServices.GetService<IConfiguration>(),
-                    HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>(), targetGuardUser, CheckInForm);
+                    HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>(), targetGuardUser, att);
 
             // Late check-in: minutes after the recorded shift's start (EAT clock), beyond the configured grace.
             var lateNote = "";
             try
             {
                 var grace = LateCheckIn.GraceMinutes(HttpContext.RequestServices.GetService<IConfiguration>());
-                var slot = LateCheckIn.SlotFor(CurrentShift, CheckInForm.Shift);
+                var slot = LateCheckIn.SlotFor(CurrentShift, att.Shift);
                 var minsLate = LateCheckIn.MinutesLate(slot, CurrentShift.At, grace);
                 if (slot != null && minsLate is int late)
                 {
-                    lateNote = " Late: " + LateCheckIn.Message(targetGuardUser?.Username ?? CheckInForm.GuardId, property.Name, slot, late, CurrentShift.At, CurrentShift.OnHolidayHours);
+                    lateNote = " Late: " + LateCheckIn.Message(targetGuardUser?.Username ?? att.GuardId, property.Name, slot, late, CurrentShift.At, CurrentShift.OnHolidayHours);
                     await LateCheckIn.NotifyAsync(_context, HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>(),
-                        CheckInForm, property, targetGuardUser, slot, late, CurrentShift.OnHolidayHours, User.Identity?.Name ?? targetGuardId, CurrentShift.At);
+                        att, property, targetGuardUser, slot, late, CurrentShift.OnHolidayHours, User.Identity?.Name ?? targetGuardId, CurrentShift.At);
                 }
             }
-            catch (Exception ex) { HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>().LogWarning(ex, "Late check-in evaluation for attendance {Id} failed", CheckInForm.Id); }
+            catch (Exception ex) { HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>().LogWarning(ex, "Late check-in evaluation for attendance {Id} failed", att.Id); }
             var photoVerifiedNote = " with property photo verified";
             var staleNote = StaleOpenCheckIn != null
                 ? $" Note: earlier check-in from {StaleOpenCheckIn.Timestamp.ToLocalTime():dd MMM HH:mm} was never checked out."
@@ -352,11 +423,16 @@ namespace Security_firm_project.Pages.AttendancePages
             {
                 if (targetGuardUser != null)
                 {
-                    var eatDay = KenyaTime.Today();
-                    var shiftNm = CheckInForm.Shift ?? CurrentShift?.Name ?? "Day";
+                    var shiftNm = att.Shift ?? CurrentShift?.Name ?? "Day";
+                    // The roster day is the day the shift STARTED: an overnight shift checked in after midnight belongs to the day before.
+                    var checkInEat = PatrolService.ToEat(att.Timestamp);
+                    var eatDay = rosterPick?.RosterDate
+                        ?? (CurrentShift != null && string.Equals(CurrentShift.Name, shiftNm, StringComparison.OrdinalIgnoreCase) && CurrentShift.Start != CurrentShift.End
+                            ? PatrolService.ShiftDay(checkInEat, CurrentShift.Start, CurrentShift.End)
+                            : PatrolService.ShiftStartDay(checkInEat, ShiftKind.FromName(shiftNm) == ShiftKind.Night || OpsSupport.IsNightShift(shiftNm)));
                     var propertyRoster = await ShiftRoster.ForPropertyDateAsync(_context, property.Id, eatDay, shiftNm);
                     if (propertyRoster.Count > 0 && propertyRoster.All(r => r.GuardUserId != targetGuardUser.Id))
-                        rosterNote = $" Note: you are not on today's {shiftNm} roster for {property.Name} (check-in still recorded).";
+                        rosterNote = $" Note: you are not on the {eatDay:dd MMM} {shiftNm} roster for {property.Name} (check-in still recorded).";
                 }
             }
             catch { /* soft-warn only */ }
@@ -468,12 +544,24 @@ namespace Security_firm_project.Pages.AttendancePages
                 StaleOpenCheckIn = null;
             }
 
-            var properties = await _context.Properties.ToListAsync();
+            var properties = await _context.Properties.OrderBy(p => p.Name).ToListAsync();
 
             User? guardUser = null;
             if (!string.IsNullOrWhiteSpace(effectiveGuardId))
             {
                 guardUser = await GuardIdentity.FindGuardAsync(_context, effectiveGuardId);
+            }
+
+            if (!IsSupervisorOrAdmin)
+            {
+                var self = guardUser ?? await GuardIdentity.FindGuardAsync(_context, GuardId);
+                if (self != null)
+                {
+                    var allowed = await GuardDutyScope.AllowedPropertyIdsAsync(_context, self);
+                    properties = properties.Where(p => allowed.Contains(p.Id)).ToList();
+                }
+                else
+                    properties = new List<Property>();
             }
 
             if (guardUser != null && guardUser.AssignedPropertyId != null)
@@ -505,7 +593,8 @@ namespace Security_firm_project.Pages.AttendancePages
             {
                 TodayAttendance = await _context.Attendance
                     .Include(a => a.Property)
-                    .Where(a => a.Timestamp.Date == DateTime.UtcNow.Date)
+                    .Where(a => a.Timestamp >= KenyaTime.EatDateStartUtc(KenyaTime.Today())
+                        && a.Timestamp < KenyaTime.EatDateStartUtc(KenyaTime.Today().AddDays(1)))
                     .OrderByDescending(a => a.Timestamp)
                     .Take(10)
                     .ToListAsync();

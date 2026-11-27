@@ -11,8 +11,9 @@
     string L(IEnumerable<string>? xs) => xs == null || !xs.Any() ? "—" : string.Join(", ", xs);
     List<OpsUserRow> For(string[] roles) => Model.Where(r => roles.Contains(r.User.Role, StringComparer.OrdinalIgnoreCase)).ToList();
     List<string> One(string? s) => string.IsNullOrWhiteSpace(s) ? new List<string>() : new List<string> { s! };
-    string Search(OpsUserRow r) => string.Join(" ", new[] { r.User.Username, r.User.Email, r.User.PhoneNumber, r.User.WorkId, r.User.Role, r.PropertyName, r.ZoneName, r.RegionName, r.PropertyName }
+    string Search(OpsUserRow r) => string.Join(" ", new[] { r.User.Username, r.User.Email, r.User.PhoneNumber, r.User.SecondaryPhoneNumber, r.User.WorkId, r.User.Role, r.PropertyName, r.ZoneName, r.RegionName, r.PropertyName }
         .Concat(r.Regions).Concat(r.Zones).Concat(r.Properties).Concat(r.Properties).Where(x => !string.IsNullOrWhiteSpace(x))).ToLowerInvariant();
+    // NAN-34: Users > Guards is a plain list (name + contact). Allocation lives on Shifts & deployment > Allocations.
     bool HasAccess(OpsUserRow r) => PermissionKeys.OverridableKeysFor(r.User.Role).Count > 0;
 }
 <style>
@@ -55,7 +56,7 @@
 @foreach (var t in tabs)
 {
     var rows = For(t.Roles);
-    var cols = t.Key switch { "guards" => 8, "supervisors" => 7, "clients" => 6, _ => 5 };
+    var cols = t.Key switch { "guards" => 3, "supervisors" => 7, "clients" => 6, _ => 5 };
     <section class="ut-pane @(t.Key == active ? "is-on" : null)" data-pane="@t.Key" role="tabpanel">
         <input type="search" class="form-control ut-search" data-search-for="@t.Key" value="@query" placeholder="Search @t.Title.ToLower()…" aria-label="Search @t.Title" />
         <div class="ops-card">
@@ -65,7 +66,7 @@
                     @switch (t.Key)
                     {
                         case "guards":
-                            <th>Guard</th><th>Work ID</th><th>Phone</th><th>Region</th><th>Zone</th><th>Property</th><th>Status</th><th></th>
+                            <th>Guard</th><th>Contact</th><th></th>
                             break;
                         case "supervisors":
                             <th>Supervisor</th><th>Phone</th><th>Email</th><th>Region</th><th>Zone</th><th>Properties</th><th></th>
@@ -92,13 +93,8 @@
                     @switch (t.Key)
                     {
                         case "guards":
-                            <td><div>@r.DisplayName</div>@if (!string.IsNullOrWhiteSpace(u.Email)) { <div class="ut-sub">@u.Email</div> }</td>
-                            <td>@D(u.WorkId)</td>
-                            <td>@D(u.PhoneNumber)</td>
-                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.RegionName), 1)" /></td>
-                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.ZoneName), 1)" /></td>
-                            <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)One(r.PropertyName), 1)" /></td>
-                            <td>@if (r.OnDuty) { <span class="ops-badge on">On duty</span> } else { <span class="ops-badge off">Off duty</span> }</td>
+                            <td><div>@r.DisplayName</div></td>
+                            <td>@if (!string.IsNullOrWhiteSpace(u.PhoneNumber)) { <span>@u.PhoneNumber</span> } else if (!string.IsNullOrWhiteSpace(u.Email)) { <span>@u.Email</span> } else { <span class="ops-muted">—</span> }</td>
                             break;
                         case "supervisors":
                             <td>@r.DisplayName</td>
@@ -109,9 +105,9 @@
                             <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Properties, 1)" /></td>
                             break;
                         case "clients":
-                            <td><div>@r.DisplayName</div>@if (!string.IsNullOrWhiteSpace(u.Email)) { <div class="ut-sub">@u.Email</div> }</td>
+                            <td><div>@r.DisplayName</div>@if (!string.IsNullOrWhiteSpace(u.Email)) { <div class="ut-sub">@u.Email</div> }@if (!string.IsNullOrWhiteSpace(u.PhoneNumber) || !string.IsNullOrWhiteSpace(u.SecondaryPhoneNumber)) { <div class="ut-sub">@u.PhoneNumber@if (!string.IsNullOrWhiteSpace(u.SecondaryPhoneNumber)) { <span> · Other: @u.SecondaryPhoneNumber</span> }</div> }</td>
                             <td>@(u.Role == "PropertyAdmin" ? "Property admin" : "Client")</td>
-                            <td>@if (r.Properties.Count > 0) { <div>@L(r.Properties)</div> } else { <span>—</span> }@if (u.Role == "Client" && r.Properties.Count > 0) { <div class="ut-sub">Property owner</div> }</td>
+                            <td>@if (r.Properties.Count > 0) { <div>@L(r.Properties)</div> } else { <span>—</span> }@if (u.Role == "Client" && r.Properties.Count > 0) { <div class="ut-sub">Client (contact person)</div> }</td>
                             <td>@if (r.PasswordState == "Not set") { <span class="ops-badge off">Invited</span> } else { <span class="ops-badge on">Active</span> }</td>
                             <td>@if (r.PasswordState == "Not set") { <span class="ops-muted">Not set</span> } else if (r.PasswordState == "Default" || r.PasswordState == "Must change") { <span class="ops-badge off">@r.PasswordState</span> } else { <span class="ops-badge on">Own</span> }</td>
                             break;
@@ -122,7 +118,7 @@
                             <td>@if (OpsAccess.CanAssignProperty(u.Role)) { <partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Properties, 1)" /> } else { <span class="ops-muted">—</span> }</td>
                             break;
                     }
-                        <td class="text-end">@if (u.IsDisabled) { <span class="ops-badge off me-1" title="Cannot sign in"><i class="bi bi-slash-circle"></i> Disabled</span> }@if (Security_firm_project.Services.UserAuthService.IsLockedOut(u)) { <span class="ops-badge off me-1" title="Too many failed sign-in attempts"><i class="bi bi-lock"></i> Locked</span> }<button type="button" class="ops-btn-ghost ut-more-btn" data-more="@u.Id" aria-expanded="false"><i class="bi bi-chevron-down"></i> More</button>@if (t.Key == "clients") { <div class="dropdown d-inline-block ms-1"><button type="button" class="ops-btn-ghost ut-more-btn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-key"></i> Password</button><ul class="dropdown-menu dropdown-menu-end"><li><form method="post" action="/Ops/Users/@u.Id/ResetToDefaultPassword" onsubmit="return confirm('Reset this user to the system default password? They will have to set a new one at next login.');">@Html.AntiForgeryToken()<button class="dropdown-item" type="submit"><i class="bi bi-arrow-counterclockwise"></i> Reset to default password</button></form></li><li><form method="post" action="/Ops/Users/@u.Id/RequirePasswordChange">@Html.AntiForgeryToken()<button class="dropdown-item" type="submit"><i class="bi bi-flag"></i> Require change at next login</button></form></li></ul></div> }</td>
+                        <td class="text-end">@if (u.IsDisabled) { <span class="ops-badge off me-1" title="Cannot sign in"><i class="bi bi-slash-circle"></i> Disabled</span> }@if (Security_firm_project.Services.UserAuthService.IsLockedOut(u)) { <span class="ops-badge off me-1" title="Too many failed sign-in attempts"><i class="bi bi-lock"></i> Locked</span> }<button type="button" class="ops-btn-ghost ut-more-btn" data-more="@u.Id" aria-expanded="false"><i class="bi bi-chevron-down"></i> More</button>@if (t.Key == "clients") { <div class="dropdown d-inline-block ms-1"><button type="button" class="ops-btn-ghost ut-more-btn" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-key"></i> Password</button><ul class="dropdown-menu dropdown-menu-end"><li><form method="post" action="/Ops/Users/@u.Id/ResetToDefaultPassword" onsubmit="return confirm('Give this user a new temporary password? The old password stops working and they will have to set their own at next login.');">@Html.AntiForgeryToken()<button class="dropdown-item" type="submit"><i class="bi bi-arrow-counterclockwise"></i> Reset password</button></form></li><li><form method="post" action="/Ops/Users/@u.Id/RequirePasswordChange">@Html.AntiForgeryToken()<button class="dropdown-item" type="submit"><i class="bi bi-flag"></i> Require change at next login</button></form></li></ul></div> }</td>
                     </tr>
                     <tr class="ut-more-row" data-more-row="@u.Id" hidden>
                         <td colspan="@cols">
@@ -175,6 +171,7 @@
                                 <div class="ut-sec">Contact details</div>
                                 <div class="ut-grid">
                                     <div><div class="k">Contact phone</div><div class="v">@D(u.PhoneNumber)</div></div>
+                                    <div><div class="k">Other number</div><div class="v">@D(u.SecondaryPhoneNumber)</div></div>
                                     <div><div class="k">Login email</div><div class="v">@D(u.Email)</div></div>
                                     @foreach (var p in r.OwnedProperties)
                                     {

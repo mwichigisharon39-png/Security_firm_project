@@ -159,6 +159,8 @@ namespace Security_firm_project.Services
         /// <summary>True if the caller may see/act on this property.</summary>
         public static async Task<bool> CanSeePropertyAsync(Security_firm_projectContext db, ClaimsPrincipal u, int? propertyId)
         {
+            // NAN-42: a property of another company is never visible, whatever the supervisor/admin scope says.
+            if (propertyId.HasValue && !await OrgScope.PropertyInOrgAsync(db, propertyId)) return false;
             var ids = await VisiblePropertyIdsAsync(db, u);
             return ids == null || (propertyId.HasValue && ids.Contains(propertyId.Value));
         }

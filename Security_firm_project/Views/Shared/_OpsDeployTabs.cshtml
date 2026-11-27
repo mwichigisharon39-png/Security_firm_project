@@ -1,0 +1,41 @@
+@* NAN-33/34: "Shifts & deployment" (ops admin): one sidebar item, five tabs: Roster | Coverage | Allocations | Requests | Shift times.
+   Set ViewData["DeployTab"] = "roster" | "coverage" | "alloc" | "requests" | "shifts". Optional ViewData["DeployCoverageUrl"] / ["DeployRequestsUrl"] keep the property and date on the Guard allocation tabs. *@
+@using Security_firm_project.Data
+@using Microsoft.EntityFrameworkCore
+@inject Security_firm_projectContext _dpDb
+@{
+    var dpTab = ViewData["DeployTab"] as string ?? "roster";
+    string DpOn(string k) => k == dpTab ? "is-on" : "";
+    var dpCov = ViewData["DeployCoverageUrl"] as string ?? "/Ops/GuardRequests";
+    var dpReq = ViewData["DeployRequestsUrl"] as string ?? "/Ops/GuardRequests?tab=requests";
+    int dpOpen = 0;
+    try
+    {
+        var dpOrg = OpsAccess.OrgId(User);
+        dpOpen = await _dpDb.GuardShiftRequests.AsNoTracking().CountAsync(r => r.OrganizationId == dpOrg
+            && (r.Status == GuardAllocationService.Requested || r.Status == GuardAllocationService.Approved || r.Status == GuardAllocationService.PartiallyFulfilled)
+            && _dpDb.Properties.Any(p => p.Id == r.PropertyId && p.IsActive));
+        dpOpen += await GuardRequirementReview.PendingCountAsync(_dpDb, dpOrg); // NAN-43: client headcount requests
+    }
+    catch { dpOpen = 0; }
+}
+<style>
+    .dp-head h1 { margin:0 0 4px; }
+    .dp-h2 { font-size:1.25rem; font-weight:700; margin:0 0 4px; }
+    .dp-tabs { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 14px; border-bottom:1px solid color-mix(in srgb, var(--rl-accent) 25%, transparent); }
+    .dp-tabs a { color:var(--rl-muted); font-weight:650; font-size:.86rem; padding:8px 12px; margin-bottom:-1px; border-bottom:2px solid transparent; text-decoration:none; }
+    .dp-tabs a:hover { color:var(--rl-fg); }
+    .dp-tabs a.is-on { color:var(--rl-fg); border-bottom-color:var(--rl-accent); }
+    .dp-tabs .dp-n { display:inline-block; min-width:20px; text-align:center; font-size:.7rem; font-weight:700; padding:1px 6px; margin-left:6px; border-radius:999px; background:#dc2626; color:#fff; }
+</style>
+<div class="dp-head">
+    <h1>Shifts &amp; deployment</h1>
+    <p class="ops-sub">Who is rostered where, how well each property is covered, which property each guard is allocated to, requests for extra guards, and the shift times themselves.</p>
+</div>
+<nav class="dp-tabs" aria-label="Shifts and deployment">
+    <a class="@DpOn("roster")" href="/Ops/Roster"><i class="bi bi-calendar-week me-1"></i>Roster</a>
+    <a class="@DpOn("coverage")" href="@dpCov"><i class="bi bi-bar-chart-steps me-1"></i>Coverage</a>
+    <a class="@DpOn("alloc")" href="/Ops/Allocations"><i class="bi bi-diagram-3 me-1"></i>Allocations</a>
+    <a class="@DpOn("requests")" href="@dpReq"><i class="bi bi-person-plus me-1"></i><span>Requests</span>@if (dpOpen > 0) { <span class="dp-n">@dpOpen</span> }</a>
+    <a class="@DpOn("shifts")" href="/Ops/Shifts"><i class="bi bi-clock me-1"></i>Shift times</a>
+</nav>

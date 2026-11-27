@@ -14,12 +14,6 @@
 }
 <link rel="stylesheet" href="~/css/role-home.css" asp-append-version="true" />
 
-@if (Model.PropertyChangeAwaitingSelection)
-{
-    <div class="alert alert-success py-2" id="propertyChangeApprovedBanner">
-        <i class="bi bi-check-circle me-1"></i>Your property change request was approved. <a asp-page="/Client/PropertyChange" class="alert-link">Select your new property</a>.
-    </div>
-}
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
     <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") d-flex align-items-center gap-2 mb-3" role="alert">
@@ -116,7 +110,7 @@
                     <div class="rh-person"><i class="bi bi-person-badge"></i> @name</div>
                 }
             }
-            <a class="rh-btn light" asp-page="/Client/GuardRequirements">Manage personnel</a>
+            <a class="rh-btn light" asp-page="/Client/GuardRequirements">Request guard changes</a>
         </section>
     </div>
 
@@ -161,7 +155,6 @@
                 </div>
                 <button type="submit" class="btn btn-primary btn-sm">Submit complaint</button>
             </form>
-            <p class="rh-empty mt-2 mb-0">To move to a different property, <a asp-page="/Client/PropertyChange">request a property change</a>.</p>
         </section>
         <section class="rh-panel">
             <h2>My complaints</h2>
@@ -187,18 +180,6 @@
             }
         </section>
     </div>
-
-    <section class="rh-panel">
-        <h2>Property change requests <a asp-page="/Client/PropertyChange">New request</a></h2>
-        @if (!Model.MyPropertyChangeRequests.Any())
-        {
-            <p class="rh-empty">There is nothing in that list yet.</p>
-        }
-        else
-        {
-            <partial name="_PropertyChangeRequestTable" model="Model.MyPropertyChangeRequests" />
-        }
-    </section>
 </div>
 <script src="~/js/role-home.js" asp-append-version="true"></script>
 <script>

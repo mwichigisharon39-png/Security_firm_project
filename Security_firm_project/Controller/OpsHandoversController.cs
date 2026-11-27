@@ -78,12 +78,26 @@ namespace Security_firm_project.Controllers
             _db.ShiftHandovers.Include(h => h.Property).ThenInclude(s => s!.Zone).ThenInclude(z => z!.Region)
                 .Where(h => h.OrganizationId == OrgId);
 
-        private async Task<OpsHandoversVm> LoadAsync(DateTime? from, DateTime? to, string? status, int? propertyId, int? regionId, int take = 500, string? type = null)
+        private async Task<OpsHandoversVm> LoadAsync(DateTime? from, DateTime? to, string? status, int? propertyId, int? regionId, int take = 500, string? type = null, bool recentOnly = false)
         {
             var today = KenyaTime.Today();
-            var f = (from ?? (status == "review" ? today.AddDays(-7) : today)).Date;
-            var t = (to ?? today).Date;
-            if (t < f) t = f;
+            DateTime f, t;
+            if (recentOnly)
+            {
+                var horizonStart = today.AddDays(-2).Date;
+                var horizonEnd = today.Date;
+                f = (from ?? horizonStart).Date;
+                t = (to ?? horizonEnd).Date;
+                if (f < horizonStart) f = horizonStart;
+                if (t > horizonEnd) t = horizonEnd;
+                if (t < f) t = f;
+            }
+            else
+            {
+                f = (from ?? (status == "review" ? today.AddDays(-7) : today)).Date;
+                t = (to ?? today).Date;
+                if (t < f) t = f;
+            }
             var q = Org().Where(h => h.ShiftDate >= f && h.ShiftDate <= t);
             if (propertyId is int sid) q = q.Where(h => h.PropertyId == sid);
             if (regionId is int rid) q = q.Where(h => h.Property != null && h.Property.Zone != null && h.Property.Zone.RegionId == rid);
@@ -115,7 +129,7 @@ namespace Security_firm_project.Controllers
         [HttpGet("Handovers")]
         public async Task<IActionResult> Index(DateTime? from, DateTime? to, string? status, int? propertyId, int? regionId, string? type)
         {
-            var vm = await LoadAsync(from, to, status, propertyId, regionId, type: type);
+            var vm = await LoadAsync(from, to, status, propertyId, regionId, type: type, recentOnly: true);
             ViewBag.Alerts = await Org().Where(h => h.Status == ShiftHandoverService.NoRelief || h.Status == ShiftHandoverService.AwaitingSupervisor || (h.UrgentAlertedAt != null && h.ShiftEndUtc >= DateTime.UtcNow.AddHours(-24)))
                 .OrderByDescending(h => h.UrgentAlertedAt != null).ThenBy(h => h.ShiftEndUtc).Take(20).ToListAsync();
             return View(vm);

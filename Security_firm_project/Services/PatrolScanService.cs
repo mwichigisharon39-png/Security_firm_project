@@ -61,18 +61,19 @@ namespace Security_firm_project.Services
                 return new(true, $"Checkpoint {label} was already done in this patrol - {doneBefore} of {total}.", cp.Id, cp.Name, doneBefore, total, true);
             }
 
-            double? distance = null;
-            if (cp.HasGps && lat.HasValue && lng.HasValue)
-                distance = Math.Round(Geo.CalculateDistanceMeters(cp.Latitude!.Value, cp.Longitude!.Value, lat.Value, lng.Value), 1);
-
-            if (method == "GPS")
+            if (cp.HasGps)
             {
-                if (!cp.HasGps) return new(false, $"{cp.Name} has no GPS position set. Scan its QR code instead.", cp.Id, cp.Name, await DoneCountAsync(db, round.Id), total);
-                if (!lat.HasValue || !lng.HasValue) return new(false, "Your location is not ready yet. Allow location access and wait a moment.", cp.Id, cp.Name, await DoneCountAsync(db, round.Id), total);
+                if (!lat.HasValue || !lng.HasValue)
+                    return new(false, "This checkpoint requires your GPS location. Allow location access and try again.", cp.Id, cp.Name, await DoneCountAsync(db, round.Id), total);
+                var distanceM = Math.Round(Geo.CalculateDistanceMeters(cp.Latitude!.Value, cp.Longitude!.Value, lat.Value, lng.Value), 1);
                 var slack = Math.Min(acc ?? 0, 25);
-                if (distance!.Value - slack > cp.RadiusMeters)
-                    return new(false, $"You're about {Math.Round(distance.Value)} m from {cp.Name}. Move closer (within {cp.RadiusMeters} m) and try again, or scan the QR code.", cp.Id, cp.Name, await DoneCountAsync(db, round.Id), total);
+                if (distanceM - slack > cp.RadiusMeters)
+                    return new(false, $"You're about {Math.Round(distanceM)} m from {cp.Name}. Move closer (within {cp.RadiusMeters} m) and try again.", cp.Id, cp.Name, await DoneCountAsync(db, round.Id), total);
             }
+
+            double? distance = cp.HasGps && lat.HasValue && lng.HasValue
+                ? Math.Round(Geo.CalculateDistanceMeters(cp.Latitude!.Value, cp.Longitude!.Value, lat.Value, lng.Value), 1)
+                : null;
 
             var order = points.FindIndex(p => p.Id == cp.Id) + 1;
             db.PatrolScans.Add(new PatrolScan

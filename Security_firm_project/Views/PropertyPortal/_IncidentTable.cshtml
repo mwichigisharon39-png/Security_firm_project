@@ -20,7 +20,7 @@ else
                         <td>@d.IncidentType</td>
                         <td><span class="ops-badge @(d.Priority is "High" or "Critical" ? "critical" : d.Priority == "Medium" ? "short" : "resolved")">@d.Priority</span></td>
                         <td><span class="ops-badge @Badge(d.Status)">@d.Status</span></td>
-                        <td>@(d.Description.Length > 140 ? d.Description[..140] + "…" : d.Description)</td>
+                        <td>@((d.Description ?? "").Length > 140 ? (d.Description ?? "")[..140] + "…" : (d.Description ?? ""))</td>
                     </tr>
                 }
             </tbody>
