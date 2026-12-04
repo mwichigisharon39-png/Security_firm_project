@@ -361,3 +361,10 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Local secrets (never commit)
+*.pfx.password.txt
+secrets.json
+*.env
+NanoSec_demo_logins*.txt
+nanosec_secrets*.txt
