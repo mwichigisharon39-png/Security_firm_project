@@ -84,6 +84,7 @@ namespace Security_firm_project.Data
         public DbSet<PasswordResetToken> PasswordResetTokens { get; set; } = null!;
         public DbSet<AdminNotification> AdminNotifications { get; set; } = null!;
         public DbSet<GuardNextOfKin> GuardNextOfKin { get; set; } = null!;
+        public DbSet<ClientContact> ClientContacts { get; set; } = null!;
         public DbSet<ShiftSchedule> ShiftSchedules { get; set; } = null!;
         public DbSet<ShiftDefinition> ShiftDefinitions { get; set; } = null!;
         public DbSet<Holiday> Holidays { get; set; } = null!;
@@ -101,6 +102,10 @@ namespace Security_firm_project.Data
         public DbSet<PatrolRouteCheckpoint> PatrolRouteCheckpoints { get; set; } = null!;
         public DbSet<PatrolRound> PatrolRounds { get; set; } = null!;
         public DbSet<PatrolScan> PatrolScans { get; set; } = null!;
+        public DbSet<PhotoDeletionLog> PhotoDeletionLogs { get; set; } = null!;
+        public DbSet<PhotoRetentionNotice> PhotoRetentionNotices { get; set; } = null!;
+        public DbSet<PhotoDownloadLog> PhotoDownloadLogs { get; set; } = null!;
+        public DbSet<RfidTag> RfidTags { get; set; } = null!;
         public DbSet<ShiftAssignment> ShiftAssignments { get; set; } = null!;
         public DbSet<RolePermission> RolePermissions { get; set; } = null!;
         public DbSet<PropertyType> PropertyTypes { get; set; } = null!;
@@ -118,9 +123,14 @@ namespace Security_firm_project.Data
         public DbSet<HandoverTask> HandoverTasks { get; set; } = null!;
         public DbSet<HandoverIncidentAck> HandoverIncidentAcks { get; set; } = null!;
         public DbSet<PropertyInspectionItem> PropertyInspectionItems { get; set; } = null!;
+        public DbSet<GuardTimeOff> GuardTimeOffs { get; set; } = null!;
 
         // ---- Admin notifications: raised centrally for every path that creates a property or a client ----
         private bool _raisingNotifications;
+        // Site managers: set while the after-save tidy-up of site managers runs, so it does not start itself again.
+        private bool _siteManagerReconciling;
+        /// <summary>NAN-47: true while the "new property in a covered zone" Ops prompts are being saved (stops re-entry).</summary>
+        private bool _zonePrompting;
 
         private List<(int OrgId, string Type, Func<string> Message, Func<string> Link)> CollectNotifications()
         {
@@ -161,6 +171,9 @@ namespace Security_firm_project.Data
         public static readonly System.Linq.Expressions.Expression<Func<AdminNotification, bool>> AdminBellAllowed = n =>
             n.Type == "EmergencyExit" || n.Type == "GuardShiftRequested" || n.Type == "EmergencyExitUrgent" || n.Type == "EmergencyCover" || n.Type == "LateCheckIn" || n.Type == "PatrolAlert"
             || n.Type == "ClientComplaint"
+            || n.Type == SiteManagers.AlertType
+            || n.Type == ZoneCoverage.PromptType   // NAN-47: new property in a covered zone, Ops picks who gets it
+            || n.Type == "PhotoRetention" || n.Type == "PhotoRetentionReview" || n.Type == "PhotoStorage80" || n.Type == "PhotoStorage100"
             || (n.Type == "ClientAdded" && n.CreatedBy == "self-registration");
 
         /// <summary>Notification text for a guard-requirement request (also used to mark it read once reviewed).</summary>
@@ -263,6 +276,10 @@ namespace Security_firm_project.Data
 
         public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
         {
+            // Site managers never get alerts; also collects supervisors whose properties or status change (tidied up after the save).
+            var siteManagerSupervisors = await SiteManagers.BeforeSaveAsync(this, !_raisingNotifications && !_siteManagerReconciling, cancellationToken);
+            // NAN-47: properties arriving in a zone; after the save Ops is asked which zone supervisors get them.
+            var zoneArrivals = _raisingNotifications || _siteManagerReconciling || _zonePrompting ? new List<Property>() : ZoneCoverage.CaptureZoneArrivals(this);
             var pending = CollectNotifications();
             var userNotes = Added<UserNotification>();
             var adminNotes = Added<AdminNotification>();
@@ -285,12 +302,33 @@ namespace Security_firm_project.Data
                 catch { /* a notification must never break the create itself */ }
                 finally { _raisingNotifications = false; }
             }
+            if (siteManagerSupervisors.Count > 0)
+            {
+                _siteManagerReconciling = true;
+                try { await SiteManagers.ReconcileAsync(this, siteManagerSupervisors, cancellationToken); }
+                catch (Exception ex) { Console.Error.WriteLine("Site manager tidy-up failed: " + ex.Message); }
+                finally { _siteManagerReconciling = false; }
+            }
+            if (zoneArrivals.Count > 0)
+            {
+                _zonePrompting = true;
+                try
+                {
+                    if ((await ZoneCoverage.BuildPromptsAsync(this, zoneArrivals, Actor(), cancellationToken)).Count > 0)
+                        await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+                }
+                catch (Exception ex) { Console.Error.WriteLine("New-property zone prompt failed: " + ex.Message); }   // never breaks the property save
+                finally { _zonePrompting = false; }
+            }
             await DispatchPushesAsync(userNotes, adminNotes, announcements, cancellationToken);
             return result;
         }
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {
+            var siteManagerSupervisors = SiteManagers.BeforeSaveAsync(this, !_raisingNotifications && !_siteManagerReconciling, default).GetAwaiter().GetResult();
+            // NAN-47: same new-property zone prompt as the async save.
+            var zoneArrivals = _raisingNotifications || _siteManagerReconciling || _zonePrompting ? new List<Property>() : ZoneCoverage.CaptureZoneArrivals(this);
             var pending = CollectNotifications();
             var userNotes = Added<UserNotification>();
             var adminNotes = Added<AdminNotification>();
@@ -312,6 +350,24 @@ namespace Security_firm_project.Data
                 }
                 catch { }
                 finally { _raisingNotifications = false; }
+            }
+            if (siteManagerSupervisors.Count > 0)
+            {
+                _siteManagerReconciling = true;
+                try { SiteManagers.ReconcileAsync(this, siteManagerSupervisors, default).GetAwaiter().GetResult(); }
+                catch (Exception ex) { Console.Error.WriteLine("Site manager tidy-up failed: " + ex.Message); }
+                finally { _siteManagerReconciling = false; }
+            }
+            if (zoneArrivals.Count > 0)
+            {
+                _zonePrompting = true;
+                try
+                {
+                    if (ZoneCoverage.BuildPromptsAsync(this, zoneArrivals, Actor(), default).GetAwaiter().GetResult().Count > 0)
+                        base.SaveChanges(acceptAllChangesOnSuccess);
+                }
+                catch (Exception ex) { Console.Error.WriteLine("New-property zone prompt failed: " + ex.Message); }
+                finally { _zonePrompting = false; }
             }
             try { DispatchPushesAsync(userNotes, adminNotes, announcements, default).GetAwaiter().GetResult(); }
             catch { /* a push must never roll back the save */ }
@@ -339,10 +395,24 @@ namespace Security_firm_project.Data
             // A user (guard/supervisor/client) is allocated to at most one property; deleting the property unallocates them.
             modelBuilder.Entity<User>().HasIndex(u => u.AssignedPropertyId);
             modelBuilder.Entity<User>().HasOne<Property>().WithMany().HasForeignKey(u => u.AssignedPropertyId).OnDelete(DeleteBehavior.SetNull);
+            // Site managers: the supervisor who added them. No cascade; deleting that supervisor clears the link first (SiteManagers.BeforeSaveAsync).
+            modelBuilder.Entity<User>().HasOne<User>().WithMany().HasForeignKey(u => u.ReportsToUserId).OnDelete(DeleteBehavior.NoAction);
+            // Guard photos: a check-in can point at the Digital OB entry opened for a client identity check. Never cascades.
+            modelBuilder.Entity<Attendance>().HasIndex(a => a.IdentityCheckIncidentId);
+            modelBuilder.Entity<Attendance>().HasOne<DigitalOB>().WithMany().HasForeignKey(a => a.IdentityCheckIncidentId).OnDelete(DeleteBehavior.NoAction);
+            // Assisted check-in / check-out: who helped (no cascade; cleared before a user is deleted, see SiteManagers.BeforeSaveAsync).
+            modelBuilder.Entity<Attendance>().HasOne<User>().WithMany().HasForeignKey(a => a.AssistedByUserId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<Attendance>().HasOne<User>().WithMany().HasForeignKey(a => a.CheckOutAssistedByUserId).OnDelete(DeleteBehavior.NoAction);
 
             // Next of kin: one per guard for now (unique). Drop the unique flag later to allow several contacts.
             modelBuilder.Entity<GuardNextOfKin>().HasIndex(k => k.UserId).IsUnique();
             modelBuilder.Entity<GuardNextOfKin>().HasOne(k => k.User).WithMany().HasForeignKey(k => k.UserId).OnDelete(DeleteBehavior.Cascade);
+
+            // NAN6b: client additional contacts (several per client allowed; PropertyId optional, no FK).
+            modelBuilder.Entity<ClientContact>()
+                .HasQueryFilter(x => TenantOrganizationId == null || x.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<ClientContact>().HasIndex(x => x.ClientUserId);
+            modelBuilder.Entity<ClientContact>().HasOne(x => x.ClientUser).WithMany().HasForeignKey(x => x.ClientUserId).OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<Organization>()
                 .HasIndex(o => o.Slug)
@@ -373,6 +443,13 @@ namespace Security_firm_project.Data
                 .WithMany(r => r.Zones)
                 .HasForeignKey(z => z.RegionId)
                 .OnDelete(DeleteBehavior.SetNull);
+
+            // NAN-41: a cluster is a zone inside a zone. No database cascade; a zone's clusters are detached in code before it is deleted.
+            modelBuilder.Entity<Zone>()
+                .HasOne(z => z.ParentZone)
+                .WithMany(z => z.Children)
+                .HasForeignKey(z => z.ParentZoneId)
+                .OnDelete(DeleteBehavior.NoAction);
 
             modelBuilder.Entity<SupervisorRegion>()
                 .HasIndex(sr => new { sr.UserId, sr.RegionId })
@@ -581,6 +658,15 @@ namespace Security_firm_project.Data
             modelBuilder.Entity<PatrolScan>().HasOne(s => s.PatrolRound).WithMany(r => r.Scans).HasForeignKey(s => s.PatrolRoundId).OnDelete(DeleteBehavior.Cascade);
             modelBuilder.Entity<PatrolScan>().HasOne(s => s.PatrolCheckpoint).WithMany().HasForeignKey(s => s.PatrolCheckpointId).OnDelete(DeleteBehavior.ClientSetNull);
 
+            // Cards, fobs and tags linked to checkpoints. A UID can be active only once per company (old rows are kept switched off).
+            modelBuilder.Entity<RfidTag>()
+                .HasQueryFilter(t => TenantOrganizationId == null || t.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<RfidTag>().HasIndex(t => new { t.OrganizationId, t.Uid }).IsUnique().HasFilter("[IsActive] = 1")
+                .HasDatabaseName("IX_RfidTags_OrganizationId_Uid_Active");
+            modelBuilder.Entity<RfidTag>().HasIndex(t => new { t.OrganizationId, t.Technology, t.Uid });
+            modelBuilder.Entity<RfidTag>().HasIndex(t => t.PatrolCheckpointId);
+            modelBuilder.Entity<RfidTag>().HasOne(t => t.PatrolCheckpoint).WithMany().HasForeignKey(t => t.PatrolCheckpointId).OnDelete(DeleteBehavior.Cascade);
+
 
             // Shift roster (per guard / property / EAT date / shift). Unique prevents double-booking.
             modelBuilder.Entity<ShiftAssignment>()
@@ -612,7 +698,19 @@ namespace Security_firm_project.Data
             modelBuilder.Entity<Property>()
                 .HasQueryFilter(p => TenantOrganizationId == null || p.OrganizationId == TenantOrganizationId);
             modelBuilder.Entity<Property>().HasIndex(p => new { p.OrganizationId, p.Name });
-            modelBuilder.Entity<Property>().Property(p => p.PhotoRetentionDays).HasDefaultValue(14);
+            modelBuilder.Entity<Property>().Property(p => p.PhotoRetentionDays).HasDefaultValue(30);
+            modelBuilder.Entity<Property>().Property(p => p.PhotoDeletionMode).HasDefaultValue("Auto");
+            // Photo deletion controls: deletion log, the open notice per property, and the download log (no FKs; logs outlive the records).
+            modelBuilder.Entity<Organization>().Property(o => o.PhotoStorageLimitMb).HasDefaultValue(2048);
+            modelBuilder.Entity<PhotoDeletionLog>()
+                .HasQueryFilter(l => TenantOrganizationId == null || l.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<PhotoDeletionLog>().HasIndex(l => new { l.OrganizationId, l.PropertyId, l.DeletedAt });
+            modelBuilder.Entity<PhotoRetentionNotice>()
+                .HasQueryFilter(n => TenantOrganizationId == null || n.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<PhotoRetentionNotice>().HasIndex(n => new { n.PropertyId, n.Status });
+            modelBuilder.Entity<PhotoDownloadLog>()
+                .HasQueryFilter(l => TenantOrganizationId == null || l.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<PhotoDownloadLog>().HasIndex(l => new { l.OrganizationId, l.PropertyId, l.DownloadedAt });
             modelBuilder.Entity<Property>().HasIndex(p => p.ClientUserId);
             // Property portal (/p/{slug}): slug is unique across all organisations when set.
             modelBuilder.Entity<Property>().HasIndex(p => p.Slug).IsUnique().HasFilter("[Slug] IS NOT NULL");
@@ -714,6 +812,13 @@ namespace Security_firm_project.Data
             modelBuilder.Entity<HandoverIncidentAck>().HasOne(a => a.DigitalOB).WithMany().HasForeignKey(a => a.DigitalOBId).OnDelete(DeleteBehavior.NoAction);
             modelBuilder.Entity<AuditLog>().HasIndex(a => new { a.OrganizationId, a.Timestamp });
             modelBuilder.Entity<AuditLog>().HasIndex(a => new { a.PropertyId, a.Timestamp });
+
+            // NAN-43: guard leave / time off.
+            modelBuilder.Entity<GuardTimeOff>().HasQueryFilter(t => TenantOrganizationId == null || t.OrganizationId == TenantOrganizationId);
+            modelBuilder.Entity<GuardTimeOff>().HasOne(t => t.GuardUser).WithMany().HasForeignKey(t => t.GuardUserId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<GuardTimeOff>().HasIndex(t => new { t.GuardUserId, t.StartDate, t.EndDate });
+            modelBuilder.Entity<GuardTimeOff>().Property(t => t.StartDate).HasColumnType("date");
+            modelBuilder.Entity<GuardTimeOff>().Property(t => t.EndDate).HasColumnType("date");
 
             modelBuilder.Entity<PatrolRoute>().Property(r => r.StartDate).HasColumnType("date");
             modelBuilder.Entity<PatrolRoute>().Property(r => r.EndDate).HasColumnType("date");

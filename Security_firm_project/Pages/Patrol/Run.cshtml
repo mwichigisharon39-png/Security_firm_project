@@ -4,8 +4,10 @@
 @{
     ViewData["Title"] = "Patrol";
     var round = Model.Round;
+    var prog = Model.Progress;
     var done = Model.Scans.Count;
     var total = Model.Points.Count;
+    var next = prog?.Next;
 }
 <style>
     .pr-wrap { max-width: 640px; margin: 0 auto; }
@@ -13,15 +15,40 @@
     .pr-timer { font-size:2rem; font-weight:800; font-variant-numeric: tabular-nums; line-height:1; }
     .pr-timer.late { color: var(--bs-danger); }
     .pr-big { font-size:1.1rem; padding:.8rem 1rem; font-weight:700; border-radius:10px; }
-    .pr-pt { border:1px solid var(--bs-border-color); border-radius:10px; padding:.6rem .7rem; margin-bottom:.5rem; background:var(--bs-body-bg); transition: background .2s, border-color .2s; }
-    .pr-pt.done { border-color: rgba(25,135,84,.7); background: var(--bs-success-bg-subtle); }
-    .pr-pt .ic { font-size:1.5rem; line-height:1; }
-    .pr-pt.done .ic { color: var(--bs-success); }
-    .pr-pt .meta { font-size:.75rem; color: var(--bs-secondary-color); }
     #qrPanel { border:1px solid var(--bs-border-color); border-radius:10px; overflow:hidden; background:#000; }
     #qrReader { width:100%; }
     #qrReader video { width:100% !important; }
     .pr-loc { font-size:.75rem; color: var(--bs-secondary-color); }
+    /* NAN13: one checkpoint at a time */
+    .pr-step { text-align:center; }
+    .pr-step .k { font-size:.72rem; letter-spacing:.08em; color: var(--bs-secondary-color); text-transform:uppercase; }
+    .pr-step .n { font-size:2.6rem; font-weight:800; line-height:1.05; }
+    .pr-step .n small { font-size:1.2rem; color: var(--bs-secondary-color); font-weight:600; }
+    .pr-dots { display:flex; gap:.35rem; justify-content:center; margin:.35rem 0 .75rem; flex-wrap:wrap; }
+    .pr-dots span { width:.6rem; height:.6rem; border-radius:.4rem; background: var(--bs-border-color); }
+    .pr-dots span.d { background: var(--bs-success); }
+    .pr-dots span.s { background: var(--bs-danger); }
+    .pr-dots span.c { width:1.6rem; background:#f38b1c; }
+    .pr-card { border:1px solid #f38b1c; border-radius:16px; padding:1rem; text-align:center; margin-bottom:.75rem;
+               background: linear-gradient(180deg, rgba(243,139,28,.10), var(--bs-tertiary-bg)); }
+    .pr-card .pin { width:3.2rem; height:3.2rem; border-radius:.9rem; display:inline-flex; align-items:center; justify-content:center;
+                    background: rgba(243,139,28,.16); color:#f38b1c; font-size:1.6rem; margin-bottom:.4rem; }
+    .pr-card .nm { font-size:1.5rem; font-weight:700; line-height:1.2; word-break:break-word; }
+    .pr-card .ds { font-size:.85rem; color: var(--bs-secondary-color); }
+    .pr-scan { background:#f38b1c; border-color:#f38b1c; color:#fff; font-size:1.2rem; padding:1rem; box-shadow:0 6px 18px rgba(243,139,28,.3); }
+    .pr-scan:hover, .pr-scan:focus { background:#e07a0e; border-color:#e07a0e; color:#fff; }
+    .pr-or { display:flex; align-items:center; gap:.5rem; color: var(--bs-secondary-color); font-size:.75rem; margin:.75rem 0 .4rem; }
+    .pr-or::before, .pr-or::after { content:""; flex:1; height:1px; background: var(--bs-border-color); }
+    .pr-code input { font-size:1rem; letter-spacing:.05em; }
+    .pr-tag { background: var(--bs-tertiary-bg); border:2px solid #f38b1c; color: var(--bs-body-color); font-size:1rem; white-space:normal; min-width:0; flex:1 1 0; }
+    .pr-tag:hover, .pr-tag:focus { background: rgba(243,139,28,.12); border-color:#e07a0e; color: var(--bs-body-color); }
+    .pr-tagpanel { border:1px solid var(--bs-border-color); border-radius:10px; background: var(--bs-tertiary-bg); }
+    .pr-links { display:flex; justify-content:space-between; gap:.5rem; margin-top:.75rem; font-size:.82rem; }
+    .pr-links button { background:none; border:0; padding:0; color: var(--bs-secondary-color); text-decoration:underline; }
+    .pr-sum li { display:flex; gap:.5rem; align-items:flex-start; padding:.45rem 0; border-bottom:1px solid var(--bs-border-color); font-size:.9rem; }
+    .pr-sum li:last-child { border-bottom:0; }
+    .pr-sum .meta { margin-left:auto; font-size:.78rem; color: var(--bs-secondary-color); text-align:right; }
+    .pr-flag { width:4.4rem; height:4.4rem; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:2rem; }
 </style>
 
 <div class="pr-wrap">
@@ -29,7 +56,7 @@
         <h4 class="mb-0"><i class="bi bi-signpost-split text-warning me-2"></i>Patrol</h4>
         <a href="/Guard/Dashboard" class="ms-auto small text-info text-decoration-none"><i class="bi bi-house"></i> Dashboard</a>
     </div>
-    @if (!string.IsNullOrEmpty(Model.Msg))
+    @if (!string.IsNullOrEmpty(Model.Msg) && Model.Summary == null)
     {
         <div class="alert @(Model.MsgOk ? "alert-success" : "alert-warning") py-2">@Model.Msg</div>
     }
@@ -38,7 +65,7 @@
     {
         <div class="alert alert-warning">Your guard account could not be found. Please sign in again.</div>
     }
-    else if (round != null)
+    else if (round != null && prog != null)
     {
         var allowed = PatrolService.AllowedFor(round);
         <div class="pr-head mb-2" id="round-@round.Id">
@@ -52,60 +79,166 @@
                     <div class="small text-secondary">elapsed</div>
                 </div>
             </div>
-            <div class="d-flex small mt-2"><span><b id="prDone">@done</b> of <b>@total</b> checkpoints</span><span class="ms-auto pr-loc" id="prLoc"><i class="bi bi-geo-alt"></i> Getting location…</span></div>
-            <div class="progress mt-1" style="height:12px"><div class="progress-bar bg-success" id="prBar" style="width:@(total == 0 ? 0 : 100 * done / total)%"></div></div>
+            <div class="d-flex small mt-2"><span><b id="prDone">@done</b> of <b>@total</b> checkpoints@(prog.Skipped.Count > 0 ? $" · {prog.Skipped.Count} skipped" : "")</span><span class="ms-auto pr-loc" id="prLoc"><i class="bi bi-geo-alt"></i> Getting location…</span></div>
+            <div class="progress mt-1" style="height:10px"><div class="progress-bar bg-success" id="prBar" style="width:@(total == 0 ? 0 : 100 * done / total)%"></div></div>
         </div>
 
-        <div class="d-grid gap-2 mb-2">
-            <button type="button" class="btn btn-primary pr-big" id="btnScan"><i class="bi bi-qr-code-scan me-2"></i>Scan QR code</button>
-        </div>
-        <div id="qrPanel" class="mb-2 d-none">
-            <div id="qrReader"></div>
-            <div class="d-flex gap-2 p-2" style="background:var(--bs-tertiary-bg)">
-                <input id="qrManual" class="form-control form-control-sm" placeholder="Or type the code under the QR" autocomplete="off" />
-                <button type="button" class="btn btn-outline-info btn-sm" id="btnManual">Check</button>
-                <button type="button" class="btn btn-outline-secondary btn-sm" id="btnStopScan">Close</button>
-            </div>
-        </div>
         <div id="prFeedback" class="alert d-none py-2 mb-2"></div>
 
-        <div id="prPoints">
-        @foreach (var p in Model.Points)
+        @if (next != null)
         {
-            var s = Model.Scans.GetValueOrDefault(p.Id);
-            <div class="pr-pt @(s != null ? "done" : "")" id="pt-@p.Id" data-id="@p.Id">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="bi ic @(s != null ? "bi-check-circle-fill" : "bi-circle")"></i>
-                    <div class="flex-grow-1 text-truncate">
-                        <div class="fw-semibold text-truncate">@p.Name</div>
-                        <div class="meta pt-meta">@if (s != null) { <span>Done @PatrolService.Eat(s.ScannedAt, "HH:mm") · @(s.Method == "GPS" ? "GPS" : "QR")</span> } else if (!string.IsNullOrEmpty(p.Description)) { @p.Description }</div>
-                    </div>
-                    @if (p.HasGps)
+            var pos = prog.NextPosition;
+            <div class="pr-step">
+                <div class="k">Checkpoint</div>
+                <div class="n">@pos<small> / @total</small></div>
+                <div class="pr-dots">
+                    @foreach (var p in prog.Points)
                     {
-                        <button type="button" class="btn btn-outline-success btn-sm pt-gps @(s != null ? "d-none" : "")"><i class="bi bi-crosshair"></i> GPS</button>
+                        <span class="@(p.Id == next.Id ? "c" : prog.DoneIds.Contains(p.Id) ? "d" : prog.Skipped.ContainsKey(p.Id) ? "s" : "")"></span>
                     }
-                    <button type="button" class="btn btn-outline-secondary btn-sm pt-note-toggle" title="Note / photo"><i class="bi bi-chat-square-text"></i></button>
-                </div>
-                <div class="pt-note mt-2 d-none">
-                    <textarea class="form-control form-control-sm mb-1" rows="2" maxlength="500" placeholder="Note (optional)">@s?.Note</textarea>
-                    <div class="d-flex gap-2 align-items-center">
-                        <input type="file" accept="image/*" capture="environment" class="form-control form-control-sm" />
-                        <button type="button" class="btn btn-primary btn-sm pt-note-save">Save</button>
-                    </div>
-                    @if (!string.IsNullOrEmpty(s?.PhotoPath)) { <div class="meta mt-1"><i class="bi bi-image"></i> Photo attached</div> }
                 </div>
             </div>
+            <div class="pr-card" id="prCard" data-id="@next.Id">
+                <div class="pin"><i class="bi bi-geo-alt-fill"></i></div>
+                <div class="nm" id="prName">@next.Name</div>
+                @if (!string.IsNullOrEmpty(next.Description)) { <div class="ds">@next.Description</div> }
+                @if (prog.NextWasSkipped)
+                {
+                    <div class="small mt-2 text-warning" id="prSkippedNote"><i class="bi bi-arrow-counterclockwise"></i> Skipped earlier: @prog.Skipped[next.Id]. Scan it now to complete the patrol.</div>
+                }
+                @if (next.HasGps)
+                {
+                    <button type="button" class="btn btn-outline-success btn-sm mt-2" id="btnGps"><i class="bi bi-crosshair"></i> Check by GPS</button>
+                }
+            </div>
+
+            @* One scan button only: the method set for this property (or the company default on Ops Settings). *@
+            @if (Model.Methods.AllowQr)
+            {
+                <div class="d-grid mb-2">
+                    <button type="button" class="btn pr-big pr-scan" id="btnScan"><i class="bi bi-qr-code-scan me-2"></i>Scan QR code</button>
+                </div>
+                <div id="qrPanel" class="mb-2 d-none">
+                    <div id="qrReader"></div>
+                    <div class="d-flex p-2" style="background:var(--bs-tertiary-bg)">
+                        <button type="button" class="btn btn-outline-secondary btn-sm ms-auto" id="btnStopScan">Close camera</button>
+                    </div>
+                </div>
+            }
+            @if (Model.Methods.AllowNfc || Model.Methods.AllowRfid)
+            {
+                <div class="d-flex gap-2 mb-2">
+                    @if (Model.Methods.AllowNfc) { <button type="button" class="btn pr-big pr-tag flex-fill" id="btnNfc"><i class="bi bi-broadcast me-2"></i>Tap NFC</button> }
+                    @if (Model.Methods.AllowRfid) { <button type="button" class="btn pr-big pr-tag flex-fill" id="btnRfid"><i class="bi bi-credit-card-2-front me-2"></i>Scan with handheld scanner</button> }
+                </div>
+                <div id="tagPanel" class="mb-2 p-2 d-none pr-tagpanel">
+                    <div class="small fw-semibold mb-1" id="tagTitle">Tap the card or fob</div>
+                    <div class="small text-secondary mb-2" id="tagHint"></div>
+                    <div class="d-flex gap-2 pr-code">
+                        <input id="tagInput" class="form-control" placeholder="Waiting for scanner…" autocomplete="off" spellcheck="false" />
+                        <button type="button" class="btn btn-primary px-3" id="btnTagSubmit">Submit</button>
+                    </div>
+                    <div class="d-flex mt-2"><button type="button" class="btn btn-outline-secondary btn-sm ms-auto" id="btnTagClose">Close</button></div>
+                </div>
+            }
+            @* Typing the code printed under the QR works with every method (fallback). *@
+            <div class="pr-or">or</div>
+            <label for="qrManual" class="small text-secondary mb-1">Enter the code printed under the QR</label>
+            <div class="d-flex gap-2 pr-code">
+                <input id="qrManual" class="form-control" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+                <button type="button" class="btn btn-primary px-3" id="btnManual">Submit</button>
+            </div>
+
+            <div class="pr-links">
+                <button type="button" id="btnNoteToggle"><i class="bi bi-chat-square-text"></i> Add note / photo</button>
+                @if (!prog.NextWasSkipped)
+                {
+                    <button type="button" id="btnSkipToggle">Can't reach it? Skip for now</button>
+                }
+            </div>
+            <div id="prNote" class="mt-2 d-none">
+                <textarea id="noteText" class="form-control form-control-sm mb-1" rows="2" maxlength="500" placeholder="Note for @next.Name (saved when you check it)"></textarea>
+                <input id="notePhoto" type="file" accept="image/*" capture="environment" class="form-control form-control-sm" />
+                <div class="small text-secondary mt-1">Saved with this checkpoint when you scan or enter its code.</div>
+            </div>
+            <div id="prSkip" class="mt-2 d-none p-2 border border-danger-subtle rounded">
+                <label for="skipReason" class="small mb-1">Why can't you check <b>@next.Name</b> now? <span class="text-danger">*</span></label>
+                <textarea id="skipReason" class="form-control form-control-sm mb-2" rows="2" maxlength="200" placeholder="e.g. gate locked, area flooded"></textarea>
+                <div class="small text-secondary mb-2">It comes back after the other checkpoints. The patrol can't be completed until it is scanned.</div>
+                <button type="button" class="btn btn-outline-danger btn-sm w-100" id="btnSkip"><i class="bi bi-skip-forward"></i> Skip for now</button>
+            </div>
         }
-        </div>
+        else
+        {
+            <div class="text-center py-3" id="prAllDone">
+                <div class="spinner-border text-success mb-2" role="status"></div>
+                <div class="fw-semibold">All checkpoints checked. Finishing the patrol…</div>
+            </div>
+        }
 
         <div class="d-grid gap-2 my-3">
-            <a href="@PatrolService.RecordIncidentUrl" class="btn btn-outline-warning pr-big"><i class="bi bi-exclamation-triangle me-2"></i>Report issue</a>
-            <form method="post" asp-page-handler="Finish" id="finishForm" class="d-grid">
-                <input type="hidden" name="roundId" value="@round.Id" />
-                <button class="btn btn-success pr-big"><i class="bi bi-flag-fill me-2"></i>Finish patrol</button>
-            </form>
+            @if (next != null)
+            {
+                @* NAN13b: no "End patrol now" for guards; the patrol completes by itself once every checkpoint is scanned. *@
+                <div class="text-center small py-2 rounded border" id="prRemaining">
+                    <i class="bi bi-hourglass-split text-warning me-1"></i>Remaining: <b>@prog.Remaining</b> of @total checkpoint(s) to scan.
+                    <span class="d-block text-secondary">The patrol completes automatically when every checkpoint is scanned.</span>
+                </div>
+            }
+            <a href="@PatrolService.RecordIncidentUrl" class="btn btn-outline-warning"><i class="bi bi-exclamation-triangle me-2"></i>Report issue</a>
+            @if (next == null)
+            {
+                <form method="post" asp-page-handler="Finish" id="finishForm" class="d-grid">
+                    <input type="hidden" name="roundId" value="@round.Id" />
+                    <button class="btn btn-success pr-big"><i class="bi bi-flag-fill me-2"></i>Finish patrol</button>
+                </form>
+            }
         </div>
         <form id="tokForm">@Html.AntiForgeryToken()</form>
+    }
+    else if (Model.Summary != null)
+    {
+        var sr = Model.Summary;
+        var good = sr.Status == PatrolService.Completed;
+        var missed = sr.TotalPoints - sr.DonePoints;
+        <div class="pr-head mb-2">
+            <div class="d-flex align-items-start">
+                <div class="me-2 text-truncate">
+                    <div class="fw-semibold text-truncate">@sr.RouteName</div>
+                    <div class="small text-secondary text-truncate">@Model.SummaryPropertyName · @PatrolService.Eat(sr.StartedAt, "HH:mm")–@PatrolService.Eat(sr.FinishedAt, "HH:mm") EAT</div>
+                </div>
+                <span class="ms-auto badge @PatrolService.StatusBadge(sr.Status)">@PatrolService.StatusText(sr.Status)</span>
+            </div>
+            <div class="small mt-2"><b>@sr.DonePoints</b> of <b>@sr.TotalPoints</b> checkpoints</div>
+            <div class="progress mt-1" style="height:10px"><div class="progress-bar bg-success" style="width:@(sr.TotalPoints == 0 ? 0 : 100 * sr.DonePoints / sr.TotalPoints)%"></div></div>
+        </div>
+        <div class="text-center py-2" id="prComplete">
+            <div class="pr-flag" style="background:@(good ? "rgba(25,135,84,.15)" : "rgba(255,193,7,.15)");border:2px solid @(good ? "var(--bs-success)" : "var(--bs-warning)")">
+                <i class="bi bi-flag-fill" style="color:@(good ? "var(--bs-success)" : "var(--bs-warning)")"></i>
+            </div>
+            <div class="fs-5 fw-bold mt-2">Route complete</div>
+            <div class="small text-secondary">
+                @if (good) { <span>All @sr.TotalPoints checkpoints checked in @PatrolService.FormatDuration(sr.Duration) · on time</span> }
+                else if (sr.Status == PatrolService.Late) { <span>All checkpoints checked in @PatrolService.FormatDuration(sr.Duration) · late. Your supervisor has been told.</span> }
+                else { <span>@missed missed checkpoint(s) in @PatrolService.FormatDuration(sr.Duration). Your supervisor has been told.</span> }
+            </div>
+        </div>
+        <ul class="list-unstyled pr-sum pr-head mb-3">
+            @foreach (var p in Model.Points)
+            {
+                var s = Model.Scans.GetValueOrDefault(p.Id);
+                var why = Model.SummarySkipped.GetValueOrDefault(p.Id);
+                <li>
+                    @if (s != null) { <i class="bi bi-check-circle-fill text-success"></i> }
+                    else { <i class="bi bi-x-circle-fill text-danger"></i> }
+                    <span>@p.Name
+                        @if (s == null && why != null) { <span class="d-block small text-secondary">Skipped: @why</span> }
+                    </span>
+                    <span class="meta">@(s != null ? PatrolService.Eat(s.ScannedAt, "HH:mm") + " · " + (s.Method is "GPS" or "Code" or "NFC" or "RFID" ? s.Method : "QR") : why != null ? "skipped" : "missed")</span>
+                </li>
+            }
+        </ul>
+        <a href="/Patrol/Run" class="btn btn-success pr-big w-100 mb-3"><i class="bi bi-check2-circle me-2"></i>Done · back to Patrol</a>
     }
     else
     {
@@ -158,7 +291,7 @@
 </div>
 
 @section Scripts {
-    @if (round != null)
+    @if (round != null && prog != null)
     {
         <script src="~/lib/html5-qrcode/html5-qrcode.min.js"></script>
         <script>
@@ -166,11 +299,12 @@
             var roundId = @round.Id;
             var startedMs = @(round.StartedAt.HasValue ? new DateTimeOffset(DateTime.SpecifyKind(round.StartedAt.Value, DateTimeKind.Utc)).ToUnixTimeMilliseconds() : 0);
             var allowedMs = @(PatrolService.AllowedFor(round)) * 60000;
-            var total = @total;
+            var currentId = @(next?.Id ?? 0);
             var token = document.querySelector('#tokForm input[name="__RequestVerificationToken"]').value;
             var timer = document.getElementById('prTimer');
             var fb = document.getElementById('prFeedback');
             var locEl = document.getElementById('prLoc');
+            function $(id) { return document.getElementById(id); }
 
             function pad(n) { return (n < 10 ? '0' : '') + n; }
             function tick() {
@@ -180,13 +314,21 @@
                 timer.classList.toggle('late', ms > allowedMs);
             }
             tick(); setInterval(tick, 1000);
+
+            // kind: 'ok' | 'warn' | 'err'
+            function show(kind, msg) {
+                fb.className = 'alert py-2 mb-2 ' + (kind === 'ok' ? 'alert-success' : kind === 'warn' ? 'alert-warning' : 'alert-danger');
+                fb.textContent = msg;
+                clearTimeout(show._t);
+                if (kind === 'ok') show._t = setTimeout(function () { fb.classList.add('d-none'); }, 8000);
+            }
+            // Message carried over from the previous step (this page after a check, or the camera-app path /Patrol/Scan).
             var sm = sessionStorage.getItem('patrolScanMsg');
             if (sm) {
                 var smOk = sessionStorage.getItem('patrolScanOk');
                 sessionStorage.removeItem('patrolScanMsg'); sessionStorage.removeItem('patrolScanOk');
-                // Success messages read "Patrol on checkpoint ... done" / "... already done"; fall back to that wording when no flag was stored.
-                var smGood = smOk === null ? /\bdone\b/i.test(sm) : smOk === '1';
-                setTimeout(function () { show(smGood, sm); }, 0);
+                var kind = smOk === 'w' ? 'warn' : smOk === '1' ? 'ok' : smOk === '0' ? 'err' : (/\bdone\b/i.test(sm) ? 'ok' : 'err');
+                setTimeout(function () { show(kind, sm); }, 0);
             }
 
             // Location: captured silently and sent with each check. Coordinates are never displayed.
@@ -200,90 +342,134 @@
                 }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
             } else { locEl.textContent = 'No location on this device'; }
 
-            function show(ok, msg) {
-                fb.className = 'alert py-2 mb-2 ' + (ok ? 'alert-success' : 'alert-warning');
-                fb.textContent = msg;
-                clearTimeout(show._t); show._t = setTimeout(function () { fb.classList.add('d-none'); }, 6000);
-            }
             function post(handler, data) {
-                var fd = data instanceof FormData ? data : new FormData();
-                if (!(data instanceof FormData)) Object.keys(data || {}).forEach(function (k) { fd.append(k, data[k]); });
+                var fd = new FormData();
+                Object.keys(data || {}).forEach(function (k) { if (data[k] !== undefined && data[k] !== null) fd.append(k, data[k]); });
                 fd.append('roundId', roundId);
                 fd.append('__RequestVerificationToken', token);
                 if (pos && !fd.has('lat')) { fd.append('lat', pos.lat); fd.append('lng', pos.lng); fd.append('acc', pos.acc); }
                 return fetch('?handler=' + handler, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
                     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
             }
-            function markDone(res) {
-                if (!res.checkpointId) return;
-                var el = document.getElementById('pt-' + res.checkpointId);
-                if (!el) return;
-                el.classList.add('done');
-                var ic = el.querySelector('.ic'); ic.classList.remove('bi-circle'); ic.classList.add('bi-check-circle-fill');
-                var g = el.querySelector('.pt-gps'); if (g) g.classList.add('d-none');
-                var now = new Date();
-                el.querySelector('.pt-meta').textContent = 'Done ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
-                document.getElementById('prDone').textContent = res.done;
-                document.getElementById('prBar').style.width = (total ? Math.round(100 * res.done / total) : 0) + '%';
+            // A note / photo typed on the card goes with the check, so it lands on the checkpoint actually recorded.
+            function withNote(data) {
+                var t = $('noteText'), f = $('notePhoto');
+                if (t && t.value.trim()) data.note = t.value.trim();
+                if (f && f.files && f.files[0]) data.photo = f.files[0];
+                return data;
+            }
+            // NAN13: after a recorded check / skip, move on. The server decides the next checkpoint (route order) and finishes the round after the last one.
+            function advance(res) {
                 if (navigator.vibrate) navigator.vibrate(120);
+                stopScan();
+                sessionStorage.setItem('patrolScanMsg', res.message || '');
+                sessionStorage.setItem('patrolScanOk', res.warn ? 'w' : '1');
+                if (res.finished && res.redirect) { sessionStorage.removeItem('patrolScanMsg'); sessionStorage.removeItem('patrolScanOk'); }
+                location.replace(res.redirect || '/Patrol/Run');
             }
 
+            if (!currentId) { setTimeout(function () { $('finishForm').submit(); }, 600); return; }
+
             // ---- QR scanning (html5-qrcode bundled under wwwroot/lib; uses the native BarcodeDetector when the browser has it)
-            var panel = document.getElementById('qrPanel'), scanner = null, busy = false;
+            var panel = $('qrPanel'), scanner = null, busy = false, nfcAbort = null;
             function stopScan() {
+                if (nfcAbort) { try { nfcAbort.abort(); } catch (e) { } nfcAbort = null; }
+                if (!panel) return;
                 panel.classList.add('d-none');
                 if (scanner) { var s = scanner; scanner = null; s.stop().then(function () { s.clear(); }).catch(function () { }); }
             }
             function handleCode(text, typed) {
                 if (busy) return; busy = true;
-                post('Scan', { code: text, typed: typed ? 'true' : 'false' }).then(function (res) {
-                    show(res.ok, res.message);
-                    if (res.ok) { markDone(res); stopScan(); if (res.done >= total) show(true, res.message + ' All checkpoints done – tap Finish patrol.'); }
-                }).catch(function () { show(false, 'Could not reach the server. Check your connection and scan again.'); })
+                post('Scan', withNote({ code: text, typed: typed ? 'true' : 'false' })).then(function (res) {
+                    if (res.ok && !res.already) { advance(res); return; }
+                    if (res.ok && res.already) { show('warn', res.message); if (res.complete) advance(res); return; }
+                    show('err', res.message);
+                    var m = $('qrManual'); if (typed && m) { m.classList.add('is-invalid'); m.select(); }
+                }).catch(function () { show('err', 'Could not reach the server. Check your connection and try again.'); })
                   .finally(function () { setTimeout(function () { busy = false; }, 1500); });
             }
-            document.getElementById('btnScan').addEventListener('click', function () {
+            if ($('btnScan')) $('btnScan').addEventListener('click', function () {
                 panel.classList.remove('d-none');
                 if (scanner) return;
-                if (typeof Html5Qrcode === 'undefined') { show(false, 'Scanner not available. Type the code instead.'); return; }
+                if (typeof Html5Qrcode === 'undefined') { show('err', 'Scanner not available. Enter the code instead.'); return; }
                 scanner = new Html5Qrcode('qrReader', { verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
                 scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: function (w, h) { var m = Math.floor(Math.min(w, h) * 0.7); return { width: m, height: m }; } },
                     function (text) { handleCode(text, false); }, function () { })
-                    .catch(function (e) { scanner = null; show(false, 'Camera not available (' + (e && e.message ? e.message : e) + '). Type the code under the QR instead.'); });
+                    .catch(function (e) { scanner = null; show('err', 'Camera not available (' + (e && e.message ? e.message : e) + '). Enter the code under the QR instead.'); });
             });
-            document.getElementById('btnStopScan').addEventListener('click', stopScan);
-            document.getElementById('btnManual').addEventListener('click', function () {
-                var v = document.getElementById('qrManual').value.trim();
-                if (v) handleCode(v, true);
+            if ($('btnStopScan')) $('btnStopScan').addEventListener('click', stopScan);
+            function submitManual() { var v = $('qrManual').value.trim(); if (v) handleCode(v, true); }
+            if ($('qrManual')) {
+                $('btnManual').addEventListener('click', submitManual);
+                $('qrManual').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitManual(); } });
+                $('qrManual').addEventListener('input', function () { this.classList.remove('is-invalid'); });
+            }
+
+            // ---- Cards / fobs / tags. NFC: Web NFC on Android Chrome (serial number = UID), or a 13.56 MHz USB reader typing into the box.
+            // RFID: fobs at the checkpoint are read by a handheld scanner connected to this phone (Bluetooth or USB), which types the number and Enter.
+            var tagTech = null;
+            function handleTag(uid, tech) {
+                if (busy || !uid) return; busy = true;
+                post('Tag', withNote({ uid: uid, technology: tech })).then(function (res) {
+                    if (res.ok && !res.already) { advance(res); return; }
+                    if (res.ok && res.already) { show('warn', res.message); if (res.complete) advance(res); return; }
+                    show('err', res.message);
+                    var t = $('tagInput'); if (t) { t.classList.add('is-invalid'); t.select(); }
+                }).catch(function () { show('err', 'Could not reach the server. Check your connection and try again.'); })
+                  .finally(function () { setTimeout(function () { busy = false; }, 1500); });
+            }
+            function openTag(tech) {
+                tagTech = tech;
+                if (panel) stopScan();
+                $('tagPanel').classList.remove('d-none');
+                $('tagTitle').textContent = tech === 'NFC' ? 'Tap the NFC card or fob on the back of the phone' : 'Scan the fob at the checkpoint';
+                $('tagHint').textContent = tech === 'NFC'
+                    ? 'Or tap it on a 13.56 MHz USB reader: the number appears in the box below.'
+                    : 'Connect your handheld scanner to this phone (Bluetooth or USB), then scan the fob at the checkpoint.';
+                var inp = $('tagInput'); inp.value = ''; inp.classList.remove('is-invalid'); inp.focus();
+                if (tech === 'NFC') {
+                    if (!('NDEFReader' in window)) { $('tagHint').textContent = 'This phone or browser cannot read NFC (needs Chrome on Android). Use a 13.56 MHz reader: the number appears in the box below.'; return; }
+                    try {
+                        nfcAbort = ('AbortController' in window) ? new AbortController() : null;
+                        var reader = new NDEFReader();
+                        reader.scan(nfcAbort ? { signal: nfcAbort.signal } : undefined).then(function () {
+                            reader.onreading = function (ev) { if (ev && ev.serialNumber) handleTag(ev.serialNumber, 'NFC'); };
+                            reader.onreadingerror = function () { show('err', 'Could not read that card. Hold it still on the back of the phone.'); };
+                        }).catch(function (e) { show('err', 'NFC not available (' + (e && e.message ? e.message : e) + '). Use a reader or the QR code.'); });
+                    } catch (e) { show('err', 'NFC not available on this device.'); }
+                }
+            }
+            if ($('btnNfc')) $('btnNfc').addEventListener('click', function () { openTag('NFC'); });
+            if ($('btnRfid')) $('btnRfid').addEventListener('click', function () { openTag('RFID'); });
+            if ($('tagInput')) {
+                var submitTag = function () { var v = $('tagInput').value.trim(); if (v && tagTech) handleTag(v, tagTech); };
+                $('btnTagSubmit').addEventListener('click', submitTag);
+                $('tagInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submitTag(); } });
+                $('tagInput').addEventListener('input', function () { this.classList.remove('is-invalid'); });
+                $('btnTagClose').addEventListener('click', function () { $('tagPanel').classList.add('d-none'); stopScan(); });
+            }
+
+            var g = $('btnGps');
+            if (g) g.addEventListener('click', function () {
+                if (!pos) { show('err', 'Location not ready yet. Allow location access and wait a few seconds.'); return; }
+                g.disabled = true;
+                post('Gps', withNote({ checkpointId: currentId })).then(function (res) { if (res.ok) advance(res); else show('err', res.message); })
+                    .catch(function () { show('err', 'Could not reach the server.'); })
+                    .finally(function () { g.disabled = false; });
             });
 
-            // ---- per point: GPS check, note / photo
-            document.querySelectorAll('.pr-pt').forEach(function (el) {
-                var id = el.getAttribute('data-id');
-                var g = el.querySelector('.pt-gps');
-                if (g) g.addEventListener('click', function () {
-                    if (!pos) { show(false, 'Location not ready yet. Allow location access and wait a few seconds.'); return; }
-                    g.disabled = true;
-                    post('Gps', { checkpointId: id }).then(function (res) { show(res.ok, res.message); if (res.ok) markDone(res); })
-                        .catch(function () { show(false, 'Could not reach the server.'); })
-                        .finally(function () { g.disabled = false; });
-                });
-                el.querySelector('.pt-note-toggle').addEventListener('click', function () { el.querySelector('.pt-note').classList.toggle('d-none'); });
-                el.querySelector('.pt-note-save').addEventListener('click', function () {
-                    var box = el.querySelector('.pt-note'), fd = new FormData();
-                    fd.append('checkpointId', id);
-                    fd.append('note', box.querySelector('textarea').value);
-                    var f = box.querySelector('input[type=file]').files[0]; if (f) fd.append('photo', f);
-                    fd.append('lat', ''); // notes do not need a fresh position
-                    post('Note', fd).then(function (res) { show(res.ok, res.message); if (res.ok) box.classList.add('d-none'); })
-                        .catch(function () { show(false, 'Could not save. Check your connection.'); });
-                });
+            $('btnNoteToggle').addEventListener('click', function () { $('prNote').classList.toggle('d-none'); $('prSkip').classList.add('d-none'); });
+            if ($('btnSkipToggle')) $('btnSkipToggle').addEventListener('click', function () { $('prSkip').classList.toggle('d-none'); $('prNote').classList.add('d-none'); $('skipReason').focus(); });
+            $('btnSkip').addEventListener('click', function () {
+                var r = $('skipReason');
+                if (r.value.trim().length < 3) { r.classList.add('is-invalid'); show('err', 'Give the reason for skipping this checkpoint.'); r.focus(); return; }
+                var b = this; b.disabled = true;
+                post('Skip', { checkpointId: currentId, reason: r.value.trim() }).then(function (res) {
+                    if (res.ok) { res.warn = true; advance(res); } else show('err', res.message);
+                }).catch(function () { show('err', 'Could not reach the server.'); })
+                  .finally(function () { b.disabled = false; });
             });
-
-            document.getElementById('finishForm').addEventListener('submit', function (e) {
-                var left = total - parseInt(document.getElementById('prDone').textContent || '0', 10);
-                if (left > 0 && !confirm(left + ' checkpoint(s) not checked yet. Finish anyway? They will be reported as missed.')) e.preventDefault();
-            });
+            $('skipReason').addEventListener('input', function () { this.classList.remove('is-invalid'); });
         })();
         </script>
     }

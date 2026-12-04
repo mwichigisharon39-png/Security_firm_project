@@ -35,60 +35,60 @@
     </div>
     <div class="offcanvas-body admin-sidebar-body p-2">
         <nav aria-label="Guard sidebar">
-            <a class="admin-side-link @A("dashboard")" href="/Guard/Dashboard">
+            <a class="admin-side-link @A("dashboard")" href="~/Guard/Dashboard">
                 <i class="bi bi-speedometer2"></i><span>Dashboard</span>
             </a>
 
             <div class="admin-side-label">Attendance</div>
-            <a class="admin-side-link @A("checkin")" href="/AttendancePages/CheckIn">
+            <a class="admin-side-link @A("checkin")" href="~/AttendancePages/CheckIn">
                 <i class="bi bi-camera-fill"></i><span>Check in</span>
             </a>
-            <a class="admin-side-link @A("checkout")" href="/AttendancePages/CheckOut">
+            <a class="admin-side-link @A("checkout")" href="~/AttendancePages/CheckOut">
                 <i class="bi bi-box-arrow-right"></i><span>Check-Out</span>
             </a>
 
             <div class="admin-side-group">
                 <div class="admin-side-label">Digital OB</div>
-                <a class="admin-side-link @A("dob")" href="/DigitalOBPages/Index">
+                <a class="admin-side-link @A("dob")" href="~/DigitalOBPages/Index">
                     <i class="bi bi-journal-text"></i><span>Open Digital OB</span>
                 </a>
-                <a class="admin-side-link @A("record")" href="/DigitalOBPages/Index?record=true#newEntryForm">
+                <a class="admin-side-link @A("record")" href="~/DigitalOBPages/Index?record=true#newEntryForm">
                     <i class="bi bi-plus-circle"></i><span>Record incident</span>
                 </a>
-                <a class="admin-side-link @A("incidents")" href="/Guard/MyIncidents">
+                <a class="admin-side-link @A("incidents")" href="~/Guard/MyIncidents">
                     <i class="bi bi-clipboard-check"></i><span>My Incidents</span>
                 </a>
             </div>
 
             <div class="admin-side-group">
                 <div class="admin-side-label">Patrol</div>
-                <a class="admin-side-link @A("patrol")" href="/Patrol/Run">
+                <a class="admin-side-link @A("patrol")" href="~/Patrol/Run">
                     <i class="bi bi-signpost-split"></i><span>Patrol</span>
                 </a>
-                <a class="admin-side-link @A("pcheck")" href="/Guard/PatrolCheckpoints">
+                <a class="admin-side-link @A("pcheck")" href="~/Guard/PatrolCheckpoints">
                     <i class="bi bi-pin-map"></i><span>My checkpoints</span>
                 </a>
-                <a class="admin-side-link @A("psched")" href="/Guard/PatrolSchedule">
+                <a class="admin-side-link @A("psched")" href="~/Guard/PatrolSchedule">
                     <i class="bi bi-alarm"></i><span>My patrol schedule</span>
                 </a>
-                <a class="admin-side-link @A("proutes")" href="/Guard/PatrolRoutes">
+                <a class="admin-side-link @A("proutes")" href="~/Guard/PatrolRoutes">
                     <i class="bi bi-diagram-3"></i><span>My patrol routes</span>
                 </a>
-                <a class="admin-side-link @A("posts")" href="/Guard/SecurityPosts">
+                <a class="admin-side-link @A("posts")" href="~/Guard/SecurityPosts">
                     <i class="bi bi-geo-alt"></i><span>Security posts</span>
                 </a>
             </div>
 
             <div class="admin-side-group">
                 <div class="admin-side-label">Operations</div>
-                <a class="admin-side-link @A("messages")" href="/Guard/Messages">
+                <a class="admin-side-link @A("messages")" href="~/Guard/Messages">
                     <i class="bi bi-envelope"></i><span>Messages</span><partial name="_GuardMessagesBadge" />
                 </a>
             </div>
 
             <div class="admin-side-group">
                 <div class="admin-side-label">Safety</div>
-                <a class="admin-side-link side-link-danger @A("emergency")" href="/Guard/EmergencyExit">
+                <a class="admin-side-link side-link-danger @A("emergency")" href="~/Guard/EmergencyExit">
                     <i class="bi bi-exclamation-octagon"></i><span>Emergency Exit</span><partial name="_EmergencyExitBadge" />
                 </a>
             </div>

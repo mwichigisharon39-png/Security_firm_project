@@ -223,11 +223,14 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 return (true, null);
             }
 
-            var stamped = CheckInPhoto.Prepare(raw, NewEntry.Timestamp);
+            var reporter = string.IsNullOrWhiteSpace(NewEntry.GuardId)
+                ? CheckInPhoto.Pretty(CriticalIncidents.NameOf(User))
+                : CheckInPhoto.PersonName(await GuardIdentity.FindGuardAsync(_context, NewEntry.GuardId), NewEntry.GuardId);
+            var stamped = CheckInPhoto.Prepare(raw, NewEntry.Timestamp, "Reported by " + reporter);
             if (stamped == null)
                 return (false, "The incident photo could not be saved. Use a JPEG, PNG or WebP photo and try again.");
 
-            var fileName = $"incident_{KenyaTime.Now():yyyyMMddHHmmss}_{Guid.NewGuid():N}.jpg";
+            var fileName = CheckInPhoto.StampedName($"incident_{KenyaTime.Now():yyyyMMddHHmmss}_{Guid.NewGuid():N}");
             var folder = _uploads.GetSubdirectory("incidents");
             await System.IO.File.WriteAllBytesAsync(Path.Combine(folder, fileName), stamped);
             NewEntry.PhotoPath = $"uploads/incidents/{fileName}";
@@ -254,6 +257,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
                     if (System.IO.File.Exists(filePath))
                         System.IO.File.Delete(filePath);
                 }
+                await PhotoLibrary.DeleteForObAsync(_context, _uploads, entry, PhotoLibrary.ActorOf(User));
                 _context.DigitalOB.Remove(entry);
                 await _context.SaveChangesAsync();
             }
@@ -348,7 +352,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
                 return RedirectToPage();
             }
             var now = DateTime.UtcNow;
-            var (photo, photoErr) = await IncidentVerification.SavePhotoAsync(_uploads, resolutionPhoto, now);
+            var (photo, photoErr) = await IncidentVerification.SavePhotoAsync(_uploads, resolutionPhoto, now, "Resolved by " + CheckInPhoto.Pretty(CriticalIncidents.NameOf(User)));
             if (photoErr != null)
             {
                 IsSuccess = false;
@@ -435,7 +439,7 @@ namespace Security_firm_project.Pages.DigitalOBPages
             var key = (guardId ?? "").Trim().ToLower();
             var since = DateTime.UtcNow - Security_firm_project.Pages.AttendancePages.CheckOutModel.MaxShiftLength;
             var open = key.Length == 0 ? null : await _context.Attendance
-                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= since && a.GuardId.ToLower() == key)
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.GuardId.ToLower() == key)
                 .OrderByDescending(a => a.Timestamp).Select(a => a.Shift).FirstOrDefaultAsync();
             var orgId = await ShiftResolver.ResolveOrgIdAsync(_context, User);
             if (!string.IsNullOrWhiteSpace(open))

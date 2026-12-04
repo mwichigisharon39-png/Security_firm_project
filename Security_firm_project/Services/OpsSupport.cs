@@ -23,7 +23,6 @@ namespace Security_firm_project.Services
             public string ShiftName { get; set; } = "";
             public int OnDuty { get; set; }
             public int Rostered { get; set; }
-            public List<string> GuardsOnShift { get; set; } = new();
             public DateTime? LastScanUtc { get; set; }
             public int OpenIncidents { get; set; }
             public string Coverage =>
@@ -82,7 +81,7 @@ namespace Security_firm_project.Services
 
             var propertyIds = properties.Select(s => s.Id).ToList();
             var openAtt = await db.Attendance.AsNoTracking()
-                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc() && a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value))
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value))
                 .ToListAsync();
 
             // Each property has its own shifts (Morning/Noon/Night, Day/Night...): resolve the current one per property, then read its
@@ -123,20 +122,8 @@ namespace Security_firm_project.Services
                 var attHere = openAtt.Where(a => a.PropertyId == s.Id).ToList();
                 var myShift = shiftByProp.TryGetValue(s.Id, out var msn) ? msn : shiftName;
                 var rosHere = roster.Where(a => a.PropertyId == s.Id && a.GuardUser != null && string.Equals(a.ShiftName, myShift, StringComparison.OrdinalIgnoreCase)).Select(a => a.GuardUser!).ToList();
-                var names = new List<string>();
-                foreach (var a in attHere)
-                {
-                    if (!string.IsNullOrWhiteSpace(a.GuardId) &&
-                        !names.Any(n => string.Equals(n, a.GuardId, StringComparison.OrdinalIgnoreCase)))
-                        names.Add(a.GuardId);
-                }
-                foreach (var g in rosHere)
-                {
-                    var label = GuardIdentity.CanonicalId(g);
-                    if (!names.Any(n => MatchesGuard(GuardKeys(g).Concat(new[] { label }), n)))
-                        names.Add(label);
-                }
 
+                // Live properties shows only the on-duty / required count, not who is on the shift.
                 rows.Add(new PropertyLiveRow
                 {
                     PropertyId = s.Id,
@@ -151,7 +138,6 @@ namespace Security_firm_project.Services
                     OnDuty = attHere.Select(a => a.GuardId).Where(x => !string.IsNullOrWhiteSpace(x))
                         .Distinct(StringComparer.OrdinalIgnoreCase).Count(),
                     Rostered = rosHere.Select(g => g.Id).Distinct().Count(),
-                    GuardsOnShift = names,
                     LastScanUtc = lastScans.TryGetValue(s.Id, out var at) ? at : null,
                     OpenIncidents = openInc.TryGetValue(s.Id, out var c) ? c : 0
                 });

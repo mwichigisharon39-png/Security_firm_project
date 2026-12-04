@@ -22,6 +22,13 @@ namespace Security_firm_project.Models
         public int? RegionId { get; set; }
         public Region? Region { get; set; }
 
+        /// <summary>NAN-41: set when this zone is a cluster inside another zone. One level only; the parent is a main zone in the same organisation and region (checked in the app).</summary>
+        public int? ParentZoneId { get; set; }
+        public Zone? ParentZone { get; set; }
+
+        /// <summary>NAN-41: clusters inside this zone.</summary>
+        public ICollection<Zone> Children { get; set; } = new List<Zone>();
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         // A zone can contain many properties; a property belongs to only one zone

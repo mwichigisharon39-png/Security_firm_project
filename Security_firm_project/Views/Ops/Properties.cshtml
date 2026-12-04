@@ -8,7 +8,7 @@
     int? zoneId = ViewBag.ZoneId as int?;
 }
 <h1>Live properties</h1>
-<p class="ops-sub">Current shift: <strong>@ViewBag.ShiftName</strong> <span class="ops-muted">(@ViewBag.ShiftWindow)</span>. Filter by region, then zone.</p>
+<p class="ops-sub">Current shift: <strong>@ViewBag.ShiftName</strong> <span class="ops-muted">(@ViewBag.ShiftWindow)</span></p>
 <form method="get" class="ops-filters" id="liveFilter">
     <div>
         <label class="form-label" for="regionId">Region</label>
@@ -63,11 +63,8 @@
                     </td>
                     <td>@s.RegionName · @s.ZoneName</td>
                     <td>
-                        @s.OnDuty / @s.Required@if (!string.IsNullOrEmpty(s.ShiftName)) { <span class="ops-muted" style="font-size:.75rem;"> · @s.ShiftName</span> }
-                        @if (s.GuardsOnShift.Count > 0)
-                        {
-                            <div class="ops-muted" style="font-size:.75rem;">@string.Join(", ", s.GuardsOnShift)</div>
-                        }
+                        @* Count only: who is on the shift is not listed here (and is not sent in the page). *@
+                        @s.OnDuty / @s.Required on shift @if (!string.IsNullOrEmpty(s.ShiftName)) { <span class="ops-muted" style="font-size:.75rem;"> · @s.ShiftName</span> }
                     </td>
                     <td>@(s.LastScanUtc == null ? "—" : PatrolService.Eat(s.LastScanUtc, "dd MMM HH:mm"))</td>
                     <td>

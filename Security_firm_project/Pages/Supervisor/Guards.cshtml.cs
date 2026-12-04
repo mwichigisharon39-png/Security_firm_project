@@ -63,7 +63,7 @@ namespace Security_firm_project.Pages.Supervisor
             var gids = guards.Select(g => g.Id).ToList();
             var kin = await _db.GuardNextOfKin.AsNoTracking().Where(k => gids.Contains(k.UserId)).ToListAsync();
             var open = await _db.Attendance.AsNoTracking()
-                .Where(a => a.CheckOutTimestamp == null && a.PropertyId != null && ids.Contains(a.PropertyId.Value))
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId != null && ids.Contains(a.PropertyId.Value))
                 .Select(a => a.GuardId).ToListAsync();
             var names = scope.Properties.ToDictionary(p => p.Id, p => p.Name);
 

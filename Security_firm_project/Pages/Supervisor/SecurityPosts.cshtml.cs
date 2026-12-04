@@ -156,7 +156,7 @@ namespace Security_firm_project.Pages.Supervisor
                 TiedGuards[group.Key] = await PatrolAllocation.TiedGuardsAsync(_db, orgId, group.Key);
             }
             var open = await _db.Attendance.AsNoTracking()
-                .Where(a => a.CheckOutTimestamp == null && a.PropertyId != null && ids.Contains(a.PropertyId.Value))
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= Security_firm_project.Services.OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(Security_firm_project.Services.OnDuty.FallbackShiftHours)) >= Security_firm_project.Services.OnDuty.GraceCutUtc() && a.PropertyId != null && ids.Contains(a.PropertyId.Value))
                 .OrderByDescending(a => a.Timestamp).ToListAsync();
             OnDuty = open.GroupBy(a => a.PropertyId!.Value)
                 .ToDictionary(g => g.Key, g => g.Select(a => a.GuardId).Distinct(StringComparer.OrdinalIgnoreCase).ToList());

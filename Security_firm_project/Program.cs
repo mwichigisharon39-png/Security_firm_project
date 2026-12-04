@@ -95,6 +95,14 @@ public partial class Program
         // NAN-26: property "Viewing" switcher (supervisors / multi-property clients) reads its cookie through the request context.
         Security_firm_project.Services.SupervisorView.Init(app.Services.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>());
         Security_firm_project.Services.ClientView.Init(app.Services.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>());
+        // NAN12: remember the company from /nanosec/{company}/... so signed-out fallbacks return to it instead of /nanosec.
+        Security_firm_project.Services.BrandedEntry.Init(app.Services.GetRequiredService<Microsoft.AspNetCore.Http.IHttpContextAccessor>());
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Request.Path.StartsWithSegments("/nanosec", StringComparison.OrdinalIgnoreCase))
+                Security_firm_project.Services.BrandedEntry.RememberCompany(ctx);
+            await next();
+        });
 
         // Warn at startup if Email is turned on but credentials are missing, instead of
         // throwing InvalidOperationException on the first send attempt.
@@ -174,6 +182,24 @@ public partial class Program
                             && file.StartsWith("guard_" + uname + "_", StringComparison.OrdinalIgnoreCase);
                         if (!allowed) { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return; }
                     }
+                    else if (!ctx.User.IsInRole("SuperAdmin"))
+                    {
+                        // Guard photos: staff see check-in photos of their own company only (property's company, else the guard's).
+                        var file = Path.GetFileName(ctx.Request.Path.Value ?? "");
+                        var myOrg = OpsAccess.OrgId(ctx.User);
+                        var db = ctx.RequestServices.GetRequiredService<Security_firm_projectContext>();
+                        var p1 = "/uploads/attendance/" + file;
+                        var p2 = "uploads/attendance/" + file;
+                        var row = await db.Attendance.IgnoreQueryFilters().AsNoTracking()
+                            .Where(a => a.PhotoPath == p1 || a.PhotoPath == p2 || a.CheckOutPhotoPath == p1 || a.CheckOutPhotoPath == p2)
+                            .Select(a => new { a.GuardId, PropOrg = a.Property != null ? (int?)a.Property.OrganizationId : null })
+                            .FirstOrDefaultAsync();
+                        int? photoOrg = row?.PropOrg;
+                        if (row != null && photoOrg == null)
+                            photoOrg = await db.Users.IgnoreQueryFilters().AsNoTracking()
+                                .Where(u => u.Role == "Guard" && u.Username == row.GuardId).Select(u => u.OrganizationId).FirstOrDefaultAsync();
+                        if (myOrg <= 0 || photoOrg == null || photoOrg != myOrg) { ctx.Response.StatusCode = StatusCodes.Status404NotFound; return; }
+                    }
                 }
             }
             await next();
@@ -182,7 +208,9 @@ public partial class Program
         // /Incidents/Verify?handler=Photo (checks the viewer can see the incident).
         app.Use(async (ctx, next) =>
         {
-            if (ctx.Request.Path.StartsWithSegments(IncidentVerification.PhotoWebDir, StringComparison.OrdinalIgnoreCase))
+            // Guard photos: registered guard photos are served only through access-checked routes (GuardPhotosController, property portal).
+            if (ctx.Request.Path.StartsWithSegments(IncidentVerification.PhotoWebDir, StringComparison.OrdinalIgnoreCase)
+                || ctx.Request.Path.StartsWithSegments(GuardProfilePhotos.WebDir, StringComparison.OrdinalIgnoreCase))
             {
                 ctx.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;
@@ -197,6 +225,9 @@ public partial class Program
         });
         var staticTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
         staticTypes.Mappings[".webmanifest"] = "application/manifest+json";
+        // Prefixed guard addresses (/nanosec/{company}/Guard/..., and the same with a property)
+        // are rewritten here so static files and Razor Pages see the original /Guard or /css path.
+        app.Use(GuardSlugMiddleware.RewritePrefixedAsync);
         app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = staticTypes });
         // Canonical /uploads tree — always the project wwwroot/uploads, even when the
         // process ContentRoot is bin/Debug/netX.0 (see UploadStorage).
@@ -216,7 +247,11 @@ public partial class Program
         });
         app.UseRouting();
         app.UseAuthentication();
+        // Old unprefixed /Guard/... bookmarks go to the slugged address instead of 404.
+        app.Use(GuardSlugMiddleware.RedirectBareAsync);
         app.UseAuthorization();
+        // Site managers: block pages and posts their supervisor did not tick (server-side, whatever the UI shows).
+        app.Use(SiteManagers.GateAsync);
         // Force password change: signed-in users with MustChangePassword claim may only hit ChangePassword / Logout.
         app.Use(async (ctx, next) =>
         {

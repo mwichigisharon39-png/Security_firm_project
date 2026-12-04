@@ -1,4 +1,5 @@
 @* Shared "take photo" control. ViewData: Name (file field, required), Base64Name (optional hidden fallback field),
+   KeepName/KeepToken/KeepPreview (optional: photo kept from a form that came back with an error),
    Label, FileName, Hint, MaxBytes. Logic in /js/camera-capture.js; multiple instances per page are independent. *@
 @{
     var ccName = ViewData["Name"] as string ?? "photo";
@@ -8,6 +9,9 @@
     var ccHint = ViewData["Hint"] as string ?? "Point the camera at the scene, then Capture.";
     var ccUpload = ViewData["UploadName"] as string; // optional: shows 'Upload existing photo' (gallery/file picker)
     var ccMax = ViewData["MaxBytes"] is int mb ? mb : 2 * 1024 * 1024;
+    var ccKeep = ViewData["KeepName"] as string;          // optional: hidden token of a photo kept after a form error
+    var ccKeepToken = ViewData["KeepToken"] as string;
+    var ccKeepPreview = ViewData["KeepPreview"] as string; // inline data URL preview of the kept photo
 }
 <div class="camera-capture" data-camera-capture data-cc-filename="@ccFile" data-cc-hint="@ccHint" data-cc-max-bytes="@ccMax">
     @if (!string.IsNullOrEmpty(ccLabel)) { <label class="form-label small mb-1 text-muted"><i class="bi bi-camera me-1"></i>@ccLabel</label> }
@@ -21,10 +25,18 @@
         <button type="button" class="btn btn-sm btn-outline-danger d-none" data-cc="remove"><i class="bi bi-x-lg me-1"></i>Remove</button>
     </div>
     <video data-cc="video" class="d-none rounded border mt-1 w-100" style="max-height:220px;background:#000;" autoplay playsinline muted></video>
-    <img data-cc="thumb" class="d-none rounded border mt-1" style="max-height:110px;max-width:100%;" alt="Captured photo preview" />
+    @if (!string.IsNullOrEmpty(ccKeepToken) && !string.IsNullOrEmpty(ccKeepPreview))
+    {
+        <img data-cc="thumb" class="d-none rounded border mt-1" style="max-height:110px;max-width:100%;" alt="Captured photo preview" src="@ccKeepPreview" />
+    }
+    else
+    {
+        <img data-cc="thumb" class="d-none rounded border mt-1" style="max-height:110px;max-width:100%;" alt="Captured photo preview" />
+    }
     <div data-cc="msg" class="small text-muted mt-1"></div>
     <div data-cc="fallback" class="d-none mt-1"><input type="file" name="@ccName" data-cc="file" accept="image/*" capture="environment" class="form-control form-control-sm" /></div>
     @if (!string.IsNullOrEmpty(ccUpload)) { <input type="file" name="@ccUpload" data-cc="upload" accept="image/*" class="d-none" /> }
     @if (!string.IsNullOrEmpty(ccB64)) { <input type="hidden" name="@ccB64" data-cc="b64" /> }
+    @if (!string.IsNullOrEmpty(ccKeep)) { <input type="hidden" name="@ccKeep" data-cc="keep" value="@(ccKeepPreview != null ? ccKeepToken : null)" /> }
 </div>
 <script src="/js/camera-capture.js" asp-append-version="true"></script>

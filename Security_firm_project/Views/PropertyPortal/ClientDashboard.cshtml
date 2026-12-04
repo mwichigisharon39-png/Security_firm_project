@@ -6,6 +6,7 @@
     ViewData["CliSub"] = c.All ? "All your properties" : c.Current.Name;
     string Tone(string? st) => st == "Open" ? "a" : st == "Resolved" || st == "Closed" ? "g" : "b";
     var newUrl = c.Base + "/ob?tab=complaints" + (c.Qs.Length > 0 ? "&" + c.Qs.TrimStart('?') : "") + "#new";
+    var allUrl = c.Multi ? c.Base + "/dashboard" : "";
 }
 <link rel="stylesheet" href="~/css/client-portal.css" asp-append-version="true" />
 <div class="cp">
@@ -14,6 +15,11 @@
     @if (!string.IsNullOrEmpty(Model.Success))
     {
         <div class="alert alert-success py-2" role="status"><i class="bi bi-check-circle me-1"></i>@Model.Success</div>
+    }
+
+    @if (c.Multi && !c.All)
+    {
+        <a class="cp-back" href="@allUrl"><i class="bi bi-chevron-left"></i> All my properties</a>
     }
 
     <section class="cp-card cp-red cp-hero">
@@ -35,35 +41,52 @@
             <div class="cp-tile-val">@Model.CheckedInToday</div>
             <div class="cp-tile-sub">@Model.OnSiteNow on site right now</div>
         </div>
-        <a class="cp-card cp-amber" href="@(c.Base + "/ob?tab=incidents" + (c.Qs.Length > 0 ? "&" + c.Qs.TrimStart('?') : ""))">
-            <div class="cp-tile-label">Incidents, last 30 days</div>
-            <div class="cp-tile-val">@Model.Incidents30</div>
-            <div class="cp-tile-sub">@Model.IncidentsOpen still open · open Digital OB</div>
-        </a>
     </div>
 
     @if (c.All)
     {
-        <section class="cp-card cp-violet">
-            <h2><i class="bi bi-buildings"></i> My properties <small>@c.Mine.Count properties</small></h2>
-            <table class="cp-table" style="--a:var(--cp-violet)">
-                <thead><tr><th>Property</th><th>Guards assigned</th><th>Checked in today</th><th>On site now</th><th>Open incidents</th><th>Open complaints</th></tr></thead>
-                <tbody>
-                @foreach (var r in Model.Rows)
-                {
-                    <tr>
-                        <td><a href="@(PropertyPortal.Url(r.Property) + "/dashboard?view=one")">@r.Property.Name</a></td>
-                        <td>@r.Assigned</td><td>@r.CheckedIn</td><td>@r.OnSite</td><td>@r.IncidentsOpen</td><td>@r.ComplaintsOpen</td>
-                    </tr>
-                }
-                </tbody>
-            </table>
-        </section>
+        <div class="cp-prop-head">
+            <h2>My properties</h2>
+            <div class="cp-prop-totals">
+                <span><b>@c.Mine.Count</b> properties</span>
+                <span><b>@Model.OnSiteNow</b> guards on duty now</span>
+                <span><b>@Model.CheckedInToday</b> check-ins today</span>
+                <span><b>@Model.ComplaintsOpen</b> open complaints</span>
+            </div>
+        </div>
+        <div class="cp-prop-grid">
+        @for (var i = 0; i < Model.Rows.Count; i++)
+        {
+            var r = Model.Rows[i];
+            var p = r.Property;
+            var color = string.IsNullOrEmpty(r.Color) ? PropertyPortal.CardColor(p, i) : r.Color;
+            var more = PropertyPortal.Url(p) + "/dashboard?view=one";
+            var dutyCls = r.OnSite < r.Required ? "warn" : "ok";
+            var compCls = r.ComplaintsOpen > 0 ? "warn" : "ok";
+            var patrolCls = r.LastPatrolWarn ? "warn" : "ok";
+            <article class="cp-prop" style="--pc:@color">
+                <div class="cp-prop-top">
+                    <div>
+                        <h3><span class="cp-prop-chip"></span>@p.Name</h3>
+                        <div class="cp-prop-place">@(string.IsNullOrWhiteSpace(p.Address) ? (p.PropertyType?.Name ?? "") : p.Address)</div>
+                    </div>
+                    <div class="cp-prop-kind">@(p.PropertyType?.Name)</div>
+                </div>
+                <div class="cp-prop-stats">
+                    <div class="stat"><div class="lbl">On duty now</div><div class="val @dutyCls">@r.OnSite / @r.Required</div></div>
+                    <div class="stat"><div class="lbl">Complaints</div><div class="val @compCls">@r.ComplaintsOpen</div></div>
+                    <div class="stat"><div class="lbl">Last patrol</div><div class="val sm @patrolCls">@r.LastPatrol</div></div>
+                    <div class="stat"><div class="lbl">Check-ins</div><div class="val">@r.CheckedIn</div></div>
+                </div>
+                <a class="cp-prop-more" href="@more">More <i class="bi bi-chevron-right"></i></a>
+            </article>
+        }
+        </div>
     }
     else
     {
         var p = c.Current;
-        <section class="cp-card cp-violet">
+        <section class="cp-card" style="--a:var(--rl-accent)">
             <h2><i class="bi bi-building"></i> Property details</h2>
             <dl class="cp-kv">
                 <dt>Property</dt><dd>@p.Name</dd>
@@ -75,38 +98,20 @@
         </section>
     }
 
-    <div class="cp-two">
-        <section class="cp-card cp-amber">
-            <h2><i class="bi bi-exclamation-triangle"></i> Latest incidents <small><a href="@(c.Base + "/ob?tab=incidents" + (c.Qs.Length > 0 ? "&" + c.Qs.TrimStart('?') : ""))">Digital OB</a></small></h2>
-            @if (Model.RecentIncidents.Count == 0) { <p class="cp-empty">No incidents in the last 30 days.</p> }
-            else
-            {
-                <table class="cp-table" style="--a:var(--cp-amber)">
-                    <thead><tr><th>Type</th><th>Reported</th><th>Status</th></tr></thead>
-                    <tbody>
-                    @foreach (var d in Model.RecentIncidents)
-                    {
-                        <tr><td>@d.IncidentType</td><td>@ClientPortal.Eat(d.Timestamp)</td><td><span class="cp-pill @(d.Status == "Resolved" ? "g" : "a")">@d.Status</span></td></tr>
-                    }
-                    </tbody>
-                </table>
-            }
-        </section>
-        <section class="cp-card cp-red">
-            <h2><i class="bi bi-chat-left-text"></i> Latest complaints <small><a href="@(c.Base + "/ob?tab=complaints" + (c.Qs.Length > 0 ? "&" + c.Qs.TrimStart('?') : ""))">All complaints</a></small></h2>
-            @if (Model.RecentComplaints.Count == 0) { <p class="cp-empty">You have not raised a complaint yet.</p> }
-            else
-            {
-                <table class="cp-table" style="--a:var(--cp-red)">
-                    <thead><tr><th>Subject</th><th>Raised</th><th>Status</th></tr></thead>
-                    <tbody>
-                    @foreach (var x in Model.RecentComplaints)
-                    {
-                        <tr><td><a href="@(c.Base + "/ob?tab=complaints&id=" + x.Id + (c.Qs.Length > 0 ? "&" + c.Qs.TrimStart('?') : "") + "#detail")">@x.Subject</a></td><td>@ClientPortal.Eat(x.CreatedAt)</td><td><span class="cp-pill @Tone(x.Status)">@x.Status</span></td></tr>
-                    }
-                    </tbody>
-                </table>
-            }
-        </section>
-    </div>
+    <section class="cp-card cp-red">
+        <h2><i class="bi bi-chat-left-text"></i> Latest complaints <small><a href="@(c.Base + "/ob?tab=complaints" + (c.Qs.Length > 0 ? "&" + c.Qs.TrimStart('?') : ""))">All complaints</a></small></h2>
+        @if (Model.RecentComplaints.Count == 0) { <p class="cp-empty">You have not raised a complaint yet.</p> }
+        else
+        {
+            <table class="cp-table" style="--a:var(--cp-red)">
+                <thead><tr><th>Subject</th><th>Raised</th><th>Status</th></tr></thead>
+                <tbody>
+                @foreach (var x in Model.RecentComplaints)
+                {
+                    <tr><td><a href="@(c.Base + "/ob?tab=complaints&id=" + x.Id + (c.Qs.Length > 0 ? "&" + c.Qs.TrimStart('?') : "") + "#detail")">@x.Subject</a></td><td>@ClientPortal.Eat(x.CreatedAt)</td><td><span class="cp-pill @Tone(x.Status)">@x.Status</span></td></tr>
+                }
+                </tbody>
+            </table>
+        }
+    </section>
 </div>

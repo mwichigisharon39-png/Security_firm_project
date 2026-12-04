@@ -280,7 +280,7 @@ namespace Security_firm_project.Services
             var ids = scope.Select(p => p.Id).ToList();
             var names = scope.ToDictionary(p => p.Id, p => p.Name);
             var onDutyIds = ids.Count == 0 ? new List<string>() : await db.Attendance.AsNoTracking()
-                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc() && a.PropertyId != null && ids.Contains(a.PropertyId.Value)).Select(a => a.GuardId).ToListAsync();
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId != null && ids.Contains(a.PropertyId.Value)).Select(a => a.GuardId).ToListAsync();
             var onDuty = onDutyIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             var assigned = ids.Count == 0 ? 0 : await db.Users.CountAsync(u => u.Role == "Guard" && u.AssignedPropertyId != null && ids.Contains(u.AssignedPropertyId.Value));
             var rounds = await RoundsTodayAsync(db, ids);
@@ -348,7 +348,7 @@ namespace Security_firm_project.Services
             var org = await OrgAsync(db, p.OrganizationId);
             var ids = new List<int> { p.Id };
             var names = new Dictionary<int, string> { [p.Id] = p.Name };
-            var open = await db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc() && a.PropertyId == p.Id)
+            var open = await db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId == p.Id)
                 .OrderBy(a => a.Timestamp).ToListAsync();
             var openGuards = open.Where(a => !string.IsNullOrWhiteSpace(a.GuardId)).GroupBy(a => a.GuardId.Trim().ToLower()).Select(g => g.OrderByDescending(a => a.Timestamp).First()).ToList();
             var assigned = await db.Users.CountAsync(u => u.Role == "Guard" && u.AssignedPropertyId == p.Id);
@@ -414,7 +414,7 @@ namespace Security_firm_project.Services
             var ids = props.Select(p => p.Id).ToList();
             var names = props.ToDictionary(p => p.Id, p => p.Name);
             var since = DateTime.UtcNow.AddHours(-36);
-            var open = await db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.PropertyId != null && ids.Contains(a.PropertyId.Value) && a.Timestamp >= since)
+            var open = await db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId != null && ids.Contains(a.PropertyId.Value))
                 .Select(a => new { a.PropertyId, a.GuardId }).ToListAsync();
             int OnSite(int pid) => open.Where(a => a.PropertyId == pid && !string.IsNullOrWhiteSpace(a.GuardId)).Select(a => a.GuardId!.Trim().ToLower()).Distinct().Count();
             var isDay = PropertyPortal.IsDayNow();
@@ -479,7 +479,7 @@ namespace Security_firm_project.Services
             var ids = new List<int> { p.Id };
             var names = new Dictionary<int, string> { [p.Id] = p.Name };
             var since = DateTime.UtcNow.AddHours(-36);
-            var onSiteIds = await db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.PropertyId == p.Id && a.Timestamp >= since).Select(a => a.GuardId).ToListAsync();
+            var onSiteIds = await db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId == p.Id).Select(a => a.GuardId).ToListAsync();
             var onSite = onSiteIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             var isDay = PropertyPortal.IsDayNow();
             var required = isDay ? p.DayGuardsRequired : p.NightGuardsRequired;
@@ -583,7 +583,7 @@ namespace Security_firm_project.Services
             var org = await RoleDashBuilder.OrgAsync(db, orgId ?? props.FirstOrDefault()?.OrganizationId);
             var ids = props.Select(p => p.Id).ToList();
             var since = DateTime.UtcNow.AddHours(-36);
-            var open = await db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.PropertyId != null && ids.Contains(a.PropertyId.Value) && a.Timestamp >= since)
+            var open = await db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId != null && ids.Contains(a.PropertyId.Value))
                 .Select(a => new { a.PropertyId, a.GuardId }).ToListAsync();
             var inc = await db.DigitalOB.AsNoTracking().Where(o => ids.Contains(o.PropertyId) && o.EntryType == "Incident" && o.Status != "Resolved")
                 .GroupBy(o => o.PropertyId).Select(g => new { g.Key, N = g.Count() }).ToListAsync();

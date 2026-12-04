@@ -240,7 +240,7 @@
                                                     <select name="coverUserId" class="form-select form-select-sm" required>
                                                         @foreach (var c in s.CoverCandidates)
                                                         {
-                                                            <option value="@c.UserId">@c.Label</option>
+                                                            <option value="@c.UserId" style="@(c.Warning != null ? "color:#b45309;font-weight:600" : null)">@c.Label</option>
                                                         }
                                                     </select>
                                                 </div>

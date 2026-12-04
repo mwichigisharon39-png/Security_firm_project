@@ -752,7 +752,7 @@ namespace Security_firm_project.Services
             }
             pool.Fallback = true;
             var today = KenyaTime.Today();
-            var open = (await db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).Select(a => a.GuardId).ToListAsync())
+            var open = (await db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc()).Select(a => a.GuardId).ToListAsync())
                 .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.ToLower()).ToHashSet();
             var rostered = (await db.ShiftAssignments.AsNoTracking().Where(a => a.OrganizationId == orgId && a.Date == today).Select(a => a.GuardUserId).ToListAsync()).ToHashSet();
             var onLoan = (await db.GuardShiftRequestGuards.AsNoTracking()

@@ -73,7 +73,7 @@ namespace Security_firm_project.Pages.Guard
                 }
                 if (note.Length < 5) return Done(false, "Add a short resolution note (at least 5 characters).");
                 var now = DateTime.UtcNow;
-                var (photo, photoErr) = await IncidentVerification.SavePhotoAsync(_uploads, resolutionPhoto, now);
+                var (photo, photoErr) = await IncidentVerification.SavePhotoAsync(_uploads, resolutionPhoto, now, "Resolved by " + CheckInPhoto.Pretty(CriticalIncidents.NameOf(User)));
                 if (photoErr != null) return Done(false, photoErr);
                 e.GuardStatus = "Resolved";
                 e.GuardResolutionNote = note;

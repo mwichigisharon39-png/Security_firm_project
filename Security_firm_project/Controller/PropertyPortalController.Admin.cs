@@ -142,6 +142,8 @@ namespace Security_firm_project.Controllers
         public List<PaGuardRow> Guards { get; set; } = new();
         public List<PaSupervisorRow> Supervisors { get; set; } = new();
         public PaGuardRow? Guard { get; set; }
+        /// <summary>NAN-43: off days &amp; leave for the guard detail page.</summary>
+        public GuardTimeOffService.Vm? OffDays { get; set; }
         public List<Attendance> GuardAttendance { get; set; } = new();
         public List<ShiftAssignment> GuardRoster { get; set; } = new();
         public List<PatrolRound> GuardRounds { get; set; } = new();
@@ -182,6 +184,14 @@ namespace Security_firm_project.Controllers
         public Dictionary<int, List<PatrolPostLinks.RouteChip>> CheckpointRoutes { get; set; } = new();
         /// <summary>checkpointId to its QR image (data URI) for the Checkpoints page.</summary>
         public Dictionary<int, string> CheckpointQr { get; set; } = new();
+        /// <summary>checkpointId to its active cards / fobs / tags (chips with remove on the Checkpoints page).</summary>
+        public Dictionary<int, List<RfidTag>> CheckpointTags { get; set; } = new();
+        /// <summary>The company's scan methods (QR / RFID / NFC ticks from Ops Settings).</summary>
+        public ScanMethods.Flags ScanMethodFlags { get; set; } = Security_firm_project.Services.ScanMethods.Flags.Default;
+        /// <summary>The viewed property's own scan method ("QR", "NFC", "RFID"), or null when it follows the company default.</summary>
+        public string? PropertyScanMethod { get; set; }
+        /// <summary>The company default scan method.</summary>
+        public string CompanyScanMethod { get; set; } = "QR";
         public Dictionary<int, string> GuardNames { get; set; } = new();
         public Dictionary<int, DateTime?> NextRound { get; set; } = new();
         public Dictionary<int, (int Done, int Missed)> RoundsToday { get; set; } = new();
@@ -238,6 +248,7 @@ namespace Security_firm_project.Controllers
             Brand(p);
             ViewData["Title"] = title;
             ViewData["PortalNav"] = nav;
+            ViewData["PaBellUserId"] = s.User.Id;
             return (new PaCtx(p, s.User, properties), null);
         }
 
@@ -325,7 +336,7 @@ namespace Security_firm_project.Controllers
             if (propertyIds.Count == 0) return new();
             var since = DateTime.UtcNow.AddHours(-18);
             return await _db.Attendance.AsNoTracking().Include(a => a.Property)
-                .Where(a => a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value) && a.CheckOutTimestamp == null && a.Timestamp >= since)
+                .Where(a => a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value) && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc())
                 .ToListAsync();
         }
 
@@ -389,8 +400,8 @@ namespace Security_firm_project.Controllers
                 .OrderByDescending(v => v.VisitTime).FirstOrDefaultAsync();
             if (lastVisit != null) vm.LastInspection = InspectionRow(lastVisit);
 
-            var supIds = c.Properties.Where(s => s.SupervisorUserId != null).Select(s => s.SupervisorUserId!.Value).Distinct().ToList();
-            var sups = await _db.Users.AsNoTracking().Where(u => supIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Username ?? u.Email ?? "");
+            // NAN-47: every supervisor on each property, all equal.
+            var supsByProp = await ZoneCoverage.SupervisorsByPropertyAsync(_db, c.Properties.Select(s => s.Id).ToList());
             foreach (var s in c.Properties)
             {
                 var cur = await ShiftResolver.ResolveForOrgAsync(_db, c.OrgId, null, s.Id);
@@ -399,7 +410,7 @@ namespace Security_firm_project.Controllers
                     Property = s, Shift = cur.Display,
                     OnDuty = open.Where(a => a.PropertyId == s.Id).Select(a => a.GuardId).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                     Required = IsNightSlot(cur.Name, cur.Start) ? s.NightGuardsRequired : s.DayGuardsRequired,
-                    Supervisor = s.SupervisorUserId is int sid && sups.TryGetValue(sid, out var e) ? e : null
+                    Supervisor = supsByProp.TryGetValue(s.Id, out var e) && e.Count > 0 ? string.Join(", ", e.Select(x => ZoneCoverage.Display(x.User))) : null
                 });
             }
 
@@ -504,7 +515,7 @@ namespace Security_firm_project.Controllers
         /// <summary>Property admins of this property, and an operations admin of its company, set how long photos are kept.</summary>
         [HttpPost("/nanosec/{company}/{slug}/info/photo-days")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> PaSavePhotoDays(string slug, int photoRetentionDays)
+        public async Task<IActionResult> PaSavePhotoDays(string slug, int photoRetentionDays, string? photoDeletionMode)
         {
             var (c, fail) = await PaAsync(slug, "info", "Property info");
             if (c == null) return fail!;
@@ -513,13 +524,19 @@ namespace Security_firm_project.Controllers
                 return PaBack(c, "/info", err: "You cannot change how long photos are kept.");
             if (photoRetentionDays < PhotoRetention.MinDays || photoRetentionDays > PhotoRetention.MaxDays)
                 return PaBack(c, "/info", err: "Keep photos for between 1 and 90 days.");
+            var actor = PhotoLibrary.ActorOf(User);
+            var keepWas = p.PhotoRetentionDays;
             p.PhotoRetentionDays = photoRetentionDays;
-            PaAudit(c, "Photo retention updated", $"Keep photos for {photoRetentionDays} days.");
+            if (keepWas != photoRetentionDays)
+                PhotoLibrary.LogSetting(_db, p, actor, $"Keep photos for {photoRetentionDays} days \u00B7 Was {keepWas} days");
+            if (photoDeletionMode != null) await PhotoLibrary.SetModeAsync(_db, p, photoDeletionMode, actor);
+            var mode = PhotoLibrary.NormalizeMode(p.PhotoDeletionMode);
+            PaAudit(c, "Photo retention updated", $"Keep photos for {photoRetentionDays} days; photo deletion {mode}.");
             await _db.SaveChangesAsync();
-            return PaBack(c, "/info", ok: $"Photos are kept for {photoRetentionDays} days.");
+            return PaBack(c, "/info", ok: $"Photos are kept for {photoRetentionDays} days. Photo deletion: {mode}.");
         }
 
-        /// <summary>Zip of check-in, incident, and resolution photos still on disk. The zip is not stored.</summary>
+        /// <summary>Zip of the property's photos still on disk (all types on Settings → Photos), logged as a download. The zip is not stored.</summary>
         [HttpPost("/nanosec/{company}/{slug}/info/photos")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> PaDownloadPhotos(string slug, string? from, string? to)
@@ -534,6 +551,8 @@ namespace Security_firm_project.Controllers
             var zip = await PhotoRetention.BuildZipAsync(_db, uploads, p, fromUtc, toUtc);
             if (zip.Count == 0)
                 return PaBack(c, "/info", err: "No photos are still on file for that date range.");
+            PhotoLibrary.LogDownload(_db, p.OrganizationId, p.Id, PhotoLibrary.ActorOf(User), "DateRangeZip", PhotoRetention.RangeLabel(fromUtc, toUtc), zip.Count, zip.ByteCount);
+            await _db.SaveChangesAsync();
             Response.Headers.CacheControl = "no-store";
             return File(zip.Bytes, "application/zip", zip.FileName);
         }
@@ -626,7 +645,37 @@ namespace Security_firm_project.Controllers
             vm.GuardIncidents = await ObPropertyLocation.WithPlace(_db.DigitalOB.AsNoTracking())
                 .Where(d => ids.Contains(d.PropertyId) && d.GuardId == key && d.Timestamp >= since)
                 .OrderByDescending(d => d.Timestamp).Take(20).ToListAsync();
+            var gb = $"{c.Base}/users/guards/{guard.Id}";
+            vm.OffDays = await GuardTimeOffService.LoadAsync(_db, guard, gb + "/offdays", gb + "/leave", gb + "/leave/cancel", gb, "ops");
+            vm.OffDays.CanEdit = guard.AssignedPropertyId is int ap && c.PropertyIds.Contains(ap);
             return View("Admin/GuardDetail", vm);
+        }
+
+        // NAN-43: off days & leave, for a guard whose home property is this property.
+        [HttpPost("/nanosec/{company}/{slug}/users/guards/{id:int}/offdays")]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> PaGuardOffDays(string slug, int id, string[]? days) =>
+            PaOffDaysActionAsync(slug, id, (g, actor) => GuardTimeOffService.SaveOffDaysAsync(_db, g, days, actor));
+
+        [HttpPost("/nanosec/{company}/{slug}/users/guards/{id:int}/leave")]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> PaGuardLeaveAdd(string slug, int id, string? type, string? start, string? end, string? note) =>
+            PaOffDaysActionAsync(slug, id, (g, actor) => GuardTimeOffService.AddLeaveAsync(_db, g, type, start, end, note, actor));
+
+        [HttpPost("/nanosec/{company}/{slug}/users/guards/{id:int}/leave/cancel")]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> PaGuardLeaveCancel(string slug, int id, int timeOffId) =>
+            PaOffDaysActionAsync(slug, id, (g, actor) => GuardTimeOffService.CancelLeaveAsync(_db, g, timeOffId, actor));
+
+        private async Task<IActionResult> PaOffDaysActionAsync(string slug, int id, Func<User, string, Task<(bool Ok, string Message)>> act)
+        {
+            var (c, fail) = await PaAsync(slug, "users-guards", "Guard");
+            if (c == null) return fail!;
+            var guard = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.Role == "Guard" && u.OrganizationId == c.P.OrganizationId
+                && u.AssignedPropertyId != null && c.PropertyIds.Contains(u.AssignedPropertyId.Value));
+            if (guard == null) return PaBack(c, $"/users/guards/{id}", err: "Only guards whose home property is this property can be changed here.");
+            var (ok, msg) = await act(guard, c.U.Email ?? c.U.Username ?? "property admin");
+            return ok ? PaBack(c, $"/users/guards/{id}", ok: msg) : PaBack(c, $"/users/guards/{id}", err: msg);
         }
 
         [HttpGet("/nanosec/{company}/{slug}/users/supervisors")]
@@ -864,7 +913,30 @@ namespace Security_firm_project.Controllers
             (vm.From, vm.To) = EatRange(from, to, 1);
             vm.PropertyId = propertyId is int s && c.PropertyIds.Contains(s) ? s : null;
             vm.Log = await LogRowsAsync(c, vm.From, vm.To, vm.PropertyId);
+            ViewBag.ExtOrg = await ShiftExtension.OrgAsync(_db, c.P.OrganizationId);
             return View("Admin/CheckLog", vm);
+        }
+
+        /// <summary>NAN-43: property admin extends the shift of a guard on duty at this property (same rules as supervisors / Ops Admin).</summary>
+        [HttpPost("/nanosec/{company}/{slug}/operations/checklog/extend")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> PaExtendShift(string slug, int attendanceId, int? addHours, string? until, string? reason, string? note, string? returnUrl)
+        {
+            var (c, fail) = await PaAsync(slug, "operations-checklog", "Check in/out log");
+            if (c == null) return fail!;
+            var att = await _db.Attendance.Include(a => a.Property)
+                .FirstOrDefaultAsync(a => a.Id == attendanceId && a.PropertyId != null && c.PropertyIds.Contains(a.PropertyId.Value));
+            bool ok; string msg;
+            if (att == null) { ok = false; msg = "That check-in is not at a property you cover."; }
+            else
+            {
+                var actor = c.U.Email ?? c.U.Username ?? "property admin";
+                (ok, msg) = await ShiftExtension.ExtendAsync(_db, att, ShiftExtension.RequestedEndUtc(att, addHours, until), reason, note, actor, "Property admin");
+            }
+            TempData["ExtendFor"] = attendanceId; TempData["ExtendOk"] = ok; TempData["ExtendMsg"] = msg;
+            TempData[ok ? "PaOk" : "PaErr"] = msg;
+            var back = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : c.Base + "/operations/checklog";
+            return LocalRedirect(back);
         }
 
         /// <summary>Property admin signs out a guard on this property who forgot to sign out.</summary>
@@ -915,6 +987,11 @@ namespace Security_firm_project.Controllers
             await _db.SaveChangesAsync();
             return File(new UTF8Encoding(true).GetBytes(sb.ToString()), "text/csv", $"{c.P.Slug}-checkins-{f:yyyyMMdd}-{t:yyyyMMdd}.csv");
         }
+
+        /// <summary>NAN7: same rows and filters as checklog.csv, as a PDF.</summary>
+        [HttpGet("/nanosec/{company}/{slug}/operations/checklog.pdf")]
+        public async Task<IActionResult> PaCheckLogPdf(string slug, string? from, string? to, int? propertyId) =>
+            ReportPdf.FromCsvResult(await PaCheckLogCsv(slug, from, to, propertyId), await ReportPdf.OrgNameAsync(_db, User), "Check in/out log");
 
         [HttpGet("/nanosec/{company}/{slug}/operations/inspections")]
         public async Task<IActionResult> PaInspections(string slug, int? propertyId)
@@ -1048,8 +1125,100 @@ namespace Security_firm_project.Controllers
                 vm.CheckpointRoutes = await PatrolPostLinks.RouteChipsAsync(_db, vm.Checkpoints.Select(x => x.Id));
                 vm.Routes = await _db.PatrolRoutes.AsNoTracking().Where(r => r.PropertyId == vm.Property.Id).OrderBy(r => r.Name).ToListAsync();
                 foreach (var cpx in vm.Checkpoints) vm.CheckpointQr[cpx.Id] = PatrolService.QrDataUri(PatrolService.ScanUrl(Request, cpx.Token), 4);
+                vm.CheckpointTags = await ScanMethods.TagsByCheckpointAsync(_db, c.OrgId, vm.Checkpoints.Select(x => x.Id));
             }
+            vm.CompanyScanMethod = await ScanMethods.CompanyDefaultAsync(_db, c.OrgId);
+            vm.PropertyScanMethod = vm.Property == null ? null : await ScanMethods.PropertyChoiceAsync(_db, c.OrgId, vm.Property.Id);
+            vm.ScanMethodFlags = ScanMethods.Flags.For(vm.PropertyScanMethod ?? vm.CompanyScanMethod);
             return View("Admin/Checkpoints", vm);
+        }
+
+        /// <summary>
+        /// Set this property's scan method: "QR", "NFC", "RFID", or empty to follow the company default. The property admin can change
+        /// their own property only; the company's Ops admin (who opens any property's admin area with their own login) can change any.
+        /// </summary>
+        [HttpPost("/nanosec/{company}/{slug}/security/checkpoints/scan-method")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> PaSetScanMethod(string slug, int propertyId, string? scanMethod)
+        {
+            var (c, fail) = await PaAsync(slug, "security-checkpoints", "Checkpoints");
+            if (c == null) return fail!;
+            var back = $"/security/checkpoints?propertyId={propertyId}#scan-method";
+            var ids = c.PropertyIds;
+            var property = ids.Contains(propertyId) ? await _db.Properties.FirstOrDefaultAsync(x => x.Id == propertyId && x.OrganizationId == c.OrgId) : null;
+            if (property == null)
+            {
+                PaAudit(c, "Scan Method Change Refused", $"Tried to change the scan method of property {propertyId}, which is not theirs.");
+                await _db.SaveChangesAsync();
+                return PaBack(c, "/security/checkpoints", err: "You can only change the scan method of your own property.");
+            }
+            var choice = string.IsNullOrWhiteSpace(scanMethod) ? null : ScanMethods.CleanChoice(scanMethod);
+            if (!string.IsNullOrWhiteSpace(scanMethod) && choice == null)
+                return PaBack(c, back, err: "Choose QR code, NFC tap, Handheld scanner (RFID), or the company default.");
+            var company = await ScanMethods.CompanyDefaultAsync(_db, c.OrgId);
+            var before = ScanMethods.CleanChoice(property.ScanMethod);
+            if (before == choice) return PaBack(c, back, ok: "No change.");
+            property.ScanMethod = choice;
+            string Name(string? m) => m == null ? $"company default ({ScanMethods.ChoiceLabel(company)})" : ScanMethods.ChoiceLabel(m);
+            AuditTrail.Add(_db, "Property portal", "Property Scan Method Changed", DisplayName(c.U), $"{property.Name}: scan method changed from {Name(before)} to {Name(choice)}.", "Success", c.OrgId, property.Id);
+            await _db.SaveChangesAsync();
+            return PaBack(c, back, ok: $"Guards at {property.Name} now check checkpoints by {ScanMethods.ChoiceLabel(choice ?? company)}.");
+        }
+
+        /// <summary>
+        /// Link a card, fob or tag to a checkpoint of this property (or replace one with replaceTagId). Open to the property admin of
+        /// this property and to the company's Ops admin (who opens any property's admin area with their own login). The UID comes from
+        /// Web NFC on the phone or from a USB reader typing into the box; it must not be active anywhere else in the company.
+        /// </summary>
+        [HttpPost("/nanosec/{company}/{slug}/security/checkpoints/{id:int}/tags")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> PaLinkCheckpointTag(string slug, int id, string? uid, string? technology, string? form, string? label, int? replaceTagId = null)
+        {
+            var (c, fail) = await PaAsync(slug, "security-checkpoints", "Checkpoints");
+            if (c == null) return fail!;
+            var ids = c.PropertyIds;
+            var cp = await _db.PatrolCheckpoints.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == id && x.OrganizationId == c.OrgId && ids.Contains(x.PropertyId));
+            if (cp == null)
+            {
+                PaAudit(c, "Card Or Fob Link Refused", $"Checkpoint {id} is not on this property.");
+                await _db.SaveChangesAsync();
+                return PaBack(c, "/security/checkpoints", err: "Checkpoint not found at this property.");
+            }
+            var back = $"/security/checkpoints?propertyId={cp.PropertyId}#cp-card-{cp.Id}";
+            var r = await ScanMethods.LinkAsync(_db, cp, uid, technology, form, label, DisplayName(c.U), replaceTagId);
+            if (!r.Ok) return PaBack(c, back, err: r.Message);
+            if (r.Replaced != null)
+                PaAudit(c, "Card Or Fob Replaced", $"{ScanMethods.Describe(r.Replaced)} replaced by {ScanMethods.Describe(r.Tag!)} on checkpoint '{cp.Name}'.");
+            else
+                PaAudit(c, "Card Or Fob Linked", $"{ScanMethods.Describe(r.Tag!)} linked to checkpoint '{cp.Name}'.");
+            try { await _db.SaveChangesAsync(); }
+            catch (DbUpdateException)
+            {
+                // Two people linking the same card at the same moment: the unique index keeps only one.
+                return PaBack(c, back, err: "This card or fob was just linked somewhere else. Reload and check.");
+            }
+            var flags = await ScanMethods.FlagsAsync(_db, c.OrgId, cp.PropertyId);
+            var note = flags.Allows(r.Tag!.Technology) ? "" : $" Note: this property's scan method is {flags.Label}, so guards cannot use this {r.Tag.Technology} {r.Tag.Form.ToLowerInvariant()} until the property's scan method is changed to match.";
+            return PaBack(c, back, ok: r.Message + note);
+        }
+
+        /// <summary>Remove a card / fob / tag from a checkpoint of this property. The row is kept switched off for history.</summary>
+        [HttpPost("/nanosec/{company}/{slug}/security/checkpoints/{id:int}/tags/{tagId:int}/remove")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> PaUnlinkCheckpointTag(string slug, int id, int tagId, string? reason)
+        {
+            var (c, fail) = await PaAsync(slug, "security-checkpoints", "Checkpoints");
+            if (c == null) return fail!;
+            var ids = c.PropertyIds;
+            var cp = await _db.PatrolCheckpoints.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.OrganizationId == c.OrgId && ids.Contains(x.PropertyId));
+            var tag = cp == null ? null : await _db.RfidTags.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(t => t.Id == tagId && t.OrganizationId == c.OrgId && t.PatrolCheckpointId == cp.Id && t.IsActive);
+            if (cp == null || tag == null) return PaBack(c, "/security/checkpoints", err: "That card or fob is not linked to a checkpoint here.");
+            var why = string.Equals(reason, "lost", StringComparison.OrdinalIgnoreCase) ? "Lost" : "Removed from checkpoint";
+            ScanMethods.Deactivate(tag, DisplayName(c.U), why);
+            PaAudit(c, "Card Or Fob Unlinked", $"{ScanMethods.Describe(tag)} removed from checkpoint '{cp.Name}' ({why.ToLowerInvariant()}).");
+            await _db.SaveChangesAsync();
+            return PaBack(c, $"/security/checkpoints?propertyId={cp.PropertyId}#cp-card-{cp.Id}", ok: $"{ScanMethods.Describe(tag)} removed from {cp.Name}.");
         }
 
         [HttpPost("/nanosec/{company}/{slug}/security/checkpoints")]

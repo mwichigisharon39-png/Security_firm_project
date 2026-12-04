@@ -58,7 +58,8 @@ public class DeleteModel : PageModel
         if (!await Security_firm_project.Services.SupervisorScope.CanSeePropertyAsync(_context, User, property!.Id)) return Forbid();
 
         Property = property!;
-        await Security_firm_project.Services.PatrolService.RemoveForPropertyAsync(_context, Property.Id);
+        await Security_firm_project.Services.PatrolService.RemoveForPropertyAsync(_context, Property.Id,
+            HttpContext.RequestServices.GetRequiredService<Security_firm_project.Services.IUploadStorage>(), Security_firm_project.Services.PhotoLibrary.ActorOf(User));
         _context.Properties.Remove(Property);
         await _context.SaveChangesAsync();
 

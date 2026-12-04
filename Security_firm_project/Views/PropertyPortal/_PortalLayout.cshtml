@@ -52,7 +52,13 @@
                     @* Property admin dashboard sections (PropertyAdminPortalController). *@
                     <div class="ops-nav-group">Property admin</div>
                     <a class="ops-nav-link @A("overview")" href="@baseUrl/overview"><i class="bi bi-grid-1x2"></i> Overview</a>
-                    <a class="ops-nav-link @A("info")" href="@baseUrl/info"><i class="bi bi-building"></i> Property info</a>
+                    <div class="nav-acc @(Has("settings") || A("info") == "active" ? "open" : "")">
+                        <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("settings") || A("info") == "active" ? "true" : "false")" aria-controls="ppg-settings"><i class="bi bi-sliders"></i><span>Settings</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+                        <div class="nav-acc-panel" id="ppg-settings">
+                        <a class="ops-nav-link @A("info")" href="@baseUrl/info">Property info</a>
+                        <a class="ops-nav-link @A("settings-photos")" href="@baseUrl/settings/photos" id="paNavPhotos">Photos</a>
+                        </div>
+                    </div>
 
                     <div class="nav-acc @(Has("users") ? "open" : "")">
                         <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("users") ? "true" : "false")" aria-controls="ppg-users"><i class="bi bi-people"></i><span>Property users</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
@@ -122,6 +128,10 @@
                         <div class="ops-topbar-username">@User.Identity?.Name</div>
                         <div class="ops-topbar-role">@(opsView ? "Operations admin" : isAdmin ? "Property admin" : "Property owner")</div>
                     </div>
+                    @if (isAdmin && !opsView)
+                    {
+                        <partial name="~/Views/Shared/Photos/_PaBell.cshtml" />
+                    }
                     <button type="button" class="theme-toggle ops-theme-btn" data-theme-toggle title="Switch theme" aria-label="Switch theme"><i class="bi bi-sun"></i></button>
                     <form method="post" action="@(opsView ? "/Account/Logout" : baseUrl + "/logout")" class="d-inline pn-portal-desktop-only">
                         @Html.AntiForgeryToken()

@@ -37,6 +37,10 @@
                     <div class="nok-item"><div class="nok-lbl">Name</div><div class="nok-val">@k.FullName</div></div>
                     <div class="nok-item"><div class="nok-lbl">Relationship</div><div class="nok-val">@Dash(k.RelationshipDisplay)</div></div>
                     <div class="nok-item"><div class="nok-lbl">Phone</div><div class="nok-val font-monospace" data-nok-field="phone" data-masked="@NextOfKinMasking.MaskPhone(k.PhoneNumber)">@Dash(NextOfKinMasking.MaskPhone(k.PhoneNumber))</div></div>
+                    @if (!string.IsNullOrWhiteSpace(k.AlternatePhoneNumber))
+                    {
+                        <div class="nok-item"><div class="nok-lbl">Other phone</div><div class="nok-val font-monospace" data-nok-field="phone2" data-masked="@NextOfKinMasking.MaskPhone(k.AlternatePhoneNumber)">@NextOfKinMasking.MaskPhone(k.AlternatePhoneNumber)</div></div>
+                    }
                     <div class="nok-item"><div class="nok-lbl">National ID</div><div class="nok-val">@IdMasking.Display(k.NationalIdNumber, "nok", k.Id, Model.CanRevealId)</div></div>
                     <div class="nok-item"><div class="nok-lbl">Email</div><div class="nok-val text-break" data-nok-field="email" data-masked="@NextOfKinMasking.MaskEmail(k.Email)">@Dash(NextOfKinMasking.MaskEmail(k.Email))</div></div>
                     <div class="nok-item nok-wide"><div class="nok-lbl">Address</div><div class="nok-val" data-nok-field="address" data-masked="@NextOfKinMasking.MaskAddress(k.PhysicalAddress)">@Dash(NextOfKinMasking.MaskAddress(k.PhysicalAddress))</div></div>

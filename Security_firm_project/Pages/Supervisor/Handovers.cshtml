@@ -9,7 +9,7 @@
     var nowUtc = DateTime.UtcNow;
 }
 <h3 class="mb-1"><i class="bi bi-arrow-left-right me-2"></i>Shift Handovers</h3>
-<p class="text-muted small mb-3">Handovers at your properties from the last 14 days. A guard stays locked in until the next guard accepts the handover or you approve it.</p>
+<p class="text-muted small mb-3">Last 14 days at your properties.</p>
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
     <div class="alert alert-info py-2 small">@Model.StatusMessage</div>
@@ -105,7 +105,7 @@ else
 {
     <div class="card mt-4" id="rules"><div class="card-body">
         <h2 class="h6"><i class="bi bi-sliders me-1"></i>Handover rules per property</h2>
-        <p class="small text-muted">When the relief has not checked in, the guard sends the handover to the supervisors. <b>Automatic</b>: the guard may check out once it is sent. <b>Permission</b>: only after a supervisor acknowledges. You are alerted once if nobody has checked in this many minutes after the guard left.</p>
+        <p class="small text-muted"><b>Automatic</b>: check out once sent. <b>Permission</b>: after you acknowledge.</p>
         @foreach (var p in Model.RuleProperties)
         {
             <form method="post" asp-page-handler="Rules" asp-route-Type="@Model.Type" class="row g-2 align-items-center mb-2 rules-form" data-property="@p.Id">

@@ -35,6 +35,10 @@ namespace Security_firm_project.Controllers
         public int OnSite { get; set; }
         public int IncidentsOpen { get; set; }
         public int ComplaintsOpen { get; set; }
+        public int Required { get; set; }
+        public string LastPatrol { get; set; } = "None yet";
+        public bool LastPatrolWarn { get; set; }
+        public string Color { get; set; } = "";
     }
 
     public class ClientObVm
@@ -68,6 +72,9 @@ namespace Security_firm_project.Controllers
         public string Status { get; set; } = "";
         public string Tone { get; set; } = "x";
         public int Order { get; set; }
+        /// <summary>Guard photos: user id for "Compare photos", and whether a registered photo is on file.</summary>
+        public int UserId { get; set; }
+        public bool HasPhoto { get; set; }
     }
 
     public class ClientGuardsVm
@@ -81,6 +88,13 @@ namespace Security_firm_project.Controllers
         public int Required { get; set; }
         public bool DayShift { get; set; }
         public bool RosterToday { get; set; }
+        /// <summary>Guard photos: past days of check-in photos the company lets the client see (0 = today only).</summary>
+        public int HistoryDays { get; set; }
+        /// <summary>Reopen the Compare photos pop-up for this guard/day after a report.</summary>
+        public int? CompareUserId { get; set; }
+        public string? CompareDate { get; set; }
+        public string? Success { get; set; }
+        public string? Error { get; set; }
     }
 
     public class ClientReportsVm
@@ -99,6 +113,7 @@ namespace Security_firm_project.Controllers
     {
         public ClientCtx C { get; set; } = null!;
         public Organization? Org { get; set; }
+        /// <summary>One row per property and supervisor (several rows for a property with several supervisors).</summary>
         public List<(Property Property, User? Supervisor)> Supervisors { get; set; } = new();
     }
 
@@ -145,7 +160,7 @@ namespace Security_firm_project.Controllers
                 .Where(a => a.PropertyId != null && ids.Contains(a.PropertyId.Value) && a.Timestamp >= fromUtc && a.Timestamp < toUtc)
                 .Select(a => new { a.GuardId, a.PropertyId }).ToListAsync();
             var open = await _db.Attendance.AsNoTracking()
-                .Where(a => a.PropertyId != null && ids.Contains(a.PropertyId.Value) && a.CheckOutTimestamp == null && a.Timestamp >= fromUtc.AddHours(-18))
+                .Where(a => a.PropertyId != null && ids.Contains(a.PropertyId.Value) && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc())
                 .Select(a => new { a.GuardId, a.PropertyId }).ToListAsync();
             var inc = await ClientPortal.ClientIncidents(_db.DigitalOB.AsNoTracking()
                 .Where(d => ids.Contains(d.PropertyId) && d.Timestamp >= since))
@@ -170,14 +185,35 @@ namespace Security_firm_project.Controllers
                 RecentComplaints = comp.Take(3).ToList(),
                 Success = TempData["PortalSuccess"] as string
             };
-            vm.Rows = c.Mine.Select(p => new ClientPropRow
+            var patrols = await _db.PatrolRounds.AsNoTracking()
+                .Where(r => ids.Contains(r.PropertyId))
+                .Select(r => new { r.PropertyId, r.Status, r.FinishedAt, r.ScheduledFor })
+                .ToListAsync();
+            var lastByProp = patrols
+                .Select(r => new { r.PropertyId, r.Status, r.FinishedAt, r.ScheduledFor, When = r.FinishedAt ?? r.ScheduledFor })
+                .Where(r => r.When != null)
+                .GroupBy(r => r.PropertyId)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.When).First());
+
+            vm.Rows = c.Mine.Select((p, i) =>
             {
-                Property = p,
-                Assigned = guards.Count(g => g.AssignedPropertyId == p.Id),
-                CheckedIn = today.Where(a => a.PropertyId == p.Id).Select(a => a.GuardId.ToLowerInvariant()).Distinct().Count(),
-                OnSite = open.Where(a => a.PropertyId == p.Id).Select(a => a.GuardId.ToLowerInvariant()).Distinct().Count(),
-                IncidentsOpen = inc.Count(d => d.PropertyId == p.Id && d.Status != "Resolved"),
-                ComplaintsOpen = comp.Count(x => x.PropertyId == p.Id && x.Status == "Open")
+                lastByProp.TryGetValue(p.Id, out var lp);
+                var (label, warn) = lp == null
+                    ? ("None yet", false)
+                    : ClientPortal.LastPatrolLabel(lp.FinishedAt, lp.ScheduledFor, lp.Status);
+                return new ClientPropRow
+                {
+                    Property = p,
+                    Assigned = guards.Count(g => g.AssignedPropertyId == p.Id),
+                    CheckedIn = today.Where(a => a.PropertyId == p.Id).Select(a => a.GuardId.ToLowerInvariant()).Distinct().Count(),
+                    OnSite = open.Where(a => a.PropertyId == p.Id).Select(a => a.GuardId.ToLowerInvariant()).Distinct().Count(),
+                    IncidentsOpen = inc.Count(d => d.PropertyId == p.Id && d.Status != "Resolved"),
+                    ComplaintsOpen = comp.Count(x => x.PropertyId == p.Id && x.Status == "Open"),
+                    Required = day ? p.DayGuardsRequired : p.NightGuardsRequired,
+                    LastPatrol = label,
+                    LastPatrolWarn = warn,
+                    Color = PropertyPortal.CardColor(p, i)
+                };
             }).ToList();
             return View("ClientDashboard", vm);
         }
@@ -295,7 +331,7 @@ namespace Security_firm_project.Controllers
         // ---- guards (view only) ---------------------------------------------------------
 
         [HttpGet("/nanosec/{company}/{slug}/guards")]
-        public async Task<IActionResult> Guards(string slug, string? view, string? shift)
+        public async Task<IActionResult> Guards(string slug, string? view, string? shift, int? compare, string? date)
         {
             var (s, c, fail) = await ClientAsync(slug, view, "guards", "guards");
             if (c == null) return fail!;
@@ -310,7 +346,7 @@ namespace Security_firm_project.Controllers
                 .Where(a => a.OrganizationId == orgId && a.Date == today && ids.Contains(a.PropertyId)).ToListAsync();
             var rosterIds = roster.Select(a => a.GuardUserId).Distinct().ToList();
             var att = await _db.Attendance.AsNoTracking()
-                .Where(a => a.PropertyId != null && ids.Contains(a.PropertyId.Value) && a.Timestamp >= fromUtc.AddHours(-18) && a.Timestamp < toUtc)
+                .Where(a => a.PropertyId != null && ids.Contains(a.PropertyId.Value) && ((a.Timestamp >= fromUtc && a.Timestamp < toUtc) || (a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc())))
                 .OrderByDescending(a => a.Timestamp).ToListAsync();
             // A guard who is checked in at the property today is listed even if allocated elsewhere (cover), so this list matches the on-site count.
             var attNames = att.Select(a => a.GuardId.ToLower()).Distinct().ToList();
@@ -318,7 +354,12 @@ namespace Security_firm_project.Controllers
                 .Where(u => u.Role == "Guard" && u.OrganizationId == orgId && !u.IsDisabled
                     && ((u.AssignedPropertyId != null && ids.Contains(u.AssignedPropertyId.Value)) || rosterIds.Contains(u.Id)
                         || (u.Username != null && attNames.Contains(u.Username.ToLower()))))
-                .Select(u => new { u.Id, u.Username, u.Email, u.WorkId, u.AssignedPropertyId }).ToListAsync();
+                .Select(u => new { u.Id, u.Username, u.Email, u.WorkId, u.AssignedPropertyId, u.ProfilePhotoPath, u.WeeklyOffDays }).ToListAsync();
+            // NAN-43: leave / time off today (cancelled rows ignored), for "On leave" / "Off today".
+            var guardIdsToday = users.Select(u => u.Id).ToList();
+            var leaveToday = await _db.GuardTimeOffs.AsNoTracking()
+                .Where(t => t.OrganizationId == orgId && t.CancelledAt == null && t.StartDate <= today && t.EndDate >= today && guardIdsToday.Contains(t.GuardUserId)).ToListAsync();
+            var dayName = GuardAvailability.Day(today);
             var posts = await _db.SecurityPostGuards.AsNoTracking()
                 .Where(g => g.SecurityPost.IsActive && ids.Contains(g.SecurityPost.PropertyId))
                 .Select(g => new { g.GuardUserId, g.SecurityPost.Name }).ToListAsync();
@@ -352,6 +393,8 @@ namespace Security_firm_project.Controllers
                 var row = new ClientGuardRow
                 {
                     Name = ClientPortal.GuardName(u.Username ?? u.Email),
+                    UserId = u.Id,
+                    HasPhoto = !string.IsNullOrEmpty(u.ProfilePhotoPath),
                     WorkId = u.WorkId ?? "",
                     Post = string.Join(", ", posts.Where(p => p.GuardUserId == u.Id).Select(p => p.Name).Distinct().OrderBy(x => x))
                 };
@@ -378,15 +421,27 @@ namespace Security_firm_project.Controllers
                     row.ShiftNote = "last worked " + ClientPortal.Eat(ah.Timestamp, "d MMM");
                 }
                 row.Property = propId is int pi && names.TryGetValue(pi, out var pn) ? pn : "";
-                if (lastIn != null && lastIn.CheckOutTimestamp == null)
-                { row.Status = "Checked in " + ClientPortal.Eat(lastIn.Timestamp, "HH:mm"); row.Tone = "g"; row.Order = 0; }
-                else if (lastIn != null && lastIn.Timestamp >= fromUtc)
+                if (lastIn != null && lastIn.CheckOutTimestamp == null && OnDuty.IsOpen(lastIn))
+                {
+                    // NAN-43: a shift that started on an earlier day or was extended reads "On duty since Mon 18:00 · extended to 14:00 (relief late)".
+                    var earlier = lastIn.Timestamp < fromUtc;
+                    row.Status = earlier || lastIn.ExtendedUntilUtc != null
+                        ? "On duty since " + ClientPortal.Eat(lastIn.Timestamp, earlier ? "ddd HH:mm" : "HH:mm")
+                        : "Checked in " + ClientPortal.Eat(lastIn.Timestamp, "HH:mm");
+                    if (ShiftExtension.Summary(lastIn) is string ext) row.Status += " · " + ext;
+                    row.Tone = "g"; row.Order = 0;
+                }
+                else if (lastIn != null && lastIn.CheckOutTimestamp != null && lastIn.Timestamp >= fromUtc)
                 { row.Status = "Checked out " + ClientPortal.Eat(lastIn.CheckOutTimestamp, "HH:mm"); row.Tone = "x"; row.Order = 3; }
                 else if (todays.Count > 0)
                 {
                     if (todays.All(a => a.StartTime > nowEat)) { row.Status = "Starts " + todays[0].StartTime.ToString(@"hh\:mm"); row.Tone = "b"; row.Order = 2; }
                     else { row.Status = "Not yet in"; row.Tone = "a"; row.Order = 1; }
                 }
+                else if (leaveToday.FirstOrDefault(t => t.GuardUserId == u.Id) is GuardTimeOff lv)
+                { row.Status = (lv.Type == GuardTimeOff.OffDuty ? "Off today" : "On leave") + " (" + GuardTimeOff.Label(lv.Type) + ")"; row.Tone = "x"; row.Order = 4; }
+                else if (GuardAvailability.OffDays(u.WeeklyOffDays).Contains(dayName))
+                { row.Status = $"Off today ({dayName})"; row.Tone = "x"; row.Order = 4; }
                 else { row.Status = "Not rostered today"; row.Tone = "x"; row.Order = 4; }
                 rows.Add(row);
             }
@@ -404,7 +459,12 @@ namespace Security_firm_project.Controllers
                 Required = c.Selected.Sum(p => day ? p.DayGuardsRequired : p.NightGuardsRequired),
                 OnSite = rows.Count(r => r.Tone == "g"),
                 NotYetIn = rows.Count(r => r.Tone == "a"),
-                Rows = rows.Where(r => filter == "" || r.Shift.Contains(filter)).OrderBy(r => r.Property).ThenBy(r => r.Order).ThenBy(r => r.Name).ToList()
+                Rows = rows.Where(r => filter == "" || r.Shift.Contains(filter)).OrderBy(r => r.Property).ThenBy(r => r.Order).ThenBy(r => r.Name).ToList(),
+                HistoryDays = HistoryDays(c),
+                CompareUserId = compare is int cu && rows.Any(r => r.UserId == cu) ? cu : null,
+                CompareDate = date,
+                Success = TempData["PortalSuccess"] as string,
+                Error = TempData["PortalError"] as string
             };
             return View("ClientGuards", vm);
         }
@@ -475,6 +535,18 @@ namespace Security_firm_project.Controllers
             return File(bytes, "text/csv; charset=utf-8", $"{vm.Report}-{vm.From:yyyyMMdd}-{vm.To:yyyyMMdd}.csv");
         }
 
+        /// <summary>NAN7: same rows and filters as reports.csv, as a PDF.</summary>
+        [HttpGet("/nanosec/{company}/{slug}/reports.pdf")]
+        public async Task<IActionResult> ReportsPdf(string slug, string? view, string? report, DateTime? from, DateTime? to, int? propertyId)
+        {
+            var (s, c, fail) = await ClientAsync(slug, view, "reports", "reports");
+            if (c == null) return fail!;
+            var (vm, bad) = await BuildReportAsync(c, report, from, to, propertyId, true);
+            if (vm?.Result == null) return bad ?? NotAvailable();
+            return ReportPdf.FromCsvText(OpsReportRunner.ToCsv(vm.Result), $"{vm.Report}-{vm.From:yyyyMMdd}-{vm.To:yyyyMMdd}.csv",
+                await ReportPdf.OrgNameAsync(_db, User), vm.Result.Def.Title, ReportPdf.Range(vm.From, vm.To));
+        }
+
         // ---- contact --------------------------------------------------------------------
 
         [HttpGet("/nanosec/{company}/{slug}/contact")]
@@ -483,10 +555,14 @@ namespace Security_firm_project.Controllers
             var (s, c, fail) = await ClientAsync(slug, view, "contact", "contact");
             if (c == null) return fail!;
             var vm = new ClientContactVm { C = c, Org = c.Current.Organization };
-            var supIds = c.Selected.Where(p => p.SupervisorUserId != null).Select(p => p.SupervisorUserId!.Value).Distinct().ToList();
-            var sups = await _db.Users.IgnoreQueryFilters().AsNoTracking()
-                .Where(u => supIds.Contains(u.Id) && u.OrganizationId == c.Current.OrganizationId && !u.IsDisabled).ToListAsync();
-            vm.Supervisors = c.Selected.Select(p => (p, sups.FirstOrDefault(u => u.Id == p.SupervisorUserId))).ToList();
+            // NAN-47: every supervisor on each property (all equal), not just the old single field. A property with none gets one empty row.
+            var byProp = await ZoneCoverage.SupervisorsByPropertyAsync(_db, c.Selected.Select(p => p.Id).ToList());
+            foreach (var p in c.Selected)
+            {
+                var list = byProp.TryGetValue(p.Id, out var l) ? l.Where(x => x.User.OrganizationId == c.Current.OrganizationId).ToList() : new();
+                if (list.Count == 0) vm.Supervisors.Add((p, null));
+                else foreach (var x in list) vm.Supervisors.Add((p, x.User));
+            }
             return View("ClientContact", vm);
         }
     }

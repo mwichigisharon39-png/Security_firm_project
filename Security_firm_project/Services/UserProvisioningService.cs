@@ -10,11 +10,13 @@ namespace Security_firm_project.Services
     public class UserProvisioningService : IUserProvisioningService
     {
         private readonly Security_firm_projectContext _db;
+        private readonly IUploadStorage _uploads;
         private static readonly PasswordHasher<User> Hasher = new();
 
-        public UserProvisioningService(Security_firm_projectContext db)
+        public UserProvisioningService(Security_firm_projectContext db, IUploadStorage uploads)
         {
             _db = db;
+            _uploads = uploads;
         }
 
         public string? NormalizeRole(string? role)
@@ -195,13 +197,29 @@ namespace Security_firm_project.Services
             await LogAuditAsync(actor, "Administration", "Guard Created",
                 $"Guard {uName} {propertyNote}");
 
+            // Guard photos: optional registered photo taken on the create form. The guard is kept even if the photo can't be saved.
+            var photoNote = "";
+            if (input.GuardPhoto != null)
+            {
+                try
+                {
+                    await GuardProfilePhotos.ApplyAsync(_db, _uploads, newUser, input.GuardPhoto, actor, "at guard creation");
+                    await _db.SaveChangesAsync();
+                    photoNote = " Guard photo saved.";
+                }
+                catch (Exception)
+                {
+                    photoNote = " The guard photo could not be saved; add it from the guard's profile.";
+                }
+            }
+
             result.User = newUser;
             result.Email = email;
             result.Role = "Guard";
             var assignLater = assignedProperty == null
                 ? " No property or property has been assigned yet; you can assign one later."
                 : "";
-            result.SuccessMessage = "Guard '" + uName + "' created successfully. Login: Username '" + uName + "' and Phone '" + phoneNorm + "'." + assignLater;
+            result.SuccessMessage = "Guard '" + uName + "' created successfully. Login: Username '" + uName + "' and Phone '" + phoneNorm + "'." + assignLater + photoNote;
             return result;
         }
 
@@ -326,18 +344,18 @@ namespace Security_firm_project.Services
             _db.Users.Add(user);
             await _db.SaveChangesAsync();
 
+            // NAN-47: zones and regions give only the ticked properties (no tick list confirmed = all of them), as property links.
+            var ticked = input.ScopeZoneTicksConfirmed ? (input.ScopeZonePropertyIds ?? new List<int>()) : null;
             if (kind == "region" && region != null)
-                _db.SupervisorRegions.Add(new SupervisorRegion { UserId = user.Id, RegionId = region.Id, AssignedAt = DateTime.UtcNow });
+                await ZoneCoverage.ApplyTickedAsync(_db, user, null, new[] { region.Id }, ticked, actor);
             else if (kind == "zone" && zone != null)
-                _db.SupervisorZones.Add(new SupervisorZone { UserId = user.Id, ZoneId = zone.Id, AssignedAt = DateTime.UtcNow });
+                await ZoneCoverage.ApplyTickedAsync(_db, user, new[] { zone.Id }, null, ticked, actor);
             else if (kind == "property" && property != null)
                 await AllocateSupervisorAsync(user, property, actor);
             else if (kind == "multi")
             {
-                foreach (var r in multiRegions)
-                    _db.SupervisorRegions.Add(new SupervisorRegion { UserId = user.Id, RegionId = r.Id, AssignedAt = DateTime.UtcNow });
-                foreach (var z in multiZones)
-                    _db.SupervisorZones.Add(new SupervisorZone { UserId = user.Id, ZoneId = z.Id, AssignedAt = DateTime.UtcNow });
+                if (multiRegions.Count + multiZones.Count > 0)
+                    await ZoneCoverage.ApplyTickedAsync(_db, user, multiZones.Select(z => z.Id), multiRegions.Select(r => r.Id), ticked, actor);
                 foreach (var x in multiProperties)
                     await AllocateSupervisorAsync(user, x, actor);
             }

@@ -1,0 +1,50 @@
+@page
+@model Security_firm_project.Pages.Supervisor.Managers.IndexModel
+@{
+    ViewData["Title"] = "My managers";
+}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-0">My managers</h1>
+        <p class="text-muted mb-0 small">Site managers help you run some of your properties. They only see the properties and actions you give them. They do not get your alerts.</p>
+    </div>
+    <a class="btn btn-primary" href="/Supervisor/Managers/Add" id="smAdd"><i class="bi bi-person-plus"></i> Add site manager</a>
+</div>
+@if (TempData["Success"] is string ok) { <div class="alert alert-success py-2" id="smSuccess">@ok</div> }
+@if (TempData["Error"] is string err) { <div class="alert alert-danger py-2" id="smError">@err</div> }
+<partial name="~/Pages/Supervisor/Managers/_ShownOnce.cshtml" />
+@if (Model.Rows.Count == 0)
+{
+    <div class="card"><div class="card-body text-muted" id="smEmpty">You have no site managers yet.</div></div>
+}
+else
+{
+    <div class="card"><div class="table-responsive">
+    <table class="table table-sm align-middle mb-0" id="smTable">
+        <thead><tr><th>Name</th><th>Properties</th><th>Can do</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr data-manager-id="@r.User.Id">
+                <td><b>@(r.User.Username ?? r.User.Email)</b><div class="small text-muted">@r.User.Email @(string.IsNullOrWhiteSpace(r.User.PhoneNumber) ? "" : " · " + r.User.PhoneNumber)</div></td>
+                <td class="small">@(r.Properties.Count == 0 ? "—" : string.Join(", ", r.Properties))</td>
+                <td class="small">@(r.Actions.Count == 0 ? "—" : string.Join(", ", r.Actions))</td>
+                <td>@if (r.User.IsDisabled) { <span class="badge bg-secondary">Suspended</span> } else { <span class="badge bg-success">Active</span> }</td>
+                <td class="text-end text-nowrap">
+                    <a class="btn btn-sm btn-outline-primary" href="/Supervisor/Managers/Edit?id=@r.User.Id">Edit</a>
+                    @if (r.User.IsDisabled)
+                    {
+                        <form method="post" asp-page-handler="Resume" asp-route-id="@r.User.Id" class="d-inline"><button class="btn btn-sm btn-outline-success" type="submit">Resume</button></form>
+                    }
+                    else
+                    {
+                        <form method="post" asp-page-handler="Suspend" asp-route-id="@r.User.Id" class="d-inline" onsubmit="return confirm('Suspend this site manager? They will not be able to sign in.');"><button class="btn btn-sm btn-outline-warning" type="submit">Suspend</button></form>
+                    }
+                    <form method="post" asp-page-handler="Remove" asp-route-id="@r.User.Id" class="d-inline" onsubmit="return confirm('Remove this site manager? Their property links are removed and the account is switched off. The history stays.');"><button class="btn btn-sm btn-outline-danger" type="submit">Remove</button></form>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div></div>
+}

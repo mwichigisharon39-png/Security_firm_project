@@ -1,0 +1,55 @@
+@inject Security_firm_project.Data.Security_firm_projectContext BellDb
+@using Microsoft.EntityFrameworkCore
+@* Property admin notification bell: this admin's photo notices (deletion, review, storage). *@
+@{
+    var bellUser = ViewData["PaBellUserId"] as int? ?? 0;
+    var bellProperty = ViewData["PortalProperty"] as Property;
+    var bellItems = new List<UserNotification>();
+    var bellUnread = 0;
+    var types = PhotoLibrary.NotifTypes;
+    if (bellUser > 0)
+    {
+        var q = BellDb.UserNotifications.IgnoreQueryFilters().Where(n => n.UserId == bellUser && types.Contains(n.Type));
+        bellUnread = q.Count(n => n.ReadAt == null);
+        bellItems = q.OrderByDescending(n => n.CreatedAt).Take(8).ToList();
+    }
+    var bellBase = bellProperty == null ? "" : PropertyPortal.Url(bellProperty);
+    var here = Context.Request.Path + Context.Request.QueryString;
+}
+@if (bellUser > 0 && bellProperty != null)
+{
+<div class="dropdown" id="paBell">
+    <button type="button" class="theme-toggle ops-theme-btn position-relative" data-bs-toggle="dropdown" aria-expanded="false" title="Notifications" aria-label="Notifications">
+        <i class="bi bi-bell"></i>
+        @if (bellUnread > 0)
+        {
+            <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size:.6rem;" id="paBellCount">@(bellUnread > 99 ? "99+" : bellUnread.ToString())</span>
+        }
+    </button>
+    <div class="dropdown-menu dropdown-menu-end p-0 shadow" style="width:min(360px,92vw);">
+        <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
+            <strong class="small">Notifications</strong>
+            @if (bellUnread > 0)
+            {
+                <form method="post" action="@bellBase/notifications/read-all" class="m-0">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnUrl" value="@here" />
+                    <button type="submit" class="btn btn-link btn-sm p-0">Mark all read</button>
+                </form>
+            }
+        </div>
+        @if (bellItems.Count == 0)
+        {
+            <div class="px-3 py-3 small text-muted">No notifications.</div>
+        }
+        @foreach (var n in bellItems)
+        {
+            var icon = n.Type.StartsWith("PhotoStorage") ? "bi-hdd" : "bi-images";
+            <a class="dropdown-item px-3 py-2 border-bottom small text-wrap @(n.ReadAt == null ? "fw-semibold" : "text-muted")" href="@bellBase/notifications/@n.Id" data-bell-type="@n.Type">
+                <i class="bi @icon me-1"></i>@n.Message
+                <div class="text-muted" style="font-size:.72rem;font-weight:400;">@PhotoLibrary.EatStamp(n.CreatedAt)</div>
+            </a>
+        }
+    </div>
+</div>
+}

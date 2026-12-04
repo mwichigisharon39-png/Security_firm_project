@@ -9,7 +9,7 @@
 </style>
 <p class="mb-1"><a href="/Ops/Handovers/Settings" class="ops-muted">&larr; Handover settings</a></p>
 <h1>@s.Name · handover checklist</h1>
-<p class="ops-sub">Keys and equipment the guards at this property check at every handover (e.g. "Gate keys x2", "Radio", "Torch", "OB book"). One item per line. Leave empty to use the company default.</p>
+<p class="ops-sub">One item per line; empty uses the default.</p>
 <div class="ops-grid-2">
     <form method="post" action="/Ops/Properties/@s.Id/Handover" class="ops-card">
         @Html.AntiForgeryToken()

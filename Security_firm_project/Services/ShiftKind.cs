@@ -35,9 +35,8 @@ namespace Security_firm_project.Services
         public static async Task<string> ForGuardNowAsync(Security_firm_projectContext db, int orgId, string? guardId, int? propertyId)
         {
             var key = (guardId ?? "").Trim().ToLower();
-            var since = DateTime.UtcNow - Security_firm_project.Pages.AttendancePages.CheckOutModel.MaxShiftLength;
-            var open = key.Length == 0 ? null : await db.Attendance.IgnoreQueryFilters().AsNoTracking()
-                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= since && a.GuardId.ToLower() == key)
+            var open = key.Length == 0 ? null : await db.Attendance.IgnoreQueryFilters().AsNoTracking().Where(OnDuty.Open())
+                .Where(a => a.GuardId.ToLower() == key)
                 .OrderByDescending(a => a.Timestamp).Select(a => a.Shift).FirstOrDefaultAsync();
             if (!string.IsNullOrWhiteSpace(open)) return await ResolveAsync(db, orgId, open);
             var cur = await ShiftResolver.ResolveForOrgAsync(db, orgId, null, propertyId);

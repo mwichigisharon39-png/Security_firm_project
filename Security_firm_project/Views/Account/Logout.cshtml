@@ -1,11 +1,11 @@
-@{
+﻿@{
     ViewData["Title"] = "Sign out";
     Layout = "_Layout";
 }
 <div class="container py-5" style="max-width:480px;">
     <h1 class="h4 mb-3">Sign out?</h1>
     <p class="text-secondary">You are still signed in. Confirm to end this session.</p>
-    <form method="post" action="/Account/Logout">
+    <form method="post" action="~/Account/Logout">
         @Html.AntiForgeryToken()
         <button type="submit" class="btn btn-danger">Sign out</button>
         <a class="btn btn-outline-secondary" href="javascript:history.back()">Cancel</a>

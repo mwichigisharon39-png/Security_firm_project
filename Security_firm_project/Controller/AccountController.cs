@@ -363,12 +363,14 @@ namespace Security_firm_project.Controllers
             {
                 var orgBrand = await context.Organizations.AsNoTracking()
                     .Where(o => o.Id == resolvedOrgId)
-                    .Select(o => new { o.Name, o.LogoPath })
+                    .Select(o => new { o.Name, o.LogoPath, o.Slug })
                     .FirstOrDefaultAsync();
                 if (!string.IsNullOrEmpty(orgBrand?.Name))
                     claims.Add(new Claim("OrganizationName", orgBrand.Name));
                 if (!string.IsNullOrEmpty(orgBrand?.LogoPath))
                     claims.Add(new Claim("OrganizationLogo", orgBrand.LogoPath));
+                if (!string.IsNullOrEmpty(orgBrand?.Slug))
+                    claims.Add(new Claim(PropertyPortal.CompanySlugClaim, orgBrand.Slug));
             }
 
             if (!string.IsNullOrEmpty(user.AssignedProperty))
@@ -409,10 +411,12 @@ namespace Security_firm_project.Controllers
                 return Redirect(returnUrl);
             }
 
-            // Guards: always land on the dashboard (no check-in-first redirect); Check-in is under Attendance in the menu.
+            // Guards: always land on the dashboard under the company they signed in at
+            // (/nanosec/{company}/Guard/Dashboard). Check-in stays under Attendance in the menu.
             if (string.Equals(user.Role, "Guard", StringComparison.OrdinalIgnoreCase))
             {
-                return Redirect("/Guard/Dashboard");
+                var company = claims.FirstOrDefault(c => c.Type == PropertyPortal.CompanySlugClaim)?.Value;
+                return Redirect(GuardUrls.Dashboard(company));
             }
 
             if (RoleRedirects.TryGetValue(user.Role, out var targetRedirect))
@@ -447,24 +451,45 @@ namespace Security_firm_project.Controllers
             // Guards and supervisors who signed in on a property page go back to that page when they sign out.
             var signedInViaSlug = User.FindFirst(PropertyPortal.LoginViaSlugClaim)?.Value;
             var portalCompany = User.FindFirst(PropertyPortal.CompanySlugClaim)?.Value;
-            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            string dest;
             // The company slug is stored with the session; a session from before the 3-level addresses has none and
             // gets the old /p/{slug} address, which redirects (301) to the right page.
             if (portalSlug != null)
-                return Redirect(PropertyPortal.LoginUrl(portalCompany, portalSlug));
-            if (!string.IsNullOrEmpty(signedInViaSlug))
-                return Redirect(PropertyPortal.LoginUrl(portalCompany, signedInViaSlug));
-            // Super admin signs back in at /nanosec; an Operations Admin at their company page.
-            if (string.Equals(userRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
-                return Redirect(CompanyUrls.SuperAdminLogin);
-            if (string.Equals(userRole, "OpsAdmin", StringComparison.OrdinalIgnoreCase) && logoutOrgId > 0)
+                dest = PropertyPortal.LoginUrl(portalCompany, portalSlug);
+            else if (!string.IsNullOrEmpty(signedInViaSlug))
+                dest = PropertyPortal.LoginUrl(portalCompany, signedInViaSlug);
+            else if (string.Equals(userRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+                dest = CompanyUrls.SuperAdminLogin;
+            else if (string.Equals(userRole, "OpsAdmin", StringComparison.OrdinalIgnoreCase) && logoutOrgId > 0
+                     && await _context.Organizations.AsNoTracking().Where(o => o.Id == logoutOrgId).Select(o => o.Slug).FirstOrDefaultAsync() is { Length: > 0 } opsSlug)
+                dest = CompanyUrls.Login(opsSlug);
+            else if (clientBack != null)
+                dest = clientBack;
+            else if (logoutOrgId > 0
+                     && await _context.Organizations.IgnoreQueryFilters().AsNoTracking().Where(o => o.Id == logoutOrgId).Select(o => o.Slug).FirstOrDefaultAsync() is { Length: > 0 } orgSlug)
             {
-                var opsSlug = await _context.Organizations.AsNoTracking().Where(o => o.Id == logoutOrgId).Select(o => o.Slug).FirstOrDefaultAsync();
-                if (!string.IsNullOrEmpty(opsSlug)) return Redirect(CompanyUrls.Login(opsSlug));
+                // Company address stays after sign-out (guards: the company's guard sign-in, not /nanosec).
+                dest = string.Equals(userRole, "Guard", StringComparison.OrdinalIgnoreCase) ? CompanyUrls.GuardLogin(orgSlug) : CompanyUrls.Login(orgSlug);
             }
-            if (clientBack != null) return Redirect(clientBack);
-            var homePortal = LoginPortals.ForRole(userRole);
-            return Redirect(homePortal.Key == LoginPortals.Ops.Key ? homePortal.Path : await BrandedEntry.LegacyLoginAsync(_context, homePortal.Key));
+            else
+            {
+                var homePortal = LoginPortals.ForRole(userRole);
+                dest = homePortal.Key == LoginPortals.Ops.Key ? homePortal.Path : await BrandedEntry.LegacyLoginAsync(_context, homePortal.Key);
+            }
+
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            // When this request was rewritten under /nanosec/{company}, cookie sign-out may already have
+            // set Location to that prefix plus /Account/Logout. Always send the caller to the sign-in page above.
+            return RedirectAfterSignOut(dest);
+        }
+
+
+        /// <summary>Set the 302 after cookie sign-out, overwriting any Location the cookie handler already wrote.</summary>
+        private IActionResult RedirectAfterSignOut(string url)
+        {
+            Response.Headers.Location = url;
+            Response.StatusCode = StatusCodes.Status302Found;
+            return new EmptyResult();
         }
 
         private string GetClientIp()
@@ -490,7 +515,7 @@ namespace Security_firm_project.Controllers
             if (User.IsInRole("SuperAdmin")) return "/SuperAdmin/Index";
             if (User.IsInRole("Admin")) return "/Admin/Dashboard";
             if (User.IsInRole("Supervisor")) return "/Supervisor/Dashboard";
-            if (User.IsInRole("Guard")) return "/Guard/Dashboard";
+            if (User.IsInRole("Guard")) return GuardUrls.Dashboard(User);
             if (User.IsInRole("Client")) return "/Client/Dashboard";
             if (User.IsInRole("Office")) return "/Admin/Dashboard";
             if (User.IsInRole("OpsAdmin")) return "/Ops/Home";

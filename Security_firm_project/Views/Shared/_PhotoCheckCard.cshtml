@@ -1,0 +1,85 @@
+﻿@* Guard photos: one client "Not the right guard" report with the registered photo next to the check-in photo and the two answers.
+   Used by /Ops/PhotoChecks and /Supervisor/PhotoChecks. Pictures come from access-checked /PhotoChecks routes. *@
+@model Security_firm_project.Services.PhotoCheckCardModel
+@using Security_firm_project.Services
+@inject Security_firm_project.Data.Security_firm_projectContext PcDb
+@{
+    var r = Model.Row;
+    var a = r.Att;
+    var gName = ClientPortal.GuardName(r.Guard?.Username ?? a.GuardId);
+    var tone = r.Waiting ? "#f59e0b" : a.IdentityCheckStatus == GuardIdentityChecks.Disputed ? "#ef4444" : "#22c55e";
+    var hasProfile = !string.IsNullOrEmpty(r.Guard?.ProfilePhotoPath);
+    var hasCheckIn = !string.IsNullOrEmpty(a.PhotoPath);
+    var assistMark = a.AssistedByUserId != null ? (await AssistedCheckIn.MarksAsync(PcDb, new[] { a })).GetValueOrDefault(a.Id) : null;
+}
+<div class="mb-3 p-3" style="border:1px solid #64748b55;border-left:5px solid @tone;border-radius:12px;" id="check-@a.Id">
+    <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+        <div>
+            <b>@gName</b>@(string.IsNullOrEmpty(r.Guard?.WorkId) ? "" : " · " + r.Guard!.WorkId) · @r.Property.Name@(r.Post.Length > 0 ? " · " + r.Post : "")
+            <div class="small text-muted">Checked in @ClientPortal.Eat(a.Timestamp, "ddd d MMM HH:mm") EAT · reported by client @r.ClientName on @ClientPortal.Eat(r.Ob.Timestamp, "d MMM HH:mm") EAT · OB #@r.Ob.Id</div>
+        </div>
+        <span class="badge" style="background:@tone;align-self:flex-start;font-size:.85rem;">@(r.Waiting ? "Waiting for answer" : GuardIdentityChecks.StatusLabel(a.IdentityCheckStatus))</span>
+    </div>
+    @if (r.ClientNote.Length > 0) { <div class="mb-2"><i class="bi bi-chat-left-quote me-1"></i>Client note: "@r.ClientNote"</div> }
+    <div class="d-flex flex-wrap gap-3 mb-2">
+        <div style="width:200px;text-align:center;">
+            <div class="small fw-bold mb-1">Registered photo</div>
+            @if (hasProfile) { <img src="/PhotoChecks/@a.Id/profile-photo?v=@(r.Guard!.ProfilePhotoUpdatedAt?.Ticks ?? 0)" alt="Registered photo of @gName" style="width:200px;height:240px;object-fit:cover;border-radius:10px;" loading="lazy" /> }
+            else { <div style="width:200px;height:240px;border:1px dashed #64748b;border-radius:10px;display:flex;align-items:center;justify-content:center;padding:10px;" class="small text-muted">No registered photo. Add one on the guard's profile.</div> }
+        </div>
+        <div style="width:200px;text-align:center;">
+            <div class="small fw-bold mb-1">Check-in photo · @ClientPortal.Eat(a.Timestamp, "HH:mm")</div>
+            @if (hasCheckIn) { <img src="/PhotoChecks/@a.Id/check-in-photo" alt="Check-in photo of @gName" style="width:200px;height:240px;object-fit:cover;border-radius:10px;" loading="lazy" /> }
+            else { <div style="width:200px;height:240px;border:1px dashed #64748b;border-radius:10px;display:flex;align-items:center;justify-content:center;padding:10px;" class="small text-muted">@(a.PhotoRemoved ? "Photo removed after the keep period." : "No photo for this check-in.")</div> }
+            @if (assistMark?.InBy != null)
+            {
+                <div class="mt-1"><span class="badge text-dark assist-mark" style="background:#fcd34d;white-space:normal">@assistMark.InLabel</span></div>
+                if (assistMark.Confirmed) { <div class="small text-muted">Confirmed · name and work ID</div> }
+            }
+        </div>
+        @if (r.Updates.Count > 0)
+        {
+            <div style="flex:1;min-width:220px;">
+                <div class="small fw-bold mb-1">Updates</div>
+                <ul class="small ps-3 mb-0">
+                    @foreach (var u in r.Updates)
+                    {
+                        <li><b>@ClientPortal.Eat(u.CreatedAt, "d MMM HH:mm")</b> · @u.Type@(u.Type == GuardIdentityChecks.TlInternal ? " (staff only)" : "") · @u.Author@(string.IsNullOrEmpty(u.Note) ? "" : ": " + u.Note)</li>
+                    }
+                </ul>
+            </div>
+        }
+    </div>
+    @if (r.Waiting && Model.CanAct)
+    {
+        <div class="d-flex flex-wrap gap-3">
+            <form method="post" action="/PhotoChecks/@a.Id/confirm" style="flex:1;min-width:240px;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                <label class="form-label small mb-1" for="cnote-@a.Id">Message to the client (optional)</label>
+                <input class="form-control form-control-sm mb-2" id="cnote-@a.Id" name="note" maxlength="500" placeholder="e.g. We checked: this is the right guard." />
+                <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-check2-circle me-1"></i>Confirm right guard</button>
+            </form>
+            <form method="post" action="/PhotoChecks/@a.Id/wrong" style="flex:1;min-width:260px;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                <label class="form-label small mb-1" for="relief-@a.Id">Relief guard (optional)</label>
+                <select class="form-select form-select-sm mb-2" id="relief-@a.Id" name="reliefUserId">
+                    <option value="">Choose later</option>
+                    @foreach (var cand in Model.Relief) { <option value="@cand.UserId" style="@(cand.Warning != null ? "color:#b45309;font-weight:600" : null)">@cand.Label</option> }
+                </select>
+                <input class="form-control form-control-sm mb-2" name="note" maxlength="500" placeholder="Staff note (not shown to the client)" />
+                <input class="form-control form-control-sm mb-2" name="clientMessage" maxlength="500" placeholder="Message to the client (optional)" />
+                <div class="form-check small mb-2">
+                    <input class="form-check-input" type="checkbox" value="true" name="confirmWrong" id="cw-@a.Id" required />
+                    <label class="form-check-label" for="cw-@a.Id">Yes, this is the wrong guard. Close their check-in.</label>
+                </div>
+                <button type="submit" class="btn btn-danger btn-sm"><i class="bi bi-person-x me-1"></i>Mark wrong guard</button>
+            </form>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(r.Ob.ResolutionNotes) || !string.IsNullOrEmpty(r.Ob.ResolvedBy))
+    {
+        <div class="small text-muted">Answered@(string.IsNullOrEmpty(r.Ob.ResolvedBy) ? "" : " by " + r.Ob.ResolvedBy)@(r.Ob.ResolvedAt is DateTime ra ? " on " + ClientPortal.Eat(ra, "d MMM HH:mm") + " EAT" : "").</div>
+    }
+</div>

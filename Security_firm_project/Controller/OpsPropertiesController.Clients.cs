@@ -230,7 +230,9 @@ namespace Security_firm_project.Controllers
             var defType = types.FirstOrDefault(t => t.Name == "Residential") ?? types.FirstOrDefault();
             var defSub = defType == null ? null : (subs.FirstOrDefault(s => s.PropertyTypeId == defType.Id && s.Name == GeneralSubType) ?? subs.FirstOrDefault(s => s.PropertyTypeId == defType.Id));
             var regions = await _db.Regions.AsNoTracking().Where(r => r.OrganizationId == orgId && r.IsActive).OrderBy(r => r.Name).ToListAsync();
-            var zones = await _db.Zones.AsNoTracking().Where(z => z.OrganizationId == orgId && z.RegionId != null).OrderBy(z => z.Name).ToListAsync();
+            var allZones = await _db.Zones.AsNoTracking().Where(z => z.OrganizationId == orgId && z.RegionId != null).ToListAsync();
+            var zones = allZones.Where(z => z.ParentZoneId == null).OrderBy(z => z.Name).ToList();
+            var clusters = allZones.Where(z => z.ParentZoneId != null).OrderBy(z => z.Name).ToList();
             var props = await _db.Properties.AsNoTracking().Include(p => p.Zone).Include(p => p.Region).Where(p => p.OrganizationId == orgId).OrderBy(p => p.Name).ToListAsync();
             var clients = await _db.Users.AsNoTracking().Where(u => u.OrganizationId == orgId && u.Role == "Client").ToListAsync();
             var located = props.FirstOrDefault(p => Math.Abs(p.Latitude) > 0.000001 || Math.Abs(p.Longitude) > 0.000001);
@@ -242,6 +244,7 @@ namespace Security_firm_project.Controllers
                 defaultSubTypeId = defSub?.Id,
                 regions = regions.Select(r => new { id = r.Id, name = r.Name }),
                 zones = zones.Select(z => new { id = z.Id, regionId = z.RegionId, name = z.Name }),
+                clusters = clusters.Select(c => new { id = c.Id, zoneId = c.ParentZoneId, regionId = c.RegionId, name = c.Name }),
                 emailConfigured = _emailSender.IsConfigured,
                 mapCenter = located != null ? new[] { located.Latitude, located.Longitude } : new[] { -1.2864, 36.8172 },
                 clients = clients.Select(u => ClientCard(u, props)).OrderBy(c => c.name, StringComparer.OrdinalIgnoreCase)
@@ -289,11 +292,11 @@ namespace Security_firm_project.Controllers
                 {
                     p = new Property { OrganizationId = OrgId, CreatedAt = DateTime.UtcNow };
                     Apply(input, p);
-                    var newZone = ApplyArea(input, p);
+                    var createdAreas = ApplyArea(input, p);
                     p.IsLoginEnabled = true;   // every new property gets its own sign-in page; Ops can switch it off later
                     _db.Properties.Add(p);
                     await _db.SaveChangesAsync();
-                    if (newZone != null) await LogNewZoneAsync(newZone, p);
+                    foreach (var z in createdAreas) await LogNewZoneAsync(z, p);
                     await PropertyPortal.EnsureSlugAsync(_db, p);
                     outcome = await ApplyClientPartAsync(p, client);
                     var geo = Math.Abs(p.Latitude) > 0.000001 || Math.Abs(p.Longitude) > 0.000001 ? $"geofence {p.GeofenceRadiusMeters:0} m + {p.GeofenceBufferMeters:0} m" : "geofence not set";

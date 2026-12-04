@@ -40,10 +40,7 @@
         <a class="@AOn("missed")" href="/Ops/Reports?type=attendance&amp;view=missed@(reportQs)">Missed</a>
     </nav>
 }
-<p class="ops-sub">
-    Attendance, patrols, inspections, roster history and handover history are tabs below. The Attendance tab is a history: all check-ins, late check-ins, and missed (rostered with no check-in). Each tab has a date range and a Property filter (default All properties) that is kept when you switch tabs or views and is applied to the CSV export. Other report types stay in the list and at their old URLs. Dates default to today (EAT).
-    @if (!string.IsNullOrEmpty(presetName)) { <span>Loaded preset: <strong>@presetName</strong>.</span> }
-</p>
+<p class="ops-sub">Dates default to today (EAT). @if (!string.IsNullOrEmpty(presetName)) { <span>Preset: <strong>@presetName</strong>.</span> }</p>
 <form method="get" class="ops-filters" action="/Ops/Reports" id="opsReportForm">
     <div>
         <label class="form-label" for="type">Report</label>
@@ -135,6 +132,7 @@
     }
     <button type="submit" class="ops-btn">Run</button>
     <a class="ops-btn-ghost" href="@csvHref">CSV</a>
+    <a class="ops-btn-ghost" href="@(csvHref.Replace("/Ops/Reports/Csv?", "/Ops/Reports/Pdf?"))"><i class="bi bi-filetype-pdf"></i> PDF</a>
 </form>
 
 <div class="ops-card mb-3 ops-presets">

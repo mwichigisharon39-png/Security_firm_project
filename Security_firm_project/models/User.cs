@@ -59,5 +59,23 @@ namespace Security_firm_project.Models
 
         // Switched off by an Operations Admin or the super admin. Cannot sign in on any page; the account and its history stay.
         public bool IsDisabled { get; set; }
+
+        /// <summary>NAN-43: the guard's weekly off days, e.g. "Tue" or "Sat,Sun" (warning only in pickers).</summary>
+        [MaxLength(30)]
+        public string? WeeklyOffDays { get; set; }
+
+        /// <summary>Site managers: the supervisor who added this site manager (FK -> Users, no cascade). NULL for everyone else.</summary>
+        public int? ReportsToUserId { get; set; }
+
+        /// <summary>Guard photos: registered (profile) photo, web path under /uploads/guard-profile/. Private: served only through access-checked routes.</summary>
+        [MaxLength(260)]
+        public string? ProfilePhotoPath { get; set; }
+
+        /// <summary>When the profile photo was taken or replaced (UTC).</summary>
+        public DateTime? ProfilePhotoUpdatedAt { get; set; }
+
+        /// <summary>Who took or replaced the profile photo.</summary>
+        [MaxLength(256)]
+        public string? ProfilePhotoUpdatedBy { get; set; }
     }
 }

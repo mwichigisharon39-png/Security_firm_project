@@ -8,6 +8,8 @@
     var savedIdMasked = ViewData["NokIdMasked"] as string;
     // NokBare: just the grouped fields (no collapsible card / help text), used by the Edit Next of Kin page.
     var bare = (ViewData["NokBare"] as bool?) ?? false;
+    // The "Other phone" box stays open when it already has a value (saved, or typed before a form error).
+    var hasOther = !string.IsNullOrWhiteSpace(m.AlternatePhoneNumber);
     if (bare) startOpen = true;
 }
 <div class="col-12">
@@ -51,6 +53,18 @@
                     <div class="invalid-feedback d-block" id="nokPhoneMsg" style="display:none !important;">Enter a Kenyan number, e.g. 0712 345 678.</div>
                 </div>
                 <div class="col-md-6">
+                    <button type="button" class="btn btn-link btn-sm px-0 nok-add-phone2" id="nokAddPhone2" hidden="@(hasOther ? "hidden" : null)"><i class="bi bi-plus"></i> Add another number</button>
+                    <div id="nokPhone2Wrap" hidden="@(hasOther ? null : "hidden")">
+                        <label class="form-label" for="nokPhone2">Other phone <span class="text-muted small">(optional)</span></label>
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="bi bi-telephone-plus"></i></span>
+                            <input type="tel" class="form-control" id="nokPhone2" name="nok.AlternatePhoneNumber" value="@m.AlternatePhoneNumber" maxlength="30" placeholder="e.g. 0722 123 456" autocomplete="off" data-nok />
+                            <button type="button" class="btn btn-outline-secondary" id="nokRemovePhone2" aria-label="Remove the other number" title="Remove the other number"><i class="bi bi-x-lg"></i></button>
+                        </div>
+                        <div class="invalid-feedback d-block" id="nokPhone2Msg" style="display:none !important;"></div>
+                    </div>
+                </div>
+                <div class="col-md-6">
                     <label class="form-label" for="nokNationalId">National ID / passport no. (optional)</label>
                     @* The full ID is never written into the page: an existing one is shown masked, blank = keep it. *@
                     <input type="text" class="form-control" id="nokNationalId" name="nok.NationalIdNumber" value="" maxlength="20" autocomplete="off" data-nok
@@ -81,6 +95,8 @@
     .nok-toggle { color: inherit; font-weight: 600; }
     .nok-toggle .nok-chevron { transition: transform .2s; }
     .nok-toggle.collapsed .nok-chevron { transform: rotate(-90deg); }
+    .nok-add-phone2 { margin-top: 2rem; text-decoration: none; }
+    @@media (max-width: 767.98px) { .nok-add-phone2 { margin-top: 0; } }
     .nok-group { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; opacity: .7; margin-bottom: -.5rem; }
     .nok-group:not(:first-child) { border-top: 1px solid rgba(148,163,184,.3); padding-top: .75rem; }
 </style>
@@ -105,7 +121,26 @@
             phone.classList.toggle('is-invalid', bad);
             phone.setCustomValidity(bad ? 'Enter a Kenyan phone number, e.g. 0712 345 678' : '');
             msg.style.setProperty('display', bad ? 'block' : 'none', 'important');
+            // Other phone: optional, Kenyan format, and not the same as the main number.
+            var p2v = (phone2.value || '').trim().replace(/^[Oo]/, '0').replace(/[\s\-\.\(\)]/g, '');
+            var p2msg = '';
+            if (p2v !== '' && !kePhone.test(p2v)) p2msg = 'Enter a Kenyan number, e.g. 0722 123 456, or remove this box.';
+            else if (p2v !== '' && v !== '' && keNorm(p2v) === keNorm(v)) p2msg = 'This is the same as the main number.';
+            phone2.classList.toggle('is-invalid', p2msg !== '');
+            phone2.setCustomValidity(p2msg);
+            msg2.textContent = p2msg;
+            msg2.style.setProperty('display', p2msg ? 'block' : 'none', 'important');
         }
+        function keNorm(s) { var m = /^(?:\+?254|0)?([17]\d{8})$/.exec(s); return m ? m[1] : s; }
+        // "Add another number" reveals the optional Other phone box; the x clears and hides it again.
+        var phone2 = document.getElementById('nokPhone2');
+        var msg2 = document.getElementById('nokPhone2Msg');
+        var add2 = document.getElementById('nokAddPhone2');
+        var wrap2 = document.getElementById('nokPhone2Wrap');
+        add2.addEventListener('click', function () { wrap2.hidden = false; add2.hidden = true; phone2.focus(); });
+        document.getElementById('nokRemovePhone2').addEventListener('click', function () {
+            phone2.value = ''; wrap2.hidden = true; add2.hidden = false; refresh(); add2.focus();
+        });
         fields.forEach(function (f) { f.addEventListener('input', refresh); f.addEventListener('change', refresh); });
         refresh();
     })();

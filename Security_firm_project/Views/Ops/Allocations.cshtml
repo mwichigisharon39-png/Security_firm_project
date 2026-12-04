@@ -63,7 +63,7 @@ html[data-bs-theme="light"] .ops-badge.al-duty { background:#fef3c7; color:#9240
     <noscript><button type="submit" class="ops-btn">Filter</button></noscript>
     @if (!string.IsNullOrEmpty(filter)) { <a class="ops-btn-ghost" href="/Ops/Allocations">Clear filter</a> }
 </form>
-<p class="ops-sub">Where every guard is allocated, by property, with today's shift if they have one. This is the guard's home property (check-in, roster expectations, patrols); putting a guard on a shift for a given day stays on the Coverage tab.</p>
+<p class="ops-sub">Each guard's home property and today's shift.</p>
 <div class="al-stats">
     <div class="al-stat"><div class="v">@all.Count</div><div class="k">Guards</div></div>
     <div class="al-stat"><div class="v">@(all.Count - unalloc.Count)</div><div class="k">Allocated</div></div>

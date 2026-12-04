@@ -86,9 +86,7 @@ namespace Security_firm_project.Services
 
                 var supIds = new HashSet<int>();
                 if (property.SupervisorUserId is int sid) supIds.Add(sid);
-                foreach (var id in await PropertySupervisorLinks.SupervisorIdsAsync(db, property.Id)) supIds.Add(id); // covering too
-                if (property.ZoneId is int zid)
-                    foreach (var id in await db.SupervisorZones.Where(sz => sz.ZoneId == zid).Select(sz => sz.UserId).ToListAsync()) supIds.Add(id);
+                foreach (var id in await PropertySupervisorLinks.SupervisorIdsAsync(db, property.Id)) supIds.Add(id); // NAN-47: every linked (ticked) supervisor; no whole-zone grant
                 var sups = supIds.Count == 0 ? new List<User>() : await db.Users
                     .Where(u => supIds.Contains(u.Id) && u.Role == "Supervisor" && (orgId <= 0 || u.OrganizationId == orgId)).ToListAsync();
                 foreach (var s in sups)

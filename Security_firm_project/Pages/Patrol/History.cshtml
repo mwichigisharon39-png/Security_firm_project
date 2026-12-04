@@ -11,7 +11,9 @@
     <h4 class="mb-0"><i class="bi bi-clock-history text-warning me-2"></i>Patrol history</h4>
     <div class="ms-auto d-flex gap-2">
         <a class="btn btn-outline-success btn-sm" href="/Patrol/History@(Model.F.Query("handler=Csv&kind=rounds"))"><i class="bi bi-filetype-csv me-1"></i>Rounds CSV</a>
+        <a class="btn btn-outline-danger btn-sm" href="/Patrol/History@(Model.F.Query("handler=Pdf&kind=rounds"))"><i class="bi bi-filetype-pdf me-1"></i>Rounds PDF</a>
         <a class="btn btn-outline-success btn-sm" href="/Patrol/History@(Model.F.Query("handler=Csv&kind=summary"))"><i class="bi bi-filetype-csv me-1"></i>Completion CSV</a>
+        <a class="btn btn-outline-danger btn-sm" href="/Patrol/History@(Model.F.Query("handler=Pdf&kind=summary"))"><i class="bi bi-filetype-pdf me-1"></i>Completion PDF</a>
     </div>
 </div>
 <partial name="_PatrolFilter" model="Model.F" />

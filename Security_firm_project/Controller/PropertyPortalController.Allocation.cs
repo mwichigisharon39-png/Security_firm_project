@@ -60,7 +60,7 @@ namespace Security_firm_project.Controllers
 
         [HttpPost("/nanosec/{company}/{slug}/shifts/guard-allocation/assign")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> PaGaAssign(string slug, string? date, string? shift, int[]? guardIds, bool asCover, string? returnUrl)
+        public async Task<IActionResult> PaGaAssign(string slug, string? date, string? shift, int[]? guardIds, bool asCover, string? returnUrl, string? warningNote = null)
         {
             var (c, fail) = await PaAsync(slug, "shifts-guards", "Guard allocation");
             if (c == null) return fail!;
@@ -71,7 +71,7 @@ namespace Security_firm_project.Controllers
             var tied = await TiedGuardsAsync(c);
             if (ids.Any(i => !tied.Any(g => g.Id == i)))
                 return GaBack(c, returnUrl, false, "Only guards already working at this property can be allocated here. Request more guards from operations.");
-            var (ok, msg, _) = await ShiftRoster.AssignAsync(_db, User, PaConfig, c.P.Id, day, shift ?? "", ids, asCover, null);
+            var (ok, msg, _) = await ShiftRoster.AssignAsync(_db, User, PaConfig, c.P.Id, day, shift ?? "", ids, asCover, null, warningNote);
             return GaBack(c, returnUrl, ok, msg);
         }
 

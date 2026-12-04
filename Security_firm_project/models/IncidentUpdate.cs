@@ -29,6 +29,9 @@ namespace Security_firm_project.Models
         [StringLength(300)]
         public string? PhotoPath { get; set; }
 
+        /// <summary>True when the photo was removed (keep period, an admin delete, or a record delete). PhotoPath is then null.</summary>
+        public bool PhotoRemoved { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }

@@ -6,12 +6,17 @@
     // NAN-26: "All properties" groups this list by property (heading + count), never mixed.
     var sv = await SupervisorView.ForRequestAsync(SvDb, HttpContext);
     ViewData["Title"] = "Attendance";
+    var extOrg = await ShiftExtension.OrgAsync(SvDb, Model.OnDuty.FirstOrDefault()?.Property?.OrganizationId);
 }
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
     <h3 class="mb-0"><i class="bi bi-clock-history me-2"></i>Attendance</h3>
-    <a class="btn btn-sm btn-warning" href="/AttendancePages/CheckIn">Check a guard in</a>
+    @if (Model.CanAssist)
+    {
+        <a class="btn btn-sm btn-warning" href="/Supervisor/AssistCheckIn" id="assistCheckInBtn"><i class="bi bi-person-check me-1"></i>Assist check-in</a>
+    }
 </div>
-<p class="text-muted small mb-3">Today and the last 7 days at your properties. Late flags come from the same late check-in audit as the guard dashboard. Times are East Africa Time. Sign out a guard who is still on duty and forgot to sign out, after they have submitted the shift handover for that check-in. The time recorded is now, and the row is marked as signed out by staff.</p>
+<p class="text-muted small mb-3">Today and the last 7 days at your properties. Late flags come from the same late check-in audit as the guard dashboard. Times are East Africa Time. Sign out a guard who is still on duty and forgot to sign out, after they have submitted the shift handover for that check-in. The time recorded is now, and the row is marked as signed out by staff.
+    Use Assist check-in when a guard is on site but their phone cannot be used. Assisted rows are marked with who helped and why; the same mark is shown to Ops and on the client's check-in photo comparison.</p>
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
     <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>
@@ -23,16 +28,32 @@ else
 {
     <div class="table-responsive mb-3">
         <table class="table table-sm align-middle">
-            <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>Checked in</th><th></th></tr></thead>
+            <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>Checked in</th><th>Ends</th><th></th></tr></thead>
             <tbody>
             @foreach (var (a, head) in SupervisorView.WithHeads(Model.OnDuty, x => x.PropertyId, sv))
             {
-                if (head != null) { <partial name="_SvHead" model="(head, 5)" /> }
-                <tr>
-                    <td>@a.GuardId</td>
+                if (head != null) { <partial name="_SvHead" model="(head, 6)" /> }
+                var endsUtc = Security_firm_project.Services.OnDuty.EndsAt(a);
+                var overdue = endsUtc < DateTime.UtcNow;
+                Model.Assist.TryGetValue(a.Id, out var mk);
+                <tr id="att-@a.Id">
+                    <td>@a.GuardId
+                        @if (mk?.InBy != null)
+                        {
+                            <div><span class="badge text-dark assist-mark" style="background:#fcd34d">@mk.InLabel</span></div>
+                            if (mk.Confirmed) { <div class="small text-muted">Confirmed · name and work ID</div> }
+                            if (mk.Often) { <div><span class="badge bg-danger often-mark">@mk.OftenLabel</span></div> }
+                        }
+                    </td>
                     <td>@(a.Property?.Name ?? "—")</td>
                     <td>@a.Shift</td>
                     <td>@EmergencyExitService.Eat(a.Timestamp)</td>
+                    <td>
+                        <span class="@(overdue ? "text-danger fw-semibold" : null)">@EmergencyExitService.Eat(endsUtc)</span>
+                        @if (overdue && a.ExtendedUntilUtc == null) { <span class="badge bg-warning text-dark">Over time, not approved</span> }
+                        @{ var extVm = ShiftExtension.Form(a, extOrg, "/Shifts/Extend", "/Supervisor/Attendance#att-" + a.Id); }
+                        <div><partial name="_ExtendShift" model="extVm" /></div>
+                    </td>
                     <td class="text-end">
                         @if (Model.LateIds.Contains(a.Id)) { <span class="badge bg-warning text-dark">Late</span> }
                         @if (Model.UnacceptedIncomingIds.Contains(a.Id))
@@ -54,6 +75,10 @@ else
                         {
                             <span class="text-secondary small">Handover not submitted</span>
                         }
+                        @if (Model.CanAssist && a.PropertyId != null)
+                        {
+                            <a class="btn btn-sm btn-outline-warning ms-1 assist-out" href="/Supervisor/AssistCheckIn?propertyId=@a.PropertyId&mode=out&att=@a.Id">Assist check-out</a>
+                        }
                     </td>
                 </tr>
             }
@@ -68,16 +93,22 @@ else
 {
     <div class="table-responsive mb-3">
         <table class="table table-sm align-middle">
-            <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>Hours</th></tr></thead>
+            <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>Hours</th><th></th></tr></thead>
             <tbody>
             @foreach (var (s, head) in SupervisorView.WithHeads(Model.Absences, x => (int?)x.PropertyId, sv))
             {
-                if (head != null) { <partial name="_SvHead" model="(head, 4)" /> }
+                if (head != null) { <partial name="_SvHead" model="(head, 5)" /> }
                 <tr>
                     <td>@SupervisorPortal.GuardLabel(s.GuardUser)</td>
                     <td>@(s.Property?.Name ?? "—")</td>
                     <td>@s.ShiftName @if (s.IsCover) { <span class="badge bg-info text-dark">Cover</span> }</td>
                     <td>@s.StartTime.ToString(@"hh\:mm") – @s.EndTime.ToString(@"hh\:mm")</td>
+                    <td class="text-end">
+                        @if (Model.CanAssist)
+                        {
+                            <a class="btn btn-sm btn-warning assist-row" href="/Supervisor/AssistCheckIn?propertyId=@s.PropertyId&guard=@s.GuardUserId">Assist check-in</a>
+                        }
+                    </td>
                 </tr>
             }
             </tbody>
@@ -105,6 +136,12 @@ else
                     <td>
                         @if (Model.LateIds.Contains(a.Id)) { <span class="badge bg-warning text-dark">Late</span> }
                         @if (!a.IsWithinGeofence) { <span class="badge bg-danger">Outside geofence</span> }
+                        @if (Model.Assist.TryGetValue(a.Id, out var rk))
+                        {
+                            if (rk.InBy != null) { <span class="badge text-dark assist-mark" style="background:#fcd34d">@rk.InLabel</span> }
+                            if (rk.Often) { <span class="badge bg-danger often-mark">@rk.OftenLabel</span> }
+                            if (rk.OutBy != null) { <span class="badge text-dark assist-out-mark" style="background:#fde68a">@rk.OutLabel</span> }
+                        }
                     </td>
                 </tr>
             }

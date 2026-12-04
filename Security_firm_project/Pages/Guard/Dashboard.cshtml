@@ -25,6 +25,34 @@
 
     <partial name="_PushEnable" />
 
+    @* NAN-43: shift extended by a supervisor / property admin / Ops Admin: the guard confirms or says they can't stay. *@
+    @if (open?.ExtendedUntilUtc is DateTime extUntil)
+    {
+        var extEat = PatrolService.ToEat(extUntil);
+        var extMsg = TempData["ExtendFor"] is int ef && ef == open.Id ? TempData["ExtendMsg"] as string : null;
+        <section id="extend-@open.Id" style="border:2px solid #f59e0b;background:#fffbeb;border-radius:12px;padding:14px 16px;margin:12px 0;">
+            @if (extMsg != null) { <p style="margin:0 0 8px;font-weight:600;color:#065f46;">@extMsg</p> }
+            @if (open.ExtensionGuardReply == OnDuty.Agreed)
+            {
+                <p style="margin:0;color:#065f46;font-weight:600;">✓ You agreed to stay until @extEat.ToString("HH:mm") (@extEat.ToString("ddd")).</p>
+            }
+            else if (open.ExtensionGuardReply == OnDuty.Declined)
+            {
+                <p style="margin:0;color:#991b1b;font-weight:600;">You told your supervisor you can't stay until @extEat.ToString("HH:mm"). Stay on post until relief arrives or your supervisor tells you otherwise.</p>
+            }
+            else
+            {
+                <p style="margin:0 0 4px;font-weight:700;font-size:1.05rem;">Your shift was extended to @extEat.ToString("HH:mm") (@extEat.ToString("ddd"))</p>
+                <p style="margin:0 0 10px;color:#92400e;">Reason: @OnDuty.ReasonLabel(open.ExtensionReason)@(string.IsNullOrWhiteSpace(open.ExtensionNote) ? "" : " · " + open.ExtensionNote) · by @(open.ExtendedBy)</p>
+                <form method="post" action="~/Shifts/ExtendReply" asp-antiforgery="true" style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <input type="hidden" name="attendanceId" value="@open.Id" />
+                    <button type="submit" name="reply" value="@OnDuty.Agreed" style="background:#059669;color:#fff;border:0;border-radius:8px;padding:10px 18px;font-weight:700;">I agree</button>
+                    <button type="submit" name="reply" value="@OnDuty.Declined" style="background:#fff;color:#991b1b;border:1px solid #991b1b;border-radius:8px;padding:10px 18px;font-weight:700;">I can't stay</button>
+                </form>
+            }
+        </section>
+    }
+
     <section class="rh-shift" id="currentShiftBanner">
         <div>
             <div class="rh-shift-head">
@@ -82,10 +110,10 @@
 
     <p class="rh-section-label">Quick actions</p>
     <nav class="rh-actions" aria-label="Quick actions">
-        <a class="rh-qa danger" href="/DigitalOBPages/Index?record=true#newEntryForm"><span class="ic"><i class="bi bi-exclamation-triangle"></i></span>Report incident</a>
+        <a class="rh-qa danger" href="~/DigitalOBPages/Index?record=true#newEntryForm"><span class="ic"><i class="bi bi-exclamation-triangle"></i></span>Report incident</a>
         <a class="rh-qa warn" asp-page="/Guard/Complaints"><span class="ic"><i class="bi bi-chat-left-text"></i></span>Report complaint</a>
-        <a class="rh-qa go" href="/Patrol/Run"><span class="ic"><i class="bi bi-play-fill"></i></span>Start patrol</a>
-        <a class="rh-qa hand" href="/Handovers/Submit"><span class="ic"><i class="bi bi-arrow-left-right"></i></span>Shift handover</a>
+        <a class="rh-qa go" href="~/Patrol/Run"><span class="ic"><i class="bi bi-play-fill"></i></span>Start patrol</a>
+        <a class="rh-qa hand" href="~/Handovers/Submit"><span class="ic"><i class="bi bi-arrow-left-right"></i></span>Shift handover</a>
         <a class="rh-qa em" asp-page="/Guard/EmergencyExit"><span class="ic"><i class="bi bi-megaphone"></i></span>Emergency</a>
     </nav>
 
@@ -114,7 +142,7 @@
             }
         </section>
         <section class="rh-panel">
-            <h2>Today's patrol @if (total > 0) { <a href="/Patrol/Run">@done/@total done</a> }</h2>
+            <h2>Today's patrol @if (total > 0) { <a href="~/Patrol/Run">@done/@total done</a> }</h2>
             @if (total == 0)
             {
                 <p class="rh-empty">There is nothing in that list yet.</p>
@@ -124,7 +152,7 @@
                 @foreach (var r in Model.TodayRounds)
                 {
                     var when = r.StartedAt ?? r.ScheduledFor;
-                    <a class="rh-item" href="/Patrol/Run">
+                    <a class="rh-item" href="~/Patrol/Run">
                         <div class="t">@(string.IsNullOrWhiteSpace(r.RouteName) ? "Patrol round" : r.RouteName)</div>
                         <div class="d">@r.Status@if (r.TotalPoints > 0) { <span> · @r.DonePoints/@r.TotalPoints checkpoints</span> }@if (when.HasValue) { <span> · @PatrolService.Eat(when, "HH:mm")</span> }</div>
                     </a>

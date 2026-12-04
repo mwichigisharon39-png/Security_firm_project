@@ -1,0 +1,16 @@
+@* Shows a one-time password or set-password link once, straight after it was issued. Never logged. *@
+@if (TempData["ShownOncePassword"] is string pw)
+{
+    <div class="alert alert-warning" id="smShownOncePassword">
+        <b>One-time temporary password (shown once, copy it now):</b>
+        <code class="ms-1 user-select-all" data-shown-once="password">@pw</code>
+        <div class="small mt-1">Give it to the site manager in person. They must change it the first time they sign in on their property's sign-in page.</div>
+    </div>
+}
+@if (TempData["ShownOnceLink"] is string link)
+{
+    <div class="alert alert-warning" id="smShownOnceLink">
+        <b>Set-password link (email is not set up, so share it yourself; shown once):</b>
+        <div><code class="user-select-all" data-shown-once="link">@link</code></div>
+    </div>
+}

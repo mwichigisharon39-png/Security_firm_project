@@ -247,7 +247,7 @@ namespace Security_firm_project.Pages.Supervisor
                 var eatStart = PatrolService.FromEat(eatDay);
                 var eatEnd = PatrolService.FromEat(eatDay.AddDays(1));
                 var onDutyIds = await _context.Attendance.AsNoTracking()
-                    .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc() && a.PropertyId != null && portalIds.Contains(a.PropertyId.Value))
+                    .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId != null && portalIds.Contains(a.PropertyId.Value))
                     .Select(a => a.GuardId).ToListAsync();
                 GuardsOnDuty = onDutyIds.Distinct(StringComparer.OrdinalIgnoreCase).Count();
                 OpenIncidents = await _context.DigitalOB.CountAsync(o => portalIds.Contains(o.PropertyId) && o.EntryType == "Incident" && o.Status != "Resolved");
@@ -277,7 +277,7 @@ namespace Security_firm_project.Pages.Supervisor
                 var assigns = await _context.ShiftAssignments.AsNoTracking().Include(a => a.GuardUser)
                     .Where(a => portalIds.Contains(a.PropertyId) && a.Date == eatDay).ToListAsync();
                 var openGuardIds = await _context.Attendance.AsNoTracking()
-                    .Where(a => a.CheckOutTimestamp == null && a.PropertyId != null && portalIds.Contains(a.PropertyId.Value) && a.Timestamp >= eatStart.AddHours(-18))
+                    .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId != null && portalIds.Contains(a.PropertyId.Value))
                     .Select(a => a.GuardId).ToListAsync();
                 foreach (var g in assigns.GroupBy(a => a.ShiftName))
                 {

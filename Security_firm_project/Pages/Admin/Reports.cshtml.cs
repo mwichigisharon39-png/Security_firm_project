@@ -56,7 +56,7 @@ namespace Security_firm_project.Pages.Admin
                 Key = "attendance", Title = "Guard attendance / check-ins", DateLabel = "Check-in", KindLabel = "Shift",
                 Statuses = new[] { "On shift", "Checked out", "Closed by admin", "Outside geofence" },
                 Kinds = new[] { "Day", "Night" },
-                Cols = new() { C("id","#",false), C("guard","Guard"), C("workId","Work ID",false), C("property","Property"), C("zone","Zone"), C("shift","Shift"), C("checkIn","Check-in (EAT)"), C("checkOut","Check-out (EAT)"), C("hours","Hours"), C("inGeo","In geofence (in)"), C("outGeo","In geofence (out)",false), C("byAdmin","Closed by admin",false), C("closedBy","Closed by",false), C("note","Check-out note",false) }
+                Cols = new() { C("id","#",false), C("guard","Guard"), C("workId","Work ID",false), C("property","Property"), C("zone","Zone"), C("shift","Shift"), C("checkIn","Check-in (EAT)"), C("checkOut","Check-out (EAT)"), C("hours","Hours"), C("normalHrs","Normal hrs"), C("extraHrs","Extra hrs"), C("extReason","Extension reason"), C("approvedBy","Extension approved by"), C("inGeo","In geofence (in)"), C("outGeo","In geofence (out)",false), C("byAdmin","Closed by admin",false), C("closedBy","Closed by",false), C("note","Check-out note",false) }
             },
             ["visitors"] = new ReportDef
             {
@@ -163,6 +163,13 @@ namespace Security_firm_project.Pages.Admin
             _db.AuditLogs.Add(new AuditLog { Actor = Me, Category = "Reports", Action = "Export report CSV", Detail = $"{Def.Title}: {Rows.Count} row(s)", Status = "Success", Timestamp = DateTime.UtcNow });
             await _db.SaveChangesAsync();
             return File(bytes, "text/csv", $"{Type}-report-{KenyaTime.Now():yyyyMMdd-HHmm}.csv");
+        }
+
+        /// <summary>NAN7: same rows, columns and filters as the CSV, as a PDF.</summary>
+        public async Task<IActionResult> OnGetPdfAsync()
+        {
+            var csv = await OnGetCsvAsync();
+            return ReportPdf.FromCsvResult(csv, await ReportPdf.OrgNameAsync(_db, User), Def.Title + " report", ReportPdf.Range(From, To));
         }
 
         public async Task<IActionResult> OnPostSaveAsync()
@@ -343,15 +350,19 @@ namespace Security_firm_project.Pages.Admin
                     };
                     var list = await q.OrderByDescending(a => a.Timestamp).Take(MaxRows + 1).ToListAsync();
                     foreach (var a in list)
+                    {
+                        var xc = OnDuty.ReportCells(a); // NAN-43
                         rows.Add(new()
                         {
                             ["id"] = a.Id.ToString(), ["guard"] = a.GuardId, ["workId"] = WorkIdOf(a.GuardId), ["property"] = SN(a.PropertyId), ["zone"] = ZN(a.PropertyId), ["shift"] = a.Shift,
                             ["checkIn"] = T(a.Timestamp), ["checkOut"] = T(a.CheckOutTimestamp),
                             ["hours"] = a.WorkedDuration is TimeSpan d ? d.TotalHours.ToString("0.00", CultureInfo.InvariantCulture) : "",
+                            ["normalHrs"] = xc.Normal, ["extraHrs"] = xc.Extra, ["extReason"] = xc.Reason, ["approvedBy"] = xc.ApprovedBy,
                             ["inGeo"] = YN(a.IsWithinGeofence), ["outGeo"] = YN(a.CheckOutWithinGeofence), ["byAdmin"] = YN(a.CheckOutByAdmin),
                             ["closedBy"] = a.CheckOutClosedBy ?? "", ["note"] = a.CheckOutNote ?? "",
                             ["_status"] = a.CheckOutTimestamp == null ? "On shift" : "Checked out", ["_kind"] = a.Shift
                         });
+                    }
                     break;
                 }
                 case "visitors":
@@ -466,6 +477,11 @@ namespace Security_firm_project.Pages.Admin
                 var hrs = Rows.Sum(r => double.TryParse(r["hours"], NumberStyles.Any, CultureInfo.InvariantCulture, out var h) ? h : 0);
                 Summary.Add(("Outside geofence (in)", Rows.Count(r => r["inGeo"] == "No")));
                 Summary.Add(($"Hours worked: {hrs:0.0}", -1));
+                // NAN-43: normal vs extra hours, and extra time nobody approved.
+                double Sum(string k) => Rows.Sum(r => double.TryParse(r.GetValueOrDefault(k), NumberStyles.Any, CultureInfo.InvariantCulture, out var h) ? h : 0);
+                Summary.Add(($"Normal hours: {Sum("normalHrs"):0.0}", -1));
+                Summary.Add(($"Extra hours: {Sum("extraHrs"):0.0}", -1));
+                Summary.Add(("Extra time not approved", Rows.Count(r => r.GetValueOrDefault("approvedBy") == "Not approved")));
             }
         }
 

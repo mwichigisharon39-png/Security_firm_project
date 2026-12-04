@@ -750,7 +750,7 @@ namespace Security_firm_project.Controllers
                 nok.ApplyTo(kin);
                 _context.GuardNextOfKin.Add(kin);
                 await _context.SaveChangesAsync();
-                await LogAuditAsync("Administration", "Guard Next of Kin Added", $"Next of kin recorded for guard {uName}: {kin.FullName} ({kin.RelationshipDisplay})");
+                await LogAuditAsync("Administration", "Guard Next of Kin Added", $"Next of kin recorded for guard {uName}: {kin.FullName} ({kin.RelationshipDisplay}){NextOfKinInput.OtherNumberNote(kin)}");
             }
 
             AccountController.Users[uName.ToLower()] = (phone, "Guard", assignedProperty, region ?? string.Empty);
@@ -917,7 +917,7 @@ namespace Security_firm_project.Controllers
                 await _context.SaveChangesAsync();
                 // Audit lists which fields changed, not their values (personal data).
                 await LogAuditAsync("Administration", isNew ? "Guard Next of Kin Added" : "Guard Next of Kin Updated",
-                    isNew ? $"Next of kin recorded for guard {guardName}: {kin.FullName} ({kin.RelationshipDisplay})"
+                    isNew ? $"Next of kin recorded for guard {guardName}: {kin.FullName} ({kin.RelationshipDisplay}){NextOfKinInput.OtherNumberNote(kin)}"
                           : $"Next of kin updated for guard {guardName}: {string.Join(", ", changed)}");
             }
             TempData["Success"] = $"Next of kin saved for {guardName}.";
@@ -1111,7 +1111,7 @@ namespace Security_firm_project.Controllers
                     AssignedRegions = s.SupervisorRegions.Select(sr => sr.Region?.Name ?? "(unnamed region)").ToList(),
                     AssignedRegionIds = s.SupervisorRegions.Select(sr => sr.RegionId).ToList(),
                     AssignedPropertyId = s.AssignedPropertyId,
-                    CoveredProperties = CoveredPropertiesFor(s.Id, effectiveZoneIds, s.AssignedProperty, s.AssignedPropertyId)
+                    CoveredProperties = CoveredPropertiesFor(s.Id, Array.Empty<int>(), s.AssignedProperty, s.AssignedPropertyId)   // NAN-47: ticked-only, list every linked property
                 };
             }
             foreach (var u in Security_firm_project.Controllers.AccountController.Users
@@ -1257,7 +1257,7 @@ namespace Security_firm_project.Controllers
 
         [HttpPost("AssignSupervisorZones")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> AssignSupervisorZones(string supervisorIdentifier, List<int>? zoneIds, string? returnUrl = null)
+        public async Task<IActionResult> AssignSupervisorZones(string supervisorIdentifier, List<int>? zoneIds, List<int>? tickedPropertyIds = null, bool zoneTicksConfirmed = false, string? returnUrl = null)
         {
             var orgId = CurrentOrgId;
             var identifier = supervisorIdentifier?.Trim().ToLower() ?? "";
@@ -1274,32 +1274,15 @@ namespace Security_firm_project.Controllers
             }
 
             var selectedIds = zoneIds ?? new List<int>();
+            var actor = User.Identity?.Name ?? "admin";
 
-            // Remove unselected zones
-            var toRemove = user.SupervisorZones.Where(sz => !selectedIds.Contains(sz.ZoneId)).ToList();
-            if (toRemove.Any())
-            {
-                _context.SupervisorZones.RemoveRange(toRemove);
-            }
-
-            // Add new zones
+            // NAN-47: an unticked zone is taken away with its property links; a new zone gives only the ticked properties.
+            foreach (var zid in user.SupervisorZones.Where(sz => !selectedIds.Contains(sz.ZoneId)).Select(sz => sz.ZoneId).ToList())
+                await ZoneCoverage.RemoveZoneAsync(_context, user, zid, actor);
             var currentZoneIds = user.SupervisorZones.Select(sz => sz.ZoneId).ToHashSet();
-            foreach (var zid in selectedIds)
-            {
-                if (!currentZoneIds.Contains(zid))
-                {
-                    var zone = await _context.Zones.FirstOrDefaultAsync(z => z.Id == zid && z.OrganizationId == orgId);
-                    if (zone != null)
-                    {
-                        _context.SupervisorZones.Add(new SupervisorZone
-                        {
-                            UserId = user.Id,
-                            ZoneId = zid,
-                            AssignedAt = DateTime.UtcNow
-                        });
-                    }
-                }
-            }
+            var newZoneIds = selectedIds.Where(zid => !currentZoneIds.Contains(zid)).ToList();
+            if (newZoneIds.Count > 0)
+                await ZoneCoverage.ApplyTickedAsync(_context, user, newZoneIds, null, zoneTicksConfirmed ? (tickedPropertyIds ?? new List<int>()) : null, actor);
 
             await _context.SaveChangesAsync();
             var supName = !string.IsNullOrEmpty(user.Username) ? user.Username : user.Email;
@@ -1313,7 +1296,7 @@ namespace Security_firm_project.Controllers
         
         [HttpPost("AssignSupervisorRegions")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> AssignSupervisorRegions(string supervisorIdentifier, List<int>? regionIds, string? returnUrl = null)
+        public async Task<IActionResult> AssignSupervisorRegions(string supervisorIdentifier, List<int>? regionIds, List<int>? tickedPropertyIds = null, bool zoneTicksConfirmed = false, string? returnUrl = null)
         {
             var orgId = CurrentOrgId;
             var identifier = supervisorIdentifier?.Trim().ToLower() ?? "";
@@ -1330,27 +1313,14 @@ namespace Security_firm_project.Controllers
             }
 
             var selectedIds = regionIds ?? new List<int>();
-            var toRemove = user.SupervisorRegions.Where(sr => !selectedIds.Contains(sr.RegionId)).ToList();
-            if (toRemove.Any())
-                _context.SupervisorRegions.RemoveRange(toRemove);
-
+            var actor = User.Identity?.Name ?? "admin";
+            // NAN-47: same ticked-only rule as zones.
+            foreach (var rid in user.SupervisorRegions.Where(sr => !selectedIds.Contains(sr.RegionId)).Select(sr => sr.RegionId).ToList())
+                await ZoneCoverage.RemoveRegionAsync(_context, user, rid, actor);
             var currentIds = user.SupervisorRegions.Select(sr => sr.RegionId).ToHashSet();
-            foreach (var rid in selectedIds)
-            {
-                if (!currentIds.Contains(rid))
-                {
-                    var region = await _context.Regions.FirstOrDefaultAsync(r => r.Id == rid && r.OrganizationId == orgId);
-                    if (region != null)
-                    {
-                        _context.SupervisorRegions.Add(new SupervisorRegion
-                        {
-                            UserId = user.Id,
-                            RegionId = rid,
-                            AssignedAt = DateTime.UtcNow
-                        });
-                    }
-                }
-            }
+            var newRegionIds = selectedIds.Where(rid => !currentIds.Contains(rid)).ToList();
+            if (newRegionIds.Count > 0)
+                await ZoneCoverage.ApplyTickedAsync(_context, user, null, newRegionIds, zoneTicksConfirmed ? (tickedPropertyIds ?? new List<int>()) : null, actor);
 
             await _context.SaveChangesAsync();
             var supName = !string.IsNullOrEmpty(user.Username) ? user.Username : user.Email;
@@ -1512,6 +1482,22 @@ namespace Security_firm_project.Controllers
 
             if (dbUser != null)
             {
+                // The registered (profile) photo is kept only while the guard is on file: remove the file with the account.
+                var profileFile = GuardProfilePhotos.FileFor(HttpContext.RequestServices.GetRequiredService<IUploadStorage>(), dbUser.ProfilePhotoPath);
+                if (profileFile != null)
+                {
+                    var existed = System.IO.File.Exists(profileFile);
+                    try { if (existed) System.IO.File.Delete(profileFile); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                    var me = PhotoLibrary.ActorOf(User);
+                    _context.PhotoDeletionLogs.Add(new PhotoDeletionLog
+                    {
+                        OrganizationId = dbUser.OrganizationId ?? orgId, PropertyId = dbUser.AssignedPropertyId, DeletedAt = DateTime.UtcNow, DeletedByUserId = me.UserId,
+                        DeletedByName = me.Name, DeletedByRole = me.Role, Mode = PhotoLibrary.ModeRecordDelete,
+                        Reason = existed ? "Record removed: user deleted." : "Record removed: user deleted (file was already missing).",
+                        PhotoKind = PhotoLibrary.KindProfile, SourceTable = "Users", SourceId = dbUser.Id, TakenAt = dbUser.ProfilePhotoUpdatedAt,
+                        SubjectLabel = PhotoLibrary.Trunc(CheckInPhoto.GuardLine(dbUser), 200), OriginalPath = PhotoLibrary.Trunc(dbUser.ProfilePhotoPath, 300)
+                    });
+                }
                 _context.Users.Remove(dbUser);
                 await _context.SaveChangesAsync();
             }
@@ -1710,6 +1696,8 @@ namespace Security_firm_project.Controllers
             public List<Region> AllRegions { get; set; } = new();
             /// <summary>propertyId → list of (Label, Value) credential pairs stored for that property.</summary>
             public Dictionary<int, List<(string Label, string Value)>> PropertyCredentials { get; set; } = new();
+            /// <summary>NAN-47: propertyId → every linked supervisor ("Name" or "Name (via Westlands zone)").</summary>
+            public Dictionary<int, string> PropertySupervisorNames { get; set; } = new();
         }
 
         // Debug endpoint to list supervisors and their assigned properties
@@ -1800,6 +1788,8 @@ namespace Security_firm_project.Controllers
                 .Concat(unassignedProperties.Select(s => s.Id))
                 .Distinct()
                 .ToList();
+            model.PropertySupervisorNames = (await ZoneCoverage.SupervisorsByPropertyAsync(_context, allPropertyIds))
+                .ToDictionary(kv => kv.Key, kv => ZoneCoverage.Joined(kv.Value));
 
             if (allPropertyIds.Count > 0)
             {
@@ -2021,6 +2011,10 @@ namespace Security_firm_project.Controllers
             var supZones = await _context.SupervisorZones.Where(sz => sz.ZoneId == zoneId).ToListAsync();
             _context.SupervisorZones.RemoveRange(supZones);
 
+            // NAN-41: the zone's clusters become main zones (the database does not cascade).
+            await _context.Zones.Where(z => z.ParentZoneId == zoneId)
+                .ExecuteUpdateAsync(u => u.SetProperty(z => z.ParentZoneId, (int?)null));
+
             _context.Zones.Remove(zone);
             await _context.SaveChangesAsync();
 
@@ -2067,7 +2061,7 @@ namespace Security_firm_project.Controllers
 
         [HttpPost("AssignSupervisorToZone")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> AssignSupervisorToZone(int userId, int zoneId, string? returnUrl = null)
+        public async Task<IActionResult> AssignSupervisorToZone(int userId, int zoneId, List<int>? tickedPropertyIds = null, bool zoneTicksConfirmed = false, string? returnUrl = null)
         {
             var orgId = CurrentOrgId;
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId && u.OrganizationId == orgId && u.Role == "Supervisor");
@@ -2087,16 +2081,13 @@ namespace Security_firm_project.Controllers
             var existing = await _context.SupervisorZones.FirstOrDefaultAsync(sz => sz.UserId == userId && sz.ZoneId == zoneId);
             if (existing == null)
             {
-                _context.SupervisorZones.Add(new SupervisorZone
-                {
-                    UserId = userId,
-                    ZoneId = zoneId,
-                    AssignedAt = DateTime.UtcNow
-                });
+                // NAN-47: only the ticked properties of the zone are given.
+                var (linked, offered) = await ZoneCoverage.ApplyTickedAsync(_context, user, new[] { zoneId }, null,
+                    zoneTicksConfirmed ? (tickedPropertyIds ?? new List<int>()) : null, User.Identity?.Name ?? "admin");
                 await _context.SaveChangesAsync();
                 var supName = !string.IsNullOrEmpty(user.Username) ? user.Username : user.Email;
-                await LogAuditAsync("Zone", "Supervisor Assigned to Zone", $"Supervisor '{supName}' assigned to zone '{zone!.Name}'");
-                TempData["Success"] = $"Supervisor '{supName}' assigned to zone '{zone.Name}'.";
+                await LogAuditAsync("Zone", "Supervisor Assigned to Zone", $"Supervisor '{supName}' assigned to zone '{zone!.Name}' ({linked} of {offered} properties ticked)");
+                TempData["Success"] = $"Supervisor '{supName}' assigned to zone '{zone.Name}' ({linked} of {offered} properties ticked).";
             }
             else
             {
@@ -2120,7 +2111,8 @@ namespace Security_firm_project.Controllers
             {
                 var userName = supZone.User?.Username ?? supZone.User?.Email ?? $"User {userId}";
                 var zoneName = supZone.Zone?.Name ?? $"Zone {zoneId}";
-                _context.SupervisorZones.Remove(supZone);
+                // NAN-47: the zone and this supervisor's links to its properties go together.
+                await ZoneCoverage.RemoveZoneAsync(_context, supZone.User!, zoneId, User.Identity?.Name ?? "admin");
                 await _context.SaveChangesAsync();
                 await LogAuditAsync("Zone", "Supervisor Removed from Zone", $"Supervisor '{userName}' removed from zone '{zoneName}'");
                 TempData["Success"] = $"Supervisor '{userName}' removed from zone '{zoneName}'.";
@@ -2193,15 +2185,20 @@ namespace Security_firm_project.Controllers
                     OrganizationId = CurrentOrgId,
                     ZoneId = chosenZone?.Id,
                     RegionId = chosenZone?.RegionId,
-                    SupervisorUserId = assignedSupervisorId,
                     DayGuardsRequired = GuardCoverage.Clamp(dayGuardsRequired ?? 1),
                     NightGuardsRequired = GuardCoverage.Clamp(nightGuardsRequired ?? 1)
                 };
                 _context.Properties.Add(property);
                 await _context.SaveChangesAsync();
+                // NAN-47: a supervisor picked here becomes a normal link (the old single field is not written any more).
+                if (assignedSupervisorId is int asid && await _context.Users.FirstOrDefaultAsync(u => u.Id == asid) is User asup)
+                {
+                    await SupervisorManagement.AllocateAsync(_context, asup, property, User.Identity?.Name ?? "admin");
+                    await _context.SaveChangesAsync();
+                }
 
                 string zoneMsg = property.ZoneId.HasValue ? $"under Zone ID {property.ZoneId}" : "as a Standalone Property (no zone)";
-                string supMsg = assignedSupervisorId.HasValue ? $", with direct supervisor assigned" : "";
+                string supMsg = assignedSupervisorId.HasValue ? $", with a supervisor linked" : "";
                 await LogAuditAsync("Property", "Property Created", $"New property created: {property.Name} ({property.Address}) {zoneMsg} — buffer {property.GeofenceBufferMeters}m{supMsg}; guards required day {property.DayGuardsRequired} / night {property.NightGuardsRequired}");
                 TempData["Success"] = $"Property '{property.Name}' created successfully ({zoneMsg}).";
             }
@@ -2261,18 +2258,7 @@ namespace Security_firm_project.Controllers
                 if (newZone?.RegionId != null) property.RegionId = newZone.RegionId;
             }
 
-            if (supervisorUserId.HasValue)
-            {
-                if (supervisorUserId.Value > 0)
-                {
-                    var sup = await _context.Users.FirstOrDefaultAsync(u => u.Id == supervisorUserId.Value && u.OrganizationId == CurrentOrgId && u.Role == "Supervisor");
-                    property.SupervisorUserId = sup?.Id;
-                }
-                else
-                {
-                    property.SupervisorUserId = null;
-                }
-            }
+            // NAN-47: the old single supervisor field is no longer written from this page (supervisors are managed as equal links).
 
             await _context.SaveChangesAsync();
             await LogAuditAsync("Property", "Property Updated", $"Property updated: {property.Name} — buffer +{property.GeofenceBufferMeters} m");
@@ -2311,16 +2297,15 @@ namespace Security_firm_project.Controllers
                     TempData["Error"] = "Selected supervisor not found.";
                     return RedirectToAction(nameof(Zones));
                 }
-                property!.SupervisorUserId = sup.Id;
+                // NAN-47: added as one more equal supervisor (link); the old single field is not written.
+                await SupervisorManagement.AllocateAsync(_context, sup, property!, User.Identity?.Name ?? "admin");
                 var supName = !string.IsNullOrWhiteSpace(sup.Username) ? sup.Username : sup.Email;
-                await LogAuditAsync("Property", "Supervisor Assigned to Property", $"Supervisor '{supName}' assigned directly to property '{property.Name}'");
-                TempData["Success"] = $"Supervisor '{supName}' assigned directly to property '{property.Name}'.";
+                await LogAuditAsync("Property", "Supervisor Assigned to Property", $"Supervisor '{supName}' added to property '{property!.Name}'");
+                TempData["Success"] = $"Supervisor '{supName}' added to property '{property.Name}'.";
             }
             else
             {
-                property!.SupervisorUserId = null;
-                await LogAuditAsync("Property", "Supervisor Removed from Property", $"Direct supervisor removed from property '{property.Name}'");
-                TempData["Success"] = $"Direct supervisor removed from property '{property.Name}'.";
+                TempData["Error"] = "Pick a supervisor. To remove one, use Supervisors.";
             }
 
             await _context.SaveChangesAsync();
@@ -2361,7 +2346,7 @@ namespace Security_firm_project.Controllers
             await _context.StaffMembers.Where(s => s.PropertyId == propertyId)
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.PropertyId, (int?)null));
 
-            await PatrolService.RemoveForPropertyAsync(_context, property.Id);
+            await PatrolService.RemoveForPropertyAsync(_context, property.Id, HttpContext.RequestServices.GetRequiredService<IUploadStorage>(), PhotoLibrary.ActorOf(User));
             _context.Properties.Remove(property);
             try
             {
@@ -3072,6 +3057,7 @@ namespace Security_firm_project.Controllers
                 .Where(a => a.Id == att.Id && a.CheckOutTimestamp == null)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(a => a.CheckOutTimestamp, closeUtc)
+                    .SetProperty(a => a.ExtraMinutes, OnDuty.ExtraMinutesAt(att, closeUtc))
                     .SetProperty(a => a.CheckOutByAdmin, true)
                     .SetProperty(a => a.CheckOutClosedBy, actor)
                     .SetProperty(a => a.CheckOutNote, note));
@@ -4103,7 +4089,7 @@ namespace Security_firm_project.Controllers
                 return ObBack(returnUrl);
             }
             var now = DateTime.UtcNow;
-            var (photo, photoErr) = await IncidentVerification.SavePhotoAsync(HttpContext.RequestServices.GetRequiredService<IUploadStorage>(), resolutionPhoto, now);
+            var (photo, photoErr) = await IncidentVerification.SavePhotoAsync(HttpContext.RequestServices.GetRequiredService<IUploadStorage>(), resolutionPhoto, now, "Resolved by " + CheckInPhoto.Pretty(CriticalIncidents.NameOf(User)));
             if (photoErr != null)
             {
                 TempData["OBStatus"] = photoErr;

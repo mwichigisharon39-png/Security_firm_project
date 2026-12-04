@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
@@ -89,7 +90,7 @@ namespace Security_firm_project.Controllers
 
             var board = await OpsSupport.LiveBoardAsync(_db, orgId, shift.Name, today);
             var openAtt = await _db.Attendance.AsNoTracking()
-                .CountAsync(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc());
+                .CountAsync(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc());
             var todayAtt = await _db.Attendance.AsNoTracking()
                 .CountAsync(a => a.Timestamp >= fromUtc && a.Timestamp < toUtc);
             // NAN-26: count only this organisation's unresolved incidents (was every unresolved OB entry in the database).
@@ -129,7 +130,7 @@ namespace Security_firm_project.Controllers
             vm.OrgName = User.FindFirst("OrganizationName")?.Value ?? "";
             var propIds = board.Select(b => b.PropertyId).ToList();
             var openIds = propIds.Count == 0 ? new List<string>() : await _db.Attendance.AsNoTracking()
-                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc() && a.PropertyId != null && propIds.Contains(a.PropertyId.Value))
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId != null && propIds.Contains(a.PropertyId.Value))
                 .Select(a => a.GuardId).ToListAsync();
             vm.PersonnelOnDuty = openIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             vm.PendingGuardRequests = await GuardRequirementReview.PendingCountAsync(_db, orgId)
@@ -208,7 +209,7 @@ namespace Security_firm_project.Controllers
 
         /// <summary>
         /// Live roster is today up to 90 days ahead (ShiftRoster window). Older assignments are not listed here;
-        /// they belong on Reports (Roster history). A property filter is optional — the default view lists
+        /// they belong on Reports (Roster history). A property filter is optional â€” the default view lists
         /// every property that has a row in the window, grouped by property.
         /// </summary>
         private async Task<OpsRosterVm> LoadRosterAsync(int? regionId, int? zoneId, int? propertyId, string? shiftName, DateTime? date, DateTime? from, DateTime? to)
@@ -478,27 +479,27 @@ namespace Security_firm_project.Controllers
             var supLinks = await SupervisorManagement.LinksAsync(_db, orgId);
             var rows = supers.Select(s =>
             {
-                // No main/covering split: every property this supervisor is linked to is listed once, all equal.
+                // NAN-47: one list of every property this supervisor is linked to (all supervisors equal, ticked-only cover).
+                // A property they got from a zone or region they hold carries a "via <zone>" label.
                 var myLinks = supLinks.Where(l => l.SupervisorUserId == s.Id).Select(l => l.PropertyId).ToHashSet();
-                bool IsMainOf(Property x) => x.SupervisorUserId == s.Id || myLinks.Contains(x.Id);
-                var main = allProps.Where(IsMainOf).Select(x => (Id: x.Id, Name: x.Name, Zone: x.Zone?.Name)).ToList();
-                var covering = new List<(int Id, string Name, string? Zone)>();
-                var zoneIds = s.SupervisorZones.Select(sz => sz.ZoneId).ToHashSet();
-                var regionIds = s.SupervisorRegions.Select(sr => sr.RegionId).ToHashSet();
-                var covered = allProps.Where(x => IsMainOf(x)
-                        || (x.ZoneId is int zid && zoneIds.Contains(zid))
-                        || (x.Zone?.RegionId is int rid && regionIds.Contains(rid)))
-                    .Select(x => x.Id).ToHashSet();
+                var heldZones = s.SupervisorZones.Where(sz => sz.Zone != null).GroupBy(sz => sz.ZoneId).ToDictionary(g => g.Key, g => g.First().Zone.Name);
+                var heldRegions = s.SupervisorRegions.Where(sr => sr.Region != null).GroupBy(sr => sr.RegionId).ToDictionary(g => g.Key, g => g.First().Region.Name);
+                var linked = allProps.Where(x => x.SupervisorUserId == s.Id || myLinks.Contains(x.Id))
+                    .Select(x => (Id: x.Id, Name: x.Name, Zone: x.Zone?.Name,
+                        Via: x.ZoneId is int zid ? ZoneCoverage.ViaLabel(zid, x.Zone?.ParentZoneId, x.Zone?.RegionId, heldZones, heldRegions) : null))
+                    .ToList();
                 return new OpsSupervisorRow
                 {
                     User = s,
                     Regions = s.SupervisorRegions.Select(sr => sr.Region?.Name ?? "(unnamed region)").Where(n => n.Length > 0).Distinct().OrderBy(n => n).ToList(),
                     Zones = s.SupervisorZones.Select(sz => sz.Zone?.Name ?? "(unnamed zone)").Where(n => n.Length > 0).Distinct().OrderBy(n => n).ToList(),
-                    Properties = main.Select(m => m.Name).OrderBy(n => n).ToList(),
-                    Main = main, Covering = covering, CoveredIds = covered, HasKin = kinIds.Contains(s.Id)
+                    HeldZones = heldZones.Select(kv => (kv.Key, kv.Value)).OrderBy(x => x.Value).ToList(),
+                    HeldRegions = heldRegions.Select(kv => (kv.Key, kv.Value)).OrderBy(x => x.Value).ToList(),
+                    Properties = linked.Select(m => m.Name).OrderBy(n => n).ToList(),
+                    Linked = linked, CoveredIds = linked.Select(x => x.Id).ToHashSet(), HasKin = kinIds.Contains(s.Id)
                 };
             }).ToList();
-            // Property filter: "0" = supervisors who cover nothing, an id = supervisors covering that property (main, covering, or through a zone/region they head).
+            // Property filter: "0" = supervisors who cover nothing, an id = supervisors linked to that property.
             if (propertyId == "0") rows = rows.Where(r => r.CoveredIds.Count == 0).ToList();
             else if (int.TryParse(propertyId, out var filterPid) && filterPid > 0) rows = rows.Where(r => r.CoveredIds.Contains(filterPid)).ToList();
             if (!string.IsNullOrWhiteSpace(q))
@@ -507,8 +508,15 @@ namespace Security_firm_project.Controllers
                 rows = rows.Where(r =>
                     (r.User.Username ?? "").ToLower().Contains(term) || (r.User.Email ?? "").ToLower().Contains(term) ||
                     (r.User.PhoneNumber ?? "").Contains(term) ||
-                    r.Main.Any(m => m.Name.ToLower().Contains(term)) || r.Covering.Any(m => m.Name.ToLower().Contains(term))).ToList();
+                    r.Linked.Any(m => m.Name.ToLower().Contains(term))).ToList();
             }
+            // NAN-47: zones, clusters and regions for "Give a zone", and new properties waiting for Ops to pick zone supervisors.
+            ViewBag.GiveZones = OpsPropertiesController.ZoneOptions(await _db.Zones.AsNoTracking().Include(z => z.ParentZone).Where(z => z.OrganizationId == orgId).ToListAsync())
+                .Select(z => (z.Id, OpsPropertiesController.ZoneLabel(z) + (z.ParentZoneId != null ? " (cluster)" : ""))).ToList();
+            ViewBag.GiveRegions = await _db.Regions.AsNoTracking().Where(r => r.OrganizationId == orgId && r.IsActive).OrderBy(r => r.Name).Select(r => new ValueTuple<int, string>(r.Id, r.Name)).ToListAsync();
+            ViewBag.WaitingPrompts = await _db.AdminNotifications.AsNoTracking()
+                .Where(n => n.OrganizationId == orgId && n.Type == ZoneCoverage.PromptType && n.ReadAt == null)
+                .OrderByDescending(n => n.CreatedAt).Select(n => new ValueTuple<string, string>(n.Message, n.Link ?? "")).ToListAsync();
             ViewBag.Query = q;
             ViewBag.PropertyFilter = propertyId;
             ViewBag.Properties = allProps.Select(p => (p.Id, p.Name)).ToList();
@@ -521,7 +529,7 @@ namespace Security_firm_project.Controllers
         private IActionResult SupBack(string? returnUrl) =>
             !string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl) : RedirectToAction(nameof(Supervisors));
 
-        private static string Joined(IEnumerable<string> msgs) { var s = string.Join(" ", msgs); return s.Length > 700 ? s[..700] + "…" : s; }
+        private static string Joined(IEnumerable<string> msgs) { var s = string.Join(" ", msgs); return s.Length > 700 ? s[..700] + "â€¦" : s; }
 
         /// <summary>Allocate one or many supervisors to one or many properties: every supervisor is added as an equal supervisor (nobody is replaced).</summary>
         [Authorize(Roles = "OpsAdmin")]
@@ -542,7 +550,7 @@ namespace Security_firm_project.Controllers
                 foreach (var p in props)
                 {
                     var r = await SupervisorManagement.AllocateAsync(_db, s, p, Actor);
-                    var label = sups.Count > 1 ? (s.Username ?? s.Email) + " → " + r.Message : r.Message;
+                    var label = sups.Count > 1 ? (s.Username ?? s.Email) + " â†’ " + r.Message : r.Message;
                     (r.Ok ? ok : bad).Add(label);
                 }
             await _db.SaveChangesAsync();
@@ -798,7 +806,7 @@ namespace Security_firm_project.Controllers
                 return RedirectToAction(nameof(IncidentDetail), new { id });
             }
             var now = DateTime.UtcNow;
-            var (photo, photoErr) = await IncidentVerification.SavePhotoAsync(_uploads, resolutionPhoto, now);
+            var (photo, photoErr) = await IncidentVerification.SavePhotoAsync(_uploads, resolutionPhoto, now, "Resolved by " + CheckInPhoto.Pretty(CriticalIncidents.NameOf(User)));
             if (photoErr != null)
             {
                 TempData["Error"] = photoErr;
@@ -860,7 +868,7 @@ namespace Security_firm_project.Controllers
 
         [Authorize(Roles = "OpsAdmin")]
         [HttpGet("Attendance")]
-        public async Task<IActionResult> Attendance(int? propertyId)
+        public async Task<IActionResult> Attendance(int? propertyId, bool assisted = false)
         {
             Nav("attendance");
             var orgId = OrgId;
@@ -868,13 +876,24 @@ namespace Security_firm_project.Controllers
             var q = _db.Attendance.AsNoTracking().Include(a => a.Property)
                 .Where(a => a.CheckOutTimestamp == null && a.Property != null && a.Property.OrganizationId == orgId);
             if (propertyId is int sid) q = q.Where(a => a.PropertyId == sid);
+            if (assisted) q = q.Where(a => a.AssistedByUserId != null);
             var rows = await q.OrderBy(a => a.Property!.Name).ThenBy(a => a.Timestamp).Take(500).ToListAsync();
+            // Assisted check-ins and check-outs in the last 7 days (site manager or supervisor helped on their own phone).
+            var since = DateTime.UtcNow.AddDays(-7);
+            var rq = _db.Attendance.AsNoTracking().Include(a => a.Property)
+                .Where(a => a.Property != null && a.Property.OrganizationId == orgId && a.Timestamp >= since && (a.AssistedByUserId != null || a.CheckOutAssistedByUserId != null));
+            if (propertyId is int sid2) rq = rq.Where(a => a.PropertyId == sid2);
+            var recentAssisted = await rq.OrderByDescending(a => a.Timestamp).Take(100).ToListAsync();
+            ViewBag.RecentAssisted = recentAssisted;
+            ViewBag.Assist = await AssistedCheckIn.MarksAsync(_db, rows.Concat(recentAssisted));
+            ViewBag.AssistedOnly = assisted;
             ViewBag.PropertyId = propertyId;
             ViewBag.SubmittedHandoverIds = await AttendanceSignOut.SubmittedOutgoingIdsAsync(_db, rows.Select(a => a.Id));
             ViewBag.UnacceptedIncomingIds = await AttendanceSignOut.UnacceptedIncomingIdsAsync(_db, rows.Select(a => a.Id));
             ViewBag.Properties = await _db.Properties.AsNoTracking().Where(s => s.OrganizationId == orgId).OrderBy(s => s.Name).ToListAsync();
-            // NAN-43: open check-ins older than 24h are stale (forgotten sign-outs): still listed so Ops can close them, but not counted as on duty.
-            ViewBag.OnShift = rows.Count(a => a.Timestamp >= ShiftRoster.StaleCutoffUtc());
+            // NAN-43: open check-ins past the on-duty rule (OnDuty) are stale (forgotten sign-outs): still listed so Ops can close them, but not counted as on duty.
+            ViewBag.OnShift = rows.Count(a => OnDuty.IsOpen(a));
+            ViewBag.Org = await ShiftExtension.OrgAsync(_db, orgId);
             return View(rows);
         }
 
@@ -987,6 +1006,16 @@ namespace Security_firm_project.Controllers
             return File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", name);
         }
 
+        /// <summary>NAN7: same rows and filters as Reports/Csv, as a PDF.</summary>
+        [Authorize(Roles = "OpsAdmin")]
+        [HttpGet("Reports/Pdf")]
+        public async Task<IActionResult> ReportsPdf(string? type, DateTime? from, DateTime? to, int? propertyId, int? zoneId, int? regionId, string? guard, string? status, string? kind, int? days, string? view)
+        {
+            var result = await OpsReportRunner.RunAsync(_db, type, from, to, propertyId, zoneId, regionId, guard, status, kind, days, view, _config);
+            return ReportPdf.FromCsvText(OpsReportRunner.ToCsv(result), $"ops-{result.Type}-{KenyaTime.Today():yyyyMMdd}.csv",
+                await ReportPdf.OrgNameAsync(_db, User), result.Def.Title, ReportPdf.Range(result.From, result.To));
+        }
+
         [Authorize(Roles = "OpsAdmin")]
         [HttpPost("Reports/Save")]
         [ValidateAntiForgeryToken]
@@ -1095,6 +1124,73 @@ namespace Security_firm_project.Controllers
         }
 
         /// <summary>
+        /// Guard photos: how many past days of check-in photos clients may see on Compare photos (0 = today only).
+        /// The photo cleaner keeps check-in photos at least this long for the company.
+        /// </summary>
+        [Authorize(Roles = "OpsAdmin")]
+        [HttpPost("Settings/ClientPhotoHistory")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetClientPhotoHistory(int? clientPhotoHistoryDays)
+        {
+            var org = await _db.Organizations.FirstOrDefaultAsync(o => o.Id == OrgId);
+            if (org == null) return NotFound();
+            if (clientPhotoHistoryDays is not int days || days < 0 || days > 3650)
+            {
+                TempData["Error"] = "Enter a number of days from 0 to 3650 (0 = today only).";
+                return Redirect("/Ops/Settings#guard-photos");
+            }
+            var before = org.ClientPhotoHistoryDays;
+            if (before == days)
+            {
+                TempData["Success"] = "No change.";
+                return Redirect("/Ops/Settings#guard-photos");
+            }
+            org.ClientPhotoHistoryDays = days;
+            AuditTrail.Add(_db, "Administration", "Client Photo History Changed", Actor,
+                $"Days of check-in photos clients can see changed from {before} to {days} ({org.Name}).", "Success", org.Id, null);
+            await _db.SaveChangesAsync();
+            TempData["Success"] = days == 0 ? "Clients now see today's check-in photos only."
+                : $"Clients can now see check-in photos from today and the past {days} day{(days == 1 ? "" : "s")}.";
+            return Redirect("/Ops/Settings#guard-photos");
+        }
+
+        /// <summary>
+        /// NAN-43: long shifts. MaxShiftHours (1-36, the system limit is 36) caps how far a shift can be extended;
+        /// RestAfterLongShiftHours is the rest after a long shift before the next one (a warning in pickers, not a block).
+        /// </summary>
+        [Authorize(Roles = "OpsAdmin")]
+        [HttpPost("Settings/LongShifts")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetLongShifts(int? maxShiftHours, int? restAfterLongShiftHours)
+        {
+            var org = await _db.Organizations.FirstOrDefaultAsync(o => o.Id == OrgId);
+            if (org == null) return NotFound();
+            if (maxShiftHours is not int max || max < 1 || max > OnDuty.HardCapHours)
+            {
+                TempData["Error"] = $"Maximum shift length must be from 1 to {OnDuty.HardCapHours} hours.";
+                return Redirect("/Ops/Settings#long-shifts");
+            }
+            if (restAfterLongShiftHours is not int rest || rest < 0 || rest > 72)
+            {
+                TempData["Error"] = "Rest after a long shift must be from 0 to 72 hours.";
+                return Redirect("/Ops/Settings#long-shifts");
+            }
+            var (bMax, bRest) = (org.MaxShiftHours, org.RestAfterLongShiftHours);
+            if (bMax == max && bRest == rest)
+            {
+                TempData["Success"] = "No change.";
+                return Redirect("/Ops/Settings#long-shifts");
+            }
+            org.MaxShiftHours = max;
+            org.RestAfterLongShiftHours = rest;
+            AuditTrail.Add(_db, "Administration", "Long Shift Settings Changed", Actor,
+                $"Maximum shift length {bMax}h -> {max}h; rest after a long shift {bRest}h -> {rest}h ({org.Name}).", "Success", org.Id, null);
+            await _db.SaveChangesAsync();
+            TempData["Success"] = $"Saved: shifts can be extended up to {max} hours from check-in; guards should rest {rest} hours after a long shift.";
+            return Redirect("/Ops/Settings#long-shifts");
+        }
+
+        /// <summary>
         /// NAN-37: switch "Use property admins". Off removes every property admin link of this company after recording the exact rows
         /// in the audit log (needs confirmRemove when there are links). On can restore the links from the latest removal record.
         /// </summary>
@@ -1132,6 +1228,106 @@ namespace Security_firm_project.Controllers
                     + (skipped.Count > 0 ? $" {skipped.Count} could not be restored (user or property no longer in this company)." : "");
             }
             return Redirect("/Ops/Settings#property-admins");
+        }
+
+        /// <summary>
+        /// Named contact persons shown to the client on the Contact page. The main person (name, phone, email) is required.
+        /// The second person is optional; if any of their fields is filled, all three are required.
+        /// </summary>
+        [Authorize(Roles = "OpsAdmin")]
+        [HttpPost("Settings/ContactPersons")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetClientContactPersons(
+            string? contactPersonName, string? contactPersonPhone, string? contactPersonEmail,
+            string? secondaryContactPersonName, string? secondaryContactPersonPhone, string? secondaryContactPersonEmail)
+        {
+            const string back = "/Ops/Settings#client-contacts";
+            var org = await _db.Organizations.FirstOrDefaultAsync(o => o.Id == OrgId);
+            if (org == null) return NotFound();
+
+            var err = TryReadContactPersons(
+                contactPersonName, contactPersonPhone, contactPersonEmail,
+                secondaryContactPersonName, secondaryContactPersonPhone, secondaryContactPersonEmail,
+                out var mainName, out var mainPhone, out var mainEmail,
+                out var secondName, out var secondPhone, out var secondEmail);
+            if (err != null)
+            {
+                TempData["Error"] = err;
+                return Redirect(back);
+            }
+
+            var unchanged = org.ContactPersonName == mainName && org.ContactPersonPhone == mainPhone && org.ContactPersonEmail == mainEmail
+                && org.SecondaryContactPersonName == secondName && org.SecondaryContactPersonPhone == secondPhone && org.SecondaryContactPersonEmail == secondEmail;
+            if (unchanged)
+            {
+                TempData["Success"] = "No change.";
+                return Redirect(back);
+            }
+
+            var hadMain = !string.IsNullOrEmpty(org.ContactPersonName);
+            var hadSecond = !string.IsNullOrEmpty(org.SecondaryContactPersonName);
+            org.ContactPersonName = mainName;
+            org.ContactPersonPhone = mainPhone;
+            org.ContactPersonEmail = mainEmail;
+            org.SecondaryContactPersonName = secondName;
+            org.SecondaryContactPersonPhone = secondPhone;
+            org.SecondaryContactPersonEmail = secondEmail;
+            var nowMain = mainName != null;
+            var nowSecond = secondName != null;
+            AuditTrail.Add(_db, "Administration", "Contact Persons Updated", Actor,
+                $"Contact persons for clients updated ({org.Name}): main {(hadMain ? (nowMain ? "updated" : "cleared") : "set")}; second {(hadSecond ? (nowSecond ? "updated" : "cleared") : (nowSecond ? "set" : "left empty"))}.",
+                "Success", org.Id, null);
+            await _db.SaveChangesAsync();
+            TempData["Success"] = nowSecond
+                ? "Saved: the client can see both contact persons on the Contact page."
+                : "Saved: the client can see the contact person on the Contact page.";
+            return Redirect(back);
+        }
+
+        private static string? TryReadContactPersons(
+            string? name, string? phone, string? email,
+            string? name2, string? phone2, string? email2,
+            out string? mainName, out string? mainPhone, out string? mainEmail,
+            out string? secondName, out string? secondPhone, out string? secondEmail)
+        {
+            mainName = mainPhone = mainEmail = secondName = secondPhone = secondEmail = null;
+            var n = Clip(name, 150);
+            var pRaw = Clip(phone, 40);
+            var e = Clip(email, 256);
+            if (n == null || pRaw == null || e == null)
+                return "Enter the contact person's name, phone number and email.";
+            var p = PhoneNumbers.Normalize(pRaw);
+            if (p == null) return "Contact person phone: " + PhoneNumbers.InvalidMessage;
+            if (!new EmailAddressAttribute().IsValid(e))
+                return "Enter a valid email address for the contact person.";
+
+            var n2 = Clip(name2, 150);
+            var p2Raw = Clip(phone2, 40);
+            var e2 = Clip(email2, 256);
+            if (n2 != null || p2Raw != null || e2 != null)
+            {
+                if (n2 == null || p2Raw == null || e2 == null)
+                    return "If you add another contact person, enter their name, phone number and email.";
+                var p2 = PhoneNumbers.Normalize(p2Raw);
+                if (p2 == null) return "Second contact person phone: " + PhoneNumbers.InvalidMessage;
+                if (!new EmailAddressAttribute().IsValid(e2))
+                    return "Enter a valid email address for the second contact person.";
+                secondName = n2;
+                secondPhone = p2;
+                secondEmail = e2;
+            }
+
+            mainName = n;
+            mainPhone = p;
+            mainEmail = e;
+            return null;
+        }
+
+        private static string? Clip(string? raw, int max)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            var s = raw.Trim();
+            return s.Length <= max ? s : s[..max];
         }
 
         [Authorize(Roles = "OpsAdmin")]
@@ -1264,17 +1460,36 @@ namespace Security_firm_project.Controllers
         {
             Nav("settings");
             var orgId = OrgId;
-            var zones = await _db.Zones.Include(z => z.Region).Include(z => z.Properties)
-                .Where(z => z.OrganizationId == orgId)
-                .OrderBy(z => z.Name).ToListAsync();
+            var zones = OpsPropertiesController.ZoneOptions(await _db.Zones.Include(z => z.Region).Include(z => z.Properties).Include(z => z.ParentZone)
+                .Where(z => z.OrganizationId == orgId).ToListAsync());   // NAN-41: each zone followed by its clusters
             ViewBag.Regions = await _db.Regions.Where(r => r.OrganizationId == orgId && r.IsActive).OrderBy(r => r.Name).ToListAsync();
             return View(zones);
+        }
+
+        /// <summary>NAN-41: checks a "Cluster of" choice: same organisation and region, one level only, not itself. Returns an error or null.</summary>
+        private async Task<string?> CheckParentZoneAsync(int? parentZoneId, int? regionId, int? selfId)
+        {
+            if (parentZoneId is not > 0) return null;
+            if (selfId == parentZoneId) return "A zone can't be a cluster of itself.";
+            var parent = await _db.Zones.FirstOrDefaultAsync(z => z.Id == parentZoneId);
+            if (parent == null || !_db.IsInCurrentTenant(parent) || parent.OrganizationId != OrgId) return "The zone chosen under 'Cluster of' was not found.";
+            if (parent.ParentZoneId != null) return $"'{parent.Name}' is itself a cluster. A cluster can only sit inside a main zone.";
+            if (parent.RegionId != regionId) return $"A cluster must be in the same region as '{parent.Name}'.";
+            if (selfId is int sid && await _db.Zones.AnyAsync(z => z.ParentZoneId == sid)) return "This zone has clusters of its own, so it can't become a cluster.";
+            return null;
+        }
+
+        /// <summary>NAN-41: with "Cluster of" chosen and no region picked, the cluster takes its parent's region.</summary>
+        private async Task<int?> RegionForClusterAsync(int? regionId, int? parentZoneId)
+        {
+            if (regionId != null || parentZoneId is not > 0) return regionId;
+            return await _db.Zones.Where(z => z.Id == parentZoneId && z.OrganizationId == OrgId).Select(z => z.RegionId).FirstOrDefaultAsync();
         }
 
         [Authorize(Roles = "OpsAdmin")]
         [HttpPost("Settings/Zones/Create")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> CreateZone(string name, string? description, int? regionId)
+        public async Task<IActionResult> CreateZone(string name, string? description, int? regionId, int? parentZoneId = null)
         {
             if (PlaceNames.Validate(name, "Zone name") is string zoneErr)
             {
@@ -1291,12 +1506,20 @@ namespace Security_firm_project.Controllers
                     return RedirectToAction(nameof(Zones));
                 }
             }
+            int? pid = parentZoneId is > 0 ? parentZoneId : null;
+            rid = await RegionForClusterAsync(rid, pid);
+            if (await CheckParentZoneAsync(pid, rid, null) is string parentErr)
+            {
+                TempData["Error"] = parentErr;
+                return RedirectToAction(nameof(Zones));
+            }
             _db.Zones.Add(new Zone
             {
                 Name = name.Trim(),
                 Description = description?.Trim(),
                 OrganizationId = OrgId,
                 RegionId = rid,
+                ParentZoneId = pid,
                 CreatedAt = DateTime.UtcNow
             });
             await _db.SaveChangesAsync();
@@ -1308,7 +1531,7 @@ namespace Security_firm_project.Controllers
         [Authorize(Roles = "OpsAdmin")]
         [HttpPost("Settings/Zones/Edit")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EditZone(int zoneId, string name, string? description, int? regionId)
+        public async Task<IActionResult> EditZone(int zoneId, string name, string? description, int? regionId, int? parentZoneId = null)
         {
             if (string.IsNullOrWhiteSpace(name))
             {
@@ -1331,9 +1554,19 @@ namespace Security_firm_project.Controllers
                     return RedirectToAction(nameof(Zones));
                 }
             }
+            int? pid = parentZoneId is > 0 ? parentZoneId : null;
+            rid = await RegionForClusterAsync(rid, pid);
+            if (await CheckParentZoneAsync(pid, rid, zoneId) is string parentErr)
+            {
+                TempData["Error"] = parentErr;
+                return RedirectToAction(nameof(Zones));
+            }
             zone!.Name = name.Trim();
             zone.Description = description?.Trim();
             zone.RegionId = rid;
+            zone.ParentZoneId = pid;
+            // NAN-41: clusters stay in their zone's region.
+            foreach (var child in await _db.Zones.Where(z => z.ParentZoneId == zoneId).ToListAsync()) child.RegionId = rid;
             await _db.SaveChangesAsync();
             await OpsSupport.LogAuditAsync(_db, Actor, "Zone", "Zone Updated", $"Zone updated: {zone.Name} (ID {zoneId})");
             TempData["Success"] = $"Zone '{zone.Name}' updated.";
@@ -1353,6 +1586,8 @@ namespace Security_firm_project.Controllers
             }
             var name = zone!.Name;
             foreach (var s in zone.Properties) s.ZoneId = null;
+            // NAN-41: the zone's clusters become main zones (the database does not cascade).
+            foreach (var child in await _db.Zones.Where(z => z.ParentZoneId == zoneId).ToListAsync()) child.ParentZoneId = null;
             var links = await _db.SupervisorZones.Where(sz => sz.ZoneId == zoneId).ToListAsync();
             _db.SupervisorZones.RemoveRange(links);
             _db.Zones.Remove(zone);
@@ -1564,10 +1799,12 @@ namespace Security_firm_project.Controllers
         public List<string> Regions { get; set; } = new();
         public List<string> Zones { get; set; } = new();
         public List<string> Properties { get; set; } = new();
-        /// <summary>Properties this supervisor is linked to (PropertySupervisors), with zone name. Covering is always empty (no main/covering split).</summary>
-        public List<(int Id, string Name, string? Zone)> Main { get; set; } = new();
-        public List<(int Id, string Name, string? Zone)> Covering { get; set; } = new();
-        /// <summary>Every property covered: main, covering, or through a headed zone/region.</summary>
+        /// <summary>NAN-47: every property this supervisor is linked to (one list, all equal), with zone name and "via &lt;zone&gt;" label.</summary>
+        public List<(int Id, string Name, string? Zone, string? Via)> Linked { get; set; } = new();
+        /// <summary>Zones / clusters and regions the supervisor holds (id, name), for the remove buttons.</summary>
+        public List<(int Id, string Name)> HeldZones { get; set; } = new();
+        public List<(int Id, string Name)> HeldRegions { get; set; } = new();
+        /// <summary>Every property covered (ticked-only: linked properties).</summary>
         public HashSet<int> CoveredIds { get; set; } = new();
         public bool HasKin { get; set; }
     }

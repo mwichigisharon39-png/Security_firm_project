@@ -46,7 +46,7 @@
         {
         <div class="table-responsive">
         <table class="table table-hover align-middle mb-0" id="visitorsTable">
-            <thead><tr><th>Visitor</th><th>ID / Passport</th><th>Phone</th><th>Company</th><th>Host</th><th>Property</th><th>Purpose</th><th>Notes</th><th>Vehicle</th><th>Time in (EAT)</th><th>Time out (EAT)</th><th>Logged by</th><th>Photo</th></tr></thead>
+            <thead><tr><th>Visitor</th><th>ID / Passport</th><th>Phone</th><th>Company</th><th>Host</th><th>Property</th><th>Purpose</th><th>Notes</th><th>Vehicle</th><th>Time in (EAT)</th><th>Time out (EAT)</th><th>Logged by</th></tr></thead>
             <tbody>
             @foreach (var v in Model)
             {
@@ -78,7 +78,6 @@
                         }
                     </td>
                     <td class="small">@(loggedBy.TryGetValue(v.GuardId ?? "", out var lb) ? lb : v.GuardId)</td>
-                    <td>@if (!string.IsNullOrEmpty(v.PhotoPath)) { <a href="@v.PhotoPath" target="_blank"><img src="@v.PhotoPath" alt="photo" style="width:44px;height:44px;object-fit:cover;border-radius:6px" /></a> } else { <span class="text-muted">-</span> }</td>
                 </tr>
             }
             </tbody>

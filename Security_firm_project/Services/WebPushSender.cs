@@ -214,6 +214,8 @@ namespace Security_firm_project.Services
 
         private static Tier ForUser(string role, UserNotification n, string? priority)
         {
+            // Property admins get the photo notices (deletion, due for review, storage) as ordinary pushes.
+            if (role == "PropertyAdmin") return PhotoLibrary.NotifTypes.Contains(n.Type) ? Tier.Ordinary : Tier.None;
             if (role is not ("Guard" or "Supervisor" or "Admin" or "OpsAdmin")) return Tier.None;
             if (n.Type == GuardMessaging.NotifType) return Tier.None;
             if (n.Type == CriticalIncidents.NotifType) return Tier.Urgent;
@@ -270,6 +272,7 @@ namespace Security_firm_project.Services
         {
             "EmergencyExit" or "EmergencyExitUrgent" => Tier.Urgent,
             "EmergencyCover" or "LateCheckIn" or "PatrolAlert" or "ClientAdded" => Tier.Ordinary,
+            PhotoLibrary.NotifAuto or PhotoLibrary.NotifReview or PhotoLibrary.NotifStorage80 or PhotoLibrary.NotifStorage100 => Tier.Ordinary,
             _ => Tier.None
         };
 

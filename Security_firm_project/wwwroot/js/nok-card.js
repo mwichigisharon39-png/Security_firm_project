@@ -62,9 +62,9 @@
                   var v = d[f] || '';
                   el.textContent = '';
                   if (!v) { el.textContent = '-'; return; }
-                  if (f === 'phone' || f === 'email') {
+                  if (f === 'phone' || f === 'phone2' || f === 'email') {
                       var a = document.createElement('a');
-                      a.href = (f === 'phone' ? 'tel:' : 'mailto:') + v;
+                      a.href = (f === 'email' ? 'mailto:' : 'tel:') + v;
                       a.textContent = v;
                       el.appendChild(a);
                   } else { el.textContent = v; }

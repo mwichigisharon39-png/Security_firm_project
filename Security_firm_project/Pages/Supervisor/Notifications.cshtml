@@ -5,7 +5,7 @@
     ViewData["Title"] = "Notifications";
 }
 <h3 class="mb-1"><i class="bi bi-bell me-2"></i>Notifications</h3>
-<p class="text-muted small mb-3">Your operational alerts, and announcements for your company and properties. Opening an alert marks it read.</p>
+<p class="text-muted small mb-3">Alerts and announcements.</p>
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
     <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>

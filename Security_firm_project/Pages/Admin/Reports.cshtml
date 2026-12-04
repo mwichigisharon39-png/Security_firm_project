@@ -109,6 +109,7 @@
                 @if (Model.Run)
                 {
                     <a class="btn btn-sm btn-outline-success" href="/Admin/Reports?handler=Csv&@Model.QueryString()"><i class="bi bi-filetype-csv me-1"></i>Export CSV</a>
+                    <a class="btn btn-sm btn-outline-danger" href="/Admin/Reports?handler=Pdf&@Model.QueryString()"><i class="bi bi-filetype-pdf me-1"></i>Export PDF</a>
                     <a class="btn btn-sm btn-outline-dark" target="_blank" href="/Admin/Reports?@Model.QueryString("print=true")"><i class="bi bi-printer me-1"></i>Print / PDF</a>
                 }
             </div>

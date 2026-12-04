@@ -369,10 +369,11 @@ else if (vm.Tab == "allocate")
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="propertyId" value="@vm.Property.Id" /><input type="hidden" name="date" value="@vm.Date.ToString("yyyy-MM-dd")" /><input type="hidden" name="shift" value="@c.Shift" /><input type="hidden" name="returnUrl" value="@ret" />
                 <select name="guardIds" multiple size="@Math.Clamp(sb.Selectable.Count, 2, 6)" style="min-width:260px" @(sb.Selectable.Count == 0 ? "disabled" : "")>
-                    @foreach (var g in sb.Selectable) { <option value="@g.UserId">@g.Name · @g.StatusLabel@(g.HomeProperty != null && g.Status == "Free" ? " · " + g.HomeProperty : "")</option> }
+                    @foreach (var g in sb.Selectable) { <option value="@g.UserId" style="@(g.Warning != null ? "color:#b45309;font-weight:600" : null)">@g.Name · @g.StatusLabel@(g.HomeProperty != null && g.Status == "Free" ? " · " + g.HomeProperty : "")</option> }
                 </select>
                 <div>
                     <label class="ga-mut"><input type="checkbox" name="asCover" value="true" /> record as temporary cover</label><br />
+                    @if (sb.Selectable.Any(g => g.Warning != null)) { <input type="text" name="warningNote" maxlength="500" placeholder="Note if you pick an amber ⚠ guard (optional)" style="width:260px;margin-top:4px" /><br /><span class="ga-mut" style="font-size:.78rem">⚠ = off day, on leave or resting: still selectable.</span><br /> }
                     <button class="ga-btn sm" style="margin-top:6px" @(sb.Selectable.Count == 0 ? "disabled" : "")>Assign selected</button>
                 </div>
             </form>

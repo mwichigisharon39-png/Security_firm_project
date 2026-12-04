@@ -9,12 +9,12 @@
 </style>
 <p class="mb-1"><a href="/Ops/Handovers" class="ops-muted">&larr; Shift handovers</a></p>
 <h1>Handover checklist &amp; alerts</h1>
-<p class="ops-sub">The default keys / equipment checklist for every property that has no list of its own. Set a property's own list from its row below (or the Properties settings page).</p>
+<p class="ops-sub">Default checklist for properties without their own.</p>
 <div class="ops-grid-2">
     <form method="post" action="/Ops/Handovers/Settings" class="ops-card">
         @Html.AntiForgeryToken()
         <h2>Default checklist</h2>
-        <p class="ops-muted" style="font-size:.8rem;">One item per line; add "x2" for a count. Guards mark each item Present, Missing or Damaged.</p>
+        <p class="ops-muted" style="font-size:.8rem;">One item per line; "x2" for a count.</p>
         <textarea class="form-control font-monospace ho-text" name="itemsText" rows="10">@Model.ItemsText</textarea>
         <button class="ops-btn mt-2" type="submit">Save default checklist</button>
     </form>
@@ -33,7 +33,7 @@
 </div>
 <div class="ops-card mt-3" id="rules">
     <h2>Relief not here: leave rule and uncovered alert</h2>
-    <p class="ops-muted" style="font-size:.8rem;">When the relief has not checked in, the guard sends the handover to the property's supervisors. <b>Automatic</b> = the guard may check out once it is sent; <b>Permission</b> = only after a supervisor acknowledges. The supervisors are alerted once if nobody has checked in this many minutes after the guard left. Property supervisors can change these on their Handovers page too.</p>
+    <p class="ops-muted" style="font-size:.8rem;"><b>Automatic</b>: check out once sent. <b>Permission</b>: after a supervisor acknowledges.</p>
     <table class="ops-table">
         <thead><tr><th>Property</th><th>Leave rule</th><th>Uncovered alert</th><th></th></tr></thead>
         <tbody>

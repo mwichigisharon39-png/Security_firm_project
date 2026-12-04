@@ -39,6 +39,7 @@ namespace Security_firm_project.Services
         {
             ok = true,
             phone = k.PhoneNumber ?? "",
+            phone2 = k.AlternatePhoneNumber ?? "",
             email = k.Email ?? "",
             address = k.PhysicalAddress ?? ""
         };

@@ -46,7 +46,6 @@
         @foreach (var s in m.Stats)
         {
             <a class="rd-stat rd-@s.Tone" href="@(string.IsNullOrEmpty(s.Href) ? null : s.Href)">
-                <span class="rd-stat-ico"><i class="bi bi-@s.Icon"></i></span>
                 <span class="rd-stat-body">
                     <span class="rd-stat-v">@s.Value@if (!string.IsNullOrEmpty(s.Of)) {<small> / @s.Of</small>}</span>
                     <span class="rd-stat-l">@s.Label</span>

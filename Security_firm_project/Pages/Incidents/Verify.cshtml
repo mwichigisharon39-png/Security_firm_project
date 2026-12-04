@@ -6,7 +6,7 @@
 }
 <div class="container-fluid py-3">
     <h4 class="mb-1"><i class="bi bi-patch-check me-2"></i>Verify resolved incidents</h4>
-    <p class="text-muted small mb-3">Resolved incidents must be checked by a supervisor covering the property or an admin (not the person who resolved them) within 24 hours. Overdue items are red.</p>
+    <p class="text-muted small mb-3">Verify within 24 hours; overdue is red.</p>
     @if (!string.IsNullOrEmpty(Model.StatusMessage))
     {
         <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2">@Model.StatusMessage</div>

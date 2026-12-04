@@ -79,7 +79,7 @@
     <h1 class="mb-0">Add user</h1>
     <span class="ops-badge" id="wzRoleBadge">@(string.IsNullOrEmpty(selected) ? "—" : selected)</span>
 </div>
-<p class="ops-sub">Five steps: pick the role, then the details, login credentials and access for that role, then review and create. New accounts belong to this organisation only.</p>
+<p class="ops-sub">Five steps: role, details, login, access, review.</p>
 
 @if (inviteEmailed)
 {
@@ -127,7 +127,7 @@
     <span>Phone <strong data-recap="phone">—</strong></span>
 </div>
 
-<form method="post" action="/Ops/Users/Create" autocomplete="off" id="wzForm" novalidate data-start-step="@step" data-email-configured="@(emailConfigured ? "1" : "0")">
+<form method="post" action="/Ops/Users/Create" autocomplete="off" id="wzForm" novalidate data-zone-ticks="/Ops/Coverage/ZoneProperties" data-zt-ticked-name="ScopeZonePropertyIds" data-zt-confirm-name="ScopeZoneTicksConfirmed" data-zt-initial="none" enctype="multipart/form-data" data-start-step="@step" data-email-configured="@(emailConfigured ? "1" : "0")">
     @Html.AntiForgeryToken()
     <input type="hidden" name="Role" id="Role" value="@selected" />
     @if (ViewBag.ReturnUrl is string wzReturn && !string.IsNullOrEmpty(wzReturn))
@@ -171,12 +171,17 @@
                 <label class="form-label" for="GuardEmail">Email <span class="ops-muted">(optional)</span></label>
                 <input type="email" class="form-control" id="GuardEmail" name="GuardEmail" value="@input?.GuardEmail" data-rv="Email" />
             </div>
+            <div class="col-md-6">
+                <label class="form-label">Guard photo <span class="ops-muted">(optional, can be added later)</span></label>
+                <partial name="_CameraCapture" view-data='new ViewDataDictionary(ViewData) { ["Name"] = "GuardPhotoFile", ["Base64Name"] = "GuardPhotoBase64", ["UploadName"] = "GuardPhotoUpload", ["KeepName"] = "GuardPhotoKeep", ["KeepToken"] = ViewData["GuardPhotoKeepToken"], ["KeepPreview"] = ViewData["GuardPhotoKeepPreview"], ["FileName"] = "guard.jpg", ["Hint"] = "Face the guard to the camera: plain background, no cap or sunglasses. Then Capture." }' />
+                <div class="wz-hint">Clients use this photo to confirm the right guard is on post. You can add or replace it later on the guard's profile.</div>
+            </div>
         </div>
     </section>
 
     <section class="ops-card mb-3 wz-panel" data-step="2" data-role="Supervisor Admin">
         <h2 class="h6 mb-1">Step 2 · <span data-role-word></span> details</h2>
-        <p class="ops-muted mb-3" style="font-size:.85rem;">Who this person is. The login email and password are set on the next step.</p>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Who this person is.</p>
         @foreach (var e in ErrorsFor(2)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
         <div class="row g-3">
             <div class="col-md-6">
@@ -193,7 +198,7 @@
 
     <section class="ops-card mb-3 wz-panel" data-step="2" data-role="Client">
         <h2 class="h6 mb-1">Step 2 · Client contact details</h2>
-        <p class="ops-muted mb-3" style="font-size:.85rem;">The property owner and how to reach them. The login email is set on the next step.</p>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Owner contact details.</p>
         @foreach (var e in ErrorsFor(2)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
         <div class="row g-3">
             <div class="col-md-6">
@@ -257,6 +262,17 @@
                 <label class="form-label" for="nokPhone">Phone <span class="wz-req" data-role="Guard">*</span></label>
                 <input type="tel" class="form-control" id="nokPhone" name="nok.PhoneNumber" value="@nok.PhoneNumber" placeholder="0712 345 678" data-rv="Next of kin phone" />
             </div>
+            @* Optional second number: hidden behind "Add another number" unless it already has a value. *@
+            <div class="col-md-4">
+                <button type="button" class="nsap-link btn btn-link btn-sm px-0" id="nokAddPhone2" style="margin-top:2rem;text-decoration:none;" hidden="@(string.IsNullOrWhiteSpace(nok.AlternatePhoneNumber) ? null : "hidden")"><i class="bi bi-plus"></i> Add another number</button>
+                <div id="nokPhone2Wrap" hidden="@(string.IsNullOrWhiteSpace(nok.AlternatePhoneNumber) ? "hidden" : null)">
+                    <label class="form-label" for="nokPhone2">Other phone <span class="ops-muted" style="font-size:.75rem;">(optional)</span></label>
+                    <div class="d-flex gap-2">
+                        <input type="tel" class="form-control" id="nokPhone2" name="nok.AlternatePhoneNumber" value="@nok.AlternatePhoneNumber" maxlength="30" placeholder="0722 123 456" data-rv="Next of kin other phone" />
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="nokRemovePhone2" aria-label="Remove the other number" title="Remove the other number"><i class="bi bi-x-lg"></i></button>
+                    </div>
+                </div>
+            </div>
             <div class="col-md-4">
                 <label class="form-label" for="nokEmail">Email</label>
                 <input type="email" class="form-control" id="nokEmail" name="nok.Email" value="@nok.Email" data-rv="Next of kin email" />
@@ -271,7 +287,7 @@
     @* ---------- Step 3 · Credentials ---------- *@
     <section class="ops-card mb-3 wz-panel" data-step="3" data-role="Guard">
         <h2 class="h6 mb-1"><i class="bi bi-key"></i> Step 3 · Login credentials</h2>
-        <p class="ops-muted mb-3" style="font-size:.85rem;">The dedicated place for the guard's work ID, username and sign-in password.</p>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Work ID, username and password.</p>
         @foreach (var e in ErrorsFor(3)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
         <div class="row g-3">
             <div class="col-md-6">
@@ -333,7 +349,7 @@
     @* ---------- Step 4 · Access ---------- *@
     <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Guard">
         <h2 class="h6 mb-1">Step 4 · Deployment</h2>
-        <p class="ops-muted mb-3" style="font-size:.85rem;">The property is optional. You can leave it empty and assign the guard later. Assign shifts later on the Roster.</p>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Optional; assign later.</p>
         @foreach (var e in ErrorsFor(4)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
         <div class="row g-3">
             <div class="col-md-6">
@@ -367,14 +383,14 @@
 
     <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Supervisor">
         <h2 class="h6 mb-1"><i class="bi bi-diagram-3"></i> Step 4 · Responsibilities</h2>
-        <p class="ops-muted mb-3" style="font-size:.85rem;">Regions, zones and properties this supervisor heads. You can pick more than one. Heading a region covers every zone and property in it; heading a zone covers every property in that zone.</p>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Pick one or more areas to supervise.</p>
         @foreach (var e in ErrorsFor(4)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
         <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Regions</div>
         <div class="wz-chips mb-3" data-rv-list="Heads regions">
             @if (regions.Count == 0) { <span class="ops-muted" style="font-size:.8rem;">No regions yet.</span> }
             @foreach (var r in regions)
             {
-                <label class="wz-chip"><input type="checkbox" name="ScopeRegionIds" value="@r.Id" @(InList(input?.ScopeRegionIds, r.Id) ? "checked" : null) data-label="@r.Name" /><span class="k">Region</span>@r.Name</label>
+                <label class="wz-chip"><input type="checkbox" name="ScopeRegionIds" data-zt="region" value="@r.Id" @(InList(input?.ScopeRegionIds, r.Id) ? "checked" : null) data-label="@r.Name" /><span class="k">Region</span>@r.Name</label>
             }
         </div>
         <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Zones</div>
@@ -382,7 +398,7 @@
             @if (zones.Count == 0) { <span class="ops-muted" style="font-size:.8rem;">No zones yet.</span> }
             @foreach (var z in zones)
             {
-                <label class="wz-chip"><input type="checkbox" name="ScopeZoneIds" value="@z.Id" @(InList(input?.ScopeZoneIds, z.Id) ? "checked" : null) data-label="@z.Name" /><span class="k">Zone</span>@z.Name</label>
+                <label class="wz-chip"><input type="checkbox" name="ScopeZoneIds" data-zt="zone" value="@z.Id" @(InList(input?.ScopeZoneIds, z.Id) ? "checked" : null) data-label="@z.Name" /><span class="k">Zone</span>@z.Name</label>
             }
         </div>
         <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Individual properties</div>
@@ -393,7 +409,7 @@
                 <label class="wz-chip"><input type="checkbox" name="ScopePropertyIds" value="@s.Id" @(InList(input?.ScopePropertyIds, s.Id) ? "checked" : null) data-label="@s.Name" /><span class="k">Property</span>@s.Name</label>
             }
         </div>
-        <div class="wz-hint mt-2">Optional. You can leave this empty and set responsibilities later. A property keeps one direct supervisor, so picking a property here replaces its current one.</div>
+        <div class="wz-hint mt-2">Optional. You can leave this empty and set responsibilities later. Picking a region or zone opens its property list: untick any the supervisor should not get. All supervisors on a property are equal; nobody is replaced.</div>
     </section>
 
     <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Supervisor">
@@ -415,7 +431,7 @@
 
     <section class="ops-card mb-3 wz-panel" data-step="4" data-role="Client">
         <h2 class="h6 mb-1">Step 4 · Properties</h2>
-        <p class="ops-muted mb-3" style="font-size:.85rem;">Optional. Link the properties this client owns. Picking a property makes them its owner.</p>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Optional: properties this client owns.</p>
         @foreach (var e in ErrorsFor(4)) { <div class="alert alert-danger py-1 px-2 mb-2" style="font-size:.85rem;">@e</div> }
         <div class="mb-2 ops-muted" style="font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;font-weight:700;">Properties</div>
         <div class="wz-chips mb-3" data-rv-list="Owns properties">
@@ -446,7 +462,7 @@
     @* ---------- Step 5 · Review ---------- *@
     <section class="ops-card mb-3 wz-panel" data-step="5">
         <h2 class="h6 mb-1">Step 5 · Review</h2>
-        <p class="ops-muted mb-3" style="font-size:.85rem;">Check everything, then create the account. Use Back or the step bar to change anything.</p>
+        <p class="ops-muted mb-3" style="font-size:.85rem;">Check, then create.</p>
         <table class="wz-review"><tbody id="wzReview"></tbody></table>
     </section>
 
@@ -459,6 +475,7 @@
 </form>
 
 @section Scripts {
+<script src="~/js/zone-ticks.js" asp-append-version="true"></script>
 <script>
 (function () {
     var form = document.getElementById('wzForm');
@@ -526,7 +543,7 @@
         });
         if (okAll && step === 2 && (role() === 'Guard' || role() === 'Supervisor')) {
             var isGuard = role() === 'Guard';
-            var anyNok = ['nokFullName', 'nokPhone', 'nokEmail', 'nokAddr'].some(function (id) { var e = document.getElementById(id); return e && e.value.trim(); }) || document.getElementById('nokRel').value;
+            var anyNok = ['nokFullName', 'nokPhone', 'nokPhone2', 'nokEmail', 'nokAddr'].some(function (id) { var e = document.getElementById(id); return e && e.value.trim(); }) || document.getElementById('nokRel').value;
             if (isGuard || anyNok) {
                 var why = isGuard ? ' (required for guards).' : ' when any next-of-kin detail is entered.';
                 var fn = document.getElementById('nokFullName'), rl = document.getElementById('nokRel'), ph = document.getElementById('nokPhone');
@@ -573,6 +590,13 @@
     var nr = document.getElementById('nokRel'), nd = document.getElementById('nokRelDetailWrap');
     function updRel() { nd.style.display = nr.value === 'Other' ? '' : 'none'; }
     nr.addEventListener('change', updRel); updRel();
+
+    // Next of kin "Add another number": reveal the optional Other phone box; x clears and hides it.
+    var np2 = document.getElementById('nokPhone2'), np2Add = document.getElementById('nokAddPhone2'), np2Wrap = document.getElementById('nokPhone2Wrap');
+    np2Add.addEventListener('click', function () { np2Wrap.hidden = false; np2Add.hidden = true; np2.focus(); });
+    document.getElementById('nokRemovePhone2').addEventListener('click', function () {
+        np2.value = ''; np2Wrap.hidden = true; np2Add.hidden = false; np2.dispatchEvent(new Event('input', { bubbles: true })); np2Add.focus();
+    });
 
     // Client invitation hides the password fields
     var inv = document.getElementById('InviteClient');

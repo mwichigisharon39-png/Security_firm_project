@@ -1,0 +1,313 @@
+@model Security_firm_project.Controllers.PhotoPageVm
+@{
+    Layout = Model.Layout;
+    ViewData["Title"] = "Photos";
+    var f = Model.Folder;
+    var p = Model.Property;
+    var u = Model.Usage;
+    var pct = u.Percent;
+    var here = Model.Url(null, f.Value, Model.Tab == "log" ? "log" : null);
+    string Hint(Security_firm_project.Controllers.PhotoSubTile s) =>
+        s.DueCount == 0 ? "" : Model.Manual ? $"{s.DueCount} due for review" : s.DeletesOn != null ? "Deletes on " + s.DeletesOn : $"{s.DueCount} in the open notice";
+}
+<partial name="~/Views/Shared/Photos/_Styles.cshtml" />
+
+<div class="ph-head">
+    <div>
+        <h1>Settings</h1>
+        <p class="ops-sub mb-0" id="photoIntro">Photos at @p.Name are kept for @Model.KeepDays days. Photo deletion: <strong>@(Model.Manual ? "Manual" : "Auto")</strong>.
+            Guard profile photos are not kept here; they stay on file until the guard is removed.</p>
+    </div>
+    @if (Model.IsOps)
+    {
+        <div class="ph-picker">
+            <label class="form-label small mb-1" for="photoProperty">Property</label>
+            <select class="form-select form-select-sm" id="photoProperty" onchange="if(this.value){window.location.href=this.value;}">
+                @foreach (var op in Model.Properties)
+                {
+                    <option value="/Ops/Settings/Photos?property=@op.Id" selected="@(op.Id == p.Id)">@op.Name</option>
+                }
+            </select>
+        </div>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(Model.Ok)) { <div class="alert alert-success py-2 small mt-3" id="photoOk">@Model.Ok</div> }
+@if (!string.IsNullOrEmpty(Model.Err)) { <div class="alert alert-danger py-2 small mt-3" id="photoErr">@Model.Err</div> }
+
+@if (Model.Manual && Model.ManualDueCount > 0)
+{
+    <div class="ph-banner mt-3" id="photoReviewBanner">
+        <span><i class="bi bi-hourglass-split me-1"></i><strong>@PhotoLibrary.Count(Model.ManualDueCount) at @p.Name @(Model.ManualDueCount == 1 ? "is" : "are") due for review.</strong> Nothing is deleted until you approve it.</span>
+        <a class="btn btn-sm btn-outline-secondary" href="@Model.Url("due")">Review due photos</a>
+    </div>
+}
+else if (!Model.Manual && Model.Notice != null && Model.Notice.Status == PhotoLibrary.NoticeNotified && Model.Notice.ScheduledDeleteAt is DateTime sched)
+{
+    <div class="ph-banner mt-3" id="photoNoticeBanner">
+        <span><i class="bi bi-calendar-event me-1"></i><strong>@PhotoLibrary.Count(Model.Notice.PhotoCount) will be deleted on @PhotoLibrary.EatDay(sched).</strong> Keep them for longer or download them first.</span>
+        <a class="btn btn-sm btn-outline-secondary" href="@Model.Url("due")">Open notice</a>
+    </div>
+}
+
+@if (f.Type == null && Model.Tab != "log")
+{
+    <section class="ops-card mt-3 ph-usage" id="photoStorage">
+        <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start">
+            <div>
+                <h2 class="mb-1">Photo storage</h2>
+                <div class="small ops-muted">@(Model.OrgName ?? "Company") &middot; used across all properties</div>
+            </div>
+            @if (Model.IsOps)
+            {
+                <form method="post" action="@Model.Url("limit")" class="d-flex align-items-end gap-2" id="photoLimitForm">
+                    @Html.AntiForgeryToken()
+                    <div>
+                        <label class="form-label small mb-1" for="limitMb">Company limit (MB)</label>
+                        <input class="form-control form-control-sm" style="width:8rem;" id="limitMb" name="limitMb" type="number" min="@PhotoLibrary.MinLimitMb" max="@PhotoLibrary.MaxLimitMb" value="@u.LimitMb" required />
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary">Save limit</button>
+                </form>
+            }
+            else
+            {
+                <div class="small ops-muted">Company limit: <strong>@u.LimitMb.ToString("N0") MB</strong> (set by your security company)</div>
+            }
+        </div>
+        <div class="bar mt-3 @(pct >= 100 ? "full" : pct >= 80 ? "warn" : "")"><span style="width:@(Math.Min(100, pct).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></span></div>
+        <div class="d-flex justify-content-between small mt-1">
+            <span id="photoUsageText"><strong>@PhotoLibrary.Size(u.OrgBytes)</strong> of @PhotoLibrary.Size(u.LimitBytes) used</span>
+            <span class="@(pct >= 80 ? "fw-bold text-warning" : "ops-muted")">@pct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%@(pct >= 100 ? " · limit reached" : pct >= 80 ? " · above 80%" : "")</span>
+        </div>
+        <p class="small mt-2 mb-2">@p.Name is using @PhotoLibrary.Size(u.PropertyBytes(p.Id)) of this.@(Model.IsOps ? "" : " You can see your property and the company total, but only your security company can change the limit.")</p>
+        <div class="ph-kpis">
+            @foreach (var def in PhotoLibrary.Folders)
+            {
+                <div><div class="k">@def.Label</div><div class="v">@PhotoLibrary.Size(u.OrgByFolder.TryGetValue(def.Key, out var b) ? b : 0)</div></div>
+            }
+        </div>
+        <p class="small ops-muted mt-2 mb-0">At 80% and at 100%, Operations and property admins are notified with a link to the oldest folders. Guards can still take check-in, incident and patrol photos when the limit is reached; a reminder is sent daily until usage is back below 80%.</p>
+    </section>
+    if (pct >= 80)
+    {
+        var old = u.OldestInOrg;
+        <div class="ph-banner @(pct >= 100 ? "full" : "")" id="photoStorageBanner">
+            <strong><i class="bi bi-exclamation-triangle me-1"></i>Storage is at @pct.ToString("0")%. Download or delete older photos. Guards can still take photos.</strong>
+            @if (old != null && old.PropertyId == p.Id)
+            {
+                <a class="btn btn-sm btn-outline-secondary" href="@Model.Url(null, old.Folder + "/" + old.MonthKey)"><i class="bi bi-folder2-open me-1"></i>View oldest folder &middot; @PhotoLibrary.Folder(old.Folder)!.Label / @PhotoLibrary.MonthLabel(old.MonthKey)</a>
+            }
+            else if (old != null && Model.IsOps)
+            {
+                <a class="btn btn-sm btn-outline-secondary" href="@PhotoLibrary.OpsPhotosUrl(old.PropertyId, old.Folder + "/" + old.MonthKey)"><i class="bi bi-folder2-open me-1"></i>View oldest folder (another property)</a>
+            }
+        </div>
+    }
+}
+
+<nav class="ph-tabs" aria-label="Photos">
+    <a href="@Model.Url()" class="@(Model.Tab != "log" ? "on" : "")" id="tabFolders"><i class="bi bi-folder me-1"></i>Folders</a>
+    <a href="@Model.Url(null, null, "log")" class="@(Model.Tab == "log" ? "on" : "")" id="tabLog"><i class="bi bi-journal-text me-1"></i>Deletion log</a>
+</nav>
+
+@if (Model.Tab == "log")
+{
+    <section id="photoLog">
+        @if (Model.Log.Count == 0)
+        {
+            <p class="ops-muted">No photos have been deleted or downloaded for @p.Name yet, and no setting changes are recorded.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="ph-table">
+                    <thead><tr><th>When (EAT)</th><th>What</th><th>Who</th><th>How</th><th>Reason / detail</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in Model.Log)
+                        {
+                            var chip = r.How switch { "Automatic" => "auto", "Setting change" => "set", "Download" => "dl", _ => "" };
+                            <tr>
+                                <td class="text-nowrap">@PhotoLibrary.EatStamp(r.At)</td>
+                                <td>@r.What</td>
+                                <td>@r.Who<div class="ops-muted small">@r.Role</div></td>
+                                <td><span class="ph-chip @chip">@r.How</span></td>
+                                <td>@(r.Detail ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+else
+{
+    if (f.Type != null)
+    {
+        <div class="ph-crumb" id="photoCrumb">
+            <a href="@Model.Url()">Photos</a> /
+            @if (f.Month == null)
+            {
+                <strong>@f.Type.Label</strong>
+            }
+            else if (f.Day == null)
+            {
+                <a href="@Model.Url(null, f.Type.Key)">@f.Type.Label</a><text> / </text><strong>@PhotoLibrary.MonthLabel(f.Month)</strong>
+            }
+            else
+            {
+                <a href="@Model.Url(null, f.Type.Key)">@f.Type.Label</a><text> / </text><a href="@Model.Url(null, f.Type.Key + "/" + f.Month)">@PhotoLibrary.MonthLabel(f.Month)</a><text> / </text><strong>@PhotoLibrary.DayLabel(f.Day)</strong>
+            }
+        </div>
+    }
+
+    if (f.Type == null)
+    {
+        <h2 class="h6 fw-bold">Photos</h2>
+        <div class="ph-grid" id="photoTypes">
+            @foreach (var t in Model.Types)
+            {
+                <a class="ph-tile @(t.HintDue ? "due" : "")" href="@Model.Url(null, t.Def.Key)" data-folder="@t.Def.Key">
+                    <i class="bi bi-folder-fill" style="color:@t.Def.Color"></i>
+                    <h3>@t.Def.Label</h3>
+                    <div class="meta">@PhotoLibrary.Count(t.Count) &middot; @PhotoLibrary.Size(t.Bytes)</div>
+                    <div class="hint @(t.HintDue ? "hot" : "")">@t.Hint</div>
+                </a>
+            }
+        </div>
+    }
+    else if (f.Day == null)
+    {
+        var isMonth = f.Month != null;
+        <div class="ph-bar">
+            <span class="small ops-muted">@PhotoLibrary.Count(Model.Subs.Sum(s => s.Count)) &middot; @PhotoLibrary.Size(Model.Subs.Sum(s => s.Bytes))</span>
+            @if (Model.Subs.Count > 0)
+            {
+                <div class="d-flex gap-2">
+                    <form method="post" action="@Model.Url("zip")" class="m-0">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="folder" value="@f.Value" /><input type="hidden" name="back" value="@here" />
+                        <button type="submit" class="btn btn-sm btn-outline-secondary" id="zipFolder"><i class="bi bi-download me-1"></i>Download as ZIP</button>
+                    </form>
+                    @if (isMonth)
+                    {
+                        <form method="post" action="@Model.Url("review")" class="m-0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="folder" value="@f.Value" /><input type="hidden" name="back" value="@here" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger" id="deleteMonth"><i class="bi bi-trash me-1"></i>Delete this month</button>
+                        </form>
+                    }
+                </div>
+            }
+        </div>
+        if (Model.Subs.Count == 0)
+        {
+            <p class="ops-muted">No photos are on file in this folder.</p>
+        }
+        <div class="ph-grid" id="photoSubs">
+            @foreach (var s in Model.Subs)
+            {
+                <a class="ph-tile @(s.DueCount > 0 ? "due" : "")" href="@Model.Url(null, s.Path)" data-folder="@s.Path">
+                    <i class="bi bi-folder-fill" style="color:@f.Type!.Color"></i>
+                    <h3>@s.Label</h3>
+                    <div class="meta">@PhotoLibrary.Count(s.Count) &middot; @PhotoLibrary.Size(s.Bytes)</div>
+                    <div class="hint @(s.DueCount > 0 ? "hot" : "")">@Hint(s)</div>
+                </a>
+            }
+        </div>
+    }
+    else
+    {
+        <form method="post" action="@Model.Url("review")" id="photoSel">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="back" value="@here" />
+            <div class="ph-bar">
+                <label class="d-flex align-items-center gap-2 m-0"><input type="checkbox" id="selAll" /> Select all
+                    <span class="ops-muted small">@PhotoLibrary.Count(Model.Photos.Count, (f.Type!.Label.ToLowerInvariant() == "check-in" ? "check-in photo" : "photo")) &middot; @PhotoLibrary.DayLabel(f.Day) @f.Day[..4]</span></label>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary" formaction="@Model.Url("zip")" id="zipSelected" name="label" value="Selection · @PhotoLibrary.FolderLabel(f)"><i class="bi bi-download me-1"></i>Download selected</button>
+                    <button type="submit" class="btn btn-sm btn-outline-secondary" formaction="@Model.Url("zip")" id="zipDay" name="folder" value="@f.Value" formnovalidate onclick="document.querySelectorAll('#photoSel input[name=keys]').forEach(function(c){c.checked=false;});"><i class="bi bi-file-zip me-1"></i>Download day as ZIP</button>
+                    <button type="submit" class="btn btn-sm btn-outline-danger" id="deleteDay" name="folder" value="@f.Value" onclick="document.querySelectorAll('#photoSel input[name=keys]').forEach(function(c){c.checked=false;});"><i class="bi bi-trash me-1"></i>Delete this day</button>
+                    <button type="submit" class="btn btn-sm btn-danger" id="deleteSelected"><i class="bi bi-trash-fill me-1"></i>Delete selected</button>
+                </div>
+            </div>
+            @if (Model.Photos.Count == 0)
+            {
+                <p class="ops-muted">No photos are on file for this day.</p>
+            }
+            <div class="ph-photos" id="photoGrid">
+                @foreach (var i in Model.Photos)
+                {
+                    var due = Model.DueKeys.Contains(i.Key);
+                    <div class="ph-card @(due ? "due" : "")" data-key="@i.Key">
+                        <div class="ph-img" data-full="@Model.FileUrl(i)" data-dl="@Model.FileUrl(i, true)" data-l1="@(i.Stamped ? "" : i.Line1)" data-l2="@(i.Stamped ? "" : i.Line2)" data-key="@i.Key">
+                            <input type="checkbox" class="ph-tick" name="keys" value="@i.Key" aria-label="Select photo" onclick="event.stopPropagation();" />
+                            @if (due) { <span class="badge bg-warning text-dark ph-due">@(Model.Manual ? "Due for review" : "In notice")</span> }
+                            <img src="@Model.FileUrl(i)" alt="@i.Caption" loading="lazy" />
+                            @if (!i.Stamped)
+                            {
+                                @* Older photo without the burned-in details: the same strip is drawn over it on screen only. *@
+                                <div class="ph-strip" data-overlay="1">@i.Line1<br />@i.Line2</div>
+                            }
+                        </div>
+                        <div class="ph-actions">
+                            <button type="button" class="ph-del" data-delete-key="@i.Key">Delete</button>
+                            <a href="@Model.FileUrl(i, true)" data-download-key="@i.Key"><i class="bi bi-download"></i> Download</a>
+                        </div>
+                    </div>
+                }
+            </div>
+        </form>
+        <form method="post" action="@Model.Url("review")" id="onePhotoForm" class="d-none">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="keys" id="onePhotoKey" value="" />
+            <input type="hidden" name="back" value="@here" />
+        </form>
+
+        <div class="modal fade" id="photoModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-lg">
+                <div class="modal-content">
+                    <div class="modal-header py-2">
+                        <h5 class="modal-title fs-6">Photo</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="ph-modal-img"><img id="photoModalImg" src="" alt="" /><div class="ph-strip" id="photoModalStrip" hidden></div></div>
+                    </div>
+                    <div class="modal-footer py-2">
+                        <a class="btn btn-sm btn-outline-secondary" id="photoModalDl" href="#"><i class="bi bi-download me-1"></i>Download</a>
+                        <button type="button" class="btn btn-sm btn-outline-danger" id="photoModalDel"><i class="bi bi-trash me-1"></i>Delete</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <script>
+            (function () {
+                var all = document.getElementById('selAll');
+                if (all) all.addEventListener('change', function () {
+                    document.querySelectorAll('#photoSel input[name=keys]').forEach(function (c) { c.checked = all.checked; });
+                });
+                function delOne(key) { document.getElementById('onePhotoKey').value = key; document.getElementById('onePhotoForm').submit(); }
+                document.querySelectorAll('[data-delete-key]').forEach(function (b) {
+                    b.addEventListener('click', function () { delOne(b.getAttribute('data-delete-key')); });
+                });
+                var modalEl = document.getElementById('photoModal'), current = null;
+                document.querySelectorAll('.ph-img').forEach(function (box) {
+                    box.addEventListener('click', function () {
+                        current = box.getAttribute('data-key');
+                        document.getElementById('photoModalImg').src = box.getAttribute('data-full');
+                        var strip = document.getElementById('photoModalStrip');
+                        var l1 = box.getAttribute('data-l1'), l2 = box.getAttribute('data-l2');
+                        strip.hidden = !l1;
+                        strip.textContent = '';
+                        if (l1) { strip.appendChild(document.createTextNode(l1)); strip.appendChild(document.createElement('br')); strip.appendChild(document.createTextNode(l2 || '')); }
+                        document.getElementById('photoModalDl').href = box.getAttribute('data-dl');
+                        if (window.bootstrap) bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                    });
+                });
+                var del = document.getElementById('photoModalDel');
+                if (del) del.addEventListener('click', function () { if (current) delOne(current); });
+            })();
+        </script>
+    }
+}

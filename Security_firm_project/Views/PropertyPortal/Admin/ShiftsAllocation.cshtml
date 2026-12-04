@@ -7,7 +7,7 @@
     bool Night(Security_firm_project.Services.ShiftRoster.SlotInfo s) => s.Name.Contains("night", StringComparison.OrdinalIgnoreCase) || s.Start >= new TimeSpan(17, 0, 0) || s.Start < new TimeSpan(4, 0, 0);
 }
 <h1>Shifts</h1>
-<p class="ops-sub">Who works which shift on each property this week. Uses the same roster as the security company; rest-time and double-booking checks apply.</p>
+<p class="ops-sub">This week's roster.</p>
 <partial name="Admin/_ShiftTabs" model="Model" />
 <partial name="Admin/_PaFlash" model="Model" />
 

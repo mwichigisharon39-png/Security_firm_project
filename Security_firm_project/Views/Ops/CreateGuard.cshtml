@@ -7,7 +7,7 @@
     var properties = ViewBag.AvailableProperties as List<Property> ?? new();
 }
 <h1>Create guard</h1>
-<p class="ops-sub">Same rules as the staff create-user form. Property and property are optional; you can assign them later. Assign the first shift on the Roster after saving.</p>
+<p class="ops-sub">Property is optional; assign shifts later.</p>
 @if (!ViewData.ModelState.IsValid)
 {
     <div class="alert alert-danger py-2">

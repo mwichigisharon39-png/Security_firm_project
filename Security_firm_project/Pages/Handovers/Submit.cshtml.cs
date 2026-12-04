@@ -138,7 +138,7 @@ namespace Security_firm_project.Pages.Handovers
             var users = await _db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToListAsync();
             var since = DateTime.UtcNow.AddHours(-30);
             var open = await _db.Attendance.AsNoTracking()
-                .Where(a => a.PropertyId == propertyId && a.CheckOutTimestamp == null && a.Timestamp >= since).ToListAsync();
+                .Where(a => a.PropertyId == propertyId && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc()).ToListAsync();
             foreach (var id in ids)
             {
                 var u = users.FirstOrDefault(x => x.Id == id);

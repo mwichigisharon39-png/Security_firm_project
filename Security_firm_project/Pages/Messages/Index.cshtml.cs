@@ -85,11 +85,9 @@ namespace Security_firm_project.Pages.Messages
                 {
                     var z = await _db.Zones.FirstOrDefaultAsync(x => x.Id == zoneId && x.OrganizationId == org);
                     if (z == null) return Done(false, "Pick a zone.");
-                    var ids = await _db.SupervisorZones.Where(sz => sz.ZoneId == z.Id).Select(sz => sz.UserId).ToListAsync();
-                    var propertySups = await _db.Properties.Where(s => s.OrganizationId == org && s.ZoneId == z.Id && s.SupervisorUserId != null).Select(s => s.SupervisorUserId!.Value).ToListAsync();
-                    ids.AddRange(propertySups);
+                    // NAN-47: supervisors linked to (ticked for) a property in the zone; holding the zone alone is not enough.
                     var zoneProps = await _db.Properties.Where(s => s.OrganizationId == org && s.ZoneId == z.Id).Select(s => s.Id).ToListAsync();
-                    ids.AddRange(await Security_firm_project.Services.PropertySupervisorLinks.SupervisorIdsAsync(_db, zoneProps)); // covering too
+                    var ids = await Security_firm_project.Services.PropertySupervisorLinks.SupervisorIdsAsync(_db, zoneProps); // links plus the old single field
                     q = q.Where(u => ids.Contains(u.Id));
                 }
                 targets = await q.ToListAsync();

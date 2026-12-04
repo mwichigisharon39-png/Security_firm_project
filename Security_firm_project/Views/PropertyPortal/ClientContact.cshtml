@@ -23,6 +23,45 @@
         else { <p class="cp-empty">No phone number is on file yet. Please ask your security company for one.</p> }
     </section>
 
+    @{
+        var personName = org?.ContactPersonName?.Trim() ?? "";
+        var personPhone = org?.ContactPersonPhone?.Trim() ?? "";
+        var personEmail = org?.ContactPersonEmail?.Trim() ?? "";
+        var personTel = personPhone.Replace(" ", "");
+        var hasPerson = personName.Length > 0 && personPhone.Length > 0 && personEmail.Length > 0;
+        var person2Name = org?.SecondaryContactPersonName?.Trim() ?? "";
+        var person2Phone = org?.SecondaryContactPersonPhone?.Trim() ?? "";
+        var person2Email = org?.SecondaryContactPersonEmail?.Trim() ?? "";
+        var person2Tel = person2Phone.Replace(" ", "");
+        var hasPerson2 = hasPerson && person2Name.Length > 0 && person2Phone.Length > 0 && person2Email.Length > 0;
+    }
+    @if (hasPerson)
+    {
+        <div class="cp-people">
+            <section class="cp-card cp-amber">
+                <h2><i class="bi bi-person-fill"></i> Contact person</h2>
+                <p class="cp-person-name">@personName</p>
+                <p class="cp-person-role">The person to call or email first, after the operations line.</p>
+                <div class="cp-actions">
+                    <a class="cp-btn sm call" href="tel:@personTel"><i class="bi bi-telephone"></i> @personPhone</a>
+                    <a class="cp-btn sm ghost" href="mailto:@personEmail"><i class="bi bi-envelope"></i> @personEmail</a>
+                </div>
+            </section>
+            @if (hasPerson2)
+            {
+                <section class="cp-card cp-violet">
+                    <h2><i class="bi bi-person"></i> Another contact person</h2>
+                    <p class="cp-person-name">@person2Name</p>
+                    <p class="cp-person-role">Optional second person at the security company.</p>
+                    <div class="cp-actions">
+                        <a class="cp-btn sm pri call" href="tel:@person2Tel"><i class="bi bi-telephone"></i> @person2Phone</a>
+                        <a class="cp-btn sm ghost" href="mailto:@person2Email"><i class="bi bi-envelope"></i> @person2Email</a>
+                    </div>
+                </section>
+            }
+        </div>
+    }
+
     <div class="cp-two">
         <section class="cp-card cp-blue">
             <h2><i class="bi bi-building"></i> @(org?.Name ?? "Your security company")</h2>
@@ -38,16 +77,25 @@
             else
             {
                 <dl class="cp-kv">
-                @foreach (var (prop, sup) in Model.Supervisors)
+                @foreach (var grp in Model.Supervisors.GroupBy(x => x.Property.Id))
                 {
+                    var prop = grp.First().Property;
                     <dt>@prop.Name</dt>
-                    <dd>
-                        @if (sup == null) { <span class="text-secondary">Not assigned</span> }
-                        else
+                    <dd class="cp-sups">
+                        @foreach (var (_, sup) in grp)
                         {
-                            <b>@ClientPortal.GuardName(sup.Username ?? sup.Email)</b>
-                            @if (!string.IsNullOrWhiteSpace(sup.PhoneNumber)) { var sp = sup.PhoneNumber.Trim(); var spt = sp.Replace(" ", ""); <span> · <a href="tel:@spt">@sp</a></span> }
-                            <div class="cp-tile-sub">Site supervisor</div>
+                            if (sup == null)
+                            {
+                                <span class="text-secondary">Not assigned</span>
+                            }
+                            else
+                            {
+                                <div class="cp-sup">
+                                    <b>@ClientPortal.GuardName(sup.Username ?? sup.Email)</b>
+                                    @if (!string.IsNullOrWhiteSpace(sup.PhoneNumber)) { var sp = sup.PhoneNumber.Trim(); var spt = sp.Replace(" ", ""); <span> Â· <a href="tel:@spt">@sp</a></span> }
+                                    <div class="cp-tile-sub">Site supervisor</div>
+                                </div>
+                            }
                         }
                     </dd>
                 }

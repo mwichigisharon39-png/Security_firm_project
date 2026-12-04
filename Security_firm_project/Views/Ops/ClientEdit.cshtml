@@ -1,0 +1,103 @@
+@using Security_firm_project.Controllers
+@model OpsClientContactsInput
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Edit client contacts";
+    var u = ViewBag.Client as User;
+    var names = ViewBag.PropertyNames as Dictionary<int, string> ?? new();
+    var who = u?.Username ?? u?.Email ?? "(no name)";
+}
+@* NAN6: opened from Users > Clients > More > Edit. Client login details plus optional additional contacts (ClientContacts). *@
+<p class="mb-1" style="font-size:.8rem;"><a href="/Ops/Users?tab=clients" class="ops-muted">Users</a> <span class="ops-muted">›</span> Edit client</p>
+<div class="d-flex align-items-center gap-2 flex-wrap">
+    <h1 class="mb-0">@who</h1>
+    <span class="ops-badge">Client</span>
+</div>
+<p class="ops-sub">Contact details and optional additional contacts.</p>
+
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="alert alert-danger py-2" role="alert" id="editErrors">
+        @foreach (var err in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <div><i class="bi bi-x-circle me-1"></i>@err.ErrorMessage</div> }
+    </div>
+}
+
+<form method="post" action="/Ops/Users/@(u?.Id)/EditClient" autocomplete="off" style="max-width:760px;">
+    @Html.AntiForgeryToken()
+    <div class="ops-card">
+        <h2>Client contact</h2>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="cName">Full name</label>
+                <input class="form-control" id="cName" name="Name" value="@Model.Name" maxlength="150" required />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="cEmail">Email (sign-in)</label>
+                <input class="form-control" id="cEmail" type="email" name="Email" value="@Model.Email" maxlength="150" required />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="cPhone">Phone</label>
+                <input class="form-control" id="cPhone" type="tel" name="Phone" value="@Model.Phone" maxlength="20" required placeholder="e.g. 0712 345 678" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="cPhone2">Other number (optional)</label>
+                <input class="form-control" id="cPhone2" type="tel" name="Phone2" value="@Model.Phone2" maxlength="20" />
+            </div>
+        </div>
+    </div>
+
+    <div class="ops-card">
+        <h2>Additional contacts <span class="ops-muted" style="font-size:.8rem;font-weight:400;">(optional)</span></h2>
+        @for (var i = 0; i < Model.Contacts.Count; i++)
+        {
+            var c = Model.Contacts[i];
+            var isNew = c.Id == 0;
+            <div class="@(i > 0 ? "mt-3 pt-3 border-top" : "")" data-contact-row="@i">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div class="ops-muted" style="font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;">@(isNew ? "Add a contact" : "Contact " + (i + 1))</div>
+                    @if (!isNew)
+                    {
+                        <div class="form-check m-0">
+                            <input class="form-check-input" type="checkbox" id="acRemove@(i)" name="Contacts[@i].Remove" value="true" @(c.Remove ? "checked" : "") />
+                            <label class="form-check-label small" for="acRemove@(i)">Remove</label>
+                        </div>
+                    }
+                </div>
+                <input type="hidden" name="Contacts[@i].Id" value="@c.Id" />
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="acName@(i)">Name</label>
+                        <input class="form-control" id="acName@(i)" name="Contacts[@i].FullName" value="@c.FullName" maxlength="150" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="acRel@(i)">Relationship / role (optional)</label>
+                        <input class="form-control" id="acRel@(i)" name="Contacts[@i].Relationship" value="@c.Relationship" maxlength="60" placeholder="e.g. Spouse, Caretaker, Office manager" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="acPhone@(i)">Phone</label>
+                        <input class="form-control" id="acPhone@(i)" type="tel" name="Contacts[@i].PhoneNumber" value="@c.PhoneNumber" maxlength="20" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="acEmail@(i)">Email</label>
+                        <input class="form-control" id="acEmail@(i)" type="email" name="Contacts[@i].Email" value="@c.Email" maxlength="150" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="acProp@(i)">Property</label>
+                        <select class="form-select" id="acProp@(i)" name="Contacts[@i].PropertyId">
+                            <option value="">All properties</option>
+                            @foreach (var kv in names)
+                            {
+                                <option value="@kv.Key" selected="@(c.PropertyId == kv.Key)">@kv.Value</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+        <button type="submit" class="ops-btn"><i class="bi bi-check-circle"></i> Save</button>
+        <a class="ops-btn-ghost" href="/Ops/Users?tab=clients">Cancel</a>
+    </div>
+</form>

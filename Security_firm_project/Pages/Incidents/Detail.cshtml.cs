@@ -70,7 +70,7 @@ namespace Security_firm_project.Pages.Incidents
         {
             var (e, v) = await LoadAsync(id);
             if (e == null) return NotFound();
-            var (photo, err) = await IncidentVerification.SavePhotoAsync(_uploads, resolutionPhoto);
+            var (photo, err) = await IncidentVerification.SavePhotoAsync(_uploads, resolutionPhoto, DateTime.UtcNow, "Update by " + CheckInPhoto.Pretty(CriticalIncidents.NameOf(User)));
             if (err != null) return Done(id, false, err);
             var msg = await CriticalIncidents.PostUpdateAsync(_db, _email, _logger, User, v, e, note, photo, readyForReview);
             return Done(id, msg == null, msg ?? (readyForReview && CriticalIncidents.IsCritical(e) && User.IsInRole("Guard") ? "Update posted and admins notified (ready for review)." : "Update posted."));
@@ -150,6 +150,7 @@ namespace Security_firm_project.Pages.Incidents
                 var filePath = Path.Combine(_uploads.UploadsRoot, e.VoiceNotePath.Replace("uploads/", "", StringComparison.OrdinalIgnoreCase).TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
                 if (System.IO.File.Exists(filePath)) System.IO.File.Delete(filePath);
             }
+            await PhotoLibrary.DeleteForObAsync(_db, _uploads, e, PhotoLibrary.ActorOf(User));
             _db.DigitalOB.Remove(e);
             CriticalIncidents.Audit(_db, CriticalIncidents.NameOf(User), "Delete OB entry", $"{RefLabels.Ob(e)} deleted", "Warning");
             await _db.SaveChangesAsync();

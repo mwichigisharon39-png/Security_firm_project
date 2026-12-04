@@ -60,6 +60,8 @@
 
 @if (u.Role == "Guard")
 {
+    @* Guard photos: registered photo with Add / Replace. *@
+    <partial name="_GuardPhotoCard" model='new GuardPhotoCardModel { Guard = u, PhotoUrl = "/GuardPhotos/" + u.Id + "/profile", PostUrl = "/GuardPhotos/" + u.Id + "/profile", ReturnUrl = "/Ops/Users/" + u.Id, Style = "ops" }' />
     <section class="ops-card mb-3">
         <h2>Deployment</h2>
         <div class="ud-grid">
@@ -69,6 +71,13 @@
             <div><div class="k">On duty at</div><div class="v">@(Model.OnDuty ? D(Model.DutyPropertyName) : "Not checked in")</div></div>
         </div>
     </section>
+    @if (ViewBag.OffDays is GuardTimeOffService.Vm offVm)
+    {
+        <section class="ops-card mb-3">
+            <h2>Off days &amp; leave</h2>
+            <partial name="_GuardOffDays" model="offVm" />
+        </section>
+    }
 }
 @if (u.Role == "Supervisor")
 {
@@ -79,7 +88,7 @@
     <partial name="_SupervisorModals" model='new SupervisorModalsVm { AllocateUrl = "/Ops/Supervisors/Allocate", ReturnUrl = detailsBack, Properties = supProps }' />
     <section class="ops-card mb-3">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <h2 class="mb-0">Properties in charge</h2>
+            <h2 class="mb-0">Properties</h2>
             <div class="d-flex gap-2">
                 <button type="button" class="ops-btn" data-bs-toggle="modal" data-bs-target="#supAllocModal" data-sup-id="@u.Id" data-sup-name="@Model.DisplayName" data-in-charge="@heldIds"><i class="bi bi-building-check"></i> Allocate</button>
                 <button type="button" class="ops-btn-ghost" data-bs-toggle="modal" data-bs-target="#supEditModal" data-sup-name="@Model.DisplayName" data-sup-edit="/Ops/Supervisors/@u.Id/Edit?partial=true&returnUrl=@Uri.EscapeDataString(detailsBack)"><i class="bi bi-pencil"></i> Edit details &amp; next of kin</button>
@@ -87,7 +96,7 @@
         </div>
         @if (inCharge.Count == 0)
         {
-            <p class="ops-muted mt-2 mb-0" style="font-size:.85rem;">Not directly allocated to a property. Allocate one above (zone or region cover is shown under Coverage).</p>
+            <p class="ops-muted mt-2 mb-0" style="font-size:.85rem;">Not on any property yet. Allocate one above, or give a zone on the Supervisors page (only ticked properties count).</p>
         }
         else
         {

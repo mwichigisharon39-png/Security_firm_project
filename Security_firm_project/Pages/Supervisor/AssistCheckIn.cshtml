@@ -1,0 +1,202 @@
+@page
+@model Security_firm_project.Pages.Supervisor.AssistCheckInModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = Model.Mode == "out" ? "Assist check-out" : "Assist check-in";
+    var p = Model.Property;
+    string Initials(string n) => string.Concat(n.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpperInvariant(w[0])));
+    var formOpen = (Model.Mode == "in" && Model.Picked != null) || (Model.Mode == "out" && Model.PickedOut != null);
+}
+<style>
+    .ac-card { border: 1px solid rgba(148,163,184,.35); border-radius: 12px; padding: .9rem 1rem; }
+    .ac-row { display: flex; align-items: center; gap: .8rem; border: 1px solid rgba(148,163,184,.35); border-radius: 12px; padding: .6rem .8rem; margin-bottom: .5rem; text-decoration: none; color: inherit; }
+    .ac-row.pick:hover { border-color: #ffc107; background: rgba(255,193,7,.08); }
+    .ac-row.off { opacity: .55; }
+    .ac-av { width: 40px; height: 40px; border-radius: 50%; background: #334155; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
+    .ac-reason { display: block; border: 1px solid rgba(148,163,184,.35); border-radius: 10px; padding: .55rem .75rem; margin-bottom: .5rem; cursor: pointer; }
+    .ac-reason:has(input:checked) { border-color: #ffc107; background: rgba(255,193,7,.08); }
+    .ac-gps { border-radius: 8px; padding: .45rem .7rem; font-size: .9rem; }
+</style>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+    <h3 class="mb-0"><i class="bi bi-person-check me-2 text-warning"></i>@ViewData["Title"]</h3>
+    <div class="d-flex gap-2">
+        @if (formOpen)
+        {
+            <a class="btn btn-sm btn-outline-secondary" href="/Supervisor/AssistCheckIn?propertyId=@p?.Id@(Model.Mode == "out" ? "&mode=out" : "")">Change guard</a>
+        }
+        <a class="btn btn-sm btn-outline-secondary" href="/Supervisor/Attendance">Back to Attendance</a>
+    </div>
+</div>
+<p class="text-muted small mb-2">
+    Use this when a guard is at the property but their phone cannot be used. You must be with them at the property: your phone's camera and GPS are used, and your location cannot be typed.
+    Only guards rostered for the current shift at a property you cover (or relief sent there) are shown. Times are East Africa Time.
+</p>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small" id="acStatus">@Model.StatusMessage</div>
+}
+@if (!string.IsNullOrEmpty(Model.FormError))
+{
+    <div class="alert alert-warning py-2 small" id="acError">@Model.FormError</div>
+}
+
+@if (Model.MyProperties.Count == 0)
+{
+    <div class="alert alert-secondary small">You do not cover any property.</div>
+    return;
+}
+
+<form method="get" class="d-flex flex-wrap align-items-end gap-2 mb-2">
+    <div>
+        <label class="form-label small mb-0" for="acProp">Property</label>
+        <select class="form-select form-select-sm" id="acProp" name="propertyId" onchange="this.form.submit()">
+            @if (p == null) { <option value="">Pick a property…</option> }
+            @foreach (var x in Model.MyProperties) { <option value="@x.Id" selected="@(p?.Id == x.Id)">@x.Name</option> }
+        </select>
+    </div>
+    <input type="hidden" name="mode" value="@Model.Mode" />
+    <div class="btn-group btn-group-sm" role="group" aria-label="Check in or out">
+        <a class="btn @(Model.Mode == "in" ? "btn-warning" : "btn-outline-secondary")" href="/Supervisor/AssistCheckIn?propertyId=@p?.Id">Check in</a>
+        <a class="btn @(Model.Mode == "out" ? "btn-warning" : "btn-outline-secondary")" href="/Supervisor/AssistCheckIn?propertyId=@p?.Id&mode=out">Check out</a>
+    </div>
+</form>
+
+@if (p == null)
+{
+    <p class="text-secondary small">Pick the property where you are with the guard.</p>
+    return;
+}
+
+<div class="small mb-3 px-2 py-1 rounded" style="background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.35);display:inline-block">
+    <i class="bi bi-clock me-1"></i>Now: @Model.NowLabel EAT · @p.Name
+</div>
+
+@if (Model.Mode == "in" && Model.Picked == null)
+{
+    <h2 class="h6">Pick a guard</h2>
+    if (Model.Candidates.Count == 0) { <p class="text-secondary small" id="acNone">Nobody is rostered at @p.Name for now.</p> }
+    <div id="acList" style="max-width:720px">
+    @foreach (var c in Model.Candidates)
+    {
+        var wid = string.IsNullOrEmpty(c.Guard.WorkId) ? "" : c.Guard.WorkId;
+        if (c.CanPick)
+        {
+            <a class="ac-row pick" href="/Supervisor/AssistCheckIn?propertyId=@p.Id&guard=@c.Guard.Id" data-guard="@c.Guard.Id">
+                <div class="ac-av">@Initials(c.Name)</div>
+                <div class="flex-grow-1"><b>@c.Name</b> <span class="small text-muted">@wid</span><div class="small text-muted">@c.Detail</div></div>
+                <span class="badge bg-warning text-dark">@(c.IsRelief ? "Relief" : "Waiting")</span>
+            </a>
+        }
+        else
+        {
+            <div class="ac-row off" data-guard="@c.Guard.Id" data-blocked="@c.Blocked">
+                <div class="ac-av">@Initials(c.Name)</div>
+                <div class="flex-grow-1"><b>@c.Name</b> <span class="small text-muted">@wid</span><div class="small text-muted">@c.Detail</div></div>
+                <span class="badge @(c.Blocked == "On duty" ? "bg-success" : "bg-secondary")">@c.Blocked</span>
+            </div>
+        }
+    }
+    </div>
+    <p class="small text-muted">Guards already on duty, on a later shift, or not on this shift's roster cannot be picked. Cover or relief guards sent to @p.Name for this shift also appear here.</p>
+}
+else if (Model.Mode == "out" && Model.PickedOut == null)
+{
+    <h2 class="h6">Pick a guard on duty</h2>
+    if (Model.OnDutyHere.Count == 0) { <p class="text-secondary small" id="acNone">Nobody is on duty at @p.Name now.</p> }
+    <div id="acList" style="max-width:720px">
+    @foreach (var a in Model.OnDutyHere)
+    {
+        var n = ClientPortal.GuardName(a.GuardId);
+        <a class="ac-row pick" href="/Supervisor/AssistCheckIn?propertyId=@p.Id&mode=out&att=@a.Id" data-att="@a.Id">
+            <div class="ac-av">@Initials(n)</div>
+            <div class="flex-grow-1"><b>@n</b><div class="small text-muted">@a.Shift · checked in @PatrolService.ToEat(a.Timestamp).ToString("HH:mm") · ends @PatrolService.ToEat(OnDuty.EndsAt(a)).ToString("HH:mm")</div></div>
+            <span class="badge bg-success">On duty</span>
+        </a>
+    }
+    </div>
+}
+else
+{
+    var isIn = Model.Mode == "in";
+    var name = isIn ? Model.Picked!.Name : ClientPortal.GuardName(Model.PickedOut!.GuardId);
+    var nowHm = KenyaTime.Now().ToString("HH:mm");
+    var subLine = isIn
+        ? $"{Model.Picked!.Shift ?? "Current"} shift at {p.Name}{(Model.Picked.Hours.Length > 0 ? " · " + Model.Picked.Hours : "")} · you are checking them in at {nowHm}"
+        : $"{Model.PickedOut!.Shift} shift at {p.Name} · checked in {PatrolService.ToEat(Model.PickedOut.Timestamp):HH:mm} · you are checking them out at {nowHm}";
+    var photoHelp = isIn
+        ? $"A clear photo of {name} is required. The time is stamped on the saved photo, the same as a normal check-in. Your location is read automatically and cannot be typed."
+        : "A photo is optional for check-out. Your location is read automatically and cannot be typed.";
+    <div class="d-flex align-items-center gap-2 mb-3">
+        <div class="ac-av">@Initials(name)</div>
+        <div>
+            <b id="acGuardName">@name</b>
+            <div class="small text-muted">@subLine</div>
+        </div>
+    </div>
+    if (isIn && Model.Stopped)
+    {
+        <div class="alert alert-danger small" id="acStopped">Assist for @name is stopped after @AssistedCheckIn.MaxTries wrong tries. Ops and the supervisor have been told. Try again after 15 minutes or call the supervisor.</div>
+    }
+    <form method="post" asp-page-handler="@(isIn ? "CheckIn" : "CheckOut")" enctype="multipart/form-data" id="acForm" autocomplete="off">
+        <input type="hidden" name="PropertyId" value="@p.Id" />
+        @if (isIn) { <input type="hidden" name="GuardUserId" value="@Model.Picked!.Guard.Id" /> }
+        else { <input type="hidden" name="AttendanceId" value="@Model.PickedOut!.Id" /> }
+        <input type="hidden" name="Latitude" id="acLat" />
+        <input type="hidden" name="Longitude" id="acLon" />
+        <div class="row g-3" style="max-width:1100px">
+            <div class="col-lg-6">
+                <div class="ac-card h-100">
+                    <div class="fw-semibold mb-2"><i class="bi bi-camera me-1 text-warning"></i>Photo of the guard, on your phone@(isIn ? "" : " (optional)")</div>
+                    <div class="ac-gps mb-2" id="acGps" style="background:rgba(148,163,184,.15);border:1px solid rgba(148,163,184,.4)"><i class="bi bi-geo-alt me-1"></i>Reading your GPS…</div>
+                    <partial name="_CameraCapture" view-data='new ViewDataDictionary(ViewData) { ["Name"] = "Photo", ["Base64Name"] = "PhotoBase64", ["FileName"] = "assist.jpg", ["Hint"] = "Point your camera at the guard\u0027s face, then Capture." }' />
+                    <p class="small text-muted mt-2 mb-0">@photoHelp
+                        @if (!string.IsNullOrEmpty(Model.FormError)) { <br /><b>Take the photo again before you resubmit.</b> }
+                    </p>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="ac-card h-100">
+                    <div class="fw-semibold mb-2"><i class="bi bi-clipboard-check me-1 text-warning"></i>Why are you assisting?</div>
+                    <label class="ac-reason"><input class="form-check-input me-2" type="radio" name="Reason" value="@AssistedCheckIn.PhoneDead" checked="@(Model.Reason == AssistedCheckIn.PhoneDead)" required /> <b>Phone dead or broken</b><div class="small text-muted ms-4">The guard is here, but their phone cannot be used.</div></label>
+                    <label class="ac-reason"><input class="form-check-input me-2" type="radio" name="Reason" value="@AssistedCheckIn.NoData" checked="@(Model.Reason == AssistedCheckIn.NoData)" /> <b>No data or no signal</b><div class="small text-muted ms-4">Their phone is on, but they cannot reach the site.</div></label>
+                    <label class="ac-reason"><input class="form-check-input me-2" type="radio" name="Reason" value="@AssistedCheckIn.Other" checked="@(Model.Reason == AssistedCheckIn.Other)" /> <b>Other</b><div class="small text-muted ms-4">Write a short note below.</div></label>
+                    <input class="form-control form-control-sm mb-3" name="Note" id="acNote" maxlength="@AssistedCheckIn.NoteMax" placeholder="Note (required for Other)" value="@Model.Note" />
+                    @if (isIn)
+                    {
+                        <div class="fw-semibold mb-1"><i class="bi bi-person-vcard me-1 text-warning"></i>Guard confirms</div>
+                        <p class="small text-muted mb-2">@name types their full name and work ID on your phone. Both must match their record. After @AssistedCheckIn.MaxTries wrong tries, this assist is stopped and Ops is told.
+                            @if (!Model.Stopped && Model.TriesLeft < AssistedCheckIn.MaxTries) { <b id="acTries">@Model.TriesLeft @(Model.TriesLeft == 1 ? "try" : "tries") left.</b> }</p>
+                        <label class="form-label small mb-0" for="acTypedName">Full name</label>
+                        <input class="form-control mb-2" id="acTypedName" name="TypedName" maxlength="120" required value="@Model.TypedName" autocomplete="off" />
+                        <label class="form-label small mb-0" for="acTypedWorkId">Work ID</label>
+                        <input class="form-control mb-3" id="acTypedWorkId" name="TypedWorkId" maxlength="30" required autocomplete="off" />
+                    }
+                    else if (Model.HandoverNeeded)
+                    {
+                        <div class="alert alert-warning small py-2 mb-2" id="acHandover">The guard's shift handover is not done. If you are taking the handover from the guard yourself, tick below and write a short note.</div>
+                        <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="HandoverTaken" value="true" id="acHoTaken" /><label class="form-check-label small" for="acHoTaken">I have taken the handover from the guard</label></div>
+                        <input class="form-control form-control-sm mb-3" name="HandoverNote" maxlength="@AssistedCheckIn.NoteMax" placeholder="Handover note (required)" value="@Model.HandoverNote" />
+                    }
+                    <button type="submit" class="btn btn-primary" id="acSubmit" disabled="@(isIn && Model.Stopped)"><i class="bi bi-check2-circle me-1"></i>Record assisted check-@(isIn ? "in" : "out")</button>
+                    <p class="small text-muted mt-2 mb-0">This is marked "Assisted by @(Model.Helper == null ? "you" : SiteManagers.Display(Model.Helper))". @(Model.ManagerInfo != null && !string.IsNullOrEmpty(Model.ManagerInfo.SupervisorName) ? Model.ManagerInfo.SupervisorName + " and Ops" : "The supervisor and Ops") will be told. A line is written in the activity log.</p>
+                </div>
+            </div>
+        </div>
+    </form>
+    <script>
+    (function () {
+        var plat = @Json.Serialize(p.Latitude), plon = @Json.Serialize(p.Longitude), rad = @Json.Serialize(p.GeofenceRadiusMeters), buf = @Json.Serialize(p.GeofenceBufferMeters), pname = @Json.Serialize(p.Name);
+        var box = document.getElementById('acGps'), lat = document.getElementById('acLat'), lon = document.getElementById('acLon');
+        function dist(a, b, c, d) { var R = 6371000, t = Math.PI / 180, x = (c - a) * t, y = (d - b) * t; var h = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(a * t) * Math.cos(c * t) * Math.sin(y / 2) * Math.sin(y / 2); return 2 * R * Math.asin(Math.sqrt(h)); }
+        function show(text, tone) { box.textContent = text; box.style.background = tone === 'ok' ? 'rgba(34,197,94,.15)' : tone === 'bad' ? 'rgba(239,68,68,.15)' : 'rgba(148,163,184,.15)'; box.style.border = '1px solid ' + (tone === 'ok' ? 'rgba(34,197,94,.5)' : tone === 'bad' ? 'rgba(239,68,68,.5)' : 'rgba(148,163,184,.4)'); }
+        if (!navigator.geolocation) { show('Your phone did not give a location. Allow location for this site and reload.', 'bad'); return; }
+        navigator.geolocation.getCurrentPosition(function (pos) {
+            lat.value = pos.coords.latitude; lon.value = pos.coords.longitude;
+            var m = Math.round(dist(plat, plon, pos.coords.latitude, pos.coords.longitude));
+            if (m <= rad) show('Your GPS: on site at ' + pname + ' (' + m + ' m, within the ' + Math.round(rad) + ' m zone)', 'ok');
+            else if (m <= rad + buf) show('Your GPS: at the edge of ' + pname + ' (' + m + ' m, within the buffer)', 'ok');
+            else show('Your GPS: ' + m + ' m from ' + pname + ', outside the zone. You must be at the property to assist.', 'bad');
+        }, function () { show('Your location could not be read. Allow location for this site and reload.', 'bad'); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    })();
+    </script>
+}

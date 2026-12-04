@@ -15,7 +15,7 @@
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
     <div>
         <h2 class="dp-h2">Shift times</h2>
-        <p class="ops-sub">Company default shifts (clock, weekdays, public holidays) are only a fallback for properties that have no shifts of their own. A property with its own shifts ignores them. Times are Kenya time (EAT); an end time at or before the start runs into the next day.</p>
+        <p class="ops-sub">Fallback for properties without their own shifts.</p>
     </div>
 </div>
 
@@ -31,7 +31,7 @@
 
 <div class="ops-card">
     <h2>Shifts by property</h2>
-    <p class="ops-muted" style="font-size:.85rem;">Each property runs on its own shifts when it has any; otherwise it uses the company default below. Open a property to view or edit its shifts.</p>
+    <p class="ops-muted" style="font-size:.85rem;">Open a property to edit its shifts.</p>
     <table class="ops-table">
         <thead><tr><th>Property</th><th>Shifts in use</th><th>Source</th><th style="width:9rem;"></th></tr></thead>
         <tbody>
@@ -51,7 +51,7 @@
 
 <div class="ops-card">
     <h2>Company default shifts by weekday</h2>
-    <p class="ops-muted" style="font-size:.85rem;">A weekday with no custom shifts uses the default day / night clock below. Shifts used by roster assignments from today on can't be deleted or renamed.</p>
+    <p class="ops-muted" style="font-size:.85rem;">Shifts in use on the roster can't be changed.</p>
     <div class="d-flex flex-wrap gap-1 mb-3">
         @foreach (var d in days)
         {
@@ -135,7 +135,7 @@
 <div class="ops-grid-2 mt-3">
     <div class="ops-card" id="hours">
         <h2>Default shift clock</h2>
-        <p class="ops-muted" style="font-size:.85rem;">Used on weekdays without custom shifts. @(Model.ScheduleSaved ? $"Last updated {Security_firm_project.Services.PatrolService.Eat(s.UpdatedAt, "dd MMM yyyy HH:mm")} by {s.UpdatedBy}." : "Not saved yet - built-in defaults shown.")</p>
+        <p class="ops-muted" style="font-size:.85rem;">@(Model.ScheduleSaved ? $"Last updated {Security_firm_project.Services.PatrolService.Eat(s.UpdatedAt, "dd MMM yyyy HH:mm")} by {s.UpdatedBy}." : "Not saved yet - built-in defaults shown.")</p>
         <form method="post" action="/Ops/Shifts/Hours">
             @Html.AntiForgeryToken()
             <div class="row g-2 mb-2">

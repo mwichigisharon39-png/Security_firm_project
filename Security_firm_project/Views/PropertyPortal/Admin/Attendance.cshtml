@@ -1,7 +1,7 @@
 @model Security_firm_project.Controllers.PropertyAdminVm
 @{ Layout = "_PortalLayout"; }
 <h1>Security operations</h1>
-<p class="ops-sub">Attendance at this property, @Model.From.ToString("dd MMM") – @Model.To.ToString("dd MMM yyyy") (EAT).</p>
+<p class="ops-sub">@Model.From.ToString("dd MMM") – @Model.To.ToString("dd MMM yyyy") (EAT)</p>
 <partial name="Admin/_OpsTabs" model="Model" />
 <partial name="Admin/_PaFlash" model="Model" />
 <partial name="Admin/_RangeFilter" model="Model" />

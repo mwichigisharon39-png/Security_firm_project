@@ -46,7 +46,7 @@
                             <div class="col-sm-4">
                                 <label class="form-label mb-0 small">Cover guard</label>
                                 <select name="coverUserId" class="form-select form-select-sm" required>
-                                    @foreach (var c in r.Candidates) { <option value="@c.User.Id">@c.Name</option> }
+                                    @foreach (var c in r.Candidates) { <option value="@c.User.Id" style="@(c.Warning != null ? "color:#b45309;font-weight:600" : null)">@c.Name@(c.Warning != null ? " ⚠ " + c.Warning : "")</option> }
                                 </select>
                             </div>
                             <div class="col-sm-4">
@@ -78,4 +78,4 @@
         </div>
     </div>
 }
-</div>
+</div>

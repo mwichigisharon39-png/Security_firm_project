@@ -32,6 +32,7 @@ namespace Security_firm_project.Controllers
         public ShiftHandover H { get; set; } = null!;
         public string? CoverUrl { get; set; }
         public ShiftHandoverService.ViaPanelVm? Via { get; set; }
+        public ShiftExtension.FormVm? Extend { get; set; }
     }
 
     public class OpsHandoverChecklistVm
@@ -148,6 +149,7 @@ namespace Security_firm_project.Controllers
             {
                 var (d, n) = await ShiftHandoverService.NextShiftAsync(_db, OrgId, h);
                 vm.CoverUrl = $"/Ops/Roster?propertyId={h.PropertyId}&shiftName={Uri.EscapeDataString(n)}&date={d:yyyy-MM-dd}";
+                vm.Extend = await ShiftExtension.OutgoingFormAsync(_db, h, $"/Ops/Handovers/{h.Id}", "ops");
             }
             return View(vm);
         }
@@ -194,6 +196,12 @@ namespace Security_firm_project.Controllers
             var name = $"shift-handovers_{vm.From:yyyyMMdd}-{vm.To:yyyyMMdd}.csv";
             return File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray(), "text/csv", name);
         }
+
+        /// <summary>NAN7: same rows and filters as Report.csv, as a PDF.</summary>
+        [HttpGet("Handovers/Report.pdf")]
+        public async Task<IActionResult> ReportPdf(DateTime? from, DateTime? to, int? propertyId, int? regionId) =>
+            Security_firm_project.Services.ReportPdf.FromCsvResult(await ReportCsv(from, to, propertyId, regionId),
+                await Security_firm_project.Services.ReportPdf.OrgNameAsync(_db, User), "Shift handovers");
 
         private static string Csv(string? v)
         {

@@ -1,0 +1,37 @@
+@using Security_firm_project.Services
+@model NextOfKinInput
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "Add next of kin";
+    var g = ViewBag.Guard as User;
+    var who = g?.Username ?? g?.Email ?? "(no name)";
+    ViewData["NokOpen"] = true;
+    ViewData["NokBare"] = true;
+}
+@* NAN5: opened from Users > Guards > More when the guard has no next of kin. Reuses the shared next-of-kin fields. *@
+<p class="mb-1" style="font-size:.8rem;"><a href="/Ops/Users?tab=guards" class="ops-muted">Users</a> <span class="ops-muted">›</span> Add next of kin</p>
+<div class="d-flex align-items-center gap-2 flex-wrap">
+    <h1 class="mb-0">@who</h1>
+    <span class="ops-badge">Guard</span>
+</div>
+<p class="ops-sub">Name and phone are required.</p>
+
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="alert alert-danger py-2" role="alert" id="nokErrors">
+        @foreach (var err in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <div><i class="bi bi-x-circle me-1"></i>@err.ErrorMessage</div> }
+    </div>
+}
+
+<div class="ops-card" style="max-width:720px;">
+    <form method="post" action="/Ops/Users/@(g?.Id)/NextOfKin" autocomplete="off">
+        @Html.AntiForgeryToken()
+        <div class="row g-3">
+            <partial name="_NextOfKinFields" model="Model" view-data="ViewData" />
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <button type="submit" class="ops-btn"><i class="bi bi-plus-lg"></i> Add next of kin</button>
+            <a class="ops-btn-ghost" href="/Ops/Users?tab=guards">Cancel</a>
+        </div>
+    </form>
+</div>

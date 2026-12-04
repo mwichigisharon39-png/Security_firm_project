@@ -83,12 +83,12 @@ namespace Security_firm_project.Pages.Supervisor
             return Back(returnUrl, ok, msg);
         }
 
-        public async Task<IActionResult> OnPostAssignAsync(int propertyId, string? date, string? shift, int[]? guardIds, bool asCover, string? returnUrl)
+        public async Task<IActionResult> OnPostAssignAsync(int propertyId, string? date, string? shift, int[]? guardIds, bool asCover, string? returnUrl, string? warningNote = null)
         {
             if (await InScopeAsync(propertyId) == null) return Forbid();
             if (!DateTime.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day))
                 return Back(returnUrl, false, "Choose a date.");
-            var (ok, msg, _) = await ShiftRoster.AssignAsync(_db, User, _config, propertyId, day, shift ?? "", (guardIds ?? Array.Empty<int>()).Distinct().ToList(), asCover, null);
+            var (ok, msg, _) = await ShiftRoster.AssignAsync(_db, User, _config, propertyId, day, shift ?? "", (guardIds ?? Array.Empty<int>()).Distinct().ToList(), asCover, null, warningNote);
             return Back(returnUrl, ok, msg);
         }
 

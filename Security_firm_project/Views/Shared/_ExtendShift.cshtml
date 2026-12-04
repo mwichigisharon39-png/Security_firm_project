@@ -1,0 +1,67 @@
+@model Security_firm_project.Services.ShiftExtension.FormVm
+@using Security_firm_project.Services
+@{
+    // NAN-43: shared "Extend shift" form (mockup 1a). Posts to ShiftExtensionController or the property portal endpoint.
+    var a = Model.A;
+    var now = DateTime.UtcNow;
+    var end = OnDuty.EndsAt(a);
+    var from = end > now ? end : now;
+    var limit = a.Timestamp.AddHours(Model.MaxHours);
+    var toEat = (DateTime u) => PatrolService.ToEat(u);
+    var fmt = (DateTime u) => toEat(u).ToString(toEat(u).Date == KenyaTime.Today() ? "HH:mm" : "ddd HH:mm");
+    var options = new[] { 2, 4, 8 }.Where(h => from.AddHours(h) <= limit).ToList();
+    var msg = TempData.Peek("ExtendFor") is int ef && ef == a.Id ? TempData["ExtendMsg"] as string : null;
+    var msgOk = msg != null && TempData["ExtendOk"] is bool b && b;
+    if (msg != null) { TempData.Remove("ExtendFor"); }
+    var canExtend = from.AddMinutes(15) <= limit;
+    var btn = Model.Style == "btn" ? "btn btn-sm btn-outline-warning" : "ops-btn ops-btn-sm";
+}
+<div class="nan43-extend" style="display:inline-block;text-align:left;" id="extend-@a.Id">
+    @if (msg != null) { <div style="font-size:.8rem;margin:2px 0;color:@(msgOk ? "#065f46" : "#991b1b");font-weight:600;">@msg</div> }
+    @if (a.ExtendedUntilUtc != null)
+    {
+        <div style="font-size:.78rem;color:#92400e;">
+            ⏱ @ShiftExtension.Summary(a)
+            @if (a.ExtensionGuardReply == OnDuty.Agreed) { <span style="color:#065f46;">· guard agreed</span> }
+            else if (a.ExtensionGuardReply == OnDuty.Declined) { <span style="color:#991b1b;font-weight:700;">· guard can't stay</span> }
+            else { <span>· waiting for guard</span> }
+        </div>
+    }
+    @if (!canExtend)
+    {
+        <div style="font-size:.78rem;color:#6b7280;">At the @Model.MaxHours h maximum; send relief.</div>
+    }
+    else
+    {
+    <details>
+        <summary class="@btn" style="cursor:pointer;list-style:none;display:inline-block;">Extend shift</summary>
+        <form method="post" action="@Model.ActionUrl" asp-antiforgery="true" style="margin-top:6px;padding:10px;border:1px solid #f59e0b;border-radius:8px;background:#fffbeb;min-width:260px;max-width:360px;font-size:.85rem;">
+            <input type="hidden" name="attendanceId" value="@a.Id" />
+            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+            <div style="font-weight:700;margin-bottom:4px;">Extend @Model.GuardName@(Model.PropertyName != null ? " at " + Model.PropertyName : "")</div>
+            <div style="color:#6b7280;margin-bottom:6px;">
+                Checked in @fmt(a.Timestamp) · ends @fmt(end)@(a.ExtendedUntilUtc != null ? " (extended)" : "")<br />
+                Company maximum @Model.MaxHours h: latest @fmt(limit)
+            </div>
+            <div style="margin-bottom:6px;">
+                @foreach (var h in options)
+                {
+                    <label style="margin-right:8px;white-space:nowrap;"><input type="radio" name="addHours" value="@h" @(h == options.First() ? "checked" : null) /> +@(h)h (@fmt(from.AddHours(h)))</label>
+                }
+                <div style="margin-top:4px;">Or until <input type="datetime-local" name="until" step="60" style="font-size:.85rem;"
+                    min="@toEat(now).ToString("yyyy-MM-ddTHH:mm")" max="@toEat(limit).ToString("yyyy-MM-ddTHH:mm")" /></div>
+            </div>
+            <div style="margin-bottom:6px;">
+                <div style="font-weight:600;">Reason</div>
+                @foreach (var r in OnDuty.Reasons)
+                {
+                    <label style="margin-right:8px;white-space:nowrap;"><input type="radio" name="reason" value="@r" required @(r == OnDuty.ReliefNoShow ? "checked" : null) /> @OnDuty.ReasonLabel(r)</label>
+                }
+            </div>
+            <input type="text" name="note" maxlength="500" placeholder="Note (needed for Other)" style="width:100%;margin-bottom:6px;font-size:.85rem;" />
+            <div style="color:#92400e;font-size:.78rem;margin-bottom:6px;">The guard is asked to confirm. After a long shift they should rest @Model.RestHours h before the next one (warning only).</div>
+            <button type="submit" class="@(Model.Style == "btn" ? "btn btn-sm btn-warning" : "ops-btn ops-btn-primary ops-btn-sm")">Extend shift</button>
+        </form>
+    </details>
+    }
+</div>

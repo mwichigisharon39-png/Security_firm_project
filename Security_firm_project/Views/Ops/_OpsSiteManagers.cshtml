@@ -1,0 +1,87 @@
+@* Ops > Users > Supervisors: site managers under each supervisor, the "Needs a supervisor" list and the move form. *@
+@using Security_firm_project.Services
+@model SiteManagers.OpsOverview
+@if (Model != null && (Model.Groups.Count > 0 || Model.NeedsSupervisor.Count > 0))
+{
+    string Who(Security_firm_project.Models.User u) => SiteManagers.Display(u);
+    @if (TempData["Success"] is string ok) { <div class="alert alert-success py-2" id="opsSmSuccess">@ok</div> }
+    @if (TempData["Error"] is string err) { <div class="alert alert-danger py-2" id="opsSmError">@err</div> }
+    @if (Model.NeedsSupervisor.Count > 0)
+    {
+        <div class="ops-card mb-3" id="opsNeedsSupervisor" style="border:1px solid #dc3545;">
+            <div class="fw-bold text-danger mb-1"><i class="bi bi-exclamation-triangle"></i> Needs a supervisor (@Model.NeedsSupervisor.Count)</div>
+            <div class="ut-sub mb-2">These site managers keep working so the sites keep running. Move them to another supervisor of their properties, or switch them off on their user page.</div>
+            <table class="ops-table">
+                <tbody>
+                @foreach (var (row, reason) in Model.NeedsSupervisor)
+                {
+                    <tr data-needs-supervisor="@row.User.Id">
+                        <td><b>@Who(row.User)</b><div class="ut-sub">@row.User.Email</div></td>
+                        <td class="ut-sub">@reason</td>
+                        <td class="ut-sub">@string.Join(", ", row.Properties.Select(p => p.Name))</td>
+                        <td class="d-flex gap-1 flex-wrap">
+                            <a class="ops-btn" href="/Ops/Users/@row.User.Id">Open</a>
+                            @{ var nt = Model.MoveTargets.TryGetValue(row.User.Id, out var t0) ? t0 : new(); }
+                            @if (nt.Count > 0)
+                            {
+                                <form method="post" action="/Ops/SiteManagers/@row.User.Id/Move" class="d-flex gap-1" onsubmit="return confirm('Move this site manager? Properties the new supervisor does not cover are removed.');">
+                                    @Html.AntiForgeryToken()
+                                    <select name="targetSupervisorId" class="form-select form-select-sm" style="max-width:240px;">
+                                        @foreach (var x in nt)
+                                        {
+                                            <option value="@x.Id">@x.Name@(x.Missing.Count > 0 ? " (would remove " + string.Join(", ", x.Missing) + ")" : "")</option>
+                                        }
+                                    </select>
+                                    <button class="ops-btn" type="submit">Move</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="ops-card mb-3" id="opsSiteManagers">
+        <div class="fw-bold mb-1">Supervisors &amp; site managers</div>
+        <div class="ut-sub mb-2">Site managers are added by a supervisor for some of that supervisor's properties. They do not get alerts.</div>
+        <table class="ops-table">
+            <thead><tr><th>Supervisor / site manager</th><th>Properties</th><th>Can do</th><th>Status</th><th>Move to another supervisor</th></tr></thead>
+            <tbody>
+            @foreach (var g in Model.Groups)
+            {
+                <tr class="table-light"><td colspan="5"><b>@Who(g.Supervisor)</b> @if (!g.Active) { <span class="badge bg-danger">switched off</span> }</td></tr>
+                @foreach (var r in g.Managers)
+                {
+                    var targets = Model.MoveTargets.TryGetValue(r.User.Id, out var t) ? t : new();
+                    <tr data-site-manager="@r.User.Id">
+                        <td style="padding-left:28px;">↳ <a href="/Ops/Users/@r.User.Id">@Who(r.User)</a> <span class="ut-sub">site manager</span></td>
+                        <td class="ut-sub">@(r.Properties.Count == 0 ? "—" : string.Join(", ", r.Properties.Select(p => p.Name)))</td>
+                        <td class="ut-sub">@(r.ActionLabels.Count == 0 ? "—" : string.Join(", ", r.ActionLabels))</td>
+                        <td>@if (r.User.IsDisabled) { <span class="badge bg-secondary">Suspended</span> } else { <span class="badge bg-success">Active</span> }</td>
+                        <td>
+                            @if (targets.Count == 0)
+                            {
+                                <span class="ut-sub">No other supervisor covers these properties</span>
+                            }
+                            else
+                            {
+                                <form method="post" action="/Ops/SiteManagers/@r.User.Id/Move" class="d-flex gap-1" onsubmit="return confirm('Move this site manager? Properties the new supervisor does not cover are removed.');">
+                                    @Html.AntiForgeryToken()
+                                    <select name="targetSupervisorId" class="form-select form-select-sm" style="max-width:240px;">
+                                        @foreach (var x in targets)
+                                        {
+                                            <option value="@x.Id">@x.Name@(x.Missing.Count > 0 ? " (would remove " + string.Join(", ", x.Missing) + ")" : "")</option>
+                                        }
+                                    </select>
+                                    <button class="ops-btn" type="submit">Move</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+}

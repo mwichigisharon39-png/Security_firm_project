@@ -7,7 +7,7 @@
 }
 <div class="role-header mb-3" style="background:linear-gradient(135deg,#1a2433,#1e293b);border-radius:14px;padding:1.25rem 1.75rem;">
     <h2 class="h4 mb-0" style="color:#93c5fd;"><i class="bi bi-pin-map me-2"></i>My Checkpoints</h2>
-    <p class="small text-secondary mb-0 mt-1">Only the checkpoints on the patrol routes assigned to you. You scan them during a patrol.</p>
+    <p class="small text-secondary mb-0 mt-1">Checkpoints on your patrol routes.</p>
 </div>
 @if (Model.Data.Me == null)
 {
@@ -20,7 +20,7 @@ else
         <div class="alert alert-info d-flex align-items-center gap-2 py-2">
             <i class="bi bi-broadcast"></i>
             <span class="flex-grow-1">Patrol in progress: <b>@open.RouteName</b>, started @PatrolService.Eat(open.StartedAt, "HH:mm") EAT.</span>
-            <a class="btn btn-sm btn-primary" href="/Patrol/Run">Continue patrol</a>
+            <a class="btn btn-sm btn-primary" href="~/Patrol/Run">Continue patrol</a>
         </div>
     }
     @if (Model.Data.Routes.Count == 0)
@@ -66,5 +66,5 @@ else
             }
         </div>
     }
-    <a href="/Patrol/Run" class="btn btn-outline-primary btn-sm"><i class="bi bi-signpost-split me-1"></i>Go to Patrol</a>
+    <a href="~/Patrol/Run" class="btn btn-outline-primary btn-sm"><i class="bi bi-signpost-split me-1"></i>Go to Patrol</a>
 }

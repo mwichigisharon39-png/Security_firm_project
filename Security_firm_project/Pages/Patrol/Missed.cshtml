@@ -11,7 +11,9 @@
     <h4 class="mb-0"><i class="bi bi-exclamation-diamond text-warning me-2"></i>Missed &amp; late patrols</h4>
     <div class="ms-auto d-flex gap-2">
         <a class="btn btn-outline-success btn-sm" href="/Patrol/Missed@(Model.F.Query("handler=Csv&kind=rounds"))"><i class="bi bi-filetype-csv me-1"></i>Rounds CSV</a>
+        <a class="btn btn-outline-danger btn-sm" href="/Patrol/Missed@(Model.F.Query("handler=Pdf&kind=rounds"))"><i class="bi bi-filetype-pdf me-1"></i>Rounds PDF</a>
         <a class="btn btn-outline-success btn-sm" href="/Patrol/Missed@(Model.F.Query("handler=Csv&kind=points"))"><i class="bi bi-filetype-csv me-1"></i>Missed checkpoints CSV</a>
+        <a class="btn btn-outline-danger btn-sm" href="/Patrol/Missed@(Model.F.Query("handler=Pdf&kind=points"))"><i class="bi bi-filetype-pdf me-1"></i>Missed checkpoints PDF</a>
     </div>
 </div>
 

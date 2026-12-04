@@ -161,7 +161,7 @@ namespace Security_firm_project.Pages.Supervisor
         {
             var list = new Dictionary<int, GuardCtx>();
             var open = await _db.Attendance.AsNoTracking()
-                .Where(a => a.PropertyId == property.Id && a.CheckOutTimestamp == null).Select(a => a.GuardId).Distinct().ToListAsync();
+                .Where(a => a.PropertyId == property.Id && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc()).Select(a => a.GuardId).Distinct().ToListAsync();
             foreach (var id in open)
             {
                 if (string.IsNullOrWhiteSpace(id)) continue;

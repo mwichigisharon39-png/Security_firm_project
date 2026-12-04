@@ -18,7 +18,7 @@
         var q = function (s) { return box.querySelector('[data-cc=' + s + ']'); };
         var start = q('start'), cap = q('capture'), sw = q('switch'), cancel = q('cancel'), retake = q('retake'), remove = q('remove');
         var video = q('video'), thumb = q('thumb'), msg = q('msg'), fallback = q('fallback'), file = q('file'), b64 = q('b64');
-        var pick = q('pick'), upload = q('upload'); // optional 'Upload existing photo' (gallery, no capture attr)
+        var pick = q('pick'), upload = q('upload'), keep = q('keep'); // keep: token of a photo kept after a form error // optional 'Upload existing photo' (gallery, no capture attr)
         var fname = box.dataset.ccFilename || 'photo.jpg', hint = box.dataset.ccHint || 'Point the camera at the scene, then Capture.';
         var maxBytes = parseInt(box.dataset.ccMaxBytes || '2097152', 10);
         var stream = null, facing = 'environment', thumbUrl = null, multiCam = false;
@@ -29,7 +29,8 @@
             if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); var s0 = stream; active = active.filter(function (s) { return s !== s0; }); stream = null; }
             video.srcObject = null; show(video, false);
         }
-        function hasPhoto() { return (file.files && file.files.length > 0) || !!(b64 && b64.value) || !!(upload && upload.files && upload.files.length > 0); }
+        function dropKept() { if (keep) keep.value = ''; }
+        function hasPhoto() { return (file.files && file.files.length > 0) || !!(b64 && b64.value) || !!(keep && keep.value) || !!(upload && upload.files && upload.files.length > 0); }
         function ui(state) { // idle | live | done | none
             show(start, state === 'idle'); show(cap, state === 'live'); show(cancel, state === 'live'); show(sw, state === 'live' && multiCam);
             show(retake, state === 'done' && camOk); show(remove, state === 'done'); show(pick, state !== 'live');
@@ -60,6 +61,7 @@
             ui('done');
         }
         function setPhoto(blob) {
+            dropKept();
             var viaInput = false;
             try { var dt = new DataTransfer(); dt.items.add(new File([blob], fname, { type: 'image/jpeg' })); file.files = dt.files; viaInput = file.files.length === 1; } catch (e) { viaInput = false; }
             if (upload && (viaInput || b64)) upload.value = ''; // compressed copy replaces the raw upload
@@ -78,7 +80,7 @@
         });
         retake.addEventListener('click', open);
         remove.addEventListener('click', function () {
-            stop(); file.value = ''; if (b64) b64.value = ''; if (upload) upload.value = ''; show(thumb, false); say('Photo removed (optional).');
+            stop(); file.value = ''; dropKept(); if (b64) b64.value = ''; if (upload) upload.value = ''; show(thumb, false); say('Photo removed (optional).');
             ui(camOk ? 'idle' : 'none'); if (!camOk) show(fallback, true);
         });
         file.addEventListener('change', function () {
@@ -101,15 +103,17 @@
                 img.onload = async function () {
                     var blob = await resizeToJpeg(img, img.naturalWidth, img.naturalHeight); URL.revokeObjectURL(url);
                     if (blob) { try { file.value = ''; } catch (e) { } setPhoto(blob); }
-                    else { thumb.src = URL.createObjectURL(f); show(thumb, true); say('Photo selected (sent as-is).', 'text-success'); ui('done'); }
+                    else { dropKept(); thumb.src = URL.createObjectURL(f); show(thumb, true); say('Photo selected (sent as-is).', 'text-success'); ui('done'); }
                 };
                 img.onerror = function () { URL.revokeObjectURL(url); say('Could not read that image.', 'text-danger'); upload.value = ''; };
                 img.src = url;
             });
         }
         var form = box.closest('form');
-        if (form) form.addEventListener('reset', function () { stop(); if (b64) b64.value = ''; show(thumb, false); say(''); ui(camOk ? 'idle' : 'none'); });
-        if (!camOk) useFallback('Camera not available in this browser.'); else ui('idle');
+        if (form) form.addEventListener('reset', function () { stop(); dropKept(); if (b64) b64.value = ''; show(thumb, false); say(''); ui(camOk ? 'idle' : 'none'); });
+        if (keep && keep.value && thumb.getAttribute('src')) { show(thumb, true); }
+        if (!camOk) useFallback('Camera not available in this browser.'); else ui(hasPhoto() ? 'done' : 'idle');
+        if (keep && keep.value) say('Photo kept from your last try. It is saved when you submit.', 'text-success');
     }
     function initAll(root) { (root || document).querySelectorAll('[data-camera-capture]').forEach(init); }
     window.ncCameraCapture = { init: initAll };

@@ -102,8 +102,8 @@ namespace Security_firm_project.Pages.AttendancePages
             var ivs = rows.Select(r => (Row: r, Iv: ShiftRoster.Interval(r.Date, r.StartTime, r.EndTime))).ToList();
             var running = ivs.Where(x => x.Iv.Start <= nowEat && nowEat < x.Iv.End).OrderBy(x => x.Iv.Start).FirstOrDefault();
             if (running.Row != null) return new RosterPick { Shift = running.Row.ShiftName, RosterDate = running.Row.Date.Date };
-            // Late for a rostered shift that already started (and has not exceeded MaxShiftLength from its start): keep that shift, never the clock.
-            var late = ivs.Where(x => nowEat >= x.Iv.Start && nowEat < x.Iv.Start + CheckOutModel.MaxShiftLength)
+            // Late for a rostered shift that already started (less than 24h ago): keep that shift, never the clock.
+            var late = ivs.Where(x => nowEat >= x.Iv.Start && nowEat < x.Iv.Start + TimeSpan.FromHours(24))
                 .OrderByDescending(x => x.Iv.Start).FirstOrDefault();
             if (late.Row != null) return new RosterPick { Shift = late.Row.ShiftName, RosterDate = late.Row.Date.Date };
             var upcoming = ivs.Where(x => x.Iv.Start > nowEat).OrderBy(x => x.Iv.Start).FirstOrDefault();
@@ -128,18 +128,23 @@ namespace Security_firm_project.Pages.AttendancePages
 
         public string GuardId => User.FindFirstValue(ClaimTypes.Name) ?? "Unknown";
 
-        public async Task OnGetAsync(string? guard)
+        /// <summary>Supervisors (and site managers) check a guard in only through Assist check-in: own properties, rostered guards, GPS not typable.</summary>
+        private bool SupervisorOnly => User.IsInRole("Supervisor") && !User.IsInRole("Admin");
+
+        public async Task<IActionResult> OnGetAsync(string? guard)
         {
+            if (SupervisorOnly) return Redirect("/Supervisor/AssistCheckIn");
             if (!string.IsNullOrWhiteSpace(guard))
             {
                 GuardCredential = guard;
             }
             await LoadDataAsync(GuardCredential);
+            return Page();
         }
 
         public async Task<IActionResult> OnGetLookupGuardAsync(string credential)
         {
-            if (!IsSupervisorOrAdmin || string.IsNullOrWhiteSpace(credential))
+            if (!IsSupervisorOrAdmin || SupervisorOnly || string.IsNullOrWhiteSpace(credential))
                 return new JsonResult(new { success = false });
 
             var guard = await GuardIdentity.FindGuardAsync(_context, credential);
@@ -161,10 +166,9 @@ namespace Security_firm_project.Pages.AttendancePages
 
             var canonical = GuardIdentity.CanonicalId(guard);
             var gIdLower = canonical.ToLower();
-            var cutoff = DateTime.UtcNow - CheckOutModel.MaxShiftLength;
             var open = await _context.Attendance
-                .Include(a => a.Property)
-                .Where(a => a.CheckOutTimestamp == null && a.GuardId.ToLower() == gIdLower && a.Timestamp >= cutoff)
+                .Include(a => a.Property).Where(OnDuty.Open())
+                .Where(a => a.GuardId.ToLower() == gIdLower)
                 .FirstOrDefaultAsync();
 
             return new JsonResult(new
@@ -183,6 +187,12 @@ namespace Security_firm_project.Pages.AttendancePages
 
         public async Task<IActionResult> OnPostAsync()
         {
+            if (SupervisorOnly)
+            {
+                StatusMessage = "Use Assist check-in to check a guard in: only your own properties, guards rostered for this shift, and your phone's GPS.";
+                IsSuccess = false;
+                return Redirect("/Supervisor/AssistCheckIn");
+            }
             await CheckInGate.WaitAsync();
             try
             {
@@ -329,8 +339,8 @@ namespace Security_firm_project.Pages.AttendancePages
                 return Page();
             }
 
-            // Shrink and burn this check-in time (EAT) into the JPEG. The original camera frame is not stored.
-            var stampedPhoto = CheckInPhoto.Prepare(imageBytes, att.Timestamp);
+            // Shrink and burn the guard's name, Work ID and this check-in time (EAT) into the JPEG. The original camera frame is not stored.
+            var stampedPhoto = CheckInPhoto.Prepare(imageBytes, att.Timestamp, CheckInPhoto.GuardLine(targetGuardUser, targetGuardId));
             if (stampedPhoto == null)
             {
                 StatusMessage = "Your photo could not be saved, so the check-in was not recorded. Please retake the photo and try again.";
@@ -349,7 +359,7 @@ namespace Security_firm_project.Pages.AttendancePages
             var safeGuardId = string.Join("_", targetGuardId.Split(Path.GetInvalidFileNameChars()));
             try
             {
-                var fileName = $"guard_{safeGuardId}_{DateTime.UtcNow:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..6]}.jpg";
+                var fileName = CheckInPhoto.StampedName($"guard_{safeGuardId}_{DateTime.UtcNow:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..6]}");
                 var fullPath = Path.Combine(uploadDir, fileName);
                 await System.IO.File.WriteAllBytesAsync(fullPath, stampedPhoto);
                 if (System.IO.File.Exists(fullPath) && new FileInfo(fullPath).Length >= 800)
@@ -372,6 +382,10 @@ namespace Security_firm_project.Pages.AttendancePages
 
             att.PhotoPath = savedPhotoPath;
             att.PhotoRemoved = false;
+
+            // NAN-43: planned end of this shift (roster row, else the shift slot, else check-in + 12h): normal hours end here.
+            try { att.PlannedEndUtc = await ShiftRoster.PlannedEndUtcAsync(_context, att, targetGuardUser?.Id, LateCheckIn.SlotFor(CurrentShift, att.Shift)); }
+            catch { att.PlannedEndUtc = att.Timestamp.AddHours(OnDuty.FallbackShiftHours); }
 
             _context.Attendance.Add(att);
             AuditTrail.Add(_context, "Attendance", "Check-in", targetGuardId,
@@ -410,6 +424,28 @@ namespace Security_firm_project.Pages.AttendancePages
                 }
             }
             catch (Exception ex) { HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>().LogWarning(ex, "Late check-in evaluation for attendance {Id} failed", att.Id); }
+
+            // NAN-43: a guard checking in on an off day, on leave or still resting after a long shift is allowed; the supervisors get a soft alert.
+            var offNote = "";
+            try
+            {
+                if (targetGuardUser != null)
+                {
+                    var startEat = PatrolService.ToEat(att.Timestamp);
+                    var endEat = PatrolService.ToEat(att.PlannedEndUtc ?? att.Timestamp.AddHours(OnDuty.FallbackShiftHours));
+                    var av = await GuardAvailability.ForGuardAsync(_context, property.OrganizationId, targetGuardUser, startEat, endEat);
+                    if (av?.Warning != null)
+                    {
+                        offNote = $" Note: {av.Warning} (check-in still recorded; your supervisor has been told).";
+                        await ShiftExtension.NotifySupervisorsAsync(_context, property,
+                            $"{att.GuardId} checked in at {property.Name} at {startEat:HH:mm} while marked: {av.Warning}.", $"/Supervisor/Attendance?off=1#att-{att.Id}", null);
+                        AuditTrail.Add(_context, "Attendance", "Checked in while off", targetGuardId,
+                            $"Attendance #{att.Id} | Property: {property.Name} | {av.Warning}", "Warning", property.OrganizationId, property.Id);
+                        await _context.SaveChangesAsync();
+                    }
+                }
+            }
+            catch (Exception ex) { HttpContext.RequestServices.GetRequiredService<ILogger<CheckInModel>>().LogWarning(ex, "Off-day check for attendance {Id} failed", att.Id); }
             var photoVerifiedNote = " with property photo verified";
             var staleNote = StaleOpenCheckIn != null
                 ? $" Note: earlier check-in from {StaleOpenCheckIn.Timestamp.ToLocalTime():dd MMM HH:mm} was never checked out."
@@ -501,8 +537,6 @@ namespace Security_firm_project.Pages.AttendancePages
             var gIdLower = effectiveGuardId.ToLower();
             var gEmailLower = gIdLower.Contains("@") ? gIdLower : gIdLower + "@security.com";
             var canonicalLower = (await GuardIdentity.ResolveCanonicalGuardIdAsync(_context, effectiveGuardId) ?? effectiveGuardId).ToLower();
-            var cutoff = DateTime.UtcNow - CheckOutModel.MaxShiftLength;
-
             var open = await _context.Attendance
                 .Include(a => a.Property)
                 .Where(a => a.CheckOutTimestamp == null && (
@@ -512,8 +546,10 @@ namespace Security_firm_project.Pages.AttendancePages
                 .OrderByDescending(a => a.Timestamp)
                 .ToListAsync();
 
-            OpenCheckIn = open.FirstOrDefault(a => a.Timestamp >= cutoff);
-            StaleOpenCheckIn = open.FirstOrDefault(a => a.Timestamp < cutoff);
+            // NAN-43: one open shift at a time while it is still on duty (OnDuty rule, extensions included); an older forgotten one never blocks.
+            var nowUtc = DateTime.UtcNow;
+            OpenCheckIn = open.FirstOrDefault(a => OnDuty.IsOpen(a, nowUtc));
+            StaleOpenCheckIn = open.FirstOrDefault(a => OnDuty.IsStale(a, nowUtc));
         }
 
         private async Task LoadDataAsync(string? selectedGuardCredential = null)

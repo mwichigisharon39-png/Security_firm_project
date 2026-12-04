@@ -9,71 +9,71 @@
 {
     <div class="admin-sidebar" id="guardSidebar">
         <div class="sidebar-section">Dashboard</div>
-        <a href="/Guard/Dashboard" class="sidebar-link @(path == "/guard" || path == "/guard/" || path.StartsWith("/guard/dashboard") || path == "/guard/index" ? "active" : "")">
+        <a href="~/Guard/Dashboard" class="sidebar-link @(path == "/guard" || path == "/guard/" || path.StartsWith("/guard/dashboard") || path == "/guard/index" ? "active" : "")">
             <i class="bi bi-speedometer2"></i><span>Dashboard</span>
         </a>
 
         <div class="sidebar-section">Attendance</div>
-        <a href="/AttendancePages/CheckIn" class="sidebar-link @Active("/attendancepages")">
+        <a href="~/AttendancePages/CheckIn" class="sidebar-link @Active("/attendancepages")">
             <i class="bi bi-clock-history"></i><span>Check-in &amp; Check-out</span>
         </a>
 
         <div class="sidebar-section">My Shift</div>
-        <a href="/Guard/Schedule" class="sidebar-link @Active("/guard/schedule")">
+        <a href="~/Guard/Schedule" class="sidebar-link @Active("/guard/schedule")">
             <i class="bi bi-calendar2-week"></i><span>My Schedule</span>
         </a>
 
         <div class="sidebar-section">Patrol</div>
-        <a href="/Patrol/Run" class="sidebar-link @Active("/patrol/run")">
+        <a href="~/Patrol/Run" class="sidebar-link @Active("/patrol/run")">
             <i class="bi bi-signpost-split"></i><span>Patrol</span>
         </a>
-        <a href="/Guard/PatrolCheckpoints" class="sidebar-link @Active("/guard/patrolcheckpoints")">
+        <a href="~/Guard/PatrolCheckpoints" class="sidebar-link @Active("/guard/patrolcheckpoints")">
             <i class="bi bi-pin-map"></i><span>My Checkpoints</span>
         </a>
-        <a href="/Guard/PatrolSchedule" class="sidebar-link @Active("/guard/patrolschedule")">
+        <a href="~/Guard/PatrolSchedule" class="sidebar-link @Active("/guard/patrolschedule")">
             <i class="bi bi-alarm"></i><span>My Patrol Schedule</span>
         </a>
-        <a href="/Guard/PatrolRoutes" class="sidebar-link @Active("/guard/patrolroutes")">
+        <a href="~/Guard/PatrolRoutes" class="sidebar-link @Active("/guard/patrolroutes")">
             <i class="bi bi-diagram-3"></i><span>My Patrol Routes</span>
         </a>
-        <a href="/Guard/SecurityPosts" class="sidebar-link @Active("/guard/securityposts")">
+        <a href="~/Guard/SecurityPosts" class="sidebar-link @Active("/guard/securityposts")">
             <i class="bi bi-geo-alt"></i><span>Security Posts</span>
         </a>
 
         <div class="sidebar-section">Security Operations</div>
-        <a href="/Handovers/Submit" class="sidebar-link @Active("/handovers/")">
+        <a href="~/Handovers/Submit" class="sidebar-link @Active("/handovers/")">
             <i class="bi bi-arrow-left-right"></i><span>Shift Handover</span>
         </a>
 
         <div class="sidebar-section">Digital OB</div>
-        <a href="/Guard/MyIncidents" class="sidebar-link @Active("/guard/myincidents")">
+        <a href="~/Guard/MyIncidents" class="sidebar-link @Active("/guard/myincidents")">
             <i class="bi bi-exclamation-triangle"></i><span>Incidents</span>
         </a>
-        <a href="/Guard/Complaints" class="sidebar-link @Active("/guard/complaints")">
+        <a href="~/Guard/Complaints" class="sidebar-link @Active("/guard/complaints")">
             <i class="bi bi-chat-left-text"></i><span>Complaints</span>
         </a>
-        <a href="/Guard/Occurrences" class="sidebar-link @Active("/guard/occurrences")">
+        <a href="~/Guard/Occurrences" class="sidebar-link @Active("/guard/occurrences")">
             <i class="bi bi-journal-text"></i><span>Daily Occurrences</span>
         </a>
 
         <div class="sidebar-section">Emergency</div>
-        <a href="/Guard/EmergencyExit" class="sidebar-link @Active("/guard/emergencyexit")" style="color:#fca5a5;">
+        <a href="~/Guard/EmergencyExit" class="sidebar-link @Active("/guard/emergencyexit")" style="color:#fca5a5;">
             <i class="bi bi-megaphone-fill"></i><span>Emergency Exit</span>
         </a>
 
         <div class="sidebar-section">Communication</div>
-        <a href="/Guard/Notifications" class="sidebar-link @Active("/guard/notifications")">
+        <a href="~/Guard/Notifications" class="sidebar-link @Active("/guard/notifications")">
             <i class="bi bi-bell"></i><span>Notifications</span>
         </a>
-        <a href="/Guard/Announcements" class="sidebar-link @Active("/guard/announcements")">
+        <a href="~/Guard/Announcements" class="sidebar-link @Active("/guard/announcements")">
             <i class="bi bi-megaphone"></i><span>Announcements</span>
         </a>
-        <a href="/Guard/Messages" class="sidebar-link @Active("/guard/messages")">
+        <a href="~/Guard/Messages" class="sidebar-link @Active("/guard/messages")">
             <i class="bi bi-chat-dots"></i><span>Messages</span>
         </a>
 
         <div class="sidebar-section">Account</div>
-        <form method="post" action="/Account/Logout" class="m-0">
+        <form method="post" action="~/Account/Logout" class="m-0">
             @Html.AntiForgeryToken()
             <button type="submit" class="sidebar-link w-100 text-start border-0 bg-transparent">
                 <i class="bi bi-box-arrow-right"></i><span>Logout</span>

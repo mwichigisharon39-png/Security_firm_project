@@ -29,6 +29,10 @@ namespace Security_firm_project.Models
         [Required, MaxLength(20)]
         public string PhoneNumber { get; set; } = string.Empty;
 
+        /// <summary>Optional second number, normalised the same way as PhoneNumber and never equal to it.</summary>
+        [MaxLength(30)]
+        public string? AlternatePhoneNumber { get; set; }
+
         [MaxLength(20)]
         public string? NationalIdNumber { get; set; }
 

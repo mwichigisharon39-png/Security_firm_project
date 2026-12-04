@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Security_firm_project.Data;
 using Security_firm_project.Models;
 
@@ -60,7 +60,7 @@ namespace Security_firm_project.Services
 
             // 2. Still checked in past the shift end, no handover at all.
             var open = await db.Attendance.IgnoreQueryFilters().Include(a => a.Property)
-                .Where(a => a.CheckOutTimestamp == null && a.PropertyId != null && a.Timestamp >= now.AddHours(-30))
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId != null)
                 .ToListAsync(ct);
             foreach (var att in open)
             {
@@ -81,7 +81,7 @@ namespace Security_firm_project.Services
                 var exp = await ShiftHandoverService.ExpectedReliefAsync(db, spec);
                 var reliefThere = false;
                 foreach (var ra in await db.Attendance.IgnoreQueryFilters()
-                             .Where(a => a.PropertyId == att.PropertyId && a.Id != att.Id && a.CheckOutTimestamp == null && a.GuardId != att.GuardId).ToListAsync(ct))
+                             .Where(a => a.PropertyId == att.PropertyId && a.Id != att.Id && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.GuardId != att.GuardId).ToListAsync(ct))
                 {
                     var rg = await GuardIdentity.FindGuardAsync(db, ra.GuardId);
                     if (rg != null && await ShiftHandoverService.IsExpectedReliefAsync(db, set, spec, rg, ra, exp)) { reliefThere = true; break; }
@@ -107,9 +107,10 @@ namespace Security_firm_project.Services
                 await MarkNoReliefAsync(db, h, now, actor);
             }
 
-            // 3. Open no-relief: extra time + urgent escalation.
+            // 3. Open no-relief: extra time + urgent escalation. NAN-43: looks back 36h so extended shifts keep their extra time up to date.
+            var noReliefLookback = now.AddHours(-OnDuty.HardCapHours);
             var noRelief = await db.ShiftHandovers.IgnoreQueryFilters().Include(h => h.Property)
-                .Where(h => h.Status == ShiftHandoverService.NoRelief && h.ShiftEndUtc >= lookback)
+                .Where(h => h.Status == ShiftHandoverService.NoRelief && h.ShiftEndUtc >= noReliefLookback)
                 .ToListAsync(ct);
             foreach (var h in noRelief)
             {
@@ -136,6 +137,56 @@ namespace Security_firm_project.Services
             // 5. NAN-21: supervisor-held handovers. Link a substitute already on site; once the outgoing guard has left, alert the
             //    property's supervisors (once) when nobody has checked in within the property's UncoveredAlertMinutes.
             await CheckSupervisorHeldAsync(db, set, now, lookback, actor, ct);
+
+            // 6. NAN-43: long shifts. One alert to the supervisors and the guard 1 hour before the company maximum shift length,
+            //    and one when it is reached (deduplicated by link).
+            //    Uses its own query: at the 36-hour system cap a check-in drops out of `open`, so the "reached" alert needs rows up to 1h past it.
+            var limitCut = now.AddHours(-(OnDuty.HardCapHours + 1));
+            var limitRows = await db.Attendance.IgnoreQueryFilters().Include(a => a.Property)
+                .Where(a => a.CheckOutTimestamp == null && a.PropertyId != null && a.Timestamp >= limitCut)
+                .ToListAsync(ct);
+            await CheckShiftLimitsAsync(db, limitRows, now, ct);
+        }
+
+        public const string ShiftLimitNotifType = "ShiftLimit";
+
+        private async Task CheckShiftLimitsAsync(Security_firm_projectContext db, List<Attendance> open, DateTime now, CancellationToken ct)
+        {
+            var orgIds = open.Where(a => a.Property != null).Select(a => a.Property!.OrganizationId).Distinct().ToList();
+            if (orgIds.Count == 0) return;
+            var orgs = await db.Organizations.IgnoreQueryFilters().AsNoTracking().Where(o => orgIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, ct);
+            foreach (var att in open)
+            {
+                if (att.Property == null || att.CheckOutTimestamp != null) continue;
+                var max = OnDuty.MaxHours(orgs.GetValueOrDefault(att.Property.OrganizationId));
+                var limit = att.Timestamp.AddHours(max);
+                if (now < limit.AddHours(-1)) continue;
+                var reached = now >= limit;
+                var link = $"/Supervisor/Attendance?limit={(reached ? "reached" : "soon")}#att-{att.Id}";
+                if (await db.UserNotifications.IgnoreQueryFilters().AnyAsync(n => n.Link == link, ct)) continue;
+                var limitEat = PatrolService.ToEat(limit);
+                var msg = reached
+                    ? $"{att.GuardId} at {att.Property.Name} has reached the {max}-hour maximum shift (checked in {PatrolService.ToEat(att.Timestamp):ddd HH:mm}). Send relief now."
+                    : $"{att.GuardId} at {att.Property.Name} reaches the {max}-hour maximum shift at {limitEat:HH:mm}. Arrange relief.";
+                await ShiftExtension.NotifySupervisorsAsync(db, att.Property, msg, link, null, urgent: reached);
+                var guard = await GuardIdentity.FindGuardAsync(db, att.GuardId);
+                if (guard != null)
+                    db.UserNotifications.Add(new UserNotification
+                    {
+                        OrganizationId = att.Property.OrganizationId, UserId = guard.Id, Type = ShiftLimitNotifType, IsUrgent = reached,
+                        Message = EmergencyExitService.Trunc(reached
+                            ? $"You have reached the {max}-hour maximum shift. Your supervisor has been told to send relief."
+                            : $"Your shift reaches the {max}-hour maximum at {limitEat:HH:mm}. Your supervisor has been told.", 300),
+                        Link = $"/Guard/Dashboard?limit={(reached ? "reached" : "soon")}#extend-{att.Id}"
+                    });
+                db.AuditLogs.Add(new AuditLog
+                {
+                    Actor = "Handover monitor", Category = "Attendance", Action = reached ? "Shift limit reached" : "Shift limit soon",
+                    Detail = $"Attendance #{att.Id} | Guard: {att.GuardId} | Property: {att.Property.Name} | Max {max}h | Limit {limitEat:yyyy-MM-dd HH:mm} EAT",
+                    Status = "Warning", Timestamp = now, PropertyId = att.PropertyId
+                });
+                await db.SaveChangesAsync(ct);
+            }
         }
 
         private async Task CheckSupervisorHeldAsync(Security_firm_projectContext db, ShiftHandoverService.Settings set, DateTime now, DateTime lookback, string actor, CancellationToken ct)
@@ -204,7 +255,7 @@ namespace Security_firm_project.Services
             var spec = ShiftHandoverService.SpecOf(h);
             var exp = await ShiftHandoverService.ExpectedReliefAsync(db, spec);
             var atts = await db.Attendance.IgnoreQueryFilters()
-                .Where(a => a.PropertyId == h.PropertyId && a.Id != h.OutgoingAttendanceId && a.CheckOutTimestamp == null && a.IsWithinGeofence
+                .Where(a => a.PropertyId == h.PropertyId && a.Id != h.OutgoingAttendanceId && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.IsWithinGeofence
                     && a.Timestamp >= h.ShiftStartUtc && a.GuardId != h.OutgoingGuardId)
                 .OrderBy(a => a.Timestamp).ToListAsync(ct);
             foreach (var a in atts)

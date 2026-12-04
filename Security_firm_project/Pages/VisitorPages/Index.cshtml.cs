@@ -171,7 +171,7 @@ namespace Security_firm_project.Pages.VisitorPages
                 var orgIds = orgProperties.Select(s => s.Id).ToList();
                 var since = DateTime.UtcNow.AddHours(-24);
                 var openPropertyId = await _context.Attendance
-                    .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= since && a.PropertyId != null && orgIds.Contains(a.PropertyId.Value) && keys.Contains(a.GuardId.ToLower()))
+                    .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId != null && orgIds.Contains(a.PropertyId.Value) && keys.Contains(a.GuardId.ToLower()))
                     .OrderByDescending(a => a.Timestamp).Select(a => a.PropertyId).FirstOrDefaultAsync();
                 GuardProperty = openPropertyId != null ? orgProperties.FirstOrDefault(s => s.Id == openPropertyId)
                     : me.AssignedPropertyId == null ? null
@@ -233,48 +233,7 @@ namespace Security_firm_project.Pages.VisitorPages
             var resolved = await ResolveHostAsync();
             var host = resolved?.Staff;
 
-            // Optional photo (camera capture or file fallback): real image bytes only (JPEG/PNG/WebP), <= 2 MB.
-            string? ext = null; byte[]? photoBytes = null; var photoLimit = MaxPhotoBytes;
-            if (Photo != null && Photo.Length > 0)
-            {
-                if (Photo.Length > MaxPhotoBytes) ModelState.AddModelError("Photo", "Photo must be 2 MB or smaller.");
-                else
-                {
-                    using var ms = new MemoryStream();
-                    await Photo.CopyToAsync(ms);
-                    photoBytes = ms.ToArray();
-                }
-            }
-            else if (!string.IsNullOrWhiteSpace(PhotoBase64))
-            {
-                var b64 = PhotoBase64.Trim();
-                var comma = b64.IndexOf(',');
-                if (comma >= 0) b64 = b64[(comma + 1)..];
-                if (b64.Length > (MaxPhotoBytes / 3 + 1) * 4) ModelState.AddModelError("Photo", "Photo must be 2 MB or smaller.");
-                else
-                {
-                    try { photoBytes = Convert.FromBase64String(b64); }
-                    catch (FormatException) { ModelState.AddModelError("Photo", "The captured photo could not be read. Retake it or log without a photo."); }
-                }
-            }
-            else if (PhotoUpload != null && PhotoUpload.Length > 0)
-            {
-                photoLimit = MaxUploadBytes; // uncompressed upload (browser could not compress it)
-                if (PhotoUpload.Length > MaxUploadBytes) ModelState.AddModelError("Photo", "Uploaded photo must be 10 MB or smaller.");
-                else if (PhotoUpload.ContentType != null && !PhotoUpload.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) ModelState.AddModelError("Photo", "Uploaded file must be an image.");
-                else
-                {
-                    using var ms = new MemoryStream();
-                    await PhotoUpload.CopyToAsync(ms);
-                    photoBytes = ms.ToArray();
-                }
-            }
-            if (photoBytes != null)
-            {
-                ext = SniffImage(photoBytes);
-                if (photoBytes.Length > photoLimit) ModelState.AddModelError("Photo", photoLimit == MaxPhotoBytes ? "Photo must be 2 MB or smaller." : "Uploaded photo must be 10 MB or smaller.");
-                else if (ext == null) ModelState.AddModelError("Photo", "Photo must be a JPG, PNG or WEBP image.");
-            }
+            // Visitor photos are not taken: any posted photo fields are ignored.
 
             // The host must have been emailed (via "Send email to host") for exactly these details before logging.
             DateTime? notifiedAt = null; string? nonce = null; string loggerId = await LoggerIdAsync();
@@ -296,15 +255,6 @@ namespace Security_firm_project.Pages.VisitorPages
                 return Page();
             }
 
-            string? photoPath = null;
-            if (photoBytes != null && ext != null)
-            {
-                var dir = _uploads.GetSubdirectory("visitors");
-                var file = $"visitor_{KenyaTime.Now():yyyyMMddHHmmss}_{Guid.NewGuid():N}{ext}";
-                await System.IO.File.WriteAllBytesAsync(Path.Combine(dir, file), photoBytes);
-                photoPath = "/uploads/visitors/" + file;
-            }
-
             var v = new Visitor
             {
                 GuardId = loggerId,
@@ -323,7 +273,6 @@ namespace Security_firm_project.Pages.VisitorPages
                 VehicleReg = string.IsNullOrWhiteSpace(NewEntry.VehicleReg) ? null : NewEntry.VehicleReg.Trim().ToUpperInvariant(),
                 Notes = string.IsNullOrWhiteSpace(NewEntry.Notes) ? null : NewEntry.Notes.Trim(),
                 TimeIn = timeIn,
-                PhotoPath = photoPath,
                 LoggedAt = DateTime.UtcNow
             };
             _context.Visitors.Add(v);
@@ -565,4 +514,4 @@ namespace Security_firm_project.Pages.VisitorPages
             Entries = await q.OrderByDescending(v => v.TimeIn).Take(200).ToListAsync();
         }
     }
-}
+}

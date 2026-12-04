@@ -181,7 +181,7 @@ namespace Security_firm_project.Pages.Guard
             OutsideGeofenceCount = allAttendance.Count(a => !a.IsWithinGeofence);
             RecentAttendance = allAttendance.Take(8).ToList();
             var openCutoff = DateTime.UtcNow - Security_firm_project.Pages.AttendancePages.CheckOutModel.MaxShiftLength;
-            OpenCheckIn = allAttendance.FirstOrDefault(a => a.CheckOutTimestamp == null && a.Timestamp >= openCutoff);
+            OpenCheckIn = allAttendance.FirstOrDefault(a => OnDuty.IsOpen(a));
             LastCheckOutUtc = allAttendance.Where(a => a.CheckOutTimestamp != null).Select(a => a.CheckOutTimestamp).Max();
 
             var includeAssigned = Security_firm_project.Services.GuardIncidentScope.IsGuardOnly(User);
@@ -275,6 +275,13 @@ namespace Security_firm_project.Pages.Guard
             }
             else if (ShiftName == null && !string.IsNullOrWhiteSpace(OpenCheckIn?.Shift))
                 ShiftName = OpenCheckIn!.Shift;
+            // NAN-43: while on duty, the expected check-out is this check-in's (extended) end.
+            if (OpenCheckIn != null && (OpenCheckIn.ExtendedUntilUtc != null || OpenCheckIn.PlannedEndUtc != null))
+            {
+                var endEat = PatrolService.ToEat(OnDuty.EndsAt(OpenCheckIn));
+                ExpectedCheckOut = endEat.ToString("HH:mm") + (endEat.Date != KenyaTime.Today() ? " " + endEat.ToString("ddd") : "")
+                    + (OpenCheckIn.ExtendedUntilUtc != null ? " (extended)" : "");
+            }
 
             if (AssignedProperty != null)
             {
@@ -297,10 +304,7 @@ namespace Security_firm_project.Pages.Guard
 
                 var supIds = new List<int>();
                 if (AssignedProperty.SupervisorUserId is int direct) supIds.Add(direct);
-                supIds.AddRange(await PropertySupervisorLinks.SupervisorIdsAsync(_context, AssignedProperty.Id)); // main + covering
-                if (AssignedProperty.ZoneId is int zoneId)
-                    supIds.AddRange(await _context.SupervisorZones.AsNoTracking()
-                        .Where(z => z.ZoneId == zoneId).Select(z => z.UserId).ToListAsync());
+                supIds.AddRange(await PropertySupervisorLinks.SupervisorIdsAsync(_context, AssignedProperty.Id)); // NAN-47: every linked (ticked) supervisor
                 supIds = supIds.Distinct().ToList();
                 if (supIds.Count > 0)
                 {

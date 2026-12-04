@@ -9,6 +9,10 @@
     <h2 class="mb-0"><i class="bi bi-person-badge me-2"></i>@(g.Username ?? g.Email)</h2>
     <a asp-page="/Supervisor/Guards" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Back</a>
 </div>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2" role="status">@Model.StatusMessage</div>
+}
 <div class="row g-3">
     <div class="col-12 col-lg-6">
         <div class="card h-100">
@@ -27,4 +31,17 @@
     <div class="col-12 col-lg-6">
         <partial name="_NextOfKinCard" model='new Security_firm_project.Services.NextOfKinCardModel { Kin = k, RevealUrl = Url.Page("/Supervisor/GuardDetails", "RevealNok"), RevealFields = new() { ["guard"] = Model.GuardKey }, Key = "sup", EmptyText = "No next of kin recorded. Ask an admin to add one." }' />
     </div>
-</div>
+    <div class="col-12 col-lg-6">
+        @* Guard photos: registered photo with Add / Replace. *@
+        <partial name="_GuardPhotoCard" model='new Security_firm_project.Services.GuardPhotoCardModel { Guard = g, PhotoUrl = "/GuardPhotos/" + g.Id + "/profile", PostUrl = "/GuardPhotos/" + g.Id + "/profile", ReturnUrl = "/Supervisor/GuardDetails?guard=" + Uri.EscapeDataString(Model.GuardKey ?? ""), Style = "bs" }' />
+    </div>
+    @if (Model.OffDays != null)
+    {
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header"><i class="bi bi-calendar-x me-1"></i>Off days &amp; leave</div>
+                <div class="card-body"><partial name="_GuardOffDays" model="Model.OffDays" /></div>
+            </div>
+        </div>
+    }
+</div>

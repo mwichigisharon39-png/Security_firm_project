@@ -1,4 +1,4 @@
-﻿/* Security Operations portal (login and placeholder home). Neutral slate, no NanoSec branding. */
+/* Security Operations portal (login and placeholder home). Neutral slate, no NanoSec branding. */
 :root {
   --rl-accent: #6b9ac4;
   --rl-link: #8eb4d4;
@@ -432,4 +432,177 @@ html[data-bs-theme="dark"] body.ops-app .form-select { border-color: #6b7f96; }
 }
 @media (max-width: 480px) {
   .ops-topbar-user { display: none; } /* email + role overlapped the company name; the sign-out button stays */
+}
+
+/* NAN8: pages that carry their own dark-only widget styles (property page data cards, KPI cards, Bootstrap tables)
+   follow the light theme too, so headings, labels and help text are not navy-on-black. Dark mode is unchanged. */
+html[data-bs-theme="light"] body.ops-app .data-card,
+html[data-bs-theme="light"] body.ops-app .kpi-card { background: var(--rl-card); border-color: #c5d0dc; color: var(--rl-fg); }
+html[data-bs-theme="light"] body.ops-app .data-card h3 { background: #eef2f7; border-bottom-color: #c5d0dc; color: var(--rl-fg); }
+html[data-bs-theme="light"] body.ops-app .data-card .text-muted,
+html[data-bs-theme="light"] body.ops-app .empty-msg,
+html[data-bs-theme="light"] body.ops-app .kpi-lbl { color: var(--rl-muted) !important; }
+html[data-bs-theme="light"] body.ops-app .table { background-color: #ffffff !important; color: #1a2b49 !important; --bs-table-bg: #ffffff !important; --bs-table-color: #1a2b49 !important; }
+html[data-bs-theme="light"] body.ops-app .table th { background-color: #eef2f7 !important; color: #3d4f66 !important; border-bottom-color: #c5d0dc !important; }
+html[data-bs-theme="light"] body.ops-app .table td { color: #1a2b49 !important; border-bottom-color: #dde3ea !important; }
+html[data-bs-theme="light"] body.ops-app .role-header { background: linear-gradient(135deg, #fff4e8 0%, #ffe6cc 100%); }
+html[data-bs-theme="light"] body.ops-app .role-header p { color: var(--rl-muted); }
+
+
+/* Desktop icons-only sidebar rail. At 800px and below the existing phone slide-over is used instead. */
+.ops-sidebar-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+}
+.ops-sidebar-head .ops-brand { flex: 1; min-width: 0; }
+.ops-nav-rail-btn {
+  width: 32px; height: 32px; margin-top: 6px;
+  flex: 0 0 32px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--rl-accent) 35%, transparent);
+  background: color-mix(in srgb, var(--rl-accent) 10%, transparent);
+  color: var(--rl-fg);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer;
+}
+.ops-nav-rail-btn:hover,
+.ops-nav-rail-btn:focus-visible {
+  background: color-mix(in srgb, var(--rl-accent) 20%, transparent);
+  outline: 2px solid var(--rl-accent);
+  outline-offset: 2px;
+}
+.ops-nav-tip { display: none; }
+
+@media (min-width: 801px) {
+  html.ops-nav-rail .ops-sidebar {
+    width: 72px;
+    flex: 0 0 72px;
+    padding: 14px 8px 24px;
+    align-items: center;
+    overflow: visible;
+    z-index: 5;
+  }
+  html.ops-nav-rail .ops-sidebar-head {
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  html.ops-nav-rail .ops-brand { padding: 4px 0; justify-content: center; }
+  html.ops-nav-rail .ops-brand .wordmark-text,
+  html.ops-nav-rail .ops-nav-group,
+  html.ops-nav-rail .ops-nav-label,
+  html.ops-nav-rail .nav-acc-chev { display: none; }
+  html.ops-nav-rail .ops-nav { width: 100%; align-items: center; overflow: visible; }
+  html.ops-nav-rail .ops-nav-link {
+    justify-content: center;
+    width: 48px;
+    padding: 10px 0;
+    position: relative;
+    gap: 0;
+  }
+  html.ops-nav-rail .ops-nav-link .ops-badge-n {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    margin-left: 0 !important;
+    padding: 0 5px;
+    min-width: 16px;
+    font-size: .62rem;
+  }
+  html.ops-nav-rail .ops-nav-rail-btn { margin: 0; }
+
+  html.ops-nav-rail .ops-nav-link:hover > .ops-nav-tip,
+  html.ops-nav-rail .ops-nav-link:focus-visible > .ops-nav-tip,
+  html.ops-nav-rail .ops-nav-link:focus > .ops-nav-tip {
+    display: block;
+    position: absolute;
+    left: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%);
+    background: #1a2b49;
+    color: #fff;
+    font-size: .78rem;
+    font-weight: 650;
+    white-space: nowrap;
+    padding: 6px 10px;
+    border-radius: 6px;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, .22);
+    z-index: 30;
+    pointer-events: none;
+  }
+  html.ops-nav-rail .ops-nav-link:hover > .ops-nav-tip::before,
+  html.ops-nav-rail .ops-nav-link:focus-visible > .ops-nav-tip::before,
+  html.ops-nav-rail .ops-nav-link:focus > .ops-nav-tip::before {
+    content: "";
+    position: absolute;
+    right: 100%;
+    top: 50%;
+    transform: translateY(-50%);
+    border: 6px solid transparent;
+    border-right-color: #1a2b49;
+  }
+
+  /* Fly-out so Operations and Settings items stay reachable while the rail is collapsed. */
+  html.ops-nav-rail .nav-acc { position: relative; width: 100%; display: flex; flex-wrap: wrap; justify-content: center; }
+  html.ops-nav-rail .nav-acc-head .ops-nav-tip { display: none !important; }
+  html.ops-nav-rail .nav-acc-panel {
+    display: none !important;
+    position: absolute;
+    left: calc(100% + 8px);
+    top: 0;
+    margin: 0;
+    padding: 6px;
+    border-left: 0;
+    min-width: 220px;
+    background: var(--rl-card);
+    border: 1px solid color-mix(in srgb, var(--rl-accent) 28%, transparent);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .2);
+    z-index: 29;
+    flex-direction: column;
+    gap: 2px;
+  }
+  html[data-bs-theme="light"].ops-nav-rail .nav-acc-panel { background: #fff; }
+  html.ops-nav-rail .nav-acc:hover > .nav-acc-panel,
+  html.ops-nav-rail .nav-acc:focus-within > .nav-acc-panel {
+    display: flex !important;
+  }
+  html.ops-nav-rail .nav-acc-panel .ops-nav-link {
+    width: auto;
+    justify-content: flex-start;
+    padding: 8px 10px;
+    gap: 10px;
+  }
+  html.ops-nav-rail .nav-acc-panel .ops-nav-label { display: inline; }
+  html.ops-nav-rail .nav-acc-panel .ops-nav-tip { display: none !important; }
+  html.ops-nav-rail .nav-acc-panel .ops-badge-n { position: static; margin-left: auto !important; }
+}
+
+@media (max-width: 800px) {
+  .ops-nav-rail-btn { display: none !important; }
+}
+
+/* Contact persons form on Ops Settings. */
+.ops-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; max-width: 760px; }
+@media (max-width: 700px) { .ops-form-grid { grid-template-columns: 1fr; } }
+.ops-form-grid .span-2 { grid-column: 1 / -1; }
+.ops-form-grid .form-control { width: 100%; }
+.req { color: #c0262d; }
+html:not([data-bs-theme="light"]) .req { color: #f26d6d; }
+.ops-fieldset {
+  border: 1px solid color-mix(in srgb, var(--rl-accent) 22%, transparent);
+  border-radius: 10px;
+  padding: 14px 16px 16px;
+  margin: 0 0 16px;
+  max-width: 760px;
+}
+.ops-fieldset legend {
+  font-size: .88rem;
+  font-weight: 700;
+  padding: 0 6px;
+  float: none;
+  width: auto;
 }

@@ -1,0 +1,29 @@
+@page
+@model Security_firm_project.Pages.Supervisor.Managers.AddModel
+@{
+    ViewData["Title"] = "Add site manager";
+}
+<div class="mb-3">
+    <a href="/Supervisor/Managers" class="small">&larr; My managers</a>
+    <h1 class="h3 mb-0">Add site manager</h1>
+    <p class="text-muted small mb-0">Pick the properties they help you with and tick what they may do.</p>
+</div>
+@if (Model.Errors.Count > 0)
+{
+    <div class="alert alert-danger py-2" id="smErrors"><ul class="mb-0">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+}
+<form method="post" class="card"><div class="card-body">
+    <div class="row g-3 mb-3">
+        <div class="col-md-4"><label class="form-label" for="FullName">Name</label><input class="form-control" asp-for="FullName" required maxlength="100" /></div>
+        <div class="col-md-4"><label class="form-label" for="Email">Email (to sign in)</label><input class="form-control" asp-for="Email" type="email" required maxlength="200" /></div>
+        <div class="col-md-4"><label class="form-label" for="Phone">Phone (optional)</label><input class="form-control" asp-for="Phone" maxlength="30" /></div>
+    </div>
+    <partial name="~/Pages/Supervisor/Managers/_Form.cshtml" model="(Model.MyProperties, Model.Offered, Model.PropertyIds, Model.ActionKeys)" />
+    <div class="mb-3">
+        <div class="fw-semibold mb-1">How they sign in the first time</div>
+        <div class="form-check"><input class="form-check-input" type="radio" name="SignInMethod" value="link" id="smSignLink" checked="@(Model.SignInMethod != "temp")" /><label class="form-check-label" for="smSignLink">Send a set-password link to their email</label></div>
+        <div class="form-check"><input class="form-check-input" type="radio" name="SignInMethod" value="temp" id="smSignTemp" checked="@(Model.SignInMethod == "temp")" /><label class="form-check-label" for="smSignTemp">Show a one-time temporary password (they change it at first sign-in)</label></div>
+    </div>
+    <button type="submit" class="btn btn-primary" id="smSave">Add site manager</button>
+    <a href="/Supervisor/Managers" class="btn btn-outline-secondary">Cancel</a>
+</div></form>

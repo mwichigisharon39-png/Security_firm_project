@@ -1,0 +1,79 @@
+@model Security_firm_project.Services.GuardTimeOffService.Vm
+@using Security_firm_project.Services
+@using Security_firm_project.Models
+@{
+    // NAN-43: "Off days & leave" (mockup 4), shared by Supervisor guard details, property admin guard detail and Ops user profile.
+    var bs = Model.Style == "btn";
+    var btn = bs ? "btn btn-sm btn-outline-primary" : "ops-btn ops-btn-sm";
+    var btnDanger = bs ? "btn btn-sm btn-outline-danger" : "ops-btn ops-btn-sm";
+    var input = bs ? "form-control form-control-sm" : "ops-input";
+    var today = KenyaTime.Today();
+}
+<div id="off-days" class="nan43-offdays">
+    @if (Model.Message != null) { <div class="@(bs ? (Model.MessageOk ? "alert alert-success py-1 small" : "alert alert-warning py-1 small") : "ops-muted")" style="@(bs ? null : "font-weight:600;color:" + (Model.MessageOk ? "#065f46" : "#991b1b"))">@Model.Message</div> }
+    <div style="font-weight:700;margin-bottom:4px;">Weekly off days</div>
+    <p class="small text-secondary mb-1" style="font-size:.8rem;">Days this guard is normally off. Picking them on an off day shows an amber warning; it is not blocked.</p>
+    <form method="post" action="@Model.OffDaysUrl" asp-antiforgery="true" class="d-flex flex-wrap align-items-center gap-2 mb-3" style="margin:0 0 12px;">
+        <input type="hidden" name="guardId" value="@Model.Guard.Id" />
+        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+        @foreach (var d in GuardAvailability.WeekDays)
+        {
+            <label style="white-space:nowrap;margin-right:6px;"><input type="checkbox" name="days" value="@d" @(Model.OffDays.Contains(d) ? "checked" : null) disabled="@(Model.CanEdit ? null : "disabled")" /> @d</label>
+        }
+        @if (Model.CanEdit) { <button type="submit" class="@btn">Save off days</button> }
+    </form>
+
+    <div style="font-weight:700;margin-bottom:4px;">Leave and time off</div>
+    @if (Model.Leave.Count == 0) { <p class="small text-secondary" style="font-size:.8rem;">No leave recorded in the last 30 days or ahead.</p> }
+    else
+    {
+        <table class="@(bs ? "table table-sm align-middle small" : "ops-table")" style="margin-bottom:8px;">
+            <thead><tr><th>Type</th><th>From</th><th>To</th><th>Note</th><th>Added by</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var t in Model.Leave)
+            {
+                var cancelled = t.CancelledAt != null;
+                var now = !cancelled && t.StartDate <= today && t.EndDate >= today;
+                <tr style="@(cancelled ? "opacity:.55;text-decoration:line-through" : null)">
+                    <td>
+                        <span style="font-weight:600;color:@(t.Type == GuardTimeOff.Suspended ? "#991b1b" : "#92400e")">@GuardTimeOff.Label(t.Type)</span>
+                        @if (now) { <span style="font-size:.7rem;background:#fef3c7;color:#92400e;border-radius:999px;padding:1px 6px;margin-left:4px;">now</span> }
+                    </td>
+                    <td>@t.StartDate.ToString("ddd d MMM")</td>
+                    <td>@t.EndDate.ToString("ddd d MMM")</td>
+                    <td>@(t.Note ?? "")</td>
+                    <td class="small">@t.CreatedBy</td>
+                    <td>
+                        @if (cancelled) { <span class="small">Cancelled</span> }
+                        else if (Model.CanEdit && t.EndDate >= today)
+                        {
+                            <form method="post" action="@Model.CancelLeaveUrl" asp-antiforgery="true" style="margin:0;" onsubmit="return confirm('Cancel this leave?');">
+                                <input type="hidden" name="guardId" value="@Model.Guard.Id" />
+                                <input type="hidden" name="timeOffId" value="@t.Id" />
+                                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                                <button type="submit" class="@btnDanger">Cancel</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+    @if (Model.CanEdit)
+    {
+        <form method="post" action="@Model.AddLeaveUrl" asp-antiforgery="true" class="d-flex flex-wrap align-items-end gap-2" style="margin:0;">
+            <input type="hidden" name="guardId" value="@Model.Guard.Id" />
+            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+            <div><label class="small d-block" style="font-size:.8rem;">Type</label>
+                <select name="type" class="@(bs ? "form-select form-select-sm" : "ops-input")" required>
+                    @foreach (var ty in GuardTimeOff.Types) { <option value="@ty">@GuardTimeOff.Label(ty)</option> }
+                </select></div>
+            <div><label class="small d-block" style="font-size:.8rem;">First day</label><input type="date" name="start" class="@input" value="@today.ToString("yyyy-MM-dd")" required /></div>
+            <div><label class="small d-block" style="font-size:.8rem;">Last day</label><input type="date" name="end" class="@input" value="@today.ToString("yyyy-MM-dd")" required /></div>
+            <div><label class="small d-block" style="font-size:.8rem;">Note</label><input type="text" name="note" maxlength="500" class="@input" placeholder="Optional (needed for Other)" /></div>
+            <button type="submit" class="@btn">Add leave</button>
+        </form>
+        <p class="small text-secondary mt-1" style="font-size:.78rem;">Leave shows as an amber warning when someone picks this guard. <strong>Suspended</strong> blocks the guard from being picked.</p>
+    }
+</div>

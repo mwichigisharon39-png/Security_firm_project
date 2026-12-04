@@ -66,7 +66,8 @@ namespace Security_firm_project.Services
             if (hasSlug)
             {
                 var open = db.Properties.IgnoreQueryFilters().AsNoTracking()
-                    .Where(p => p.OrganizationId == org!.Id && p.IsActive && p.IsLoginEnabled && p.Slug != null);
+                    .Where(p => p.OrganizationId == org!.Id && p.IsActive && p.IsLoginEnabled && p.Slug != null)
+                    .OrderBy(p => p.Name);
                 List<Property> props;
                 if (Is("Guard"))
                     props = await open.Where(p => p.Id == user.AssignedPropertyId).Take(2).ToListAsync();
@@ -85,7 +86,10 @@ namespace Security_firm_project.Services
                     props = await open.Where(p => db.PropertyAdmins.IgnoreQueryFilters().Any(a => a.PropertyId == p.Id && a.UserId == user.Id))
                         .Take(2).ToListAsync();
 
-                if (props.Count == 1)
+                // NAN12: several properties (a supervisor covering more than one, a client owning more than one) used to fall through
+                // to the old /supervisor/login and /client/login addresses, which end on /nanosec. Use the first property's page;
+                // the property switcher is there after sign-in.
+                if (props.Count >= 1)
                 {
                     var p = props[0];
                     var isGuard = Is("Guard");

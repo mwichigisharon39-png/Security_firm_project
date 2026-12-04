@@ -19,9 +19,7 @@ html[data-bs-theme="light"] .rd { --rd-panel:#ffffff; --rd-panel2:#f6f8fd; --rd-
 .rd-switch select { background:transparent; color:var(--rd-fg); border:0; font-weight:600; outline:none; max-width:200px; }
 .rd-switch select option { color:#0f1b3d; }
 .rd-stats { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; }
-.rd-stat { position:relative; overflow:hidden; display:flex; align-items:center; gap:14px; min-height:120px; padding:16px; border-radius:14px; border:1px solid var(--rd-line); background:var(--rd-panel); box-shadow:none; color:var(--rd-fg)!important; transition:transform .15s; }
-a.rd-stat[href]:hover { transform:translateY(-2px); }
-.rd-stat-ico { flex:0 0 56px; height:56px; border-radius:14px; display:grid; place-items:center; font-size:28px; }
+.rd-stat { position:relative; overflow:hidden; display:flex; align-items:center; min-height:88px; padding:16px; border-radius:14px; border:1px solid var(--rd-line); background:var(--rd-panel); box-shadow:none; color:var(--rd-fg)!important; }
 .rd-stat-body { position:relative; z-index:1; display:flex; flex-direction:column; min-width:0; }
 .rd-stat-v { font-size:1.8rem; font-weight:800; letter-spacing:-.02em; line-height:1; }
 .rd-stat-v small { font-size:1.1rem; font-weight:700; opacity:.8; }
@@ -30,9 +28,6 @@ a.rd-stat[href]:hover { transform:translateY(-2px); }
 .rd-stat-deco { position:absolute; right:12px; top:10px; font-size:40px; opacity:.16; line-height:1; }
 .rd-up { color:var(--rd-green); } .rd-down { color:var(--rd-red); } .rd-warn { color:var(--rd-amber); } .rd-muted { color:var(--rd-muted); }
 html[data-bs-theme="light"] .rd-stat { box-shadow:0 4px 16px rgba(15,27,61,.07); }
-.rd-blue .rd-stat-ico { color:#6aa8ff; background:rgba(47,123,255,.14); } .rd-orange .rd-stat-ico { color:#ffae4f; background:rgba(255,154,46,.14); }
-.rd-purple .rd-stat-ico { color:#bf8bff; background:rgba(164,99,255,.14); } .rd-red .rd-stat-ico { color:#ff7482; background:rgba(255,77,94,.14); }
-.rd-green .rd-stat-ico { color:#4ade80; background:rgba(34,197,94,.14); }
 .rd-panel { background:var(--rd-panel); border:1px solid var(--rd-line); border-radius:14px; overflow:hidden; }
 html[data-bs-theme="light"] .rd-panel, html[data-bs-theme="light"] .rd-welcome { box-shadow:0 4px 16px rgba(15,27,61,.06); }
 .rd-ph { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--rd-line2); }
@@ -66,8 +61,8 @@ html[data-bs-theme="light"] .rd-p-red { color:#c81e32; } html[data-bs-theme="lig
 .rd-note { margin:0; padding:8px 14px; color:var(--rd-dim); font-size:.75rem; border-top:1px solid var(--rd-line2); }
 @media (max-width: 1100px) { .rd-tables { grid-template-columns:1fr 1fr; } .rd-ins { grid-template-columns:1fr 1fr; } .rd-in:nth-child(2) { border-right:0; } .rd-in { border-bottom:1px solid var(--rd-line2); } }
 @media (max-width: 760px) {
-  .rd-stats { grid-template-columns:1fr 1fr; gap:8px; } .rd-stat { min-height:92px; padding:12px; gap:10px; flex-direction:column; align-items:flex-start; }
-  .rd-stat-ico { flex:0 0 auto; width:36px; height:36px; font-size:18px; border-radius:10px; } .rd-stat-v { font-size:1.4rem; } .rd-stat-l { font-size:.75rem; } .rd-stat-d, .rd-stat-deco { display:none; }
+  .rd-stats { grid-template-columns:1fr 1fr; gap:8px; } .rd-stat { min-height:76px; padding:12px; align-items:flex-start; }
+  .rd-stat-v { font-size:1.4rem; } .rd-stat-l { font-size:.75rem; } .rd-stat-d, .rd-stat-deco { display:none; }
   .rd-ins, .rd-tables { grid-template-columns:1fr; } .rd-in { border-right:0; border-bottom:1px solid var(--rd-line2); } .rd-in:last-child { border-bottom:0; }
   .rd-welcome { flex-wrap:wrap; padding:12px 14px 12px 18px; } .rd-welcome h2 { font-size:1.1rem; } .rd-logo { width:38px; height:38px; }
   .rd-date { display:none; } .rd-switch { width:100%; } .rd-head h1 { font-size:1.15rem; } .rd-head p { font-size:.78rem; }
@@ -103,9 +98,6 @@ html[data-bs-theme="light"] .rd-pick-go{color:#1d4ed8}
 
 /* NAN-39 lighting fixes. Light theme: pastel/neon accents were 1.4-3.2:1 on white; use deep tones. Dark theme values are unchanged. */
 html[data-bs-theme="light"] .rd-up { color:#15803d; } html[data-bs-theme="light"] .rd-down { color:#b42318; } html[data-bs-theme="light"] .rd-warn { color:#b45309; }
-html[data-bs-theme="light"] .rd-blue .rd-stat-ico { color:#1d4ed8; background:#dbeafe; } html[data-bs-theme="light"] .rd-orange .rd-stat-ico { color:#c2410c; background:#ffedd5; }
-html[data-bs-theme="light"] .rd-purple .rd-stat-ico { color:#6d28d9; background:#ede9fe; } html[data-bs-theme="light"] .rd-red .rd-stat-ico { color:#b91c1c; background:#fee2e2; }
-html[data-bs-theme="light"] .rd-green .rd-stat-ico { color:#15803d; background:#dcfce7; }
 html[data-bs-theme="light"] .rd-bulb { color:#b45309; }
 html[data-bs-theme="light"] .rd-t-blue { color:#1d4ed8; } html[data-bs-theme="light"] .rd-t-orange { color:#c2410c; } html[data-bs-theme="light"] .rd-t-purple { color:#6d28d9; }
 html[data-bs-theme="light"] .rd-t-red { color:#b91c1c; } html[data-bs-theme="light"] .rd-t-green { color:#15803d; }

@@ -1,7 +1,7 @@
 @model Security_firm_project.Controllers.PropertyAdminVm
 @{ Layout = "_PortalLayout"; }
 <h1>Security management</h1>
-<p class="ops-sub">QR checkpoints guards scan on patrol. Print the QR labels and fix each code at its spot. Which guards walk them is set on the patrol routes. Security posts are managed separately on the Security posts tab.</p>
+<p class="ops-sub">QR points guards scan on patrol, and the cards or fobs linked to them.</p>
 <partial name="Admin/_SecTabs" model="Model" />
 <partial name="Admin/_PaFlash" model="Model" />
 <partial name="Admin/_PaPropertyPicker" model="Model" />
@@ -41,6 +41,29 @@
             </form>
         </section>
 
+        @* Scan method for this property: one method, or the company default. Ops admin and this property's admin can change it. *@
+        <section class="mk-card mb-3" id="scan-method">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-1 mb-2">
+                <h2 class="h5 mb-0">Scan method</h2>
+                <span class="mk-muted">Guards at @property.Name see only: <b id="scanNow">@Model.ScanMethodFlags.Label</b></span>
+            </div>
+            <form method="post" action="@Model.Base/security/checkpoints/scan-method" class="d-flex flex-wrap align-items-end gap-2" id="scanMethodForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="propertyId" value="@property.Id" />
+                <div>
+                    <label class="mk-lbl" for="scanMethodSel">How guards check checkpoints here</label>
+                    <select name="scanMethod" id="scanMethodSel" class="form-select">
+                        <option value="" selected="@(Model.PropertyScanMethod == null)">Company default (@Security_firm_project.Services.ScanMethods.ChoiceLabel(Model.CompanyScanMethod))</option>
+                        <option value="QR" selected="@(Model.PropertyScanMethod == "QR")">QR code</option>
+                        <option value="NFC" selected="@(Model.PropertyScanMethod == "NFC")">NFC tap</option>
+                        <option value="RFID" selected="@(Model.PropertyScanMethod == "RFID")">Handheld scanner (RFID)</option>
+                    </select>
+                </div>
+                <button type="submit" class="mk-btn">Save</button>
+            </form>
+            <div class="mk-muted mt-2">One method per property. Typing the code under the QR and GPS checks always work as fallbacks. A card or fob only works when it matches this method.</div>
+        </section>
+
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
             <h2 class="h5 mb-0">Checkpoints • @property.Name (@Model.Checkpoints.Count)</h2>
             @if (Model.Checkpoints.Any(c => c.IsActive)) { <span><a class="mk-btn" href="@Model.Base/security/qr?propertyId=@property.Id" target="_blank"><i class="bi bi-qr-code"></i> QR sheet</a> <a class="mk-btn" href="@Model.Base/security/qr?propertyId=@property.Id&print=1" target="_blank"><i class="bi bi-printer"></i> Print QR labels</a></span> }
@@ -53,7 +76,7 @@
             var bits = new List<string>();
             if (!string.IsNullOrWhiteSpace(cp.Description)) bits.Add(cp.Description!);
             if (cp.HasGps) { bits.Add("Lat: " + cp.Latitude!.Value.ToString("0.#####", inv) + ", " + cp.Longitude!.Value.ToString("0.#####", inv)); bits.Add("Radius: " + cp.RadiusMeters + " m"); }
-            <div class="mk-card mb-2 cp-card" style="opacity:@(cp.IsActive ? "1" : ".75")">
+            <div class="mk-card mb-2 cp-card" id="cp-card-@cp.Id" style="opacity:@(cp.IsActive ? "1" : ".75")">
                 <form id="@fid" method="post" action="@Model.Base/security/checkpoints">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@cp.Id" /><input type="hidden" name="propertyId" value="@property.Id" /></form>
                 <div class="row g-3 align-items-start">
                     <div class="col-lg-5">
@@ -86,6 +109,22 @@
                         {
                             <div class="mt-1"><span class="mk-pill mk-ok" style="background:#ccfbf1;color:#115e59"><i class="bi bi-geo-alt"></i> Post here: @post.Name (legacy)</span></div>
                         }
+                        @{ var tags = Model.CheckpointTags.GetValueOrDefault(cp.Id) ?? new List<Security_firm_project.Models.RfidTag>(); }
+                        <label class="mk-lbl mt-2">Cards &amp; fobs</label>
+                        <div class="d-flex flex-wrap gap-1 align-items-center tag-chips">
+                            @foreach (var t in tags)
+                            {
+                                var off = !Model.ScanMethodFlags.Allows(t.Technology);
+                                <span class="tag-chip@(off ? " off" : "")" title="@t.Technology @t.Form.ToLowerInvariant() · added by @t.AddedBy@(off ? " · not this property's scan method (" + Model.ScanMethodFlags.Label + ")" : "")">
+                                    <i class="bi @(t.Technology == "NFC" ? "bi-broadcast" : "bi-credit-card-2-front")"></i>
+                                    <span class="tag-txt"><b>@t.Technology</b> @t.Form · <code>@t.Uid</code>@(string.IsNullOrEmpty(t.Label) ? "" : " · " + t.Label)</span>
+                                    <button type="button" class="tag-replace" title="Replace this @t.Form.ToLowerInvariant()" data-link-cp="@cp.Id" data-link-name="@cp.Name" data-replace="@t.Id" data-replace-uid="@t.Uid"><i class="bi bi-arrow-repeat"></i></button>
+                                    <form method="post" action="@Model.Base/security/checkpoints/@cp.Id/tags/@t.Id/remove" class="d-inline m-0" onsubmit="return confirm('Remove @t.Technology @t.Form.ToLowerInvariant() @t.Uid from @cp.Name?');">@Html.AntiForgeryToken()<button type="submit" class="tag-x" title="Remove">&times;</button></form>
+                                </span>
+                            }
+                            @if (tags.Count == 0) { <span class="mk-muted small">None linked</span> }
+                        </div>
+                        <button type="button" class="mk-btn mt-2 tag-link-btn" data-link-cp="@cp.Id" data-link-name="@cp.Name"><i class="bi bi-broadcast"></i> Link card or fob</button>
                     </div>
                     <div class="col-lg-3">
                         <div class="d-flex flex-column gap-2 align-items-lg-end">
@@ -104,4 +143,106 @@
             </div>
         }
     </div>
+
+    @* Link card or fob pop-up: Web NFC fills the number on Android Chrome; a handheld scanner (RFID) or 13.56 MHz USB reader (NFC) types it into the box. *@
+    <style>
+        .tag-chip { display:inline-flex; align-items:center; gap:.3rem; border:1px solid #99f6e4; background:#f0fdfa; color:#115e59; border-radius:999px; padding:.15rem .25rem .15rem .6rem; font-size:.78rem; }
+        .tag-chip code { color:inherit; font-size:.76rem; }
+        .tag-chip .tag-txt { white-space:nowrap; }
+        .tag-chip.off { border-color:#e5e7eb; background:#f3f4f6; color:#6b7280; }
+        .tag-chip button { border:0; background:none; color:inherit; padding:0 .25rem; line-height:1; font-size:.95rem; }
+        .tag-chip .tag-x { font-size:1.1rem; }
+        .tag-ov { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:center; justify-content:center; z-index:2000; padding:1rem; }
+        .tag-ov.open { display:flex; }
+        .tag-box h2 { color:#0f172a; font-weight:700; }
+        .tag-box .mk-muted, .tag-box .mk-lbl { color:#475569; }
+        .tag-box { background:#fff; color:#111; border-radius:14px; width:100%; max-width:460px; padding:1.1rem; box-shadow:0 20px 50px rgba(0,0,0,.3); }
+        .tag-wait { text-align:center; border:2px dashed #14b8a6; border-radius:12px; padding:1rem; margin:.6rem 0; background:#f0fdfa; }
+        .tag-wait i { font-size:2rem; color:#0f766e; }
+        .tag-wait .big { font-weight:700; font-size:1.05rem; margin-top:.25rem; }
+        .tag-seg { display:flex; gap:.4rem; flex-wrap:wrap; }
+        .tag-seg label { border:1px solid #cbd5e1; border-radius:8px; padding:.3rem .7rem; cursor:pointer; font-size:.85rem; }
+        .tag-seg input { margin-right:.3rem; }
+    </style>
+    <div class="tag-ov" id="tagOv" role="dialog" aria-modal="true" aria-labelledby="tagOvTitle">
+        <form class="tag-box" id="tagForm" method="post" action="#">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="replaceTagId" id="tagReplace" />
+            <input type="hidden" name="technology" id="tagTechHidden" />
+            <div class="d-flex align-items-start mb-1">
+                <h2 class="h6 mb-0" id="tagOvTitle">Link card or fob</h2>
+                <button type="button" class="btn-close ms-auto" id="tagClose" aria-label="Close"></button>
+            </div>
+            <div class="mk-muted small" id="tagCpName"></div>
+            <div class="mk-muted small">This property uses: <b>@Model.ScanMethodFlags.Label</b> <span id="tagMismatch" style="color:#b45309;display:none"> · this card does not match, it will not work until the property's scan method is changed.</span></div>
+            <div class="tag-wait">
+                <i class="bi bi-broadcast"></i>
+                <div class="big">Tap or scan the card or fob now</div>
+                <div class="small mk-muted" id="tagNfcState">Connect a handheld scanner to this phone (Bluetooth or USB) and scan the fob, or tap an NFC card on the back of an Android phone.</div>
+            </div>
+            <label class="mk-lbl" for="tagUid">Card number (UID)</label>
+            <input class="form-control mb-1" name="uid" id="tagUid" autocomplete="off" spellcheck="false" placeholder="Waiting for the scanner…" required />
+            <div class="small mk-muted mb-2">Detected: <b id="tagDetected">–</b></div>
+            <label class="mk-lbl">Technology</label>
+            <div class="tag-seg mb-2">
+                <label><input type="radio" name="techPick" value="" checked />Auto-detect</label>
+                <label><input type="radio" name="techPick" value="NFC" />NFC (13.56 MHz)</label>
+                <label><input type="radio" name="techPick" value="RFID" />RFID (125 kHz)</label>
+            </div>
+            <label class="mk-lbl">It is a</label>
+            <div class="tag-seg mb-2">
+                <label><input type="radio" name="form" value="Card" required />Card</label>
+                <label><input type="radio" name="form" value="Fob" />Fob</label>
+                <label><input type="radio" name="form" value="Tag" />Tag (sticker)</label>
+            </div>
+            <label class="mk-lbl" for="tagLabel">Label (optional)</label>
+            <input class="form-control mb-3" name="label" id="tagLabel" maxlength="100" placeholder="e.g. Gate A card 1" />
+            <div class="d-flex gap-2 justify-content-end">
+                <button type="button" class="mk-btn-del" id="tagCancel">Cancel</button>
+                <button type="submit" class="mk-btn" id="tagSave">Save</button>
+            </div>
+        </form>
+    </div>
+    <script>
+    (function () {
+        var base = '@Model.Base', ov = document.getElementById('tagOv'), form = document.getElementById('tagForm');
+        var uid = document.getElementById('tagUid'), det = document.getElementById('tagDetected'), state = document.getElementById('tagNfcState');
+        var techHidden = document.getElementById('tagTechHidden'), nfcCtl = null, fromPhone = false;
+        // Same rule as the server: a short all-digit number comes from an RFID handheld scanner, hex comes from NFC.
+        function guess(v) { var s = (v || '').toUpperCase().replace(/[^0-9A-Z]/g, ''); if (!s) return ''; return (s.length <= 10 && /^[0-9]+$/.test(s)) ? 'RFID' : 'NFC'; }
+        function pick() { var r = form.querySelector('input[name=techPick]:checked'); return r ? r.value : ''; }
+        var propMethod = '@Model.ScanMethodFlags.Method', mm = document.getElementById('tagMismatch');
+        function refresh() { var t = fromPhone ? 'NFC' : (pick() || guess(uid.value)); det.textContent = t ? t + (pick() || fromPhone ? '' : ' (auto)') : '–'; techHidden.value = t; mm.style.display = t && t !== propMethod ? 'inline' : 'none'; }
+        function close() { ov.classList.remove('open'); if (nfcCtl) { try { nfcCtl.abort(); } catch (e) { } nfcCtl = null; } }
+        function open(btn) {
+            form.action = base + '/security/checkpoints/' + btn.getAttribute('data-link-cp') + '/tags';
+            var rep = btn.getAttribute('data-replace');
+            document.getElementById('tagReplace').value = rep || '';
+            document.getElementById('tagOvTitle').textContent = rep ? 'Replace ' + btn.getAttribute('data-replace-uid') : 'Link card or fob';
+            document.getElementById('tagCpName').textContent = 'Checkpoint: ' + btn.getAttribute('data-link-name');
+            uid.value = ''; fromPhone = false; refresh();
+            ov.classList.add('open'); setTimeout(function () { uid.focus(); }, 50);
+            if ('NDEFReader' in window) {
+                try {
+                    nfcCtl = ('AbortController' in window) ? new AbortController() : null;
+                    var r = new NDEFReader();
+                    r.scan(nfcCtl ? { signal: nfcCtl.signal } : undefined).then(function () {
+                        state.textContent = 'Phone NFC is on: tap the card or fob on the back of this phone.';
+                        r.onreading = function (ev) { if (ev && ev.serialNumber) { uid.value = ev.serialNumber; fromPhone = true; refresh(); state.textContent = 'Read by this phone (NFC). Choose card, fob or tag and save.'; } };
+                    }).catch(function () { state.textContent = 'Phone NFC is not available here. Use a USB reader.'; });
+                } catch (e) { }
+            }
+        }
+        document.querySelectorAll('[data-link-cp]').forEach(function (b) { b.addEventListener('click', function () { open(b); }); });
+        uid.addEventListener('input', function () { fromPhone = false; refresh(); });
+        // A USB reader types the number and Enter: keep the pop-up open until card / fob / tag is chosen.
+        uid.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !form.querySelector('input[name=form]:checked')) { e.preventDefault(); refresh(); } });
+        form.querySelectorAll('input[name=techPick]').forEach(function (r) { r.addEventListener('change', function () { fromPhone = false; refresh(); }); });
+        form.addEventListener('submit', refresh);
+        document.getElementById('tagClose').addEventListener('click', close);
+        document.getElementById('tagCancel').addEventListener('click', close);
+        ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    })();
+    </script>
 }

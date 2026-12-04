@@ -4,7 +4,7 @@
     ViewData["Title"] = "Security Posts";
 }
 <h3 class="mb-1"><i class="bi bi-geo-alt me-2"></i>Security Posts</h3>
-<p class="text-muted small mb-3">Posts on your properties, the guards stationed at each post, and the guards checked in at that property now. A post marked "QR checkpoint" is also a patrol checkpoint.</p>
+<p class="text-muted small mb-3">Posts, their guards and who is on site.</p>
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
     <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>

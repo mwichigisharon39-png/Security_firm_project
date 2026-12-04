@@ -45,9 +45,9 @@
                         <tr>
                             <th>Supervisor</th>
                             <th>Region</th>
-                            <th>Covered Zones</th>
-                            <th>Headed Regions</th>
-                            <th>Properties in charge</th>
+                            <th>Zones</th>
+                            <th>Regions</th>
+                            <th>Properties</th>
                             <th>Action</th>
                         </tr>
                     </thead>
@@ -111,14 +111,14 @@
                                     {
                                         foreach (var c in sup.CoveredProperties.Take(3))
                                         {
-                                            <span class="badge site-chip" title="Assigned directly, outside the covered zones"><i class="bi bi-building me-1"></i>@c.Name</span>
+                                            <span class="badge site-chip" title="Property this supervisor is on"><i class="bi bi-building me-1"></i>@c.Name</span>
                                         }
                                         if (sup.CoveredProperties.Count > 3)
                                         {
                                             <span class="collapse" id="moreProperties-@safeId">
                                                 @foreach (var c in sup.CoveredProperties.Skip(3))
                                                 {
-                                                    <span class="badge site-chip" title="Assigned directly, outside the covered zones"><i class="bi bi-building me-1"></i>@c.Name</span>
+                                                    <span class="badge site-chip" title="Property this supervisor is on"><i class="bi bi-building me-1"></i>@c.Name</span>
                                                 }
                                             </span>
                                             <button type="button" class="btn btn-link btn-sm p-0 align-baseline site-more" data-bs-toggle="collapse" data-bs-target="#moreProperties-@safeId" aria-expanded="false" aria-controls="moreProperties-@safeId" data-more="+@(sup.CoveredProperties.Count - 3) more">+@(sup.CoveredProperties.Count - 3) more</button>
@@ -204,7 +204,7 @@
                                     {
                                         <span class="badge site-chip"><i class="bi bi-building me-1"></i>@c.Name</span>
                                     }
-                                    <div class="small text-muted mt-1">Assigned directly, outside the covered zones.</div>
+                                    <div class="small text-muted mt-1">Every property this supervisor is on (only ticked zone properties count).</div>
                                 }
                             </dd>
                             <dt class="col-sm-4">Assigned Property</dt>
@@ -230,13 +230,14 @@
                         </h5>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <form method="post" asp-action="AssignSupervisorZones" asp-controller="Admin">
+                    <form method="post" asp-action="AssignSupervisorZones" asp-controller="Admin" data-zone-ticks="/Ops/Coverage/ZoneProperties" data-zt-initial="held">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="supervisorIdentifier" value="@sup.Id" />
+                        <input type="hidden" data-zt-sup value="@sup.DbUserId" />
                         <input type="hidden" name="returnUrl" value="/Admin/Supervisors" />
                         <div class="modal-body">
                             <p class="small text-muted mb-3">
-                                One supervisor can cover several zones. Select all zones that <strong>@sup.Id</strong> should cover:
+                                One supervisor can have several zones. Tick a new zone to see its properties and untick any <strong>@sup.Id</strong> should not get. Unticking a zone also removes its properties from them.
                             </p>
                             @if (!availableZones.Any())
                             {
@@ -251,7 +252,7 @@
                                     {
                                         var isChecked = sup.AssignedZoneIds.Contains(z.Id);
                                         <div class="form-check p-2 rounded" style="background:#253248;">
-                                            <input class="form-check-input" type="checkbox" name="zoneIds" value="@z.Id" id="zone_check_@(safeId)_@(z.Id)" @(isChecked ? "checked" : "") />
+                                            <input class="form-check-input" type="checkbox" name="zoneIds" data-zt="zone" value="@z.Id" id="zone_check_@(safeId)_@(z.Id)" @(isChecked ? "checked" : "") />
                                             <label class="form-check-label text-white fw-semibold" for="zone_check_@(safeId)_@(z.Id)">
                                                 <i class="bi bi-geo-alt-fill text-warning me-1"></i>@z.Name
                                             </label>
@@ -284,13 +285,14 @@
                         </h5>
                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <form method="post" asp-action="AssignSupervisorRegions" asp-controller="Admin">
+                    <form method="post" asp-action="AssignSupervisorRegions" asp-controller="Admin" data-zone-ticks="/Ops/Coverage/ZoneProperties" data-zt-initial="held">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="supervisorIdentifier" value="@sup.Id" />
+                        <input type="hidden" data-zt-sup value="@sup.DbUserId" />
                         <input type="hidden" name="returnUrl" value="/Admin/Supervisors" />
                         <div class="modal-body">
                             <p class="small text-muted mb-3">
-                                Heading a region covers every zone and property under it. Free-text Region on the supervisor profile is unchanged.
+                                Tick a new region to see its properties and untick any this supervisor should not get. Only ticked properties are given. Free-text Region on the supervisor profile is unchanged.
                             </p>
                             @if (!availableRegions.Any())
                             {
@@ -305,7 +307,7 @@
                                     {
                                         var isChecked = sup.AssignedRegionIds != null && sup.AssignedRegionIds.Contains(r.Id);
                                         <div class="form-check p-2 rounded" style="background:#253248;">
-                                            <input class="form-check-input" type="checkbox" name="regionIds" value="@r.Id" id="region_check_@(safeId)_@(r.Id)" @(isChecked ? "checked" : "") />
+                                            <input class="form-check-input" type="checkbox" name="regionIds" data-zt="region" value="@r.Id" id="region_check_@(safeId)_@(r.Id)" @(isChecked ? "checked" : "") />
                                             <label class="form-check-label text-white fw-semibold" for="region_check_@(safeId)_@(r.Id)">
                                                 <i class="bi bi-globe2 text-info me-1"></i>@r.Name
                                                 @if (!r.IsActive) { <span class="badge bg-secondary ms-1">Inactive</span> }
@@ -358,6 +360,7 @@
         background: #10375c; color: #bfdbfe; border: 1px solid #1e4f80; }
     html[data-bs-theme="light"] .site-chip { background: #dbeafe !important; color: #1e3a8a !important; border-color: #93c5fd !important; }
 </style>
+<script src="~/js/zone-ticks.js" asp-append-version="true"></script>
 <script>
     document.addEventListener('shown.bs.collapse', function (e) { var b = document.querySelector('[data-bs-target="#' + e.target.id + '"].site-more'); if (b) b.textContent = 'Show less'; });
     document.addEventListener('hidden.bs.collapse', function (e) { var b = document.querySelector('[data-bs-target="#' + e.target.id + '"].site-more'); if (b) b.textContent = b.getAttribute('data-more'); });

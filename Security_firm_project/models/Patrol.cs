@@ -179,7 +179,7 @@ namespace Security_firm_project.Models
 
         public int Order { get; set; }
 
-        /// <summary>QR or GPS.</summary>
+        /// <summary>How the checkpoint was checked: QR (camera), Code (typed QR code), NFC, RFID or GPS.</summary>
         [Required, StringLength(10)]
         public string Method { get; set; } = "QR";
 
@@ -195,6 +195,9 @@ namespace Security_firm_project.Models
 
         [StringLength(300)]
         public string? PhotoPath { get; set; }
+
+        /// <summary>True when the checkpoint photo was removed (keep period, an admin delete, or a record delete). PhotoPath is then null.</summary>
+        public bool PhotoRemoved { get; set; }
     }
 
     /// <summary>A guard allocated to a patrol route (several guards per route). The first guard to start a slot's round covers it.</summary>

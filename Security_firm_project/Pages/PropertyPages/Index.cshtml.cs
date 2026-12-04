@@ -96,7 +96,8 @@ namespace Security_firm_project.Pages.PropertyPages
                 return RedirectToPage();
             }
 
-            await Security_firm_project.Services.PatrolService.RemoveForPropertyAsync(_context, property!.Id);
+            await Security_firm_project.Services.PatrolService.RemoveForPropertyAsync(_context, property!.Id,
+                HttpContext.RequestServices.GetRequiredService<Security_firm_project.Services.IUploadStorage>(), Security_firm_project.Services.PhotoLibrary.ActorOf(User));
             _context.Properties.Remove(property!);
             await _context.SaveChangesAsync();
             StatusMessage = $"Property \"{property!.Name}\" deleted.";

@@ -19,7 +19,7 @@
     .sa-add select{max-width:12rem;display:inline-block}
 </style>
 <h3 class="mb-1"><i class="bi bi-diagram-3 me-2"></i>Shift allocation</h3>
-<p class="text-muted small mb-3">Give each guard a post and a regular shift (saves straight away). New guards from a guard request are listed first. A guard received on a <b>permanent</b> request raises the property's required Day / Night headcount the first time you allocate them; temporary guards don't.</p>
+<p class="text-muted small mb-3">Post and regular shift; saves straight away.</p>
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
     <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>

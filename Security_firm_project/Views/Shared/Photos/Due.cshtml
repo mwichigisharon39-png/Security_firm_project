@@ -1,0 +1,97 @@
+@model Security_firm_project.Controllers.PhotoDueVm
+@{
+    var pg = Model.Page;
+    Layout = pg.Layout;
+    var n = Model.Notice;
+    var items = Model.Items;
+    var manual = pg.Manual;
+    ViewData["Title"] = manual ? "Photos due for review" : "Photos due for deletion";
+    var firstDue = items.FirstOrDefault();
+    var byType = items.GroupBy(i => i.Folder).ToDictionary(g => g.Key, g => g.ToList());
+    var keys = string.Join(",", items.Select(i => i.Key));
+}
+<partial name="~/Views/Shared/Photos/_Styles.cshtml" />
+<h1>@(manual ? "Photos due for review" : "Photos due for deletion")</h1>
+<p class="ops-sub">@pg.Property.Name &middot; @(manual
+    ? $"Photo deletion is set to Manual. These photos have reached the {pg.KeepDays}-day keep period. Nothing is deleted until you approve it."
+    : $"These photos have reached the {pg.KeepDays}-day keep period. Review the folder, then proceed or keep them for more days.")</p>
+@if (!string.IsNullOrEmpty(pg.Ok)) { <div class="alert alert-success py-2 small" id="photoOk">@pg.Ok</div> }
+@if (!string.IsNullOrEmpty(pg.Err)) { <div class="alert alert-danger py-2 small" id="photoErr">@pg.Err</div> }
+
+@if (items.Count == 0 || (!manual && n == null))
+{
+    <section class="ops-card" id="dueEmpty">
+        <p class="mb-2">@(manual ? "No photos are due for review." : "No photos are due for deletion at the moment.")</p>
+        <a class="btn btn-sm btn-outline-secondary" href="@pg.Url()"><i class="bi bi-folder2-open me-1"></i>Open Photos</a>
+    </section>
+}
+else
+{
+    if (!manual && n!.ScheduledDeleteAt is DateTime at)
+    {
+        <div class="ph-banner d-inline-flex" id="dueDate"><strong><i class="bi bi-calendar-event me-1"></i>@(n.Status == PhotoLibrary.NoticeHeld ? "Kept until" : "Due to be deleted on") @PhotoLibrary.EatDay(at), after 02:00 EAT</strong></div>
+    }
+    <section class="ops-card" id="dueCard" style="max-width:900px;">
+        <h2 class="h6 fw-bold">@PhotoLibrary.Count(items.Count) at @pg.Property.Name</h2>
+        <div class="ph-kpis mb-3">
+            @foreach (var def in PhotoLibrary.Folders.Where(d => byType.ContainsKey(d.Key)))
+            {
+                <div><div class="v fs-5">@byType[def.Key].Count</div><div class="k">@def.Label</div></div>
+            }
+        </div>
+        @if (firstDue != null)
+        {
+            var firstPath = firstDue.Folder + "/" + firstDue.DayKey;
+            <p class="mb-2"><strong>View photos in folder</strong> opens Settings &rarr; Photos at the first due folder: <strong>@PhotoLibrary.FolderLabelOf(firstDue)</strong>.
+                @foreach (var def in PhotoLibrary.Folders.Where(d => byType.ContainsKey(d.Key) && d.Key != firstDue.Folder))
+                {
+                    var o = byType[def.Key].First();
+                    <text>There @(byType[def.Key].Count == 1 ? "is" : "are") also @PhotoLibrary.Count(byType[def.Key].Count, def.Label.ToLowerInvariant().TrimEnd('s') + " photo") in </text><a href="@pg.Url(null, o.Folder + "/" + o.MonthKey)">@def.Label / @PhotoLibrary.MonthLabel(o.MonthKey)</a><text>. </text>
+                }
+            </p>
+            <form method="post" action="@pg.Url("zip")" class="d-flex flex-wrap gap-2 mb-1" id="dueZip">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="keys" value="@keys" />
+                <input type="hidden" name="label" value="Download first &middot; @(manual ? "due for review" : "notice")" />
+                <input type="hidden" name="back" value="@pg.Url("due")" />
+                <a class="btn btn-sm btn-outline-secondary" href="@pg.Url(null, firstPath)" id="viewInFolder"><i class="bi bi-folder2-open me-1"></i>View photos in folder</a>
+                <button type="submit" class="btn btn-sm btn-outline-primary" id="downloadFirst"><i class="bi bi-download me-1"></i>Download first</button>
+            </form>
+            <p class="small ops-muted">Download first saves a ZIP of these @items.Count photos. New photos include the stamp on the image; older photos download as they are stored. Downloads are logged.</p>
+        }
+        <hr />
+        @if (manual)
+        {
+            <form method="post" action="@pg.Url("review")" id="reviewAll" class="d-flex justify-content-end">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="keys" value="@keys" />
+                <input type="hidden" name="back" value="@pg.Url("due")" />
+                <button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-check2-square me-1"></i>Review and approve deletion</button>
+            </form>
+        }
+        else
+        {
+            <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start">
+                <form method="post" action="@pg.Url("due/hold")" id="holdForm">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="noticeId" value="@n!.Id" />
+                    <div class="small fw-bold mb-1">Keep for another</div>
+                    <div class="btn-group btn-group-sm mb-2" role="group">
+                        @foreach (var d in PhotoLibrary.HoldChoices)
+                        {
+                            <input type="radio" class="btn-check" name="days" id="hold@(d)" value="@d" checked="@(d == 14)" />
+                            <label class="btn btn-outline-warning" for="hold@(d)">@d days</label>
+                        }
+                    </div>
+                    <div><button type="submit" class="btn btn-sm btn-outline-warning" id="holdBtn"><i class="bi bi-clock-history me-1"></i>Keep for longer</button></div>
+                    <p class="small ops-muted mt-2 mb-0" style="max-width:420px;">They would then be due on the new date, counted from today. You would get another notice 3 days before that date.</p>
+                </form>
+                <form method="post" action="@pg.Url("due/proceed")" id="proceedForm">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="noticeId" value="@n!.Id" />
+                    <button type="submit" class="btn btn-sm btn-danger" id="proceedBtn"><i class="bi bi-trash me-1"></i>Proceed with deletion</button>
+                </form>
+            </div>
+        }
+    </section>
+}

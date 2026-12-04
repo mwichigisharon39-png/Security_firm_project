@@ -3,10 +3,13 @@
     Layout = "_OpsLayout";
     ViewData["Title"] = "Zones";
     var regions = ViewBag.Regions as List<Region> ?? new();
+    // NAN-41: a cluster is a zone inside a main zone (one level, same region).
+    var mainZones = Model.Where(z => z.ParentZoneId == null).OrderBy(z => z.Name).ToList();
+    string MainLabel(Zone z) => z.Name + (z.Region != null ? " (" + z.Region.Name + ")" : " (no region)");
 }
 <p class="mb-1"><a href="/Ops/Settings" class="ops-muted">&larr; Settings</a></p>
 <h1>Zones</h1>
-<p class="ops-sub">A zone belongs to one region and can contain many properties.</p>
+<p class="ops-sub">A cluster is a smaller area inside a main zone, e.g. Westlands › Parklands. Pick the main zone under "Cluster of"; it must be in the same region.</p>
 
 <div class="ops-card">
     <h2>Add zone</h2>
@@ -27,13 +30,20 @@
                 @foreach (var r in regions) { <option value="@r.Id">@r.Name</option> }
             </select>
         </div>
+        <div>
+            <label class="form-label" for="parentZoneId">Cluster of</label>
+            <select class="form-select" name="parentZoneId" id="parentZoneId">
+                <option value="">None (main zone)</option>
+                @foreach (var m in mainZones) { <option value="@m.Id">@MainLabel(m)</option> }
+            </select>
+        </div>
         <button type="submit" class="ops-btn">Create</button>
     </form>
 </div>
 
 <div class="ops-card">
     <table class="ops-table">
-        <thead><tr><th>Name</th><th>Properties</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Cluster of</th><th>Properties</th><th></th></tr></thead>
         <tbody>
         @foreach (var z in Model)
         {
@@ -49,12 +59,18 @@
                             @foreach (var r in regions)
                             { <option value="@r.Id" selected="@(z.RegionId == r.Id ? "selected" : null)">@r.Name</option> }
                         </select>
+                        <select class="form-select" name="parentZoneId" aria-label="Cluster of" title="Cluster of">
+                            <option value="">Cluster of: none (main zone)</option>
+                            @foreach (var m in mainZones.Where(m => m.Id != z.Id))
+                            { <option value="@m.Id" selected="@(z.ParentZoneId == m.Id ? "selected" : null)">Cluster of: @MainLabel(m)</option> }
+                        </select>
                         <button type="submit" class="ops-btn-ghost" style="padding:4px 10px;font-size:.8rem;">Save</button>
                     </form>
                 </td>
+                <td>@if (z.ParentZone != null) { <span>@z.ParentZone.Name</span> } else { <span class="ops-muted">Main zone</span> }</td>
                 <td>@(z.Properties?.Count ?? 0)</td>
                 <td>
-                    <form method="post" action="/Ops/Settings/Zones/Delete" onsubmit="return confirm('Delete this zone? Properties will become unassigned.');">
+                    <form method="post" action="/Ops/Settings/Zones/Delete" onsubmit="return confirm('Delete this zone? Its properties will become unassigned and its clusters become main zones.');">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="zoneId" value="@z.Id" />
                         <button type="submit" class="ops-btn-ghost" style="padding:4px 10px;font-size:.8rem;">Delete</button>
@@ -64,7 +80,7 @@
         }
         @if (Model.Count == 0)
         {
-            <tr><td colspan="3" class="ops-muted">No zones yet.</td></tr>
+            <tr><td colspan="4" class="ops-muted">No zones yet.</td></tr>
         }
         </tbody>
     </table>

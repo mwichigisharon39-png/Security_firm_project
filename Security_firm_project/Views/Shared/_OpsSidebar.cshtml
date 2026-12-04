@@ -1,9 +1,20 @@
-﻿@using Microsoft.EntityFrameworkCore
+@using Microsoft.EntityFrameworkCore
 @inject Security_firm_project.Data.Security_firm_projectContext _sbDb
 @{
     var nav = ViewBag.OpsNav as string ?? "";
     // NAN-43: pending client guard-requirement requests + new extra-guard requests, shown next to "Shifts & deployment".
     int sbPending = 0;
+    int sbPhotoChecks = 0;
+    try
+    {
+        if (User.IsInRole("OpsAdmin"))
+        {
+            var pcOrg = OpsAccess.OrgId(User);
+            sbPhotoChecks = await _sbDb.Attendance.IgnoreQueryFilters().AsNoTracking()
+                .CountAsync(a => a.IdentityCheckStatus == GuardIdentityChecks.Reported && a.Property != null && a.Property.OrganizationId == pcOrg);
+        }
+    }
+    catch { sbPhotoChecks = 0; }
     try
     {
         if (User.IsInRole("OpsAdmin"))
@@ -19,61 +30,69 @@
     var companyLogo = User.FindFirst("OrganizationLogo")?.Value;
     var companyName = User.FindFirst("OrganizationName")?.Value;
 }
-<aside class="ops-sidebar">
-    <a class="ops-brand" href="/Ops/Home" title="@(companyName ?? "Security Operations")">
-        @if (!string.IsNullOrEmpty(companyLogo))
-        {
-            <img src="@companyLogo" alt="" style="height:32px;width:32px;object-fit:contain;border-radius:8px;" />
-        }
-        else
-        {
-            <span class="wordmark-mark">SO</span>
-        }
-        <span class="wordmark-text">
-            <span class="kicker">Portal</span>
-            <span class="name">@(string.IsNullOrEmpty(companyName) ? "Security Operations" : companyName)</span>
-        </span>
-    </a>
+<aside class="ops-sidebar" id="opsSidebar">
+    <div class="ops-sidebar-head">
+        <a class="ops-brand" href="/Ops/Home" title="@(companyName ?? "Security Operations")">
+            @if (!string.IsNullOrEmpty(companyLogo))
+            {
+                <img src="@companyLogo" alt="" style="height:32px;width:32px;object-fit:contain;border-radius:8px;" />
+            }
+            else
+            {
+                <span class="wordmark-mark">SO</span>
+            }
+            <span class="wordmark-text">
+                <span class="kicker">Portal</span>
+                <span class="name">@(string.IsNullOrEmpty(companyName) ? "Security Operations" : companyName)</span>
+            </span>
+        </a>
+        <button type="button" class="ops-nav-rail-btn" id="opsNavRailBtn" aria-controls="opsSidebar" aria-expanded="true" title="Hide sidebar" aria-label="Hide sidebar">
+            <i class="bi bi-chevron-left" aria-hidden="true"></i>
+        </button>
+    </div>
     <nav class="ops-nav" data-nav-accordion>
         <div class="ops-nav-group">Overview</div>
-        <a class="ops-nav-link @A("dashboard")" href="/Ops/Home"><i class="bi bi-grid-1x2"></i> Dashboard</a>
-        <a class="ops-nav-link @A("live")" href="/Ops/Live"><i class="bi bi-geo-alt"></i> Live properties</a>
+        <a class="ops-nav-link @A("dashboard")" href="/Ops/Home" aria-label="Dashboard"><i class="bi bi-grid-1x2" aria-hidden="true"></i><span class="ops-nav-label">Dashboard</span><span class="ops-nav-tip" aria-hidden="true">Dashboard</span></a>
+        <a class="ops-nav-link @A("live")" href="/Ops/Live" aria-label="Live properties"><i class="bi bi-geo-alt" aria-hidden="true"></i><span class="ops-nav-label">Live properties</span><span class="ops-nav-tip" aria-hidden="true">Live properties</span></a>
 
-        <div class="nav-acc @(Has("roster", "shifts", "guardrequests", "handovers", "attendance", "inspections") ? "open" : "")">
-            <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("roster", "shifts", "guardrequests", "handovers", "attendance", "inspections") ? "true" : "false")" aria-controls="opsg-ops"><i class="bi bi-calendar-week"></i><span>Operations</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+        <div class="nav-acc @(Has("roster", "shifts", "guardrequests", "handovers", "attendance", "photochecks", "inspections") ? "open" : "")">
+            <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("roster", "shifts", "guardrequests", "handovers", "attendance", "photochecks", "inspections") ? "true" : "false")" aria-controls="opsg-ops" aria-label="Operations"><i class="bi bi-calendar-week" aria-hidden="true"></i><span class="ops-nav-label">Operations</span><i class="bi bi-chevron-down nav-acc-chev" aria-hidden="true"></i></button>
             <div class="nav-acc-panel" id="opsg-ops">
                 @* NAN-33: Roster, Shifts and Guard allocation are one item; Roster | Coverage | Requests | Shift times are tabs inside (old URLs still work and show the tabs). *@
-                <a class="ops-nav-link @(Has("roster", "shifts", "guardrequests") ? "active" : "")" href="/Ops/Roster"><i class="bi bi-calendar-week"></i> Shifts &amp; deployment @if (sbPending > 0) { <span class="ops-badge-n" style="margin-left:auto;background:#dc2626;color:#fff;border-radius:999px;font-size:.7rem;font-weight:700;padding:1px 7px" title="Requests waiting for a decision">@sbPending</span> }</a>
-                <a class="ops-nav-link @A("handovers")" href="/Ops/Handovers"><i class="bi bi-arrow-left-right"></i> Shift handovers</a>
-                <a class="ops-nav-link @A("attendance")" href="/Ops/Attendance"><i class="bi bi-clock-history"></i> Attendance</a>
+                <a class="ops-nav-link @(Has("roster", "shifts", "guardrequests") ? "active" : "")" href="/Ops/Roster" aria-label="Shifts and deployment"><i class="bi bi-calendar-week" aria-hidden="true"></i><span class="ops-nav-label">Shifts &amp; deployment</span>@if (sbPending > 0) { <span class="ops-badge-n" style="margin-left:auto;background:#dc2626;color:#fff;border-radius:999px;font-size:.7rem;font-weight:700;padding:1px 7px" title="Requests waiting for a decision">@sbPending</span> }<span class="ops-nav-tip" aria-hidden="true">Shifts &amp; deployment</span></a>
+                <a class="ops-nav-link @A("handovers")" href="/Ops/Handovers" aria-label="Shift handovers"><i class="bi bi-arrow-left-right" aria-hidden="true"></i><span class="ops-nav-label">Shift handovers</span><span class="ops-nav-tip" aria-hidden="true">Shift handovers</span></a>
+                <a class="ops-nav-link @A("attendance")" href="/Ops/Attendance" aria-label="Attendance"><i class="bi bi-clock-history" aria-hidden="true"></i><span class="ops-nav-label">Attendance</span><span class="ops-nav-tip" aria-hidden="true">Attendance</span></a>
+                @* Guard photos: client "Not the right guard" reports. *@
+                <a class="ops-nav-link @A("photochecks")" href="/Ops/PhotoChecks" aria-label="Photo checks"><i class="bi bi-person-bounding-box" aria-hidden="true"></i><span class="ops-nav-label">Photo checks</span>@if (sbPhotoChecks > 0) { <span class="ops-badge-n" style="margin-left:auto;background:#dc2626;color:#fff;border-radius:999px;font-size:.7rem;font-weight:700;padding:1px 7px" title="Client reports waiting for an answer">@sbPhotoChecks</span> }<span class="ops-nav-tip" aria-hidden="true">Photo checks</span></a>
                 @* NAN-32: Inspections moved here from "Patrols & incidents" (URL unchanged). *@
-                <a class="ops-nav-link @A("inspections")" href="/Ops/Inspections"><i class="bi bi-clipboard-check"></i> Inspections</a>
+                <a class="ops-nav-link @A("inspections")" href="/Ops/Inspections" aria-label="Inspections"><i class="bi bi-clipboard-check" aria-hidden="true"></i><span class="ops-nav-label">Inspections</span><span class="ops-nav-tip" aria-hidden="true">Inspections</span></a>
             </div>
         </div>
 
         @* NAN-31: Patrols and Digital OB are top-level items; the "Patrols & incidents" group is gone. Same URLs and highlighting as before. *@
         @* NAN-32: one Patrols entry; Setup / Today / History are tabs inside the Patrols pages (/Ops/Patrols/History still works). *@
-        <a class="ops-nav-link @(Has("patrols", "patrolhistory") ? "active" : "")" href="/Ops/Patrols"><i class="bi bi-signpost-split"></i> Patrols</a>
+        <a class="ops-nav-link @(Has("patrols", "patrolhistory") ? "active" : "")" href="/Ops/Patrols" aria-label="Patrols"><i class="bi bi-signpost-split" aria-hidden="true"></i><span class="ops-nav-label">Patrols</span><span class="ops-nav-tip" aria-hidden="true">Patrols</span></a>
         @* NAN-32: one Digital OB entry; Incidents / Complaints are tabs inside it (/Ops/Incidents and /Ops/Complaints still work). *@
-        <a class="ops-nav-link @(Has("incidents", "complaints") ? "active" : "")" href="/Ops/Incidents"><i class="bi bi-journal-text"></i> Digital OB</a>
+        <a class="ops-nav-link @(Has("incidents", "complaints") ? "active" : "")" href="/Ops/Incidents" aria-label="Digital OB"><i class="bi bi-journal-text" aria-hidden="true"></i><span class="ops-nav-label">Digital OB</span><span class="ops-nav-tip" aria-hidden="true">Digital OB</span></a>
 
         @* NAN-32: one Users entry; Guards / Clients / Supervisors / Admins are tabs on /Ops/Users (/Ops/Guards and /Ops/Supervisors still work and keep Users highlighted). *@
-        <a class="ops-nav-link @(Has("users", "guards", "supervisors") ? "active" : "")" href="/Ops/Users"><i class="bi bi-people"></i> Users</a>
+        <a class="ops-nav-link @(Has("users", "guards", "supervisors") ? "active" : "")" href="/Ops/Users" aria-label="Users"><i class="bi bi-people" aria-hidden="true"></i><span class="ops-nav-label">Users</span><span class="ops-nav-tip" aria-hidden="true">Users</span></a>
 
         @* NAN-33: "Clients & properties" and "Properties" are one Properties item with Properties | Clients tabs. The "Guards - [property]" shortcut is gone (the guards list stays on the property page, #guards). *@
-        <a class="ops-nav-link @(Has("clients", "properties") ? "active" : "")" href="/Ops/Properties"><i class="bi bi-buildings"></i> Properties</a>
+        <a class="ops-nav-link @(Has("clients", "properties") ? "active" : "")" href="/Ops/Properties" aria-label="Properties"><i class="bi bi-buildings" aria-hidden="true"></i><span class="ops-nav-label">Properties</span><span class="ops-nav-tip" aria-hidden="true">Properties</span></a>
 
         @* NAN-31: one Reports item. Attendance, Patrols, Inspections, Roster history and Handover history are tabs on the Reports pages. /Ops/Handovers/Report still works and stays highlighted here. *@
-        <a class="ops-nav-link @(Has("reports", "handoverreport") ? "active" : "")" href="/Ops/Reports?type=attendance"><i class="bi bi-bar-chart"></i> Reports</a>
+        <a class="ops-nav-link @(Has("reports", "handoverreport") ? "active" : "")" href="/Ops/Reports?type=attendance" aria-label="Reports"><i class="bi bi-bar-chart" aria-hidden="true"></i><span class="ops-nav-label">Reports</span><span class="ops-nav-tip" aria-hidden="true">Reports</span></a>
 
-        <div class="nav-acc @(Has("settings", "securitylog", "activitylog") ? "open" : "")">
-            <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("settings", "securitylog", "activitylog") ? "true" : "false")" aria-controls="opsg-set"><i class="bi bi-sliders"></i><span>Settings &amp; logs</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+        <div class="nav-acc @(Has("settings", "photos", "securitylog", "activitylog") ? "open" : "")">
+            <button type="button" class="ops-nav-link nav-acc-head" aria-expanded="@(Has("settings", "photos", "securitylog", "activitylog") ? "true" : "false")" aria-controls="opsg-set" aria-label="Settings and logs"><i class="bi bi-sliders" aria-hidden="true"></i><span class="ops-nav-label">Settings &amp; logs</span><i class="bi bi-chevron-down nav-acc-chev" aria-hidden="true"></i></button>
             <div class="nav-acc-panel" id="opsg-set">
-                <a class="ops-nav-link @A("settings")" href="/Ops/Settings"><i class="bi bi-sliders"></i> Settings</a>
+                <a class="ops-nav-link @A("settings")" href="/Ops/Settings" aria-label="Settings"><i class="bi bi-sliders" aria-hidden="true"></i><span class="ops-nav-label">Settings</span><span class="ops-nav-tip" aria-hidden="true">Settings</span></a>
                 @if (User.IsInRole("OpsAdmin"))
                 {
-                <a class="ops-nav-link @A("securitylog")" href="/Ops/SecurityLog"><i class="bi bi-shield-lock"></i> Security log</a>
-                <a class="ops-nav-link @A("activitylog")" href="/Ops/ActivityLog"><i class="bi bi-list-check"></i> Activity log</a>
+                <a class="ops-nav-link @A("photos")" style="padding-left:2.1rem;" href="/Ops/Settings/Photos" aria-label="Photos" id="opsNavPhotos"><i class="bi bi-images" aria-hidden="true"></i><span class="ops-nav-label">Photos</span><span class="ops-nav-tip" aria-hidden="true">Photos</span></a>
+                <a class="ops-nav-link @A("securitylog")" href="/Ops/SecurityLog" aria-label="Security log"><i class="bi bi-shield-lock" aria-hidden="true"></i><span class="ops-nav-label">Security log</span><span class="ops-nav-tip" aria-hidden="true">Security log</span></a>
+                <a class="ops-nav-link @A("activitylog")" href="/Ops/ActivityLog" aria-label="Activity log"><i class="bi bi-list-check" aria-hidden="true"></i><span class="ops-nav-label">Activity log</span><span class="ops-nav-tip" aria-hidden="true">Activity log</span></a>
                 }
             </div>
         </div>

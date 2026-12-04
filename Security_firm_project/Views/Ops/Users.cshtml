@@ -9,6 +9,9 @@
     var query = ViewBag.Query as string;
     string D(string? s) => string.IsNullOrWhiteSpace(s) ? "—" : s;
     string L(IEnumerable<string>? xs) => xs == null || !xs.Any() ? "—" : string.Join(", ", xs);
+    // NAN6b: the client's additional contacts (ClientContacts), shown under Client contacts.
+    IEnumerable<string> ExtraContacts(OpsUserRow r) => r.ClientContacts
+        .Select(x => x.FullName + (string.IsNullOrWhiteSpace(x.Relationship) ? "" : " (" + x.Relationship + ")") + (string.IsNullOrWhiteSpace(x.PhoneNumber) ? "" : " · " + x.PhoneNumber));
     List<OpsUserRow> For(string[] roles) => Model.Where(r => roles.Contains(r.User.Role, StringComparer.OrdinalIgnoreCase)).ToList();
     List<string> One(string? s) => string.IsNullOrWhiteSpace(s) ? new List<string>() : new List<string> { s! };
     string Search(OpsUserRow r) => string.Join(" ", new[] { r.User.Username, r.User.Email, r.User.PhoneNumber, r.User.SecondaryPhoneNumber, r.User.WorkId, r.User.Role, r.PropertyName, r.ZoneName, r.RegionName, r.PropertyName }
@@ -41,7 +44,7 @@
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
     <div>
         <h1>Users</h1>
-        <p class="ops-sub mb-0">People in this organisation by role. The Clients tab also lists property admins; use <strong>Password</strong> there to reset to the system default or require a change. Use <strong>More</strong> for full details and next of kin; add people with the step-by-step wizard.</p>
+        <p class="ops-sub mb-0">People in this organisation, by role.</p>
     </div>
     <a class="ops-btn" href="/Ops/Users/Create" id="utAdd"><i class="bi bi-person-plus"></i> Add user</a>
 </div>
@@ -56,9 +59,13 @@
 @foreach (var t in tabs)
 {
     var rows = For(t.Roles);
-    var cols = t.Key switch { "guards" => 3, "supervisors" => 7, "clients" => 6, _ => 5 };
+    var cols = t.Key switch { "guards" => 3, "supervisors" => 7, "clients" => 4, _ => 5 };
     <section class="ut-pane @(t.Key == active ? "is-on" : null)" data-pane="@t.Key" role="tabpanel">
         <input type="search" class="form-control ut-search" data-search-for="@t.Key" value="@query" placeholder="Search @t.Title.ToLower()…" aria-label="Search @t.Title" />
+        @if (t.Key == "supervisors" && ViewBag.SiteManagers is SiteManagers.OpsOverview smo)
+        {
+            <partial name="~/Views/Ops/_OpsSiteManagers.cshtml" model="smo" />
+        }
         <div class="ops-card">
             <table class="ops-table">
                 <thead>
@@ -72,7 +79,7 @@
                             <th>Supervisor</th><th>Phone</th><th>Email</th><th>Region</th><th>Zone</th><th>Properties</th><th></th>
                             break;
                         case "clients":
-                            <th>Name</th><th>Type</th><th>Client / properties</th><th>Status</th><th>Password</th><th></th>
+                            <th>Property</th><th>Client contacts</th><th>Status</th><th></th>
                             break;
                         default:
                             <th>Name</th><th>Email</th><th>Role</th><th>Property</th><th></th>
@@ -105,11 +112,9 @@
                             <td><partial name="~/Views/Ops/_ScopeChips.cshtml" model="((IEnumerable<string>?)r.Properties, 1)" /></td>
                             break;
                         case "clients":
-                            <td><div>@r.DisplayName</div>@if (!string.IsNullOrWhiteSpace(u.Email)) { <div class="ut-sub">@u.Email</div> }@if (!string.IsNullOrWhiteSpace(u.PhoneNumber) || !string.IsNullOrWhiteSpace(u.SecondaryPhoneNumber)) { <div class="ut-sub">@u.PhoneNumber@if (!string.IsNullOrWhiteSpace(u.SecondaryPhoneNumber)) { <span> · Other: @u.SecondaryPhoneNumber</span> }</div> }</td>
-                            <td>@(u.Role == "PropertyAdmin" ? "Property admin" : "Client")</td>
-                            <td>@if (r.Properties.Count > 0) { <div>@L(r.Properties)</div> } else { <span>—</span> }@if (u.Role == "Client" && r.Properties.Count > 0) { <div class="ut-sub">Client (contact person)</div> }</td>
-                            <td>@if (r.PasswordState == "Not set") { <span class="ops-badge off">Invited</span> } else { <span class="ops-badge on">Active</span> }</td>
-                            <td>@if (r.PasswordState == "Not set") { <span class="ops-muted">Not set</span> } else if (r.PasswordState == "Default" || r.PasswordState == "Must change") { <span class="ops-badge off">@r.PasswordState</span> } else { <span class="ops-badge on">Own</span> }</td>
+                            <td>@if (r.Properties.Count > 0) { <div>@L(r.Properties)</div> } else { <span class="ops-muted">—</span> }</td>
+                            <td><div>@r.DisplayName@if (u.Role == "PropertyAdmin") { <span class="ops-badge ms-1" style="font-size:.7rem;">Property admin</span> }</div>@if (!string.IsNullOrWhiteSpace(u.Email)) { <div class="ut-sub">@u.Email</div> }@if (!string.IsNullOrWhiteSpace(u.PhoneNumber) || !string.IsNullOrWhiteSpace(u.SecondaryPhoneNumber)) { <div class="ut-sub">@u.PhoneNumber@if (!string.IsNullOrWhiteSpace(u.SecondaryPhoneNumber)) { <span> · Other: @u.SecondaryPhoneNumber</span> }</div> }@foreach (var ac in ExtraContacts(r)) { <div class="ut-sub"><i class="bi bi-person-plus"></i> @ac</div> }</td>
+                            <td>@if (r.PasswordState == "Not set") { <span class="ops-badge off">Invited</span> } else { <span class="ops-badge on">Active</span> }@if (r.PasswordState == "Default" || r.PasswordState == "Must change") { <div class="ut-sub">Password: @r.PasswordState</div> }</td>
                             break;
                         default:
                             <td>@r.DisplayName</td>
@@ -161,6 +166,10 @@
                                         <div><div class="k">Name</div><div class="v">@k.FullName</div></div>
                                         <div><div class="k">Relationship</div><div class="v">@D(k.RelationshipDisplay)</div></div>
                                         <div><div class="k">Phone</div><div class="v font-monospace">@D(NextOfKinMasking.MaskPhone(k.PhoneNumber))</div></div>
+                                        @if (!string.IsNullOrWhiteSpace(k.AlternatePhoneNumber))
+                                        {
+                                            <div><div class="k">Other phone</div><div class="v font-monospace">@NextOfKinMasking.MaskPhone(k.AlternatePhoneNumber)</div></div>
+                                        }
                                         <div><div class="k">Email</div><div class="v">@D(NextOfKinMasking.MaskEmail(k.Email))</div></div>
                                     </div>
                                     <div class="ut-sub mt-1">Phone and email are masked; open the full profile to reveal them.</div>
@@ -179,8 +188,34 @@
                                     }
                                 </div>
                             }
+                            @if (u.Role == "Client")
+                            {
+                                <div class="ut-sec">Additional contacts</div>
+                                @if (r.ClientContacts.Count == 0)
+                                {
+                                    <div class="ops-muted" style="font-size:.85rem;">None. Use Edit to add one.</div>
+                                }
+                                else
+                                {
+                                    <div class="ut-grid">
+                                    @foreach (var cc in r.ClientContacts)
+                                    {
+                                        var pName = cc.PropertyId is int ccp ? r.OwnedProperties.FirstOrDefault(p => p.Id == ccp)?.Name : null;
+                                        <div><div class="k">@(string.IsNullOrWhiteSpace(cc.Relationship) ? "Contact" : cc.Relationship)@(pName != null ? " · " + pName : "")</div><div class="v">@cc.FullName<br /><span class="ut-sub">@D(cc.PhoneNumber) · @D(cc.Email)</span></div></div>
+                                    }
+                                    </div>
+                                }
+                            }
                             <div class="ut-actions">
                                 <a class="ops-btn" style="font-size:.8rem;padding:4px 12px;" href="/Ops/Users/@u.Id"><i class="bi bi-person-lines-fill"></i> Full profile</a>
+                                @if (u.Role == "Client")
+                                {
+                                    <a class="ops-btn" style="font-size:.8rem;padding:4px 12px;" href="/Ops/Users/@u.Id/EditClient"><i class="bi bi-pencil"></i> Edit</a>
+                                }
+                                @if (u.Role == "Guard" && k == null)
+                                {
+                                    <a class="ops-btn" style="font-size:.8rem;padding:4px 12px;" href="/Ops/Users/@u.Id/NextOfKin"><i class="bi bi-person-plus"></i> Add next of kin</a>
+                                }
                                 @if (HasAccess(r))
                                 {
                                     <a class="ops-btn-ghost" style="font-size:.8rem;padding:4px 12px;" href="/Ops/Users/@u.Id/Access"><i class="bi bi-sliders"></i> Edit access</a>

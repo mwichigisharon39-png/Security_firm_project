@@ -43,5 +43,13 @@ namespace Security_firm_project.Models
 
         [StringLength(500)]
         public string? Notes { get; set; }
+
+        /// <summary>NAN-43: optional note typed when an off / resting / on-leave guard was picked anyway.</summary>
+        [StringLength(500)]
+        public string? WarningNote { get; set; }
+
+        /// <summary>NAN-43: the warning shown when picked, e.g. "Resting until Wed 02:00".</summary>
+        [StringLength(200)]
+        public string? WarningText { get; set; }
     }
 }

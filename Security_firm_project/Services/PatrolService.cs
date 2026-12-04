@@ -403,19 +403,13 @@ namespace Security_firm_project.Services
         };
 
         // ---------------------------------------------------------------- alerts
-        /// <summary>Supervisors responsible for a property: main + covering supervisors (PropertySupervisors) + heads of its zone + heads of the zone's region.</summary>
+        /// <summary>Supervisors responsible for a property: every supervisor linked to it (PropertySupervisors, plus the old single field as a fallback).
+        /// NAN-47: zone and region holders only count once Ops has ticked the property for them (they then have a link).</summary>
         public static async Task<List<User>> SupervisorsForPropertyAsync(Security_firm_projectContext db, Property property, int orgId)
         {
             var ids = new HashSet<int>();
             if (property.SupervisorUserId is int sid) ids.Add(sid);
-            foreach (var id in await PropertySupervisorLinks.SupervisorIdsAsync(db, property.Id)) ids.Add(id); // main + covering
-            if (property.ZoneId is int zid)
-            {
-                foreach (var id in await db.SupervisorZones.IgnoreQueryFilters().Where(sz => sz.ZoneId == zid).Select(sz => sz.UserId).ToListAsync()) ids.Add(id);
-                var regionId = await db.Zones.IgnoreQueryFilters().Where(z => z.Id == zid).Select(z => z.RegionId).FirstOrDefaultAsync();
-                if (regionId is int rid)
-                    foreach (var id in await db.SupervisorRegions.IgnoreQueryFilters().Where(sr => sr.RegionId == rid).Select(sr => sr.UserId).ToListAsync()) ids.Add(id);
-            }
+            foreach (var id in await PropertySupervisorLinks.SupervisorIdsAsync(db, property.Id)) ids.Add(id); // every linked (ticked) supervisor
             if (ids.Count == 0) return new();
             return await db.Users.Where(u => ids.Contains(u.Id) && u.Role == "Supervisor" && (orgId <= 0 || u.OrganizationId == orgId)).ToListAsync();
         }
@@ -472,11 +466,24 @@ namespace Security_firm_project.Services
 
         // ---------------------------------------------------------------- cleanup
         /// <summary>Removes patrol data for a property that is being deleted (call before Property.Remove; caller saves).</summary>
-        public static async Task RemoveForPropertyAsync(Security_firm_projectContext db, int propertyId)
+        public static async Task RemoveForPropertyAsync(Security_firm_projectContext db, int propertyId, IUploadStorage? uploads = null, PhotoLibrary.Actor? actor = null)
         {
             var roundIds = await db.PatrolRounds.IgnoreQueryFilters().Where(r => r.PropertyId == propertyId).Select(r => r.Id).ToListAsync();
             if (roundIds.Count > 0)
             {
+                if (uploads != null)
+                {
+                    // Checkpoint photos on these scans go with the patrol records (logged as a record delete).
+                    var orgId = await db.Properties.IgnoreQueryFilters().Where(p => p.Id == propertyId).Select(p => p.OrganizationId).FirstOrDefaultAsync();
+                    var photos = await db.PatrolScans.IgnoreQueryFilters().AsNoTracking()
+                        .Where(s => roundIds.Contains(s.PatrolRoundId) && s.PhotoPath != null && s.PhotoPath != "")
+                        .Select(s => new { s.Id, s.PhotoPath, s.ScannedAt, s.CheckpointName }).ToListAsync();
+                    var batch = Guid.NewGuid().ToString("N");
+                    foreach (var s in photos)
+                        PhotoLibrary.DeleteFilesForRecord(db, uploads, orgId, propertyId, actor ?? PhotoLibrary.Actor.Automatic, PhotoLibrary.KindPatrol, "PatrolScan", s.Id,
+                            s.PhotoPath, "patrol", s.ScannedAt, s.CheckpointName, "Record removed: property patrol records deleted.", batch);
+                    if (photos.Count > 0) await db.SaveChangesAsync();
+                }
                 await db.PatrolScans.IgnoreQueryFilters().Where(s => roundIds.Contains(s.PatrolRoundId)).ExecuteDeleteAsync();
                 await db.PatrolRounds.IgnoreQueryFilters().Where(r => r.PropertyId == propertyId).ExecuteDeleteAsync();
             }

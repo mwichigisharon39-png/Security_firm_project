@@ -83,8 +83,6 @@ namespace Security_firm_project.Controllers
             public List<string> AssignedOpsAdmins { get; set; } = new();
         }
 
-        [HttpGet("")]
-        [HttpGet("Index")]
         [HttpGet("SecurityLog")]
         public async Task<IActionResult> SecurityLog(DateTime? from, DateTime? to, string? q, int page = 1)
         {
@@ -99,6 +97,10 @@ namespace Security_firm_project.Controllers
             return View("LogList", vm);
         }
 
+        // NAN10: "" and "Index" are the organizations dashboard (the SuperAdmin landing page). Commit 23b37ac had inserted
+        // SecurityLog/ActivityLog between these attributes and Index(), so /SuperAdmin and /SuperAdmin/Index showed the Security log.
+        [HttpGet("")]
+        [HttpGet("Index")]
         public async Task<IActionResult> Index()
         {
             var orgs = await _context.Organizations

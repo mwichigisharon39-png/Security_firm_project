@@ -18,20 +18,47 @@
     }
 
     var thumbs = new WeakMap();
-    function thumb(el, lat, lng, r, b) {
+    // Read-only (or lightly interactive) preview. Leaflet reports 0x0 if the box is still hidden or unlaid-out,
+    // so we keep invalidating until the element has a real size, and again if it is later resized.
+    function thumb(el, lat, lng, r, b, opts) {
         if (!el) return;
         var old = thumbs.get(el);
-        if (old) { old.remove(); thumbs.delete(el); }
+        if (old) {
+            if (old._ro) try { old._ro.disconnect(); } catch (e) { }
+            old.remove(); thumbs.delete(el);
+        }
         lat = num(lat, NaN); lng = num(lng, NaN);
         if (!has(lat, lng)) { el.innerHTML = '<div class="nsap-thumb-empty"><i class="bi bi-geo"></i><span>No location yet</span></div>'; return; }
         el.innerHTML = '';
-        var m = L.map(el, { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false });
-        L.tileLayer(TILE, { maxZoom: 19 }).addTo(m);
+        opts = opts || {};
+        var canPan = !!opts.interactive;
+        var m = L.map(el, {
+            zoomControl: canPan, attributionControl: false,
+            dragging: canPan, scrollWheelZoom: false, doubleClickZoom: canPan,
+            boxZoom: false, keyboard: false, touchZoom: canPan
+        });
+        L.tileLayer(TILE, { maxZoom: 19, attribution: ATTR }).addTo(m);
         var c = layers(m, lat, lng, num(r, 100), num(b, 50));
         L.marker([lat, lng], { interactive: false }).addTo(m);
-        m.fitBounds(c.outer.getBounds(), { padding: [8, 8] });
+        function layout() {
+            if (!el.isConnected || !m._mapPane) return;
+            if (el.clientWidth < 2 || el.clientHeight < 2) return false;
+            m.invalidateSize();
+            m.fitBounds(c.outer.getBounds(), { padding: [10, 10] });
+            return true;
+        }
+        layout();
+        requestAnimationFrame(function () { requestAnimationFrame(layout); });
+        setTimeout(layout, 60);
+        setTimeout(layout, 250);
+        if (typeof ResizeObserver !== 'undefined') {
+            var tries = 0;
+            m._ro = new ResizeObserver(function () {
+                if (layout() && ++tries > 8) { try { m._ro.disconnect(); } catch (e) { } }
+            });
+            m._ro.observe(el);
+        }
         thumbs.set(el, m);
-        setTimeout(function () { m.invalidateSize(); m.fitBounds(c.outer.getBounds(), { padding: [8, 8] }); }, 60);
     }
 
     var ui = null, state = null;

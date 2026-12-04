@@ -1,0 +1,59 @@
+@model Security_firm_project.Controllers.PhotoReviewVm
+@{
+    var pg = Model.Page;
+    Layout = pg.Layout;
+    ViewData["Title"] = pg.Manual ? "Approve deletion" : "Confirm deletion";
+    var items = Model.Items;
+    var first = items.Min(i => i.TakenUtc);
+    var last = items.Max(i => i.TakenUtc);
+    string Range(DateTime a, DateTime b) =>
+        PatrolService.ToEat(a).Date == PatrolService.ToEat(b).Date ? PhotoLibrary.EatShort(a)
+        : PatrolService.ToEat(a).ToString("MMM yyyy") == PatrolService.ToEat(b).ToString("MMM yyyy")
+            ? PatrolService.ToEat(a).ToString("d") + "\u2013" + PhotoLibrary.EatShort(b)
+            : PhotoLibrary.EatShort(a) + " \u2013 " + PhotoLibrary.EatShort(b);
+    var groups = items.GroupBy(i => new { i.Folder, i.MonthKey }).OrderBy(g => g.Key.Folder).ThenBy(g => g.Key.MonthKey).ToList();
+    var keys = string.Join(",", items.Select(i => i.Key));
+}
+<partial name="~/Views/Shared/Photos/_Styles.cshtml" />
+<h1>@(pg.Manual ? "Approve deletion" : "Confirm deletion")</h1>
+<p class="ops-sub">@pg.Property.Name &middot; @(pg.Manual ? "Photo deletion is set to Manual. Nothing is removed until you approve it completely." : "Photo deletion is set to Auto. Check the photos below before they are removed.")</p>
+
+<section class="ops-card" id="photoReview" style="max-width:900px;">
+    <h2 class="h6 fw-bold">@PhotoLibrary.Count(items.Count) will be deleted</h2>
+    <p class="mb-2">This cannot be undone. The photos will be removed for @pg.Property.Name, @(pg.IsOps ? "including on the property admin's Photos page" : "including on the Operations Photos page"). A record is kept in the deletion log.</p>
+    <p class="fw-bold mb-2" id="reviewRange">Date range: @PhotoLibrary.EatShort(first) &ndash; @PhotoLibrary.EatShort(last) (Kenya time)</p>
+    <div class="table-responsive">
+        <table class="ph-table mb-2">
+            <thead><tr><th>Type</th><th>Count</th><th>Date range</th><th>Folder</th></tr></thead>
+            <tbody>
+                @foreach (var g in groups)
+                {
+                    var def = PhotoLibrary.Folder(g.Key.Folder)!;
+                    <tr data-review-folder="@g.Key.Folder">
+                        <td>@def.Label</td>
+                        <td>@g.Count()</td>
+                        <td>@Range(g.Min(i => i.TakenUtc), g.Max(i => i.TakenUtc))</td>
+                        <td>@def.Label / @PhotoLibrary.MonthLabel(g.Key.MonthKey)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="small ops-muted">You can download these photos as a ZIP before they are removed. New photos include the stamp on the image; older photos download as they are stored. Downloads are logged.</p>
+    <form method="post" action="@pg.Url("approve")" id="approveForm">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="keys" value="@keys" />
+        <input type="hidden" name="back" value="@Model.Back" />
+        <input type="hidden" name="confirm" value="yes" />
+        <input type="hidden" name="label" value="Download first &middot; @(Model.Source ?? "selection")" />
+        <label class="form-label small" for="reason">Reason <span class="ops-muted">(optional)</span></label>
+        <textarea class="form-control mb-3" id="reason" name="reason" rows="2" maxlength="500" placeholder="Why these photos are being deleted"></textarea>
+        <div class="d-flex flex-wrap justify-content-between gap-2 border-top pt-3">
+            <button type="submit" class="btn btn-sm btn-outline-primary" formaction="@pg.Url("zip")" formnovalidate id="downloadFirst"><i class="bi bi-download me-1"></i>Download first</button>
+            <div class="d-flex gap-2">
+                <a class="btn btn-sm btn-outline-secondary" href="@Model.Back" id="cancelDelete">Cancel</a>
+                <button type="submit" class="btn btn-sm btn-danger" id="approveDelete"><i class="bi bi-trash me-1"></i>@(pg.Manual ? "Approve deletion" : "Delete photos")</button>
+            </div>
+        </div>
+    </form>
+</section>

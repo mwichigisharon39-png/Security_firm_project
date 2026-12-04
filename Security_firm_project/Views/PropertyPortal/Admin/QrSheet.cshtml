@@ -14,12 +14,24 @@
         .muted { color: #666; font-size: .8rem; }
         .post { font-weight: 600; font-size: .9rem; }
         .code { font-family: ui-monospace, Consolas, monospace; letter-spacing: .08em; font-size: .95rem; margin-top: .2rem; }
-        @@media print { .noprint { display: none; } }
+        .bar { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: 1rem; }
+        .back { display: inline-flex; align-items: center; gap: .4rem; background: #0f766e; color: #fff; text-decoration: none; font-weight: 700;
+                font-size: 1rem; padding: .6rem 1.1rem; border-radius: 8px; }
+        .back:hover, .back:focus { background: #115e59; color: #fff; }
+        .print { font-size: .95rem; padding: .55rem 1rem; border-radius: 8px; border: 1px solid #94a3b8; background: #fff; cursor: pointer; }
+        @@media print { .noprint { display: none !important; } }
     </style>
 </head>
 <body>
-    <div class="noprint" style="margin-bottom:1rem"><button onclick="window.print()">Print</button> <a href="@Model.Base/security/checkpoints?propertyId=@Model.Property!.Id">Back</a></div>
-    <h2>@Model.Property.Name · @Model.Property!.Name</h2>
+    @{
+        // Back to this property's Checkpoints page (company and property slug kept); the property page if there is no property.
+        var backUrl = Model.Property != null ? $"{Model.Base}/security/checkpoints?propertyId={Model.Property.Id}" : Model.Base;
+    }
+    <div class="noprint bar">
+        <a class="back" id="qrBack" href="@backUrl">&larr; Back to checkpoints</a>
+        <button type="button" class="print" onclick="window.print()">Print</button>
+    </div>
+    <h2>QR codes · @Model.Property!.Name</h2>
     <p class="muted">Patrol checkpoints. Guards scan these with their phone camera while on patrol.</p>
     @if (Model.QrItems.Count == 0) { <p>No active checkpoints.</p> }
     <div class="grid">

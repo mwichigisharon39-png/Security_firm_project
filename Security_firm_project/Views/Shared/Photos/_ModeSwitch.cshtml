@@ -1,0 +1,32 @@
+@model Security_firm_project.Models.Property
+@* Photo deletion switch (Auto / Manual), shown beside the keep-days field. Posted as photoDeletionMode with the keep-days form. *@
+@{
+    var manual = Security_firm_project.Services.PhotoLibrary.IsManual(Model);
+    var keep = Security_firm_project.Services.PhotoRetention.DaysOrDefault(Model.PhotoRetentionDays);
+    var uid = "pdm" + Model.Id;
+}
+<div class="col-auto">
+    <span class="form-label small d-block mb-1" id="@(uid)-lbl">Photo deletion</span>
+    <div class="btn-group btn-group-sm" role="group" aria-labelledby="@(uid)-lbl" data-photo-mode>
+        <input type="radio" class="btn-check" name="photoDeletionMode" id="@(uid)-auto" value="Auto" autocomplete="off" checked="@(!manual)" />
+        <label class="btn btn-outline-secondary" for="@(uid)-auto">Auto</label>
+        <input type="radio" class="btn-check" name="photoDeletionMode" id="@(uid)-manual" value="Manual" autocomplete="off" checked="@manual" />
+        <label class="btn btn-outline-secondary" for="@(uid)-manual">Manual</label>
+    </div>
+</div>
+<div class="col-12">
+    <p class="small ops-muted mb-1" data-mode-help="Auto" @(manual ? "hidden" : "")>In Auto, photos past the keep period are deleted automatically after a 3-day notice. You can still delete photos yourself at any time.</p>
+    <p class="small ops-muted mb-1" data-mode-help="Manual" @(manual ? "" : "hidden")>In Manual, nothing is deleted unless an admin approves it completely. Photos past the @keep-day keep period are marked Due for review. The nightly cleaner will not remove them.</p>
+    <p class="small ops-muted mb-0">A change to this setting is written to the deletion log.</p>
+</div>
+<script>
+    (function () {
+        var g = document.currentScript.previousElementSibling.previousElementSibling.querySelector('[data-photo-mode]');
+        var help = document.currentScript.previousElementSibling;
+        if (!g || !help) return;
+        g.addEventListener('change', function (e) {
+            var v = e.target && e.target.value;
+            help.querySelectorAll('[data-mode-help]').forEach(function (p) { p.hidden = p.getAttribute('data-mode-help') !== v; });
+        });
+    })();
+</script>

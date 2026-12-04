@@ -26,6 +26,7 @@
 
     // ---------- step 1 selects ----------
     var typeSel = $('apType'), subSel = $('apSubType'), regSel = $('apRegion'), zoneSel = $('apZone'), newZone = $('apNewZone');
+    var clusterSel = $('apCluster'), newCluster = $('apNewCluster');
     function opt(v, t, sel) { var o = document.createElement('option'); o.value = v; o.textContent = t; if (sel) o.selected = true; return o; }
     (D.types || []).forEach(function (t) { typeSel.appendChild(opt(t.id, t.name, t.id === D.defaultTypeId)); });
     function fillSubs(keep) {
@@ -38,15 +39,34 @@
     fillSubs(D.defaultSubTypeId); typeSel.addEventListener('change', function () { fillSubs(null); });
     regSel.appendChild(opt('', 'No region'));
     (D.regions || []).forEach(function (r) { regSel.appendChild(opt(r.id, r.name)); });
+    // Main zones only. Clusters are a separate list, filled once a zone is picked.
     function fillZones() {
         var rid = parseInt(regSel.value || '0', 10); zoneSel.innerHTML = '';
         zoneSel.appendChild(opt('', rid ? 'No zone' : 'Choose a region first'));
         (D.zones || []).filter(function (z) { return z.regionId === rid; }).forEach(function (z) { zoneSel.appendChild(opt(z.id, z.name)); });
         if (rid) zoneSel.appendChild(opt('-1', '+ Add a new zone in this region'));
-        zoneSel.disabled = !rid; toggleZone();
+        zoneSel.disabled = !rid; toggleZone(); fillClusters();
     }
     function toggleZone() { newZone.hidden = zoneSel.value !== '-1'; if (newZone.hidden) newZone.value = ''; }
-    fillZones(); regSel.addEventListener('change', fillZones); zoneSel.addEventListener('change', toggleZone);
+    function fillClusters() {
+        var zid = zoneSel.value; clusterSel.innerHTML = '';
+        if (!zid) {
+            clusterSel.appendChild(opt('', 'Choose a zone first'));
+            clusterSel.disabled = true; toggleCluster(); return;
+        }
+        clusterSel.appendChild(opt('', 'None'));
+        if (zid !== '-1') {
+            (D.clusters || []).filter(function (c) { return String(c.zoneId) === String(zid); })
+                .forEach(function (c) { clusterSel.appendChild(opt(c.id, c.name)); });
+        }
+        clusterSel.appendChild(opt('-1', '+ New cluster'));
+        clusterSel.disabled = false; toggleCluster();
+    }
+    function toggleCluster() { newCluster.hidden = clusterSel.value !== '-1'; if (newCluster.hidden) newCluster.value = ''; }
+    fillZones();
+    regSel.addEventListener('change', fillZones);
+    zoneSel.addEventListener('change', function () { toggleZone(); fillClusters(); });
+    clusterSel.addEventListener('change', toggleCluster);
 
     // ---------- geofence ----------
     var lat = $('apLat'), lng = $('apLng'), rad = $('apRadius'), buf = $('apBuffer'), thumbEl = $('apThumb');
@@ -101,6 +121,7 @@
         if (s === 2) renderClients();
         if (s === 3) renderReview();
         var body = wiz.querySelector('.nsap-body'); if (body) body.scrollTop = 0;
+        if (s === 3) paintReviewMap();
     }
     function openWizard(opts) {
         opts = opts || {};
@@ -130,6 +151,8 @@
         if (isNaN(+rad.value) || +rad.value < 10 || +rad.value > 5000) e.push('Radius must be between 10 and 5000 metres.');
         if (isNaN(+buf.value) || +buf.value < 0 || +buf.value > 1000) e.push('Buffer must be between 0 and 1000 metres.');
         if (zoneSel.value === '-1' && !newZone.value.trim()) e.push('Enter a name for the new zone.');
+        if (clusterSel.value === '-1' && !newCluster.value.trim()) e.push('Enter a name for the new cluster.');
+        if (clusterSel.value && clusterSel.value !== '' && !zoneSel.value) e.push('Choose the zone of the cluster.');
         [$('apDay'), $('apNight')].forEach(function (i) { if (isNaN(+i.value) || +i.value < 0 || +i.value > 50) e.push('Guards must be between 0 and 50.'); });
         return e;
     }
@@ -200,16 +223,34 @@
 
     // ---------- step 3: confirm ----------
     function selText(sel) { var o = sel.options[sel.selectedIndex]; return o && o.value ? o.textContent : ''; }
+    function notSet() { return '<span class="ops-muted">Not set</span>'; }
+    // "New: Westlands" when adding inline; otherwise the selected label, or Not set.
+    function reviewPick(sel, newInput) {
+        if (!sel || !sel.value) return notSet();
+        if (sel.value === '-1') {
+            var n = newInput ? newInput.value.trim() : '';
+            return n ? esc('New: ' + n) : notSet();
+        }
+        return esc(selText(sel) || '');
+    }
+    function paintReviewMap() {
+        var el = $('apReviewMap');
+        if (!el || !window.NsGeoPicker) return;
+        var paint = function () { NsGeoPicker.thumb(el, lat.value, lng.value, rad.value, buf.value, { interactive: true }); };
+        paint();
+        requestAnimationFrame(function () { requestAnimationFrame(paint); });
+        setTimeout(paint, 120);
+        setTimeout(paint, 400);
+    }
     function renderReview() {
         var html = '';
         if (mode === 'add') {
-            var zone = zoneSel.value === '-1' ? newZone.value.trim() + ' (new)' : selText(zoneSel);
-            var area = [zone, selText(regSel)].filter(Boolean).join(', ') || '<span class="ops-muted">Not set</span>';
             var geoSet = hasGeo(lat.value, lng.value);
             html += '<div class="nsap-rv"><div class="nsap-box"><h4>Property <button type="button" class="nsap-link" data-goto="1">Edit</button></h4><div class="nsap-kv">' +
                 '<span>Name</span><b>' + esc($('apName').value.trim()) + '</b><span>Type</span><span>' + esc(selText(typeSel)) + (selText(subSel) ? ' · ' + esc(selText(subSel)) : '') + '</span>' +
-                '<span>Zone / region</span><span>' + (area.indexOf('<span') === 0 ? area : esc(area)) + '</span><span>Guards</span><span>Day ' + esc($('apDay').value) + ' · Night ' + esc($('apNight').value) + '</span>' +
-                '<span>Address</span><span>' + (esc($('apAddress').value.trim()) || '<span class="ops-muted">Not set</span>') + '</span><span>Sign-in page</span><span>Created automatically, switched on</span></div></div>' +
+                '<span>Region</span><span>' + reviewPick(regSel) + '</span><span>Zone</span><span>' + reviewPick(zoneSel, newZone) + '</span>' +
+                '<span>Cluster</span><span>' + reviewPick(clusterSel, newCluster) + '</span><span>Guards</span><span>Day ' + esc($('apDay').value) + ' · Night ' + esc($('apNight').value) + '</span>' +
+                '<span>Address</span><span>' + (esc($('apAddress').value.trim()) || notSet()) + '</span><span>Sign-in page</span><span>Created automatically, switched on</span></div></div>' +
                 '<div class="nsap-box"><h4>Geofence <button type="button" class="nsap-link" data-goto="1">Edit</button></h4><div class="nsap-thumb nsap-thumb-lg" id="apReviewMap"></div><div class="ops-muted mt-1" style="font-size:.78rem;">' +
                 (geoSet ? esc((+lat.value).toFixed(6)) + ', ' + esc((+lng.value).toFixed(6)) + ' · radius ' + esc(rad.value) + ' m + ' + esc(buf.value) + ' m buffer' : 'Not set yet. Guards can\u2019t check in here until it is set.') + '</div></div></div>';
         } else {
@@ -228,7 +269,7 @@
         html += '</div><div class="nsap-box mt-2 nsap-note"><i class="bi bi-info-circle"></i> Nothing is saved until you press <b>' + (mode === 'attach' ? 'Save client' : 'Save property') + '</b>.</div>';
         $('apReview').innerHTML = html;
         $('apReview').querySelectorAll('[data-goto]').forEach(function (b) { b.addEventListener('click', function () { var g = +b.getAttribute('data-goto'); if (mode === 'attach' && g === 1) return; show(g); }); });
-        if (mode === 'add' && window.NsGeoPicker) NsGeoPicker.thumb($('apReviewMap'), lat.value, lng.value, rad.value, buf.value);
+        if (mode === 'add') paintReviewMap();
     }
     function setClientFields() {
         $('apClientMode').value = newClient ? 'new' : (chosen ? 'existing' : 'none');

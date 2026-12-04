@@ -52,7 +52,7 @@ namespace Security_firm_project.Pages.Supervisor
                 .ToListAsync();
             CheckIns = attendance.Count;
             CheckedOut = attendance.Count(a => a.CheckOutTimestamp != null);
-            StillIn = attendance.Count(a => a.CheckOutTimestamp == null);
+            StillIn = attendance.Count(a => OnDuty.IsOpen(a));
             Late = (await SupervisorPortal.LateAttendanceIdsAsync(_db, attendance.Select(a => a.Id), fromUtc)).Count;
 
             var assigned = await _db.ShiftAssignments.AsNoTracking().Include(a => a.GuardUser)

@@ -12,9 +12,10 @@
 <div class="d-flex flex-wrap align-items-center gap-2">
     <h1 class="me-auto mb-0">Handover history</h1>
     <a class="ops-btn" href="/Ops/Handovers/Report.csv?@qs"><i class="bi bi-download"></i> Download CSV</a>
+    <a class="ops-btn" href="/Ops/Handovers/Report.pdf?@qs"><i class="bi bi-filetype-pdf"></i> Download PDF</a>
 </div>
 <partial name="_OpsReportTabs" />
-<p class="ops-sub">@Model.From.ToString("dd MMM yyyy")@(Model.To != Model.From ? " – " + Model.To.ToString("dd MMM yyyy") : "") (shift dates, EAT). On time = the relief checked in within @Model.Settings.NoReliefMinutes minutes of the shift end.</p>
+<p class="ops-sub">@Model.From.ToString("dd MMM yyyy")@(Model.To != Model.From ? " – " + Model.To.ToString("dd MMM yyyy") : "") (EAT) · on time = relief within @Model.Settings.NoReliefMinutes min</p>
 <partial name="_Filters" model="Model" />
 <div class="ops-kpis">
     <div class="ops-kpi"><div class="lbl">Handovers</div><div class="val">@s.Total</div></div>

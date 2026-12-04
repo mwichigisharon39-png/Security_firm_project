@@ -1,5 +1,5 @@
 ﻿@model Security_firm_project.Models.PropertyFormFieldsModel
-@* Shared property fields (name, address, optional zone, supervisor, GPS, buffer). The caller supplies the <form> and hidden
+@* Shared property fields (name, address, optional zone, GPS, buffer). The caller supplies the <form> and hidden
    fields (propertyId / zoneId / geofenceRadius / clientUserId). Field names match AdminController.CreatePropertyUnderZone / AddProperty / EditProperty.
    Ids come from Model.Prefix (see PropertyFormFieldsModel), so each instance is unique on the page. *@
 @{
@@ -48,16 +48,7 @@
             </select>
         </div>
     }
-    <div class="col-md-6">
-        <label class="form-label" for="@(Model.Prefix)-sup">@(Model.IsEdit ? "Specific Supervisor" : "Supervisor")</label>
-        <select id="@(Model.Prefix)-sup" name="supervisorUserId" class="form-select" style="@inputStyle">
-            <option value="@Model.NoneValue" selected="@(Model.SelectedSupervisorId == null)">- Zone supervisors -</option>
-            @foreach (var sup in Model.AllSupervisors)
-            {
-                <option value="@sup.UserId" selected="@(Model.SelectedSupervisorId == sup.UserId)">@sup.DisplayName</option>
-            }
-        </select>
-    </div>
+    @* NAN-47: no single supervisor picker; supervisors are managed as equal links (Supervisors page / Ops property edit). *@
     <div class="col-12">
         <div class="p-3 rounded" style="background:#0f172a;border:1px solid @(Model.Accent + "55");">
             <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">

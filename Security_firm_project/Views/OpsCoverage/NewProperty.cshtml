@@ -1,0 +1,60 @@
+@model Security_firm_project.Controllers.OpsCoverageController.NewPropertyVm
+@using Security_firm_project.Services
+@{
+    Layout = "_OpsLayout";
+    ViewData["Title"] = "New property in a zone";
+    var p = Model.Property;
+}
+@* NAN-47: Ops prompt when a property arrives in a zone that supervisors hold. Only ticked supervisors get it. *@
+<p class="mb-1"><a href="/Ops/Supervisors" class="ops-muted">&larr; Supervisors</a></p>
+<h1 id="npTitle">New property: @p.Name</h1>
+<p class="ops-sub">@p.Name is in <b>@(string.IsNullOrEmpty(Model.ZoneName) ? "no zone" : Model.ZoneName)</b>. Choose which zone supervisors get it. Nobody gets it until you choose.</p>
+
+<div class="ops-card mb-3">
+    @if (Model.Already.Count > 0)
+    {
+        <p class="mb-2" id="npAlready"><b>Already on this property:</b> @ZoneCoverage.Joined(Model.Already)</p>
+    }
+    @if (Model.Waiting.Count == 0)
+    {
+        <p class="ops-muted mb-0" id="npNothing">No zone supervisors are waiting for this property.</p>
+    }
+    else
+    {
+        <form method="post" action="/Ops/Coverage/NewProperty/@p.Id" id="npForm">
+            @Html.AntiForgeryToken()
+            <div class="mb-2"><b>Zone supervisors</b> <span class="ops-muted" id="npCount"></span></div>
+            @foreach (var (u, via) in Model.Waiting)
+            {
+                <label class="d-flex align-items-center gap-2 mb-2">
+                    <input type="checkbox" class="form-check-input m-0 np-tick" name="supervisorIds" value="@u.Id" checked />
+                    <span>@ZoneCoverage.Display(u)</span> <span class="ops-muted" style="font-size:.8rem;">(@via)</span>
+                </label>
+            }
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <button type="submit" class="ops-btn" id="npGive">Give to supervisors</button>
+                <button type="submit" class="ops-btn-ghost" name="nobody" value="true" id="npNobody" formnovalidate>Nobody</button>
+            </div>
+        </form>
+    }
+    <p class="ops-muted mt-3 mb-0" style="font-size:.8rem;"><i class="bi bi-info-circle"></i> Each supervisor you tick is told and can give the property to one of their site managers. If this property later leaves the zone, the supervisors you tick keep it until you remove them.</p>
+</div>
+
+@section Scripts {
+<script>
+    // Live count on the "Give to" button.
+    (function () {
+        var ticks = Array.prototype.slice.call(document.querySelectorAll('.np-tick'));
+        var btn = document.getElementById('npGive'), cnt = document.getElementById('npCount');
+        if (!btn) return;
+        function refresh() {
+            var n = ticks.filter(function (c) { return c.checked; }).length;
+            btn.textContent = 'Give to ' + n + ' supervisor' + (n === 1 ? '' : 's');
+            btn.disabled = n === 0;
+            cnt.textContent = n + ' of ' + ticks.length + ' ticked';
+        }
+        ticks.forEach(function (c) { c.addEventListener('change', refresh); });
+        refresh();
+    })();
+</script>
+}

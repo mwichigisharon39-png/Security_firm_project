@@ -54,6 +54,12 @@ namespace Security_firm_project.Pages.Client
             public Property Property { get; set; } = null!;
             public string? Location { get; set; }
             public int OnDuty { get; set; }
+            public int Required { get; set; }
+            public int CheckinsToday { get; set; }
+            public int ComplaintsOpen { get; set; }
+            public string LastPatrol { get; set; } = "None yet";
+            public bool LastPatrolWarn { get; set; }
+            public string Color { get; set; } = "";
             public string? Status { get; set; }
             /// <summary>This client's own property portal, or null when they cannot open that page.</summary>
             public string? Href { get; set; }
@@ -165,6 +171,7 @@ namespace Security_firm_project.Pages.Client
             ClientUserPk = clientPk > 0 ? clientPk : 0;
             var allTenantProperties = await _context.Properties
                 .Include(s => s.Organization)
+                .Include(s => s.PropertyType)
                 .Include(s => s.Region)
                 .Include(s => s.Zone)!.ThenInclude(z => z!.Region)
                 .ToListAsync();
@@ -244,7 +251,7 @@ namespace Security_firm_project.Pages.Client
 
             var since = DateTime.UtcNow.AddHours(-18);
             var openAtt = await _context.Attendance.AsNoTracking().Include(a => a.Property)
-                .Where(a => a.CheckOutTimestamp == null && a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value) && a.Timestamp >= since)
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value))
                 .ToListAsync();
             OnDutyGuardNames = openAtt.Select(a => a.GuardId).Where(id => !string.IsNullOrWhiteSpace(id))
                 .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(id => id).ToList();
@@ -267,28 +274,56 @@ namespace Security_firm_project.Pages.Client
                     && ((r.ScheduledFor >= from && r.ScheduledFor < to) || (r.FinishedAt >= from && r.FinishedAt < to)))
                 .Select(r => r.PropertyId).ToListAsync()).ToHashSet();
 
-            PropertyRows = Properties.Select(p =>
+            var dayNow = PropertyPortal.IsDayNow();
+            var patrolRows = await _context.PatrolRounds.AsNoTracking()
+                .Where(r => propertyIds.Contains(r.PropertyId))
+                .Select(r => new { r.PropertyId, r.Status, r.FinishedAt, r.ScheduledFor })
+                .ToListAsync();
+            var lastByProp = patrolRows
+                .Select(r => new { r.PropertyId, r.Status, r.FinishedAt, r.ScheduledFor, When = r.FinishedAt ?? r.ScheduledFor })
+                .Where(r => r.When != null)
+                .GroupBy(r => r.PropertyId)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.When).First());
+            var openComplaintsByProp = MyComplaints
+                .Where(c => c.PropertyId != null
+                    && !string.Equals(c.Status, "Resolved", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(c.Status, "Closed", StringComparison.OrdinalIgnoreCase))
+                .GroupBy(c => c.PropertyId!.Value)
+                .ToDictionary(g => g.Key, g => g.Count());
+            var checkinsByProp = ActiveGuards
+                .Where(a => a.PropertyId != null)
+                .GroupBy(a => a.PropertyId!.Value)
+                .ToDictionary(g => g.Key, g => g.Select(a => a.GuardId).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+            PropertyRows = Properties.Select((p, i) =>
             {
                 var on = openAtt.Where(a => a.PropertyId == p.Id).Select(a => a.GuardId)
                     .Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
                 string? status = incidentProperties.Contains(p.Id) ? "Open incident"
                     : missedProperties.Contains(p.Id) ? "Missed patrol"
                     : on > 0 ? "On duty" : null;
+                lastByProp.TryGetValue(p.Id, out var lp);
+                var (label, warn) = lp == null
+                    ? ("None yet", false)
+                    : ClientPortal.LastPatrolLabel(lp.FinishedAt, lp.ScheduledFor, lp.Status);
                 return new ClientPropertyRow
                 {
                     Property = p,
                     Location = ObPropertyLocation.Describe(p).Summary,
                     OnDuty = on,
+                    Required = dayNow ? p.DayGuardsRequired : p.NightGuardsRequired,
+                    CheckinsToday = checkinsByProp.GetValueOrDefault(p.Id),
+                    ComplaintsOpen = openComplaintsByProp.GetValueOrDefault(p.Id),
+                    LastPatrol = label,
+                    LastPatrolWarn = warn,
+                    Color = PropertyPortal.CardColor(p, i),
                     Status = status,
                     Href = PortalHref(p)
                 };
             }).ToList();
 
             var supIds = Properties.Where(p => p.SupervisorUserId != null).Select(p => p.SupervisorUserId!.Value).ToList();
-            supIds.AddRange(await PropertySupervisorLinks.SupervisorIdsAsync(_context, Properties.Select(p => p.Id).ToList())); // covering too
-            var zoneIds = Properties.Where(p => p.ZoneId != null).Select(p => p.ZoneId!.Value).Distinct().ToList();
-            if (zoneIds.Count > 0)
-                supIds.AddRange(await _context.SupervisorZones.AsNoTracking().Where(z => zoneIds.Contains(z.ZoneId)).Select(z => z.UserId).ToListAsync());
+            supIds.AddRange(await PropertySupervisorLinks.SupervisorIdsAsync(_context, Properties.Select(p => p.Id).ToList())); // NAN-47: every linked (ticked) supervisor
             supIds = supIds.Distinct().ToList();
             if (supIds.Count > 0)
             {

@@ -6,15 +6,28 @@
     var props = (List<(int Id, string Name)>)ViewBag.Properties;
     var filter = (string?)ViewBag.PropertyFilter;
     var back = Context.Request.Path + Context.Request.QueryString;
+    var giveZones = (List<(int Id, string Name)>)ViewBag.GiveZones;
+    var giveRegions = (List<(int Id, string Name)>)ViewBag.GiveRegions;
+    var waiting = (List<(string Message, string Link)>)ViewBag.WaitingPrompts;
 }
 <partial name="_SupervisorModals" model='new SupervisorModalsVm { AllocateUrl = "/Ops/Supervisors/Allocate", ReturnUrl = back, Properties = props }' />
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
     <div>
         <h1>Supervisors</h1>
-        <p class="ops-sub mb-0">Allocate supervisors to properties, and edit their phone, email, next of kin and password. A property can have several supervisors; they are all equal. Zone and region cover is set on the zone or region.</p>
+        <p class="ops-sub mb-0">All supervisors are equal; several per property.</p>
     </div>
     <a class="ops-btn" href="/Ops/Users/Create?role=Supervisor"><i class="bi bi-person-plus"></i> Add user</a>
 </div>
+@if (TempData["Success"] is string zok) { <div class="alert alert-success py-2" id="supSuccess">@zok</div> }
+@if (TempData["Error"] is string zerr) { <div class="alert alert-danger py-2" id="supError">@zerr</div> }
+@if (waiting.Count > 0)
+{
+    @* NAN-47: new properties in zones that supervisors hold, waiting for Ops to choose who gets them. *@
+    <div class="ops-card mb-2" id="waitingPrompts">
+        <div class="mb-1"><b><i class="bi bi-bell"></i> New properties waiting for you</b></div>
+        @foreach (var w in waiting) { <div class="mb-1"><a href="@w.Link">@w.Message</a></div> }
+    </div>
+}
 <form method="get" class="ops-filters">
     <div>
         <label class="form-label" for="q">Search</label>
@@ -48,7 +61,7 @@
 
 <div class="ops-card">
     <table class="ops-table">
-        <thead><tr><th style="width:32px;"><input type="checkbox" id="selAll" aria-label="Select all" /></th><th>Supervisor</th><th>Properties in charge</th><th>Zones / regions headed</th><th>Next of kin</th><th></th></tr></thead>
+        <thead><tr><th style="width:32px;"><input type="checkbox" id="selAll" aria-label="Select all" /></th><th>Supervisor</th><th>Properties</th><th>Zones / regions</th><th>Next of kin</th><th></th></tr></thead>
         <tbody>
         @if (Model.Count == 0)
         {
@@ -57,7 +70,7 @@
         @foreach (var s in Model)
         {
             var sname = s.User.Username ?? s.User.Email ?? "(no name)";
-            var held = string.Join(",", s.Main.Select(x => x.Id).Concat(s.Covering.Select(x => x.Id)));
+            var held = string.Join(",", s.Linked.Select(x => x.Id));
             <tr>
                 <td><input type="checkbox" class="sup-sel" form="bulkForm" name="supervisorUserIds" value="@s.User.Id" aria-label="Select @sname" /></td>
                 <td>
@@ -66,31 +79,36 @@
                     <div class="ops-muted" style="font-size:.75rem;">@(string.IsNullOrWhiteSpace(s.User.PhoneNumber) ? "No phone" : s.User.PhoneNumber)</div>
                 </td>
                 <td>
-                    @if (s.Main.Count == 0 && s.Covering.Count == 0) { <span class="ops-badge off">Unallocated</span> }
-                    @foreach (var m in s.Main)
+                    @if (s.Linked.Count == 0) { <span class="ops-badge off">Unallocated</span> }
+                    @foreach (var m in s.Linked)
                     {
-                        <div class="d-flex align-items-center gap-1 mb-1">
-                            <span>@m.Name</span>@if (!string.IsNullOrEmpty(m.Zone)) { <span class="ops-muted" style="font-size:.72rem;">· @m.Zone</span> }
-                            <form method="post" action="/Ops/Supervisors/Remove" class="m-0 ms-1" onsubmit="return confirm('Remove @sname from @m.Name?');">@Html.AntiForgeryToken()<input type="hidden" name="supervisorUserId" value="@s.User.Id" /><input type="hidden" name="propertyId" value="@m.Id" /><input type="hidden" name="returnUrl" value="@back" /><button type="submit" class="ops-btn-ghost small" title="Remove from @m.Name" aria-label="Remove from @m.Name">&times;</button></form>
-                        </div>
-                    }
-                    @foreach (var m in s.Covering)
-                    {
-                        <div class="d-flex align-items-center gap-1 mb-1">
-                            <span>@m.Name</span>@if (!string.IsNullOrEmpty(m.Zone)) { <span class="ops-muted" style="font-size:.72rem;">· @m.Zone</span> }
+                        <div class="d-flex align-items-center gap-1 mb-1 sup-prop" data-property-id="@m.Id">
+                            <span>@m.Name</span>@if (!string.IsNullOrEmpty(m.Via)) { <span class="ops-muted sup-via" style="font-size:.72rem;">(@m.Via)</span> } else if (!string.IsNullOrEmpty(m.Zone)) { <span class="ops-muted" style="font-size:.72rem;">· @m.Zone</span> }
                             <form method="post" action="/Ops/Supervisors/Remove" class="m-0 ms-1" onsubmit="return confirm('Remove @sname from @m.Name?');">@Html.AntiForgeryToken()<input type="hidden" name="supervisorUserId" value="@s.User.Id" /><input type="hidden" name="propertyId" value="@m.Id" /><input type="hidden" name="returnUrl" value="@back" /><button type="submit" class="ops-btn-ghost small" title="Remove from @m.Name" aria-label="Remove from @m.Name">&times;</button></form>
                         </div>
                     }
                 </td>
                 <td>
-                    @foreach (var r in s.Regions) { <span class="ops-badge" title="Region headed">@r</span> }
-                    @foreach (var z in s.Zones) { <span class="ops-badge" title="Zone headed">@z</span> }
-                    @if (s.Regions.Count == 0 && s.Zones.Count == 0) { <span class="ops-muted">—</span> }
+                    @foreach (var r in s.HeldRegions)
+                    {
+                        <span class="ops-badge d-inline-flex align-items-center gap-1" title="Region">@r.Name region
+                            <form method="post" action="/Ops/Coverage/RemoveZone" class="m-0 d-inline" onsubmit="return confirm('Take @r.Name region from @sname? Their properties in it are removed too.');">@Html.AntiForgeryToken()<input type="hidden" name="supervisorUserId" value="@s.User.Id" /><input type="hidden" name="regionId" value="@r.Id" /><input type="hidden" name="returnUrl" value="@back" /><button type="submit" class="ops-btn-ghost small p-0 px-1" aria-label="Take @r.Name region away">&times;</button></form>
+                        </span>
+                    }
+                    @foreach (var z in s.HeldZones)
+                    {
+                        <span class="ops-badge d-inline-flex align-items-center gap-1" title="Zone">@z.Name
+                            <form method="post" action="/Ops/Coverage/RemoveZone" class="m-0 d-inline" onsubmit="return confirm('Take @z.Name from @sname? Their properties in it are removed too.');">@Html.AntiForgeryToken()<input type="hidden" name="supervisorUserId" value="@s.User.Id" /><input type="hidden" name="zoneId" value="@z.Id" /><input type="hidden" name="returnUrl" value="@back" /><button type="submit" class="ops-btn-ghost small p-0 px-1" aria-label="Take @z.Name away">&times;</button></form>
+                        </span>
+                    }
+                    @if (s.HeldRegions.Count == 0 && s.HeldZones.Count == 0) { <span class="ops-muted">—</span> }
                 </td>
                 <td>@if (s.HasKin) { <span class="ops-badge on">On file</span> } else { <span class="ops-badge off">Missing</span> }</td>
                 <td class="text-nowrap">
                     <button type="button" class="ops-btn-ghost small" data-bs-toggle="modal" data-bs-target="#supAllocModal"
                             data-sup-id="@s.User.Id" data-sup-name="@sname" data-in-charge="@held">Allocate</button>
+                    <button type="button" class="ops-btn-ghost small" data-bs-toggle="modal" data-bs-target="#zoneGiveModal"
+                            data-sup-id="@s.User.Id" data-sup-name="@sname">Give zone</button>
                     <button type="button" class="ops-btn-ghost small" data-bs-toggle="modal" data-bs-target="#supEditModal"
                             data-sup-name="@sname" data-sup-edit="/Ops/Supervisors/@s.User.Id/Edit?partial=true&returnUrl=@Uri.EscapeDataString(back)">Edit</button>
                 </td>
@@ -100,7 +118,49 @@
     </table>
 </div>
 
+@* NAN-47: give an existing supervisor a zone, cluster or region. Picking one opens the pre-ticked property list. *@
+<div class="modal fade" id="zoneGiveModal" tabindex="-1" aria-labelledby="zoneGiveTitle" aria-hidden="true">
+    <div class="modal-dialog"><div class="modal-content">
+        <form method="post" action="/Ops/Coverage/AssignZone" id="zoneGiveForm" data-zone-ticks="/Ops/Coverage/ZoneProperties" data-zt-initial="none">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnUrl" value="@back" />
+            <input type="hidden" name="supervisorUserId" id="zoneGiveSup" data-zt-sup value="" />
+            <div class="modal-header"><h5 class="modal-title" id="zoneGiveTitle">Give a zone</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <label class="form-label" for="zoneGiveZone">Zone or cluster</label>
+                <select class="form-select mb-3" name="zoneIds" id="zoneGiveZone" data-zt="zone">
+                    <option value="">-- None --</option>
+                    @foreach (var z in giveZones) { <option value="@z.Id">@z.Name</option> }
+                </select>
+                <label class="form-label" for="zoneGiveRegion">Or a whole region</label>
+                <select class="form-select" name="regionIds" id="zoneGiveRegion" data-zt="region">
+                    <option value="">-- None --</option>
+                    @foreach (var r in giveRegions) { <option value="@r.Id">@r.Name</option> }
+                </select>
+                <p class="ops-muted mt-3 mb-0" style="font-size:.8rem;">You will see the properties in it, all ticked. Untick any this supervisor should not get. Only ticked properties are given.</p>
+            </div>
+            <div class="modal-footer"><button type="button" class="ops-btn-ghost" data-bs-dismiss="modal">Cancel</button><button type="submit" class="ops-btn" id="zoneGiveSave">Give zone</button></div>
+        </form>
+    </div></div>
+</div>
+
 @section Scripts {
+<script src="~/js/zone-ticks.js" asp-append-version="true"></script>
+<script>
+    // NAN-47: fill the Give zone form for the chosen supervisor and start a fresh tick list.
+    (function () {
+        var m = document.getElementById('zoneGiveModal');
+        if (!m) return;
+        m.addEventListener('show.bs.modal', function (e) {
+            var b = e.relatedTarget, f = document.getElementById('zoneGiveForm');
+            if (!b) return;
+            document.getElementById('zoneGiveSup').value = b.getAttribute('data-sup-id');
+            document.getElementById('zoneGiveTitle').textContent = 'Give a zone to ' + b.getAttribute('data-sup-name');
+            document.getElementById('zoneGiveZone').value = ''; document.getElementById('zoneGiveRegion').value = '';
+            f._zt = null; var h = f.querySelector('.zt-hidden'); if (h) h.innerHTML = '';
+        });
+    })();
+</script>
 <script>
     (function () {
         var sels = Array.prototype.slice.call(document.querySelectorAll('.sup-sel'));

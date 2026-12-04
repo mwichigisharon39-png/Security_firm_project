@@ -1,0 +1,41 @@
+@page
+@model Security_firm_project.Pages.Supervisor.Managers.EditModel
+@{
+    ViewData["Title"] = "Edit site manager";
+    var m = Model.Manager;
+}
+<div class="mb-3">
+    <a href="/Supervisor/Managers" class="small">&larr; My managers</a>
+    <h1 class="h3 mb-0">Edit site manager · @(m.Username ?? m.Email)</h1>
+    <p class="text-muted small mb-0">@m.Email @(string.IsNullOrWhiteSpace(m.PhoneNumber) ? "" : " · " + m.PhoneNumber) ·
+        @if (m.IsDisabled) { <span class="badge bg-secondary" id="smStatus">Suspended</span> } else { <span class="badge bg-success" id="smStatus">Active</span> }</p>
+</div>
+@if (TempData["Success"] is string ok) { <div class="alert alert-success py-2" id="smSuccess">@ok</div> }
+@if (TempData["Error"] is string err) { <div class="alert alert-danger py-2" id="smError">@err</div> }
+<partial name="~/Pages/Supervisor/Managers/_ShownOnce.cshtml" />
+@if (Model.Errors.Count > 0)
+{
+    <div class="alert alert-danger py-2" id="smErrors"><ul class="mb-0">@foreach (var e in Model.Errors) { <li>@e</li> }</ul></div>
+}
+<form method="post" class="card mb-3"><div class="card-body">
+    <input type="hidden" name="Id" value="@Model.Id" />
+    <partial name="~/Pages/Supervisor/Managers/_Form.cshtml" model="(Model.MyProperties, Model.Offered, Model.PropertyIds, Model.ActionKeys)" />
+    <button type="submit" class="btn btn-primary" id="smSave">Save changes</button>
+</div></form>
+<div class="card mb-3"><div class="card-body d-flex flex-wrap gap-2 align-items-center">
+    <span class="fw-semibold me-2">Sign-in help</span>
+    <form method="post" asp-page-handler="Link" asp-route-id="@Model.Id" class="d-inline"><button class="btn btn-sm btn-outline-primary" type="submit">Send a new set-password link</button></form>
+    <form method="post" asp-page-handler="Temp" asp-route-id="@Model.Id" class="d-inline"><button class="btn btn-sm btn-outline-primary" type="submit">New one-time password</button></form>
+</div></div>
+<div class="card border-danger-subtle"><div class="card-body d-flex flex-wrap gap-2 align-items-center">
+    <span class="fw-semibold me-2">Suspend or remove</span>
+    @if (m.IsDisabled)
+    {
+        <form method="post" action="/Supervisor/Managers?handler=Resume&id=@m.Id" class="d-inline">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-success" type="submit">Resume</button></form>
+    }
+    else
+    {
+        <form method="post" action="/Supervisor/Managers?handler=Suspend&id=@m.Id" class="d-inline" onsubmit="return confirm('Suspend this site manager? They will not be able to sign in.');">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-warning" type="submit">Suspend</button></form>
+    }
+    <form method="post" action="/Supervisor/Managers?handler=Remove&id=@m.Id" class="d-inline" onsubmit="return confirm('Remove this site manager? Their property links are removed and the account is switched off. The history stays.');">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-danger" type="submit">Remove site manager</button></form>
+</div></div>

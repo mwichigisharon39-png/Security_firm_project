@@ -93,8 +93,16 @@ namespace Security_firm_project.Models
         public int? SupervisorUserId { get; set; }
         public User? SupervisorUser { get; set; }
 
-        /// <summary>How many days check-in, incident, and resolution photos are kept for this property. 1 to 90. Default 14.</summary>
-        public int PhotoRetentionDays { get; set; } = 14;
+        /// <summary>How many days check-in, incident, resolution, incident update and patrol photos are kept for this property. 1 to 90. Default 30.</summary>
+        public int PhotoRetentionDays { get; set; } = 30;
+
+        /// <summary>
+        /// Photo deletion: "Auto" (default) = a notice 3 days ahead, then the nightly cleaner deletes photos past the keep period
+        /// unless they are held. "Manual" = the cleaner never deletes; photos past the keep period are due for review and are only
+        /// removed after an admin approves the deletion on the final approval screen.
+        /// </summary>
+        [Required, StringLength(10)]
+        public string PhotoDeletionMode { get; set; } = "Auto";
 
         /// <summary>
         /// NAN-21: when a guard sends the handover to the supervisors because the relief has not checked in.
@@ -106,6 +114,10 @@ namespace Security_firm_project.Models
         /// <summary>NAN-21: minutes after the outgoing guard checked out (supervisor-held handover) before the property's supervisors are alerted that the substitute has not checked in.</summary>
         [Range(5, 1440)]
         public int UncoveredAlertMinutes { get; set; } = 30;
+
+        /// <summary>This property's own patrol scan method ("QR", "NFC" or "RFID"). Null = use the company default.</summary>
+        [StringLength(10)]
+        public string? ScanMethod { get; set; }
 
         public ICollection<PropertyAdmin> Admins { get; set; } = new List<PropertyAdmin>();
     }

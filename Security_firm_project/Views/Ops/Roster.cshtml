@@ -14,7 +14,7 @@
         <a class="ops-btn-ghost" href="@olderHref">Older records → Reports</a>
     </div>
 </div>
-<p class="ops-sub">Showing @Model.From.ToString("dd MMM yyyy")@(Model.To != Model.From ? " – " + Model.To.ToString("dd MMM yyyy") : "") (EAT): today and the previous two days, grouped by property. A property filter is optional. Older assignments are on <a href="@olderHref">Reports → Roster history</a>. Double-booking and back-to-back shifts with less than @Model.MinRestHours hours' rest are blocked.</p>
+<p class="ops-sub">@Model.From.ToString("dd MMM yyyy")@(Model.To != Model.From ? " – " + Model.To.ToString("dd MMM yyyy") : "") (EAT) · <a href="@olderHref">Older</a></p>
 
 <form method="get" class="ops-filters" id="rosterFilter">
     <div>
@@ -81,7 +81,7 @@
         else
         {
             <table class="ops-table">
-                <thead><tr><th>Date</th><th>Guard</th><th>Shift</th><th>Window</th><th>Cover</th><th></th></tr></thead>
+                <thead><tr><th>Date</th><th>Guard</th><th>Shift</th><th>Time</th><th>Property</th><th>Cover</th><th></th></tr></thead>
                 <tbody>
                 @foreach (var row in g.Rows)
                 {
@@ -90,6 +90,7 @@
                         <td>@(row.GuardUser != null ? (row.GuardUser.Username ?? row.GuardUser.Email) : "Unknown guard")</td>
                         <td>@row.ShiftName</td>
                         <td>@row.StartTime.ToString(@"hh\:mm")–@row.EndTime.ToString(@"hh\:mm")</td>
+                        <td>@g.PropertyName</td>
                         <td>@(row.IsCover ? "Cover" : "")</td>
                         <td>
                             <form method="post" action="/Ops/Roster/Remove" class="d-inline" onsubmit="return confirm('Remove this assignment?');">
@@ -126,10 +127,10 @@
                 <select class="form-select" name="guardUserIds" multiple size="10">
                     @foreach (var c in Model.Candidates)
                     {
-                        <option value="@c.UserId" disabled="@(!c.Selectable ? "disabled" : null)">@c.Name — @c.StatusLabel@(string.IsNullOrEmpty(c.Detail) ? "" : " (" + c.Detail + ")")</option>
+                        <option value="@c.UserId" disabled="@(!c.Selectable ? "disabled" : null)" style="@(c.Warning != null ? "color:#b45309;font-weight:600" : null)">@c.Name — @c.StatusLabel@(string.IsNullOrEmpty(c.Detail) ? "" : " (" + c.Detail + ")")</option>
                     }
                 </select>
-                <div class="form-text">Greyed-out guards are blocked by a clash or rest rule. Choose a property and a shift above, then press Show, to assign.</div>
+                <div class="form-text">Amber ⚠ guards are off, on leave or resting after a long shift: you can still pick them (add a note below). Greyed-out guards are blocked by a clash, rest rule or suspension. Choose a property and a shift above, then press Show, to assign.</div>
             </div>
             <div class="form-check mb-2">
                 <input class="form-check-input" type="checkbox" name="asCover" value="true" id="asCover" />

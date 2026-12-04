@@ -18,7 +18,7 @@
                 if (gPid == null)
                 {
                     var keys = OpsSupport.GuardKeys(gMe).Select(k => k.ToLower()).ToList();
-                    gPid = GuardLogoDb.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && keys.Contains(a.GuardId.ToLower()))
+                    gPid = GuardLogoDb.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && keys.Contains(a.GuardId.ToLower()))
                         .OrderByDescending(a => a.Timestamp).Select(a => a.PropertyId).FirstOrDefault();
                 }
                 if (gPid is int pid) gProp = GuardLogoDb.Properties.IgnoreQueryFilters().AsNoTracking().FirstOrDefault(p => p.Id == pid);

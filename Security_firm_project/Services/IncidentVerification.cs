@@ -49,7 +49,14 @@ namespace Security_firm_project.Services
         /// Saves a proof photo. When <paramref name="stampUtc"/> is set, this is the resolution photo:
         /// the server shrinks it and burns that instant (Kenya time) into the JPEG. Timeline photos pass null and keep the previous save.
         /// </summary>
-        public static async Task<(string? Path, string? Error)> SavePhotoAsync(IUploadStorage uploads, IFormFile? file, DateTime? stampUtc)
+        public static Task<(string? Path, string? Error)> SavePhotoAsync(IUploadStorage uploads, IFormFile? file, DateTime? stampUtc) =>
+            SavePhotoAsync(uploads, file, stampUtc, who: null);
+
+        /// <summary>
+        /// Saves a resolution or timeline photo with the two-line details strip: <paramref name="who"/> (for example "Resolved by Jane Doe"),
+        /// then the date and time in Kenya time.
+        /// </summary>
+        public static async Task<(string? Path, string? Error)> SavePhotoAsync(IUploadStorage uploads, IFormFile? file, DateTime? stampUtc, string? who)
         {
             if (file == null || file.Length == 0) return (null, null);
             if (file.Length > MaxPhotoBytes) return (null, "Proof photo must be 2 MB or smaller.");
@@ -74,9 +81,9 @@ namespace Security_firm_project.Services
                 return ($"{PhotoWebDir}/{name}", null);
             }
 
-            var stamped = CheckInPhoto.Prepare(buf, stampUtc.Value);
+            var stamped = CheckInPhoto.Prepare(buf, stampUtc.Value, who);
             if (stamped == null) return (null, "Proof photo could not be saved. Please retake it and try again.");
-            var stampedName = $"{Guid.NewGuid():N}.jpg";
+            var stampedName = string.IsNullOrWhiteSpace(who) ? $"{Guid.NewGuid():N}.jpg" : CheckInPhoto.StampedName($"{Guid.NewGuid():N}");
             await File.WriteAllBytesAsync(System.IO.Path.Combine(uploads.GetSubdirectory(PhotoSubdir), stampedName), stamped);
             return ($"{PhotoWebDir}/{stampedName}", null);
         }

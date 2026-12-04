@@ -116,22 +116,16 @@ namespace Security_firm_project.Services
 
         /// <summary>
         /// Allocates the supervisor to a property as one of its (equal) supervisors; nobody is replaced.
-        /// A supervisor may be linked to any number of properties (PropertySupervisors). Properties.SupervisorUserId and
-        /// Users.AssignedPropertyId (first covering) are kept in step as mirrors.
+        /// A supervisor may be linked to any number of properties (PropertySupervisors). NAN-47: Properties.SupervisorUserId (the old
+        /// single field) is no longer written here; it is only read as a fallback. Users.AssignedPropertyId is kept in step as a mirror.
         /// </summary>
         public static Task<Result> AllocateAsync(Security_firm_projectContext db, User sup, Property property, string actor)
         {
             if (!string.Equals(sup.Role, "Supervisor", StringComparison.OrdinalIgnoreCase)) return Task.FromResult(new Result(false, $"{Who(sup)} is not a supervisor."));
             if (property.OrganizationId <= 0 || sup.OrganizationId != property.OrganizationId) return Task.FromResult(new Result(false, $"{property.Name}: not in this supervisor's organisation."));
-            // No main supervisor: every supervisor linked to a property is equal. Allocating only adds this supervisor's link; nobody else is
-            // displaced. Properties.SupervisorUserId is a legacy mirror filled only when it is empty.
+            // All supervisors linked to a property are equal. Allocating only adds this supervisor's link; nobody else is displaced.
             var rows = RowsOfProperty(db, property.Id);
             var mine = rows.FirstOrDefault(r => r.SupervisorUserId == sup.Id);
-            if (property.SupervisorUserId == null)
-            {
-                var trackedMirror = db.Properties.IgnoreQueryFilters().Where(p => p.Id == property.Id).Select(p => p.SupervisorUserId).FirstOrDefault();
-                property.SupervisorUserId = trackedMirror ?? sup.Id;
-            }
             if (mine != null)
             {
                 SyncAssignedMirror(db, sup);
@@ -154,8 +148,8 @@ namespace Security_firm_project.Services
             if (mine != null) db.PropertySupervisors.Remove(mine);
             if (mine != null || property.SupervisorUserId == sup.Id) was.Add("supervisor");
             if (property.SupervisorUserId == sup.Id)
-                // Legacy mirror: hand it to another supervisor still linked there (all are equal), or clear it.
-                property.SupervisorUserId = rows.Where(r => r.SupervisorUserId != sup.Id).OrderBy(r => r.Id).Select(r => (int?)r.SupervisorUserId).FirstOrDefault();
+                // NAN-47: the old single field is cleared (never handed on), so this supervisor really loses the property.
+                property.SupervisorUserId = null;
             if (was.Count == 0) return new(false, $"{Who(sup)} is not directly in charge of {property.Name} (zone or region cover is managed on the zone or region).");
             SyncAssignedMirror(db, sup);
             Record(db, sup, property, actor, "Supervisor removed from property", $"{Who(sup)} removed as {string.Join(" and ", was)} of {property.Name}",

@@ -63,7 +63,7 @@ namespace Security_firm_project.Controllers
             // NAN-34: "On duty now" (open check-ins) for the property selected in the Coverage dropdown. Read-only.
             if (!vm.AllMode && t == "summary")
             {
-                var open = await _db.Attendance.AsNoTracking().Where(a => a.PropertyId == p.Id && a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).OrderBy(a => a.Timestamp).ToListAsync();
+                var open = await _db.Attendance.AsNoTracking().Where(a => a.PropertyId == p.Id && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc()).OrderBy(a => a.Timestamp).ToListAsync();
                 if (open.Count > 0)
                 {
                     var gs = await _db.Users.AsNoTracking().Where(u => u.OrganizationId == OrgId && u.Role == "Guard").ToListAsync();
@@ -169,12 +169,12 @@ namespace Security_firm_project.Controllers
         }
 
         [HttpPost("GuardRequests/assign"), ValidateAntiForgeryToken]
-        public async Task<IActionResult> Assign(int propertyId, string? date, string? shift, int[]? guardIds, bool asCover, string? returnUrl)
+        public async Task<IActionResult> Assign(int propertyId, string? date, string? shift, int[]? guardIds, bool asCover, string? returnUrl, string? warningNote = null)
         {
             if (!await _db.Properties.AnyAsync(x => x.Id == propertyId && x.OrganizationId == OrgId)) return Back(returnUrl, false, "Property not found.");
             if (!DateTime.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day))
                 return Back(returnUrl, false, "Choose a date.");
-            var (ok, msg, _) = await ShiftRoster.AssignAsync(_db, User, _config, propertyId, day, shift ?? "", (guardIds ?? Array.Empty<int>()).Distinct().ToList(), asCover, null);
+            var (ok, msg, _) = await ShiftRoster.AssignAsync(_db, User, _config, propertyId, day, shift ?? "", (guardIds ?? Array.Empty<int>()).Distinct().ToList(), asCover, null, warningNote);
             return Back(returnUrl, ok, msg);
         }
 

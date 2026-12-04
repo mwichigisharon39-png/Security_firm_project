@@ -6,11 +6,13 @@ using Security_firm_project.Models;
 namespace Security_firm_project.Services
 {
     /// <summary>
-    /// Central supervisor scoping: a supervisor only sees the properties and zones they head.
-    /// Visible properties = properties the supervisor is linked to in PropertySupervisors (main or covering; Property.SupervisorUserId is the mirror of main; legacy AssignedProperty name match only while User.AssignedPropertyId is unset)
-    ///                 + every property in a zone they head (SupervisorZones)
-    ///                 + every property in zones under a region they head (SupervisorRegions).
-    /// Visible zones = zones they head + zones of the properties they supervise directly + zones under headed regions.
+    /// Central supervisor scoping: a supervisor only sees the properties they are linked to.
+    /// NAN-47 (ticked-only cover): visible properties = properties the supervisor is linked to in PropertySupervisors
+    ///                 (giving a zone, cluster or region links only the properties Ops ticked)
+    ///                 + fallbacks: the old single field Properties.SupervisorUserId, and the legacy AssignedProperty name match while User.AssignedPropertyId is unset.
+    /// Holding a zone or region (SupervisorZones / SupervisorRegions) no longer grants its properties by itself; it is kept for the
+    /// "via zone" label and for the Ops prompt when a new property arrives in the zone.
+    /// Visible zones / regions = the zones / regions of the visible properties.
     /// Admins / SuperAdmins (and non-supervisors) are not restricted (null = no restriction).
     /// Same "property supervisor and zone supervisors" link used by LateCheckIn / GuardNotifications.
     /// </summary>
@@ -55,28 +57,31 @@ namespace Security_firm_project.Services
         {
             var direct = await HeadedZoneIdsAsync(db, sup);
             var viaRegion = await ZoneIdsUnderHeadedRegionsAsync(db, sup);
-            return direct.Concat(viaRegion).Distinct().ToList();
+            var ids = direct.Concat(viaRegion).Distinct().ToList();
+            if (ids.Count == 0) return ids;
+            // NAN-41: a zone supervisor also covers the clusters (child zones) inside the zones they head.
+            var clusterIds = await db.Zones.Where(z => z.ParentZoneId.HasValue && ids.Contains(z.ParentZoneId.Value)).Select(z => z.Id).ToListAsync();
+            return ids.Concat(clusterIds).Distinct().ToList();
         }
 
         /// <summary>Properties the supervisor heads, in their organization, ordered by name.</summary>
         public static async Task<List<Property>> PropertiesAsync(Security_firm_projectContext db, User? sup)
         {
             if (sup?.OrganizationId == null) return new();
-            var zoneIds = await EffectiveHeadedZoneIdsAsync(db, sup);
             var legacy = (sup.AssignedProperty ?? "").Trim().ToLower();
-            // Main + covering links come from PropertySupervisors (Properties.SupervisorUserId is the mirror of main).
+            // NAN-47: links in PropertySupervisors only (ticked properties); Properties.SupervisorUserId and the legacy name are fallbacks.
             var linked = await PropertySupervisorLinks.PropertyIdsAsync(db, sup.Id);
             return await db.Properties.Where(s => s.OrganizationId == sup.OrganizationId &&
                     (s.SupervisorUserId == sup.Id
                      || linked.Contains(s.Id)
-                     || (s.ZoneId.HasValue && zoneIds.Contains(s.ZoneId.Value))
                      || (sup.AssignedPropertyId == null && legacy != "" && s.Name != null && s.Name.ToLower() == legacy)))
                 .OrderBy(s => s.Name).ToListAsync();
         }
 
         /// <summary>
         /// True when this supervisor covers the property, by the same rules as <see cref="PropertiesAsync"/>: it is a property
-        /// they are linked to (PropertySupervisors main/covering, or SupervisorUserId), or it sits in a zone they head (directly or via a headed region).
+        /// they are linked to (PropertySupervisors, or the old SupervisorUserId field as a fallback). NAN-47: holding the property's zone
+        /// or region is not enough; Ops must have ticked the property.
         /// Ignores tenant filters (used on the public property sign-in page, where nobody is signed in yet) and requires the
         /// same organisation.
         /// </summary>
@@ -89,20 +94,14 @@ namespace Security_firm_project.Services
             if (await db.PropertySupervisors.IgnoreQueryFilters().AnyAsync(x => x.PropertyId == property.Id && x.SupervisorUserId == sup.Id)) return true;
             if (sup.AssignedPropertyId == null && !string.IsNullOrWhiteSpace(sup.AssignedProperty)
                 && string.Equals(sup.AssignedProperty.Trim(), property.Name?.Trim(), StringComparison.OrdinalIgnoreCase)) return true;
-            if (property.ZoneId is not int zoneId) return false;
-            if (await db.SupervisorZones.IgnoreQueryFilters().AnyAsync(sz => sz.UserId == sup.Id && sz.ZoneId == zoneId)) return true;
-            var regionIds = await db.SupervisorRegions.IgnoreQueryFilters().Where(sr => sr.UserId == sup.Id).Select(sr => sr.RegionId).ToListAsync();
-            if (regionIds.Count == 0) return false;
-            return await db.Zones.IgnoreQueryFilters().AnyAsync(z => z.Id == zoneId && z.RegionId.HasValue && regionIds.Contains(z.RegionId.Value));
+            return false;   // NAN-47: no whole-zone or whole-region grant any more
         }
 
-        /// <summary>Zones the supervisor heads (direct + via region) plus zones of the properties they supervise directly.</summary>
+        /// <summary>NAN-47: zones of the properties the supervisor covers (ticked-only; holding a zone alone shows nothing).</summary>
         public static async Task<List<int>> ZoneIdsAsync(Security_firm_projectContext db, User? sup)
         {
             if (sup == null) return new();
-            var ids = await EffectiveHeadedZoneIdsAsync(db, sup);
-            var propertyZones = (await PropertiesAsync(db, sup)).Where(s => s.ZoneId.HasValue).Select(s => s.ZoneId!.Value);
-            return ids.Concat(propertyZones).Distinct().ToList();
+            return (await PropertiesAsync(db, sup)).Where(s => s.ZoneId.HasValue).Select(s => s.ZoneId!.Value).Distinct().ToList();
         }
 
         /// <summary>Null = unrestricted (admin/staff); otherwise the visible property ids (empty = sees nothing).</summary>
@@ -127,7 +126,7 @@ namespace Security_firm_project.Services
             return await ZoneIdsAsync(db, sup);
         }
 
-        /// <summary>Null = unrestricted; otherwise visible region ids (headed regions + regions of visible zones).</summary>
+        /// <summary>Null = unrestricted; otherwise visible region ids (NAN-47: regions of the visible zones only).</summary>
         public static async Task<List<int>?> VisibleRegionIdsAsync(Security_firm_projectContext db, ClaimsPrincipal u)
         {
             if (!IsScoped(u)) return null;
@@ -142,11 +141,9 @@ namespace Security_firm_project.Services
                 var zid = chosen[0].ZoneId;
                 return zid == null ? new() : await db.Zones.Where(z => z.Id == zid && z.RegionId.HasValue).Select(z => z.RegionId!.Value).ToListAsync();
             }
-            var headed = await HeadedRegionIdsAsync(db, sup);
             var zoneIds = await ZoneIdsAsync(db, sup);
-            var fromZones = await db.Zones.Where(z => zoneIds.Contains(z.Id) && z.RegionId.HasValue)
+            return await db.Zones.Where(z => zoneIds.Contains(z.Id) && z.RegionId.HasValue)
                 .Select(z => z.RegionId!.Value).Distinct().ToListAsync();
-            return headed.Concat(fromZones).Distinct().ToList();
         }
 
         /// <summary>Restrict a property query to the caller's scope (no-op for admins).</summary>

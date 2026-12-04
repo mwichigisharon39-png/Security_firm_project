@@ -85,7 +85,7 @@ namespace Security_firm_project.Services
                                                 && u.AssignedPropertyId == property.Id)
                                        .ToListAsync();
             var since = DateTime.UtcNow.AddHours(-24);
-            var open = await db.Attendance.Where(a => a.PropertyId == property.Id && a.CheckOutTimestamp == null && a.Timestamp >= since)
+            var open = await db.Attendance.Where(a => a.PropertyId == property.Id && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc())
                                           .Select(a => a.GuardId).ToListAsync();
             var openSet = new HashSet<string>(open, StringComparer.OrdinalIgnoreCase);
             return guards.Select(g =>

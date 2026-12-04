@@ -30,13 +30,12 @@ namespace Security_firm_project.Services
                 ((x.Email != null && x.Email.ToLower() == nm) || (x.Username != null && x.Username.ToLower() == nm)));
         }
 
-        /// <summary>Properties a supervisor covers: properties in their zones plus properties they are directly assigned to.</summary>
+        /// <summary>Properties a supervisor covers: the properties they are linked to (NAN-47: ticked-only, a held zone alone grants nothing).</summary>
         public static List<int> SupervisorPropertyIds(Security_firm_projectContext db, User sup)
         {
-            var zoneIds = db.SupervisorZones.Where(sz => sz.UserId == sup.Id).Select(sz => sz.ZoneId).ToList();
-            var linked = PropertySupervisorLinks.PropertyIds(db, sup.Id); // main + covering
+            var linked = PropertySupervisorLinks.PropertyIds(db, sup.Id); // links plus the old single field
             return db.Properties.Where(s => s.OrganizationId == sup.OrganizationId &&
-                    ((s.ZoneId.HasValue && zoneIds.Contains(s.ZoneId.Value)) || s.SupervisorUserId == sup.Id || linked.Contains(s.Id)))
+                    (s.SupervisorUserId == sup.Id || linked.Contains(s.Id)))
                 .Select(s => s.Id).ToList();
         }
 
@@ -53,13 +52,12 @@ namespace Security_firm_project.Services
             propertyIds == null ? q.Where(r => r.OrganizationId == orgId)
                             : q.Where(r => r.OrganizationId == orgId && r.PropertyId != null && propertyIds.Contains(r.PropertyId.Value));
 
+        /// <summary>Every supervisor linked to the property (NAN-47: zone holders only once the property is ticked for them).</summary>
         public static List<User> SupervisorsForProperty(Security_firm_projectContext db, Property property)
         {
-            var zoneSupIds = property.ZoneId.HasValue
-                ? db.SupervisorZones.Where(sz => sz.ZoneId == property.ZoneId.Value).Select(sz => sz.UserId).ToList() : new List<int>();
-            var linkedSupIds = PropertySupervisorLinks.SupervisorIds(db, property.Id); // main + covering
+            var linkedSupIds = PropertySupervisorLinks.SupervisorIds(db, property.Id); // links plus the old single field
             return db.Users.Where(u => u.Role == "Supervisor" && u.OrganizationId == property.OrganizationId &&
-                    (zoneSupIds.Contains(u.Id) || u.Id == property.SupervisorUserId || linkedSupIds.Contains(u.Id))).ToList();
+                    (u.Id == property.SupervisorUserId || linkedSupIds.Contains(u.Id))).ToList();
         }
 
         /// <summary>Lower-cased identifiers a guard's Attendance.GuardId may carry.</summary>
@@ -73,7 +71,7 @@ namespace Security_firm_project.Services
 
         public static Task<Attendance?> OpenCheckInAsync(Security_firm_projectContext db, List<string> keys) =>
             db.Attendance.Include(a => a.Property)
-                .Where(a => a.CheckOutTimestamp == null && keys.Contains(a.GuardId.ToLower()))
+                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && keys.Contains(a.GuardId.ToLower()))
                 .OrderByDescending(a => a.Timestamp).FirstOrDefaultAsync();
 
         public static string Trunc(string? s, int max) { s ??= ""; return s.Length <= max ? s : s[..(max - 3)] + "..."; } // null-safe (e.g. old OB rows with no description)

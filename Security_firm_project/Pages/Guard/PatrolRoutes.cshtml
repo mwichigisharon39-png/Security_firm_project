@@ -7,7 +7,7 @@
 }
 <div class="role-header mb-3" style="background:linear-gradient(135deg,#1a2e1a,#1f3d1f);border-radius:14px;padding:1.25rem 1.75rem;">
     <h2 class="h4 mb-0" style="color:#86efac;"><i class="bi bi-signpost-split me-2"></i>My Patrol Routes</h2>
-    <p class="small text-secondary mb-0 mt-1">The patrol routes allocated to you, plus routes at your property that any guard on duty may run.</p>
+    <p class="small text-secondary mb-0 mt-1">Your routes and open property routes.</p>
 </div>
 @if (Model.Data.Me == null)
 {
@@ -48,9 +48,9 @@ else
                 <div class="small">@string.Join("  ›  ", pts.Select(p => p.Name))</div>
             }
             <div class="mt-2">
-                <a class="btn btn-sm btn-outline-primary" href="/Guard/PatrolCheckpoints">Checkpoints</a>
-                <a class="btn btn-sm btn-outline-secondary" href="/Guard/PatrolSchedule">Schedule</a>
-                <a class="btn btn-sm btn-primary" href="/Patrol/Run">@(live ? "Continue patrol" : "Patrol")</a>
+                <a class="btn btn-sm btn-outline-primary" href="~/Guard/PatrolCheckpoints">Checkpoints</a>
+                <a class="btn btn-sm btn-outline-secondary" href="~/Guard/PatrolSchedule">Schedule</a>
+                <a class="btn btn-sm btn-primary" href="~/Patrol/Run">@(live ? "Continue patrol" : "Patrol")</a>
             </div>
         </div></div>
     }

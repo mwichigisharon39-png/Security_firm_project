@@ -9,7 +9,7 @@
     string Ord(int cpId, PatrolRoute? r) => r?.Checkpoints.FirstOrDefault(l => l.PatrolCheckpointId == cpId)?.Order.ToString() ?? "";
 }
 <h1>Patrols</h1>
-<p class="ops-sub">Routes and checkpoints per property. Guards scan each checkpoint's QR code on their patrol screen (GPS is a fallback). Times are Kenya time (EAT).</p>
+<p class="ops-sub">Routes and QR checkpoints per property.</p>
 <partial name="_OpsPatrolTabs" />
 
 <div class="ops-kpis">

@@ -12,7 +12,7 @@
     <a class="ops-btn-ghost" href="/Ops/Handovers/Report?@range"><i class="bi bi-bar-chart"></i> Report</a>
     <a class="ops-btn-ghost" href="/Ops/Handovers/Settings"><i class="bi bi-sliders"></i> Checklist &amp; alerts</a>
 </div>
-<p class="ops-sub">Guard-to-guard handovers across all properties for @Model.From.ToString("dd MMM yyyy")@(Model.To != Model.From ? " – " + Model.To.ToString("dd MMM yyyy") : "") (EAT). This page shows today and the previous two days. <a href="/Ops/Handovers/Report?from=@Model.From.AddDays(-90).ToString("yyyy-MM-dd")&amp;to=@Model.From.AddDays(-1).ToString("yyyy-MM-dd")">Older records → Reports</a>. Guards hand over on their portal; supervisors sign off for their properties, and you can sign off any.</p>
+<p class="ops-sub">@Model.From.ToString("dd MMM yyyy")@(Model.To != Model.From ? " – " + Model.To.ToString("dd MMM yyyy") : "") (EAT) · <a href="/Ops/Handovers/Report?from=@Model.From.AddDays(-90).ToString("yyyy-MM-dd")&amp;to=@Model.From.AddDays(-1).ToString("yyyy-MM-dd")">Older</a></p>
 
 @if (alerts.Count > 0)
 {

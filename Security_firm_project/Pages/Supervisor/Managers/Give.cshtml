@@ -1,0 +1,29 @@
+@page
+@model Security_firm_project.Pages.Supervisor.Managers.GiveModel
+@{
+    ViewData["Title"] = "Give it to a site manager";
+}
+@* NAN-47: offered to a supervisor who was given a new property in their zone. *@
+<h1 class="h3 mb-1" id="giveTitle">New property: @Model.Prop.Name</h1>
+<p class="text-muted small mb-3">Operations gave you this property. You can give it to one of your site managers to help run it, or keep it yourself. You still get its alerts either way.</p>
+<form method="post" id="giveForm" class="card"><div class="card-body">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="propertyId" value="@Model.Prop.Id" />
+    <div class="form-check mb-2">
+        <input class="form-check-input" type="radio" name="managerId" id="giveKeep" value="" checked />
+        <label class="form-check-label" for="giveKeep"><b>Keep it myself</b></label>
+    </div>
+    @foreach (var m in Model.Managers)
+    {
+        <div class="form-check mb-2">
+            <input class="form-check-input give-manager" type="radio" name="managerId" id="giveM@(m.Id)" value="@m.Id" />
+            <label class="form-check-label" for="giveM@(m.Id)">Give it to <b>@(m.Username ?? m.Email)</b> <span class="text-muted small">(site manager)</span></label>
+        </div>
+    }
+    @if (Model.Managers.Count == 0)
+    {
+        <p class="text-muted small mb-2" id="giveNoManagers">You have no site managers yet. <a href="/Supervisor/Managers/Add">Add one</a>.</p>
+    }
+    <button type="submit" class="btn btn-primary mt-2" id="giveSave">Save</button>
+    <a class="btn btn-link mt-2" href="/Supervisor/Managers">Later</a>
+</div></form>

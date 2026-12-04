@@ -8,7 +8,7 @@
 <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
     <div class="me-auto">
         <h1 class="h4 mb-0"><i class="bi bi-arrow-left-right me-2"></i>Shift handovers</h1>
-        <div class="small text-secondary">@(User.IsInRole("Client") ? "Handovers at your properties (read-only)." : User.IsInRole("Supervisor") && !User.IsInRole("Admin") ? "Handovers at the properties you supervise. Review and sign them off." : "Handovers across the company.") Shift dates and times are Kenya time (EAT).</div>
+        <div class="small text-secondary">@(User.IsInRole("Client") ? "Your properties, read only." : User.IsInRole("Supervisor") && !User.IsInRole("Admin") ? "Review and sign off." : "All properties.") Times in EAT.</div>
     </div>
     @if (User.IsInRole("Admin"))
     {

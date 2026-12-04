@@ -17,7 +17,7 @@
     }
 </style>
 <div class="no-print d-flex align-items-center flex-wrap gap-2 mb-3">
-    <a class="ops-btn-ghost" href="/Ops/Patrols?propertyId=@Model.Property.Id#checkpoints"><i class="bi bi-arrow-left me-1"></i>Back to setup</a>
+    <a class="ops-btn" id="qrBack" style="font-weight:700;" href="/Ops/Patrols?propertyId=@Model.Property.Id#checkpoints">&larr; Back to checkpoints</a>
     <h1 class="mb-0" style="font-size:1.3rem;">QR codes: @Model.Property.Name <span class="ops-muted" style="font-size:.9rem;">(@Model.Items.Count)</span></h1>
     <button type="button" class="ops-btn ms-auto" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print</button>
 </div>

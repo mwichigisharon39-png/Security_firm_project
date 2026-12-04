@@ -22,9 +22,8 @@ namespace Security_firm_project.Services
             return v is int h && h >= 0 ? h : DefaultMinRestHours;
         }
 
-        /// <summary>NAN-43: an open check-in older than the longest allowed shift (CheckOutModel.MaxShiftLength, 24h) is stale: forgotten, not on duty.</summary>
-        public static DateTime StaleCutoffUtc(DateTime? nowUtc = null) =>
-            (nowUtc ?? DateTime.UtcNow) - Security_firm_project.Pages.AttendancePages.CheckOutModel.MaxShiftLength;
+        /// <summary>Oldest check-in time that can still be on duty (36h system limit). Use <see cref="OnDuty"/> for the full on-duty rule.</summary>
+        public static DateTime StaleCutoffUtc(DateTime? nowUtc = null) => OnDuty.HardCutUtc(nowUtc);
 
         /// <summary>Length assumed for an open check-in that matches no roster row.</summary>
         public static readonly TimeSpan FallbackShiftLength = TimeSpan.FromHours(12);
@@ -48,6 +47,39 @@ namespace Security_firm_project.Services
             return (start, end);
         }
 
+        /// <summary>
+        /// NAN-43: planned end (UTC) of a new check-in: the guard's roster row at this property for the same shift (starting within 2h of
+        /// check-in), else the shift slot's interval around check-in, else check-in + 12h. Never more than 36h after check-in.
+        /// </summary>
+        public static async Task<DateTime> PlannedEndUtcAsync(Security_firm_projectContext db, Attendance att, int? guardUserId, ShiftResolver.ShiftSlotOption? slot)
+        {
+            var inEat = PatrolService.ToEat(att.Timestamp);
+            DateTime? endEat = null;
+            if (guardUserId is int gid && att.PropertyId is int pid)
+            {
+                var day = inEat.Date;
+                var rows = await db.ShiftAssignments.AsNoTracking()
+                    .Where(r => r.GuardUserId == gid && r.PropertyId == pid && r.Date >= day.AddDays(-1) && r.Date <= day).ToListAsync();
+                var iv = rows.Where(r => string.Equals(r.ShiftName, att.Shift, StringComparison.OrdinalIgnoreCase))
+                    .Select(r => Interval(r.Date, r.StartTime, r.EndTime))
+                    .Where(i => i.Start - TimeSpan.FromHours(2) <= inEat && inEat < i.End)
+                    .OrderBy(i => i.Start).Cast<(DateTime Start, DateTime End)?>().FirstOrDefault();
+                if (iv != null) endEat = iv.Value.End;
+            }
+            if (endEat == null && slot != null && slot.Start != slot.End)
+            {
+                foreach (var day in new[] { inEat.Date, inEat.Date.AddDays(-1), inEat.Date.AddDays(1) })
+                {
+                    var i = Interval(day, slot.Start, slot.End);
+                    if (i.Start - TimeSpan.FromHours(2) <= inEat && inEat < i.End) { endEat = i.End; break; }
+                }
+            }
+            var end = endEat is DateTime e ? PatrolService.FromEat(e) : att.Timestamp.AddHours(OnDuty.FallbackShiftHours);
+            if (end <= att.Timestamp) end = att.Timestamp.AddHours(OnDuty.FallbackShiftHours);
+            var cap = att.Timestamp.AddHours(OnDuty.HardCapHours);
+            return end > cap ? cap : end;
+        }
+
         public static bool Overlaps((DateTime Start, DateTime End) a, (DateTime Start, DateTime End) b) => a.Start < b.End && b.Start < a.End;
 
         public sealed class GuardStatus
@@ -62,6 +94,8 @@ namespace Security_firm_project.Services
             public string? Detail { get; set; }
             public bool Selectable { get; set; } = true;
             public User User { get; set; } = null!;
+            /// <summary>NAN-43: amber warning (off day / leave / resting): still selectable, an optional note is saved with the roster row.</summary>
+            public string? Warning { get; set; }
         }
 
         public sealed class SlotInfo
@@ -234,12 +268,10 @@ namespace Security_firm_project.Services
         {
             var day = eatDate.Date;
             var guards = await db.Users.AsNoTracking()
-                .Where(u => u.Role == "Guard" && u.OrganizationId == orgId)
+                .Where(u => u.Role == "Guard" && u.OrganizationId == orgId && !u.IsDisabled)
                 .OrderBy(u => u.Username).ToListAsync();
 
-            var staleCut = StaleCutoffUtc();
-            var open = await db.Attendance.AsNoTracking()
-                .Where(a => a.CheckOutTimestamp == null && a.Timestamp >= staleCut).ToListAsync();
+            var open = await db.Attendance.AsNoTracking().Where(OnDuty.Open()).ToListAsync();
             var nowUtc = DateTime.UtcNow;
             var newSlot = Interval(day, slot.Start, slot.End);
 
@@ -255,6 +287,9 @@ namespace Security_firm_project.Services
                     && o.Shift.ToLower() == slot.Name.ToLower())
                 .Select(o => o.GuardId.ToLower()).ToListAsync();
             var coveringIds = covers.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            // NAN-43: off days, leave, rest after a long shift (warnings) and Suspended (blocked).
+            var avail = await GuardAvailability.ForAsync(db, orgId, guards, newSlot.Start, newSlot.End);
 
             var result = new List<GuardStatus>();
             foreach (var g in guards)
@@ -324,6 +359,20 @@ namespace Security_firm_project.Services
                     st.Selectable = true;
                 }
 
+                if (avail.TryGetValue(g.Id, out var av))
+                {
+                    if (av.Blocked)
+                    {
+                        st.Status = "Suspended"; st.StatusLabel = av.Warning ?? "Suspended"; st.Detail = av.Detail; st.Selectable = false;
+                    }
+                    else if (st.Selectable)
+                    {
+                        st.Warning = av.Warning;
+                        st.StatusLabel = "⚠ " + av.Warning;
+                        st.Detail = av.Detail ?? st.Detail;
+                    }
+                }
+
                 result.Add(st);
             }
 
@@ -347,7 +396,8 @@ namespace Security_firm_project.Services
             string shiftName,
             IReadOnlyList<int> guardUserIds,
             bool asCover,
-            string? notes)
+            string? notes,
+            string? warningNote = null)
         {
             if (guardUserIds == null || guardUserIds.Count == 0)
                 return (false, "Select at least one guard.", 0);
@@ -384,6 +434,7 @@ namespace Security_firm_project.Services
             var byId = candidates.ToDictionary(c => c.UserId);
             var blocked = new List<string>();
             var toAdd = new List<User>();
+            var warned = new List<string>();
             foreach (var g in guards)
             {
                 if (!byId.TryGetValue(g.Id, out var st) || !st.Selectable)
@@ -422,6 +473,14 @@ namespace Security_firm_project.Services
                     CreatedAt = DateTime.UtcNow,
                     Notes = string.IsNullOrWhiteSpace(notes) ? null : EmergencyExitService.Trunc(notes.Trim(), 500)
                 };
+                // NAN-43: picked although off / on leave / resting: keep the warning and the optional note on the roster row.
+                if (byId.TryGetValue(g.Id, out var gst) && gst.Warning != null)
+                {
+                    row.WarningText = EmergencyExitService.Trunc(gst.Warning, 200);
+                    var wn = string.IsNullOrWhiteSpace(warningNote) ? notes : warningNote;
+                    row.WarningNote = string.IsNullOrWhiteSpace(wn) ? null : EmergencyExitService.Trunc(wn.Trim(), 500);
+                    warned.Add($"{g.Username ?? g.Email} ({gst.Warning})");
+                }
                 db.ShiftAssignments.Add(row);
 
                 GuardNotifications.Add(db, g, NotifType,
@@ -467,6 +526,7 @@ namespace Security_firm_project.Services
                 Action = "Roster assigned",
                 Detail = $"Property: {property.Name} | Date: {day:yyyy-MM-dd} | Shift: {slot.Name} | Guards: {added}"
                     + (asCover ? " | Cover=yes" : "")
+                    + (warned.Count > 0 ? $" | Picked while off: {string.Join("; ", warned)}" : "")
                     + (blocked.Count > 0 ? $" | Skipped: {blocked.Count}" : ""),
                 OrganizationId = property.OrganizationId,
                 PropertyId = property.Id
@@ -474,7 +534,8 @@ namespace Security_firm_project.Services
 
             await db.SaveChangesAsync();
             var skip = blocked.Count > 0 ? $" Skipped {blocked.Count}: {string.Join("; ", blocked.Take(3))}." : "";
-            return (true, $"Rostered {added} guard(s) for {slot.Name} at {property.Name} on {day:yyyy-MM-dd}.{skip}", added);
+            var warnTxt = warned.Count > 0 ? $" Warning: {string.Join("; ", warned)}." : "";
+            return (true, $"Rostered {added} guard(s) for {slot.Name} at {property.Name} on {day:yyyy-MM-dd}.{warnTxt}{skip}", added);
         }
 
         public static async Task<(bool Ok, string Message)> RemoveAsync(

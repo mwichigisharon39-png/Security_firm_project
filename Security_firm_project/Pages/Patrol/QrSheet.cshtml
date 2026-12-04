@@ -2,6 +2,8 @@
 @model Security_firm_project.Pages.Patrol.QrSheetModel
 @{
     ViewData["Title"] = "Patrol QR sheet";
+    // Opened from Routes & checkpoints for this property (Print QR sheet / print this QR).
+    var backUrl = Model.Property != null ? $"/Patrol/Routes?propertyId={Model.Property.Id}#checkpoints" : "/Patrol/Routes";
 }
 <style>
     .qr-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap:14px; }
@@ -10,6 +12,8 @@
     .qr-card .nm { font-weight:800; font-size:1.05rem; margin-top:4px; }
     .qr-card .st { font-size:.75rem; color:#555; }
     .qr-card code { color:#111; font-size:.8rem; letter-spacing:1px; }
+    .qr-back { display:inline-flex; align-items:center; gap:.4rem; background:#0f766e; color:#fff; text-decoration:none; font-weight:700; font-size:1rem; padding:.6rem 1.1rem; border-radius:8px; }
+    .qr-back:hover, .qr-back:focus { background:#115e59; color:#fff; }
     @@media print {
         header, nav, .no-print, footer { display:none !important; }
         html, body { background:#fff !important; color:#111 !important; }
@@ -18,7 +22,7 @@
     }
 </style>
 <div class="no-print d-flex align-items-center flex-wrap gap-2 mb-3">
-    <a class="btn btn-outline-secondary btn-sm" href="/Patrol/Routes?propertyId=@Model.Property!.Id"><i class="bi bi-arrow-left me-1"></i>Back to routes</a>
+    <a class="qr-back" id="qrBack" href="@backUrl">&larr; Back to checkpoints</a>
     <h5 class="mb-0">QR codes · @Model.Property.Name <span class="badge bg-secondary">@Model.Items.Count</span></h5>
     <button class="btn btn-primary btn-sm ms-auto" onclick="window.print()"><i class="bi bi-printer me-1"></i>Print</button>
 </div>

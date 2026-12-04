@@ -12,7 +12,7 @@
 @section Scripts {
 <script>
 (function () {
-    var done = false;
+    var done = false, next = '/Patrol/Run';
     function send(pos) {
         if (done) return; done = true;
         var fd = new FormData();
@@ -22,9 +22,13 @@
         if (pos) { fd.append('lat', pos.coords.latitude); fd.append('lng', pos.coords.longitude); fd.append('acc', pos.coords.accuracy); }
         fetch('/Patrol/Run?handler=Scan', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (r) { return r.json(); })
-            .then(function (res) { sessionStorage.setItem('patrolScanMsg', res.message || ''); sessionStorage.setItem('patrolScanOk', res.ok ? '1' : '0'); })
+            .then(function (res) {
+                // NAN13: same flow as the Patrol screen: it then shows the next checkpoint, or the Route complete summary after the last one.
+                sessionStorage.setItem('patrolScanMsg', res.message || ''); sessionStorage.setItem('patrolScanOk', !res.ok ? '0' : (res.warn || res.already) ? 'w' : '1');
+                if (res.finished && res.redirect) { sessionStorage.removeItem('patrolScanMsg'); sessionStorage.removeItem('patrolScanOk'); next = res.redirect; }
+            })
             .catch(function () { sessionStorage.setItem('patrolScanMsg', 'Could not record the scan. Try again from the Patrol screen.'); sessionStorage.setItem('patrolScanOk', '0'); })
-            .finally(function () { location.replace('/Patrol/Run'); });
+            .finally(function () { location.replace(next); });
     }
     if (navigator.geolocation) navigator.geolocation.getCurrentPosition(send, function () { send(null); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 20000 });
     else send(null);

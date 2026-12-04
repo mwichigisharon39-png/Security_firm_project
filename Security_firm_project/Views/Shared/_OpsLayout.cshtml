@@ -11,6 +11,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script>
         (function () { try { var t = localStorage.getItem('so-theme'); document.documentElement.setAttribute('data-bs-theme', t === 'light' ? 'light' : 'dark'); } catch (e) { } })();
+        (function () { try { if (localStorage.getItem('so-nav') === 'rail') document.documentElement.classList.add('ops-nav-rail'); } catch (e) { } })();
     </script>
     <title>@title — Security Operations</title>
     <link rel="icon" type="image/png" href="/images/brand/favicon-shield.png" />
@@ -35,6 +36,10 @@
                         <div class="ops-topbar-username">@userName</div>
                         <div class="ops-topbar-role">@role</div>
                     </div>
+                    @if (User.IsInRole("OpsAdmin"))
+                    {
+                        <partial name="~/Views/Shared/Photos/_OpsBell.cshtml" />
+                    }
                     <button type="button" class="theme-toggle ops-theme-btn" data-theme-toggle title="Switch theme" aria-label="Switch theme"><i class="bi bi-sun"></i></button>
                     <form method="post" action="/Account/Logout" class="d-inline">
                         @Html.AntiForgeryToken()
@@ -58,6 +63,7 @@
     <div class="ops-backdrop" id="opsBackdrop"></div>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/ops-theme.js" asp-append-version="true"></script>
+    <script src="~/js/ops-nav.js" asp-append-version="true"></script>
     <script>
         (function () {
             var btn = document.getElementById('opsNavToggle');

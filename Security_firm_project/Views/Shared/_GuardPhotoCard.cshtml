@@ -1,0 +1,41 @@
+﻿@* Guard photos: the guard's registered photo with Add / Replace (Ops user details, Supervisor guard details, property admin guard detail).
+   Model: GuardPhotoCardModel. The picture comes from an access-checked route; the form posts multipart to PostUrl. *@
+@model Security_firm_project.Services.GuardPhotoCardModel
+@{
+    var g = Model.Guard;
+    var has = !string.IsNullOrEmpty(g.ProfilePhotoPath);
+    var ver = g.ProfilePhotoUpdatedAt?.Ticks.ToString() ?? "0";
+    var cardClass = Model.Style == "bs" ? "card mb-3" : "ops-card mb-3";
+    var bodyClass = Model.Style == "bs" ? "card-body" : "";
+}
+<section class="@cardClass" id="guard-photo">
+    @if (Model.Style == "bs") { <div class="card-header"><i class="bi bi-person-square me-1"></i>Guard photo</div> } else { <h2>Guard photo</h2> }
+    <div class="@bodyClass">
+        <div class="d-flex flex-wrap gap-3 align-items-start">
+            <div style="width:180px;text-align:center;">
+                @if (has)
+                {
+                    <a href="@(Model.PhotoUrl)?v=@ver" target="_blank" rel="noopener" title="Open the guard photo">
+                        <img src="@(Model.PhotoUrl)?v=@ver" alt="Registered photo of @(g.Username ?? "the guard")" style="width:180px;height:216px;object-fit:cover;border-radius:10px;border:2px solid #6aa6ff;" />
+                    </a>
+                    <div class="small text-muted mt-1">Registered @Security_firm_project.Services.GuardProfilePhotos.Eat(g.ProfilePhotoUpdatedAt)@(string.IsNullOrEmpty(g.ProfilePhotoUpdatedBy) ? "" : " · by " + g.ProfilePhotoUpdatedBy)</div>
+                }
+                else
+                {
+                    <div style="width:180px;height:216px;border:1px dashed #64748b;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:.9rem;padding:10px;">No guard photo on file</div>
+                }
+            </div>
+            @if (!string.IsNullOrEmpty(Model.PostUrl))
+            {
+                <form method="post" action="@Model.PostUrl" enctype="multipart/form-data" style="flex:1;min-width:240px;" data-guard-photo-form>
+                    @Html.AntiForgeryToken()
+                    @if (!string.IsNullOrEmpty(Model.ReturnUrl)) { <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" /> }
+                    <div class="fw-semibold mb-1">@(has ? "Replace photo" : "Add photo")</div>
+                    <partial name="_CameraCapture" view-data='new ViewDataDictionary(ViewData) { ["Name"] = "GuardPhotoFile", ["Base64Name"] = "GuardPhotoBase64", ["UploadName"] = "GuardPhotoUpload", ["FileName"] = "guard.jpg", ["Hint"] = "Face the guard to the camera: plain background, no cap or sunglasses. Then Capture." }' />
+                    <button type="submit" class="btn btn-sm btn-success mt-2"><i class="bi bi-check2 me-1"></i>Save photo</button>
+                    <div class="small text-muted mt-2">Clients see this photo next to the guard's check-in photo. Every change is kept in the audit log.</div>
+                </form>
+            }
+        </div>
+    </div>
+</section>

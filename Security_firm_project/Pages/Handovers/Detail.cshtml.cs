@@ -20,6 +20,8 @@ namespace Security_firm_project.Pages.Handovers
         public bool CanSignOff => ShiftHandoverService.CanSignOff(User) && !User.IsInRole("Client") && !User.IsInRole("Guard");
         public string? CoverUrl { get; set; }
         public ShiftHandoverService.ViaPanelVm? Via { get; set; }
+        /// <summary>NAN-43: "Extend shift" for the outgoing guard on a no-relief alert.</summary>
+        public ShiftExtension.FormVm? Extend { get; set; }
         [TempData] public string? StatusMessage { get; set; }
 
         public async Task<IActionResult> OnGetAsync(int id)
@@ -35,6 +37,8 @@ namespace Security_firm_project.Pages.Handovers
             {
                 var (d, n) = await ShiftHandoverService.NextShiftAsync(_db, H.OrganizationId, H);
                 CoverUrl = $"/Roster?propertyId={H.PropertyId}&shiftName={Uri.EscapeDataString(n)}&date={d:yyyy-MM-dd}";
+                if (User.IsInRole("Supervisor") || User.IsInRole("Admin") || OpsAccess.IsOpsAdmin(User))
+                    Extend = await ShiftExtension.OutgoingFormAsync(_db, H, $"/Handovers/Detail?id={H.Id}");
             }
             return Page();
         }

@@ -6,6 +6,10 @@
     int? propertyId = ViewBag.PropertyId as int?;
     var submittedHandovers = ViewBag.SubmittedHandoverIds as HashSet<int> ?? new HashSet<int>();
     var unacceptedIncoming = ViewBag.UnacceptedIncomingIds as HashSet<int> ?? new HashSet<int>();
+    var extOrg = ViewBag.Org as Organization;
+    var assist = ViewBag.Assist as Dictionary<int, AssistedCheckIn.Mark> ?? new();
+    var recentAssisted = ViewBag.RecentAssisted as List<Attendance> ?? new();
+    var assistedOnly = ViewBag.AssistedOnly as bool? ?? false;
     string OnFor(TimeSpan t)
     {
         var mins = Math.Max(0, (int)Math.Floor(t.TotalMinutes));
@@ -22,7 +26,7 @@
     var asOf = KenyaTime.Now().ToString("dd MMM yyyy HH:mm");
 }
 <h1>Attendance</h1>
-<p class="ops-sub">Guards currently checked in, grouped by property. Open shifts stay here no matter which day they started. Historical check-ins, missed shifts and late check-ins are on <a href="/Ops/Reports?type=attendance">Reports &rarr; Attendance</a>. Sign out a guard who forgot to sign out only after they have submitted the shift handover. The time recorded is now, marked as signed out by staff.</p>
+<p class="ops-sub">Guards checked in now, by property.</p>
 <form method="get" class="ops-filters">
     <div>
         <label class="form-label" for="propertyId">Property</label>
@@ -31,8 +35,12 @@
             @foreach (var s in properties) { <option value="@s.Id" selected="@(propertyId == s.Id ? "selected" : null)">@s.Name</option> }
         </select>
     </div>
+    <div class="form-check" style="align-self:center">
+        <input class="form-check-input" type="checkbox" name="assisted" value="true" id="assistedOnly" checked="@assistedOnly" />
+        <label class="form-check-label" for="assistedOnly">Assisted check-ins only</label>
+    </div>
     <button type="submit" class="ops-btn">Filter</button>
-    @if (propertyId != null)
+    @if (propertyId != null || assistedOnly)
     {
         <a class="ops-btn-ghost" href="/Ops/Attendance">All properties</a>
     }
@@ -49,15 +57,33 @@ else
         <div class="ops-card mb-3">
             <h2 class="h5">@g.Name · @g.Rows.Count on duty</h2>
             <table class="ops-table">
-                <thead><tr><th>Guard</th><th>Shift</th><th>Check-in (EAT)</th><th>On duty for</th><th>Geofence</th><th></th></tr></thead>
+                <thead><tr><th>Guard</th><th>Shift</th><th>Check-in (EAT)</th><th>On duty for</th><th>Ends (EAT)</th><th>Geofence</th><th></th></tr></thead>
                 <tbody>
                 @foreach (var a in g.Rows)
                 {
-                    <tr>
-                        <td>@a.GuardId</td>
+                    assist.TryGetValue(a.Id, out var mk);
+                    <tr id="att-@a.Id">
+                        <td>@a.GuardId
+                            @if (mk?.InBy != null)
+                            {
+                                <div><span class="ops-pill assist-mark" style="background:#fef3c7;color:#92400e;font-size:.72rem;padding:1px 8px;border-radius:999px">@mk.InLabel</span></div>
+                                if (mk.Confirmed) { <div class="ops-muted" style="font-size:.75rem">Confirmed · name and work ID</div> }
+                                if (mk.Often) { <div><span class="ops-pill often-mark" style="background:#fee2e2;color:#991b1b;font-size:.72rem;padding:1px 8px;border-radius:999px">@mk.OftenLabel</span></div> }
+                            }
+                        </td>
                         <td>@a.Shift</td>
                         <td>@a.Timestamp.AddHours(3).ToString("dd MMM yyyy HH:mm")</td>
-                        <td>@OnFor(nowUtc - a.Timestamp)@if (a.Timestamp < ShiftRoster.StaleCutoffUtc(nowUtc)) { <span class="ops-pill" style="background:#fef3c7;color:#92400e;margin-left:6px;font-size:.7rem;padding:1px 7px;border-radius:999px" title="Open for more than 24 hours: probably a forgotten sign-out, not counted as on duty">Stale</span> }</td>
+                        <td>@OnFor(nowUtc - a.Timestamp)@if (OnDuty.IsStale(a, nowUtc)) { <span class="ops-pill" style="background:#fef3c7;color:#92400e;margin-left:6px;font-size:.7rem;padding:1px 7px;border-radius:999px" title="Open past its shift end + 12 hours (or 36 hours): probably a forgotten sign-out, not counted as on duty">Stale</span> }</td>
+                        <td>
+                            @{ var endsUtc = OnDuty.EndsAt(a); var over = endsUtc < nowUtc; }
+                            <span style="@(over ? "color:#b91c1c;font-weight:600" : null)">@PatrolService.ToEat(endsUtc).ToString("ddd HH:mm")</span>
+                            @if (over && a.ExtendedUntilUtc == null && !OnDuty.IsStale(a, nowUtc)) { <span class="ops-pill" style="background:#fef3c7;color:#92400e;font-size:.7rem;padding:1px 7px;border-radius:999px">Over time, not approved</span> }
+                            @if (OnDuty.IsOpen(a, nowUtc))
+                            {
+                                var extVm = ShiftExtension.Form(a, extOrg, "/Shifts/Extend", "/Ops/Attendance" + (propertyId != null ? "?propertyId=" + propertyId : "") + "#att-" + a.Id, "ops");
+                                <div><partial name="_ExtendShift" model="extVm" /></div>
+                            }
+                        </td>
                         <td>@(a.IsWithinGeofence ? "In" : "Out")</td>
                         <td>
                             @if (unacceptedIncoming.Contains(a.Id))
@@ -89,3 +115,45 @@ else
         </div>
     }
 }
+
+<div class="ops-card mt-3" id="assisted-recent">
+    <h2 class="h5">Assisted check-ins · last 7 days</h2>
+    <p class="ops-muted">A site manager or supervisor checked the guard in or out on their own phone because the guard's phone could not be used. The same mark is shown to the supervisor and on the client's check-in photo comparison.</p>
+    @if (recentAssisted.Count == 0)
+    {
+        <p class="ops-muted mb-0">No assisted check-ins in the last 7 days.</p>
+    }
+    else
+    {
+        <table class="ops-table">
+            <thead><tr><th>Guard</th><th>Property</th><th>Shift</th><th>In (EAT)</th><th>Out (EAT)</th><th>Assisted</th></tr></thead>
+            <tbody>
+            @foreach (var a in recentAssisted)
+            {
+                assist.TryGetValue(a.Id, out var rk);
+                <tr id="assisted-@a.Id">
+                    <td>@a.GuardId</td>
+                    <td>@(a.Property?.Name ?? "—")</td>
+                    <td>@a.Shift</td>
+                    <td>@PatrolService.ToEat(a.Timestamp).ToString("ddd d MMM HH:mm")</td>
+                    <td>@(a.CheckOutTimestamp == null ? "Still in" : PatrolService.ToEat(a.CheckOutTimestamp.Value).ToString("ddd d MMM HH:mm"))</td>
+                    <td>
+                        @if (rk?.InBy != null)
+                        {
+                            <div>@rk.InLabel@(rk.Confirmed ? " · confirmed by name and work ID" : "")@(string.IsNullOrEmpty(a.AssistNote) ? "" : " · " + a.AssistNote)</div>
+                        }
+                        @if (rk?.Often == true)
+                        {
+                            <div><span class="ops-pill often-mark" style="background:#fee2e2;color:#991b1b;font-size:.72rem;padding:1px 8px;border-radius:999px">@rk.OftenLabel</span></div>
+                        }
+                        @if (rk?.OutBy != null)
+                        {
+                            <div>@rk.OutLabel@(string.IsNullOrEmpty(a.CheckOutAssistNote) ? "" : " · " + a.CheckOutAssistNote)</div>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

@@ -8,7 +8,8 @@
     var clients = ViewBag.Clients as List<User> ?? new();
     var regions = ViewBag.Regions as List<Region> ?? new();
     var allZones = ViewBag.Zones as List<Zone> ?? new();
-    var zoneJson = System.Text.Json.JsonSerializer.Serialize(allZones.Select(z => new { id = z.Id, regionId = z.RegionId, name = z.Name }));
+    var zoneJson = System.Text.Json.JsonSerializer.Serialize(allZones.Where(z => z.ParentZoneId == null).Select(z => new { id = z.Id, regionId = z.RegionId, name = z.Name }));
+    var clusterJson = System.Text.Json.JsonSerializer.Serialize(allZones.Where(z => z.ParentZoneId != null).Select(z => new { id = z.Id, zoneId = z.ParentZoneId, regionId = z.RegionId, name = z.Name }));
     var supervisors = ViewBag.Supervisors as List<User> ?? new();
     var inv = System.Globalization.CultureInfo.InvariantCulture;
     string ClientLabel(User u) => !string.IsNullOrWhiteSpace(u.Username) ? u.Username! : (u.Email ?? ("User " + u.Id));
@@ -18,7 +19,7 @@
 }
 <p class="mb-1"><a href="@(isNew ? "/Ops/Properties" : "/Ops/Properties/" + Model.Id)" class="ops-muted">&larr; @(isNew ? "Properties" : "Back to property")</a></p>
 <h1>@ViewData["Title"]</h1>
-<p class="ops-sub">A property is the guarded site itself: its map location and geofence drive guard check-in, and its guards, rosters, patrols and inspections all hang off it.</p>
+<p class="ops-sub">Location and geofence drive guard check-in.</p>
 @if (!ViewData.ModelState.IsValid)
 {
     <div class="alert alert-danger py-2">
@@ -78,7 +79,17 @@
                 <option value="">Select a region first</option>
             </select>
             <input class="form-control mt-2" id="NewZoneName" name="NewZoneName" value="@Model.NewZoneName" maxlength="150" placeholder="Name of the new zone" style="display:none;" />
-            <div class="form-text" id="zoneHelp">Zones under the chosen region. Zones make supervisor allocation easier.</div>
+            <div class="form-text" id="zoneHelp">Main zones under the chosen region.</div>
+        </div>
+    </div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <label class="form-label" for="ClusterId">Cluster <span class="ops-muted">(optional)</span></label>
+            <select class="form-select" id="ClusterId" name="ClusterId" data-selected="@Model.ClusterId" disabled>
+                <option value="">Choose a zone first</option>
+            </select>
+            <input class="form-control mt-2" id="NewClusterName" name="NewClusterName" value="@Model.NewClusterName" maxlength="150" placeholder="Name of the new cluster" style="display:none;" />
+            <div class="form-text" id="clusterHelp">Clusters inside the chosen zone. Leave as None to keep the property on the zone itself.</div>
         </div>
     </div>
     <div class="row g-3 mb-3">
@@ -145,15 +156,19 @@
 
     <h2 class="mt-4">Security coverage</h2>
     <div class="row g-3 mb-3">
+        @* NAN-47: all supervisors on a property are equal; tick every one who covers it. *@
         <div class="col-md-6">
-            <label class="form-label" for="SupervisorUserId">Direct supervisor <span class="ops-muted">(optional)</span></label>
-            <select class="form-select" id="SupervisorUserId" name="SupervisorUserId">
-                <option value="">None (covered through the zone)</option>
+            <div class="form-label">Supervisors <span class="ops-muted" id="supTickCount"></span></div>
+            <input type="hidden" name="SupervisorsShown" value="true" />
+            <div id="supTicks" style="max-height:180px;overflow:auto;border:1px solid rgba(148,163,184,.35);border-radius:8px;padding:6px 10px;">
+                @if (supervisors.Count == 0) { <span class="ops-muted">No supervisors yet.</span> }
                 @foreach (var s in supervisors)
                 {
-                    <option value="@s.Id" selected="@(Model.SupervisorUserId == s.Id ? "selected" : null)">@ClientLabel(s)</option>
+                    var on = Model.SupervisorIds?.Contains(s.Id) == true;
+                    <label class="d-flex align-items-center gap-2 my-1"><input type="checkbox" class="form-check-input m-0 sup-tick" name="SupervisorIds" value="@s.Id" @(on ? "checked" : null) /> @ClientLabel(s)</label>
                 }
-            </select>
+            </div>
+            <div class="form-text">Each ticked supervisor gets this property and its alerts.</div>
         </div>
         <div class="col-md-3">
             <label class="form-label" for="DayGuardsRequired">Day guards required</label>
@@ -167,11 +182,11 @@
     <div class="mb-3" style="max-width:16rem;">
         <label class="form-label" for="PhotoRetentionDays">Keep photos for (days)</label>
         <input class="form-control" id="PhotoRetentionDays" name="PhotoRetentionDays" type="number" min="1" max="90" value="@Model.PhotoRetentionDays" required />
-        <div class="form-text">Check-in, incident, and resolution photos older than this are removed. From 1 to 90 days.</div>
+        <div class="form-text">Photos older than this are removed after a 3-day notice (Auto), or marked due for review (Manual). From 1 to 90 days, default 30. Set Photo deletion on the property page.</div>
     </div>
 
     <h2 class="mt-4">Contact</h2>
-    <p class="ops-muted" style="font-size:.85rem;" id="contactNote">The client is the contact person. When a client is chosen above, their name, phone and email are used here automatically when you save.</p>
+    <p class="ops-muted" style="font-size:.85rem;" id="contactNote">Filled from the chosen client on save.</p>
     <div class="row g-3 mb-3">
         <div class="col-md-4">
             <label class="form-label" for="ContactName">Contact name</label>
@@ -205,6 +220,12 @@
 <script src="~/lib/leaflet/leaflet.js"></script>
 <script src="~/js/ns-geofence-picker.js" asp-append-version="true"></script>
 <script>
+    // NAN-47: live count of ticked supervisors.
+    (function () {
+        var t = Array.prototype.slice.call(document.querySelectorAll('.sup-tick')), c = document.getElementById('supTickCount');
+        function r() { var n = t.filter(function (x) { return x.checked; }).length; c.textContent = '(' + n + ' ticked)'; }
+        t.forEach(function (x) { x.addEventListener('change', r); }); r();
+    })();
 (function () {
     // NAN-28: map picker for the geofence, and contact fields follow the chosen client.
     var pick = document.getElementById('pickOnMap');
@@ -270,17 +291,52 @@
 <script>
 (function () {
     var zones = @Html.Raw(zoneJson);
+    var clusters = @Html.Raw(clusterJson);
     var regionSel = document.getElementById('RegionId');
     var zoneSel = document.getElementById('ZoneId');
     var newName = document.getElementById('NewZoneName');
     var help = document.getElementById('zoneHelp');
+    var clusterSel = document.getElementById('ClusterId');
+    var newCluster = document.getElementById('NewClusterName');
+    var clusterHelp = document.getElementById('clusterHelp');
     function toggleNew() {
         var isNew = zoneSel.value === '-1';
         newName.style.display = isNew ? '' : 'none';
         newName.required = isNew;
         if (!isNew) newName.value = '';
     }
-    function fillZones(keep) {
+    function toggleNewCluster() {
+        var isNew = clusterSel.value === '-1';
+        newCluster.style.display = isNew ? '' : 'none';
+        newCluster.required = isNew;
+        if (!isNew) newCluster.value = '';
+    }
+    function fillClusters(keep) {
+        var zid = zoneSel.value;
+        clusterSel.innerHTML = '';
+        var ph = document.createElement('option');
+        ph.value = '';
+        if (!zid) { ph.textContent = 'Choose a zone first'; clusterSel.appendChild(ph); clusterSel.disabled = true; toggleNewCluster(); clusterHelp.textContent = 'Clusters inside the chosen zone. Leave as None to keep the property on the zone itself.'; return; }
+        ph.textContent = 'None';
+        clusterSel.appendChild(ph);
+        var list = zid === '-1' ? [] : clusters.filter(function (c) { return String(c.zoneId) === String(zid); });
+        list.forEach(function (c) {
+            var o = document.createElement('option');
+            o.value = c.id; o.textContent = c.name;
+            if (String(c.id) === String(keep)) o.selected = true;
+            clusterSel.appendChild(o);
+        });
+        var add = document.createElement('option');
+        add.value = '-1'; add.textContent = '+ New cluster';
+        if (String(keep) === '-1') add.selected = true;
+        clusterSel.appendChild(add);
+        clusterSel.disabled = false;
+        clusterHelp.textContent = zid !== '-1' && !list.length
+            ? 'This zone has no clusters yet. Choose "+ New cluster" to create one, or leave as None.'
+            : 'Clusters inside the chosen zone. Leave as None to keep the property on the zone itself.';
+        toggleNewCluster();
+    }
+    function fillZones(keep, keepCluster) {
         var rid = parseInt(regionSel.value || '0', 10);
         var list = zones.filter(function (z) { return z.regionId === rid; });
         zoneSel.innerHTML = '';
@@ -303,12 +359,14 @@
         zoneSel.disabled = !rid;
         help.textContent = rid && !list.length
             ? 'This region has no zones yet. Choose "Add a new zone" to create one.'
-            : 'Zones under the chosen region. Zones make supervisor allocation easier.';
+            : 'Main zones under the chosen region.';
         toggleNew();
+        fillClusters(keepCluster);
     }
-    fillZones(zoneSel.getAttribute('data-selected'));
-    regionSel.addEventListener('change', function () { fillZones(null); });
-    zoneSel.addEventListener('change', toggleNew);
+    fillZones(zoneSel.getAttribute('data-selected'), clusterSel.getAttribute('data-selected'));
+    regionSel.addEventListener('change', function () { fillZones(null, null); });
+    zoneSel.addEventListener('change', function () { toggleNew(); fillClusters(null); });
+    clusterSel.addEventListener('change', toggleNewCluster);
 })();
 </script>
 }

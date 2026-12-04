@@ -405,6 +405,7 @@ namespace Security_firm_project.Services
                         var lateMins = LateCheckIn.MinutesLate(slot, eat, grace);
                         if (attView == "late" && lateMins == null) continue;
                         var hours = a.WorkedDuration?.TotalHours;
+                        var xc = OnDuty.ReportCells(a); // NAN-43
                         rows.Add(new()
                         {
                             ["id"] = a.Id.ToString(), ["guard"] = a.GuardId, ["workId"] = WorkIdOf(a.GuardId),
@@ -412,6 +413,7 @@ namespace Security_firm_project.Services
                             ["checkIn"] = T(a.Timestamp), ["checkOut"] = T(a.CheckOutTimestamp),
                             ["late"] = lateMins == null ? "" : LateCheckIn.FormatLate(lateMins.Value),
                             ["hours"] = hours == null ? "" : hours.Value.ToString("0.00", CultureInfo.InvariantCulture),
+                            ["normalHrs"] = xc.Normal, ["extraHrs"] = xc.Extra, ["extReason"] = xc.Reason, ["approvedBy"] = xc.ApprovedBy,
                             ["inGeo"] = YN(a.IsWithinGeofence), ["outGeo"] = YN(a.CheckOutWithinGeofence),
                             ["byAdmin"] = YN(a.CheckOutByAdmin), ["closedBy"] = a.CheckOutClosedBy ?? "",
                             ["note"] = a.CheckOutNote ?? "", ["_status"] = st, ["_kind"] = a.Shift ?? "",
@@ -702,6 +704,12 @@ namespace Security_firm_project.Services
                     var sup = await db.Users.AsNoTracking().Where(u => org == null || u.OrganizationId == org)
                         .Where(u => u.Role == "Supervisor").Select(u => new { u.Id, u.Username, u.Email }).ToListAsync();
                     var supById = sup.ToDictionary(u => u.Id, u => u.Username ?? u.Email ?? "");
+                    // NAN-47: every supervisor linked to each property (links plus the old single field as a fallback).
+                    var supsOfProp = (await db.PropertySupervisors.IgnoreQueryFilters().AsNoTracking().Select(l => new { l.PropertyId, l.SupervisorUserId }).ToListAsync())
+                        .Select(l => (l.PropertyId, l.SupervisorUserId))
+                        .Concat((await db.Properties.IgnoreQueryFilters().AsNoTracking().Where(p => p.SupervisorUserId != null).Select(p => new { p.Id, p.SupervisorUserId }).ToListAsync())
+                            .Select(p => (PropertyId: p.Id, SupervisorUserId: p.SupervisorUserId!.Value)))
+                        .Distinct().GroupBy(x => x.PropertyId).ToDictionary(g => g.Key, g => g.Select(x => x.SupervisorUserId).ToList());
                     var nowUtc = DateTime.UtcNow;
                     foreach (var x in await OpsInspectionsController.PropertiesNotInspectedAsync(db, org ?? -1, r.Days))
                     {
@@ -711,7 +719,7 @@ namespace Security_firm_project.Services
                         rows.Add(new()
                         {
                             ["property"] = x.Property.Name, ["zone"] = ZN(x.Property.Id), ["region"] = RN(x.Property.Id),
-                            ["supervisor"] = x.Property.SupervisorUserId is int sid2 && supById.TryGetValue(sid2, out var sn2) ? sn2 : "",
+                            ["supervisor"] = string.Join(", ", (supsOfProp.TryGetValue(x.Property.Id, out var sl2) ? sl2 : new List<int>()).Select(sid2 => supById.TryGetValue(sid2, out var sn2) ? sn2 : "").Where(n => n.Length > 0).OrderBy(n => n)),   // NAN-47: all supervisors
                             ["lastVisit"] = T(x.LastVisitUtc), ["daysSince"] = x.LastVisitUtc is DateTime lv ? ((int)(nowUtc - lv).TotalDays).ToString() : "",
                             ["status"] = st, ["_status"] = st
                         });
@@ -783,6 +791,10 @@ namespace Security_firm_project.Services
                     r.Summary.Add(("Late check-ins", r.Rows.Count(x => x.GetValueOrDefault("_late") == "Yes")));
                     r.Summary.Add(("Outside geofence (in)", r.Rows.Count(x => x.GetValueOrDefault("inGeo") == "No")));
                     r.Summary.Add(($"Hours worked: {hrs:0.0}", -1));
+                    double Sum(string k) => r.Rows.Sum(x => double.TryParse(x.GetValueOrDefault(k), NumberStyles.Any, CultureInfo.InvariantCulture, out var h) ? h : 0);
+                    r.Summary.Add(($"Normal hours: {Sum("normalHrs"):0.0}", -1));
+                    r.Summary.Add(($"Extra hours: {Sum("extraHrs"):0.0}", -1));
+                    r.Summary.Add(("Extra time not approved", r.Rows.Count(x => x.GetValueOrDefault("approvedBy") == "Not approved")));
                 }
             }
             r.Summary.AddRange(extra);

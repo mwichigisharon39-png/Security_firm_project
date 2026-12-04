@@ -4,7 +4,6 @@
     ViewData["Title"] = "Settings";
 }
 <h1>Settings</h1>
-<p class="ops-sub">Organisation profile is read-only here. Use the links to manage regions, zones, properties and the permissions grid.</p>
 
 <div class="ops-card">
     <h2>Organisation profile</h2>
@@ -16,14 +15,58 @@
     {
         <table class="ops-table" style="max-width:560px;">
             <tr><th>Name</th><td>@Model.Name</td></tr>
-            <tr><th>Registration no.</th><td>@(string.IsNullOrEmpty(Model.BusinessRegistrationNumber) ? "—" : Model.BusinessRegistrationNumber)</td></tr>
-            <tr><th>Contact email</th><td>@(string.IsNullOrEmpty(Model.ContactEmail) ? "—" : Model.ContactEmail)</td></tr>
-            <tr><th>Phone</th><td>@(string.IsNullOrEmpty(Model.Phone) ? "—" : Model.Phone)</td></tr>
-            <tr><th>Slug</th><td>@(string.IsNullOrEmpty(Model.Slug) ? "—" : Model.Slug)</td></tr>
+            <tr><th>Registration no.</th><td>@(string.IsNullOrEmpty(Model.BusinessRegistrationNumber) ? "â€”" : Model.BusinessRegistrationNumber)</td></tr>
+            <tr><th>Contact email</th><td>@(string.IsNullOrEmpty(Model.ContactEmail) ? "â€”" : Model.ContactEmail)</td></tr>
+            <tr><th>Phone</th><td>@(string.IsNullOrEmpty(Model.Phone) ? "â€”" : Model.Phone)</td></tr>
+            <tr><th>Slug</th><td>@(string.IsNullOrEmpty(Model.Slug) ? "â€”" : Model.Slug)</td></tr>
             <tr><th>Status</th><td>@(Model.IsActive ? "Active" : "Inactive")</td></tr>
             <tr><th>Created</th><td>@Model.CreatedAt.AddHours(3).ToString("dd MMM yyyy HH:mm") EAT</td></tr>
         </table>
     }
+</div>
+
+<div class="ops-card" id="client-contacts">
+    <h2>Contact persons for clients</h2>
+    <p class="ops-muted mb-2" style="font-size:.85rem;max-width:760px;">These names, phone numbers and email addresses are shown to the client on the <strong>Contact</strong> page, next to the operations line. The second person is optional.</p>
+    <form method="post" action="/Ops/Settings/ContactPersons" style="margin:0;">
+        @Html.AntiForgeryToken()
+        <fieldset class="ops-fieldset">
+            <legend>Contact person <span class="req">*</span></legend>
+            <div class="ops-form-grid">
+                <div>
+                    <label class="form-label" for="contactPersonName">Name <span class="req">*</span></label>
+                    <input class="form-control" id="contactPersonName" name="contactPersonName" value="@Model?.ContactPersonName" maxlength="150" />
+                </div>
+                <div>
+                    <label class="form-label" for="contactPersonPhone">Phone number <span class="req">*</span></label>
+                    <input class="form-control" id="contactPersonPhone" type="tel" name="contactPersonPhone" value="@Model?.ContactPersonPhone" maxlength="40" />
+                </div>
+                <div class="span-2">
+                    <label class="form-label" for="contactPersonEmail">Email <span class="req">*</span></label>
+                    <input class="form-control" id="contactPersonEmail" type="email" name="contactPersonEmail" value="@Model?.ContactPersonEmail" maxlength="256" />
+                </div>
+            </div>
+        </fieldset>
+        <fieldset class="ops-fieldset">
+            <legend>Another contact person <span class="opt" style="font-weight:500;color:var(--rl-muted);font-size:.8rem;">(optional)</span></legend>
+            <div class="ops-form-grid">
+                <div>
+                    <label class="form-label" for="secondaryContactPersonName">Name</label>
+                    <input class="form-control" id="secondaryContactPersonName" name="secondaryContactPersonName" value="@Model?.SecondaryContactPersonName" maxlength="150" placeholder="Leave empty if none" />
+                </div>
+                <div>
+                    <label class="form-label" for="secondaryContactPersonPhone">Phone number</label>
+                    <input class="form-control" id="secondaryContactPersonPhone" type="tel" name="secondaryContactPersonPhone" value="@Model?.SecondaryContactPersonPhone" maxlength="40" placeholder="Leave empty if none" />
+                </div>
+                <div class="span-2">
+                    <label class="form-label" for="secondaryContactPersonEmail">Email</label>
+                    <input class="form-control" id="secondaryContactPersonEmail" type="email" name="secondaryContactPersonEmail" value="@Model?.SecondaryContactPersonEmail" maxlength="256" placeholder="Leave empty if none" />
+                </div>
+            </div>
+            <p class="ops-muted" style="font-size:.8rem;margin:10px 0 0;">If you enter any of these, enter name, phone and email. Leave all three empty if you do not have a second person.</p>
+        </fieldset>
+        <button type="submit" class="ops-btn">Save</button>
+    </form>
 </div>
 
 @{
@@ -88,6 +131,64 @@
             </form>
         </div>
     </div>
+</div>
+
+@* Guard photos: how far back clients can see check-in photos on Compare photos. *@
+<div class="ops-card" id="guard-photos">
+    <h2>Guard photos</h2>
+    <p class="ops-muted mb-2" style="font-size:.85rem;max-width:760px;">Clients can open <strong>Compare photos</strong> on their Guards page to see a guard's registered photo next to the check-in photo.
+        Choose how many past days of check-in photos they can see. <strong>0 = today only.</strong> Check-in photos are kept at least this long for your company.</p>
+    <form method="post" action="/Ops/Settings/ClientPhotoHistory" class="d-flex flex-wrap align-items-end gap-2" style="margin:0;">
+        @Html.AntiForgeryToken()
+        <div>
+            <label for="clientPhotoHistoryDays" style="font-weight:700;font-size:.85rem;">Past days clients can see</label>
+            <input type="number" min="0" max="3650" step="1" id="clientPhotoHistoryDays" name="clientPhotoHistoryDays" value="@(Model?.ClientPhotoHistoryDays ?? 0)" class="form-control" style="width:140px;" required />
+        </div>
+        <button type="submit" class="ops-btn">Save</button>
+    </form>
+</div>
+
+@* NAN-43: long shifts (mockup 3). *@
+<div class="ops-card" id="long-shifts">
+    <h2>Long shifts</h2>
+    <p class="ops-muted mb-2" style="font-size:.85rem;max-width:760px;">A supervisor, property admin or Ops Admin can extend a guard's shift when relief does not come.
+        <strong>Maximum shift length</strong> is the furthest any shift can be extended, counted from check-in (the system limit is 36 hours).
+        <strong>Rest after a long shift</strong>: guards who worked extra time are shown with an amber warning in pickers until they have rested this long. It is a warning only; you can still pick them.</p>
+    <form method="post" action="/Ops/Settings/LongShifts" class="d-flex flex-wrap align-items-end gap-3" style="margin:0;">
+        @Html.AntiForgeryToken()
+        <div>
+            <label for="maxShiftHours" style="font-weight:700;font-size:.85rem;">Maximum shift length (hours)</label>
+            <input type="number" min="1" max="36" step="1" id="maxShiftHours" name="maxShiftHours" value="@(Model?.MaxShiftHours ?? 36)" class="form-control" style="width:140px;" required />
+        </div>
+        <div>
+            <label for="restAfterLongShiftHours" style="font-weight:700;font-size:.85rem;">Rest after a long shift (hours)</label>
+            <input type="number" min="0" max="72" step="1" id="restAfterLongShiftHours" name="restAfterLongShiftHours" value="@(Model?.RestAfterLongShiftHours ?? 12)" class="form-control" style="width:140px;" required />
+        </div>
+        <button type="submit" class="ops-btn">Save</button>
+    </form>
+</div>
+
+@* Patrol scan method: one way guards check checkpoints, company default; a property can set its own on its Checkpoints page. *@
+@{ var scanDefault = Security_firm_project.Services.ScanMethods.CleanChoice(Model?.DefaultScanMethod) ?? "QR"; }
+<div class="ops-card" id="scan-method">
+    <h2>Scan method</h2>
+    <p class="ops-muted mb-2" style="font-size:.85rem;max-width:760px;">Choose the <strong>one</strong> way guards check patrol checkpoints. This is the company default: guards see only this method's button on their patrol screen, and any other method is refused.
+        A property can use a different method: set it on that property's <strong>Checkpoints</strong> page (Ops admin or the property admin). Typing the code under the QR and GPS checks still work as fallbacks.</p>
+    <form method="post" action="/Ops/Settings/ScanMethods" style="margin:0;" id="scanMethodForm">
+        @Html.AntiForgeryToken()
+        <div class="d-flex flex-column gap-2 mb-2">
+            <label class="d-flex align-items-start gap-2 mb-0"><input type="radio" name="defaultScanMethod" value="QR" id="scanQr" class="mt-1" checked="@(scanDefault == "QR")" />
+                <span><strong>QR code</strong> <span class="ops-muted" style="font-size:.82rem;">: printed QR at each checkpoint, scanned with the phone camera.</span></span></label>
+            <label class="d-flex align-items-start gap-2 mb-0"><input type="radio" name="defaultScanMethod" value="NFC" id="scanNfc" class="mt-1" checked="@(scanDefault == "NFC")" />
+                <span><strong>NFC tap</strong> <span class="ops-muted" style="font-size:.82rem;">: card, fob or tag (13.56 MHz) tapped on an Android phone (Chrome) or a USB reader.</span></span></label>
+            <label class="d-flex align-items-start gap-2 mb-0"><input type="radio" name="defaultScanMethod" value="RFID" id="scanRfid" class="mt-1" checked="@(scanDefault == "RFID")" />
+                <span><strong>Handheld scanner (RFID)</strong> <span class="ops-muted" style="font-size:.82rem;">: 125 kHz fob at the checkpoint, scanned with a handheld scanner connected to the phone (Bluetooth or USB).</span></span></label>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="submit" class="ops-btn">Save</button>
+            <a class="ops-btn-ghost" href="/Ops/Settings/Cards"><i class="bi bi-credit-card-2-front me-1"></i>Register cards and fobs</a>
+        </div>
+    </form>
 </div>
 
 <div class="ops-kpis">

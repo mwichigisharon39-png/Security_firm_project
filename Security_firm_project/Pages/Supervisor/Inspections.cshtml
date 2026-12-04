@@ -10,7 +10,7 @@
     .chk-text { field-sizing: content; min-height: 2.6rem; }
 </style>
 <h3 class="mb-1"><i class="bi bi-clipboard-check me-2"></i>Inspections</h3>
-<p class="text-muted small mb-3">Record a physical inspection at one of your properties. Checklist items already set for the property are answered here and saved with the visit.</p>
+<p class="text-muted small mb-3">Record a property inspection.</p>
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
     <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-warning") py-2 small">@Model.StatusMessage</div>

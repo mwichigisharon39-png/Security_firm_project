@@ -654,7 +654,7 @@ namespace Security_firm_project.Services
             var since = DateTime.UtcNow.AddHours(-30);
             // NAN-20: the shift name no longer decides; the incoming guard must be the expected relief (next-shift roster / post).
             var others = await db.Attendance.IgnoreQueryFilters().Include(a => a.Property)
-                .Where(a => a.PropertyId == propertyId && a.Id != att.Id && a.CheckOutTimestamp == null && a.Timestamp >= since
+                .Where(a => a.PropertyId == propertyId && a.Id != att.Id && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc()
                     && a.GuardId != att.GuardId)
                 .OrderBy(a => a.Timestamp).ToListAsync();
             if (others.Count == 0) return;
@@ -870,10 +870,13 @@ namespace Security_firm_project.Services
             var orgId = h.OrganizationId;
             var scope = EmergencyExitService.ScopePropertyIds(db, user);
             var props = await db.Properties.IgnoreQueryFilters().AsNoTracking().Where(p => p.OrganizationId == orgId).Select(p => new { p.Id, p.Name }).ToListAsync();
-            var guards = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Role == "Guard" && u.OrganizationId == orgId && u.Id != h.OutgoingGuardUserId).ToListAsync();
+            var guards = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Role == "Guard" && u.OrganizationId == orgId && u.Id != h.OutgoingGuardUserId && !u.IsDisabled).ToListAsync();
             if (scope != null) guards = guards.Where(g => g.AssignedPropertyId == null || scope.Contains(g.AssignedPropertyId.Value) || g.AssignedPropertyId == h.PropertyId).ToList();
             var since = DateTime.UtcNow.AddHours(-16);
-            var open = await db.Attendance.IgnoreQueryFilters().AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= since).Select(a => a.GuardId.ToLower()).ToListAsync();
+            // NAN-43: suspended guards are left out; off / on leave / resting ones are marked with a warning (still selectable).
+            var nowEatSub = PatrolService.ToEat(DateTime.UtcNow);
+            var avail = await GuardAvailability.ForAsync(db, orgId, guards, nowEatSub, nowEatSub.AddHours(OnDuty.FallbackShiftHours));
+            var open = await db.Attendance.IgnoreQueryFilters().AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc()).Select(a => a.GuardId.ToLower()).ToListAsync();
             var leaving = await db.EmergencyExitRequests.IgnoreQueryFilters().AsNoTracking().Where(r => r.OrganizationId == orgId && (r.Status == "Pending" || (r.Status == "Approved" && r.ReviewedAt >= since)))
                 .Select(r => r.GuardId).ToListAsync();
             var exp = await ExpectedReliefAsync(db, SpecOf(h) with { SubstituteGuardUserId = null });
@@ -883,11 +886,13 @@ namespace Security_firm_project.Services
                 var id = GuardIdentity.CanonicalId(g);
                 var keys = EmergencyExitService.GuardKeys(g);
                 if (leaving.Contains(id) || open.Any(k => keys.Contains(k))) continue;
+                if (avail.TryGetValue(g.Id, out var av) && av.Blocked) continue;
                 var at = g.AssignedPropertyId is int ap ? props.FirstOrDefault(p => p.Id == ap)?.Name : null;
                 var rostered = exp.GuardIds.Contains(g.Id);
                 var rank = rostered ? 0 : g.AssignedPropertyId == h.PropertyId ? 1 : g.AssignedPropertyId == null ? 2 : 3;
                 var group = rank switch { 0 => "Rostered for the next shift", 1 => "Assigned to this property", 2 => "Unassigned", _ => "Other properties" };
-                var label = (g.WorkId != null ? $"{id} ({g.WorkId})" : id) + (at != null && rank != 1 ? $" - {at}" : "");
+                var label = (g.WorkId != null ? $"{id} ({g.WorkId})" : id) + (at != null && rank != 1 ? $" - {at}" : "")
+                    + (avail.TryGetValue(g.Id, out var avw) && avw.Warning != null ? " ⚠ " + avw.Warning : "");
                 list.Add((rank, new SubstituteOption(g.Id, id, label, group, rank <= 1)));
             }
             return list.OrderBy(x => x.Rank).ThenBy(x => x.O.Id, StringComparer.OrdinalIgnoreCase).Select(x => x.O).ToList();
@@ -1002,7 +1007,7 @@ namespace Security_firm_project.Services
                 var exp = await ExpectedReliefAsync(db, spec);
                 var since = now.AddHours(-30);
                 var relief = await db.Attendance.IgnoreQueryFilters().Where(a => a.PropertyId == property.Id && a.Id != att.Id
-                        && a.CheckOutTimestamp == null && a.Timestamp >= since)
+                        && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc())
                     .OrderBy(a => a.Timestamp).ToListAsync();
                 foreach (var a in relief)
                 {

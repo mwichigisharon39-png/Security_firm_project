@@ -34,7 +34,7 @@ namespace Security_firm_project.Pages
             // Guard-only users have their own summary at /Guard/Dashboard (keeps the check-in-first rule); admins/supervisors unchanged.
             if (User.IsInRole("Guard") && !User.IsInRole("Admin") && !User.IsInRole("Supervisor") && !User.IsInRole("SuperAdmin"))
             {
-                return RedirectToPage("/Guard/Dashboard");
+                return Redirect(GuardUrls.Dashboard(User));
             }
 
             TotalProperties = await _context.Properties.CountAsync();

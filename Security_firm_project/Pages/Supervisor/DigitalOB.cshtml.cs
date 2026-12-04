@@ -74,7 +74,7 @@ namespace Security_firm_project.Pages.Supervisor
 
             // 1) Guards currently at property: checked in and not yet checked out (no time limit).
             GuardsOnProperty = (await _db.Attendance.Include(a => a.Property)
-                    .Where(a => a.PropertyId != null && ids.Contains(a.PropertyId.Value) && a.CheckOutTimestamp == null)
+                    .Where(a => a.PropertyId != null && ids.Contains(a.PropertyId.Value) && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc())
                     .OrderByDescending(a => a.Timestamp).ToListAsync())
                 .GroupBy(a => a.GuardId, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList();
 

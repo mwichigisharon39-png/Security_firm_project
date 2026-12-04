@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Security_firm_project.Data;
@@ -73,7 +74,26 @@ namespace Security_firm_project.Services
                 && (d.GuardId == null || d.GuardId != "System"));
 
         public static string Eat(DateTime? utc, string fmt = "d MMM HH:mm") =>
-            utc.HasValue ? KenyaTime.ToEat(utc.Value).ToString(fmt, System.Globalization.CultureInfo.InvariantCulture) : "";
+            utc.HasValue ? KenyaTime.ToEat(utc.Value).ToString(fmt, CultureInfo.InvariantCulture) : "";
+
+        /// <summary>Short EAT label for a property card, e.g. "Today 07:42 EAT" or "Missed · 08:00 EAT".</summary>
+        public static (string Label, bool Warn) LastPatrolLabel(DateTime? finishedUtc, DateTime? scheduledUtc, string? status)
+        {
+            var when = finishedUtc ?? scheduledUtc;
+            if (!when.HasValue) return ("None yet", false);
+            var eat = KenyaTime.ToEat(when.Value);
+            var today = KenyaTime.Today();
+            var clock = eat.ToString("HH:mm", CultureInfo.InvariantCulture);
+            var whenText = eat.Date == today ? "Today " + clock + " EAT"
+                : eat.Date == today.AddDays(-1) ? "Yesterday " + clock + " EAT"
+                : eat.ToString("d MMM HH:mm", CultureInfo.InvariantCulture) + " EAT";
+            if (string.Equals(status, PatrolService.Missed, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(status, PatrolService.Abandoned, StringComparison.OrdinalIgnoreCase))
+                return ("Missed · " + clock + " EAT", true);
+            if (string.Equals(status, PatrolService.Incomplete, StringComparison.OrdinalIgnoreCase))
+                return ("Incomplete · " + whenText, true);
+            return (whenText, false);
+        }
 
         /// <summary>Complaint history for the client: raised, every status change and every note (audit log), newest last.</summary>
         public static List<ClientTimelineItem> Timeline(ClientComplaints c, IEnumerable<AuditLog> logs, string company)

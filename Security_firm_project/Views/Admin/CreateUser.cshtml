@@ -76,7 +76,7 @@
     </div>
 }
 
-<form asp-action="CreateUser" asp-controller="CreateUser" method="post" autocomplete="off" id="createUserForm">
+<form asp-action="CreateUser" asp-controller="CreateUser" method="post" autocomplete="off" id="createUserForm" enctype="multipart/form-data">
     @Html.AntiForgeryToken()
 
     <div class="cu-card">
@@ -150,6 +150,11 @@
                     <input type="password" class="form-control" id="password" name="Password" placeholder="Defaults to phone number" autocomplete="new-password" />
                     <div class="form-text">Leave blank to use the phone number. Guards sign in with that number and are not asked to change it.</div>
                     <partial name="_PasswordChecklist" model='new PasswordChecklistModel("password")' />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Guard photo <span class="text-muted">(optional, can be added later)</span></label>
+                    <partial name="_CameraCapture" view-data='new ViewDataDictionary(ViewData) { ["Name"] = "GuardPhotoFile", ["Base64Name"] = "GuardPhotoBase64", ["UploadName"] = "GuardPhotoUpload", ["KeepName"] = "GuardPhotoKeep", ["KeepToken"] = ViewData["GuardPhotoKeepToken"], ["KeepPreview"] = ViewData["GuardPhotoKeepPreview"], ["FileName"] = "guard.jpg", ["Hint"] = "Face the guard to the camera: plain background, no cap or sunglasses. Then Capture." }' />
+                    <div class="form-text">Clients use this photo to confirm the right guard is on post.</div>
                 </div>
                 <div class="col-12">
                     <div class="section-title text-warning text-uppercase small fw-bold mb-2">Property (optional)</div>

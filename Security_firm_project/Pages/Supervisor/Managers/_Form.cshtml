@@ -1,0 +1,40 @@
+@* Property and action pickers shared by Add and Edit. Model: (properties, offered actions, picked property ids, ticked keys). *@
+@model (List<Security_firm_project.Models.Property> Props, List<Security_firm_project.Services.SiteManagers.ActionDef> Offered, List<int> Picked, List<string> Ticked)
+<div class="mb-3">
+    <div class="fw-semibold mb-1">Properties <span class="small text-muted fw-normal">(only properties you cover)</span></div>
+    @if (Model.Props.Count == 0)
+    {
+        <div class="text-muted small">You do not cover any property yet.</div>
+    }
+    @foreach (var p in Model.Props)
+    {
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="PropertyIds" value="@p.Id" id="smp-@p.Id" checked="@Model.Picked.Contains(p.Id)" />
+            <label class="form-check-label" for="smp-@p.Id">@p.Name</label>
+        </div>
+    }
+</div>
+<div class="row g-3 mb-3">
+    <div class="col-md-6">
+        <div class="fw-semibold mb-1">See</div>
+        @foreach (var a in Model.Offered.Where(a => a.See))
+        {
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="ActionKeys" value="@a.Key" id="sma-@a.Key.Replace(".", "-")" checked="@Model.Ticked.Contains(a.Key)" />
+                <label class="form-check-label" for="sma-@a.Key.Replace(".", "-")">@a.Label</label>
+            </div>
+        }
+    </div>
+    <div class="col-md-6">
+        <div class="fw-semibold mb-1">Act</div>
+        @foreach (var a in Model.Offered.Where(a => !a.See))
+        {
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="ActionKeys" value="@a.Key" id="sma-@a.Key.Replace(".", "-")" checked="@Model.Ticked.Contains(a.Key)" />
+                <label class="form-check-label" for="sma-@a.Key.Replace(".", "-")">@a.Label</label>
+            </div>
+        }
+    </div>
+</div>
+<p class="small text-muted">Site managers can never add guards or managers, change properties or security posts, or handle emergencies. They do not get your alerts.
+    Actions you cannot do yourself are not offered.</p>

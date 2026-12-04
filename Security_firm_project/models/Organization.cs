@@ -77,6 +77,54 @@ namespace Security_firm_project.Models
         /// </summary>
         public bool UsePropertyAdmins { get; set; } = true;
 
+        /// <summary>
+        /// Guard photos: how many past days of check-in photos a client may view (0 = today only). Set by the operations admin.
+        /// The photo cleaner keeps check-in photos at least this long for every property of the company.
+        /// </summary>
+        public int ClientPhotoHistoryDays { get; set; }
+
+        /// <summary>Company photo storage limit in MB (100 to 20,480; default 2,048). Notices at 80% and 100%; uploads are never blocked.</summary>
+        public int PhotoStorageLimitMb { get; set; } = 2048;
+
+        /// <summary>When the last 80% storage notice was sent (UTC). Cleared when usage drops below 80%.</summary>
+        public DateTime? PhotoStorageNotified80At { get; set; }
+
+        /// <summary>When the last 100% storage notice was sent (UTC). Cleared when usage drops below 100%.</summary>
+        public DateTime? PhotoStorageNotified100At { get; set; }
+
+        /// <summary>NAN-43: longest a shift may run including extensions (1-36 hours; 36 is the system limit).</summary>
+        public int MaxShiftHours { get; set; } = 36;
+
+        /// <summary>NAN-43: rest recommended after a shift that ran past its planned end (warning only in pickers).</summary>
+        public int RestAfterLongShiftHours { get; set; } = 12;
+
+        /// <summary>
+        /// The one way guards check patrol checkpoints at this company's properties unless a property sets its own:
+        /// "QR" (camera), "NFC" (tap a card, fob or tag) or "RFID" (handheld scanner). See <c>Property.ScanMethod</c>.
+        /// </summary>
+        [Required, StringLength(10)]
+        public string DefaultScanMethod { get; set; } = "QR";
+
+        /// <summary>Named contact person shown to the client on the Contact page. Set by the operations admin.</summary>
+        [StringLength(150)]
+        public string? ContactPersonName { get; set; }
+
+        [StringLength(40)]
+        public string? ContactPersonPhone { get; set; }
+
+        [StringLength(256)]
+        public string? ContactPersonEmail { get; set; }
+
+        /// <summary>Optional second contact person for the client Contact page.</summary>
+        [StringLength(150)]
+        public string? SecondaryContactPersonName { get; set; }
+
+        [StringLength(40)]
+        public string? SecondaryContactPersonPhone { get; set; }
+
+        [StringLength(256)]
+        public string? SecondaryContactPersonEmail { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public ICollection<Property> Properties { get; set; } = new List<Property>();

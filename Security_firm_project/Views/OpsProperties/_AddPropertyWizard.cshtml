@@ -20,7 +20,7 @@
             <input type="hidden" name="NewClientPhone2" id="apNcPhone2" value="" />
             <input type="hidden" name="NewClientEmail" id="apNcEmail" value="" />
             <input type="hidden" name="NewClientAccess" id="apNcAccess" value="link" />
-            <input type="hidden" name="PhotoRetentionDays" value="14" />
+            <input type="hidden" name="PhotoRetentionDays" value="30" />
             <div class="nsap-body">
                 <div class="nsap-errors" id="apErrors" hidden></div>
 
@@ -49,6 +49,13 @@
                             <select class="form-select" id="apZone" name="ZoneId"></select>
                             <input class="form-control mt-2" id="apNewZone" name="NewZoneName" maxlength="150" placeholder="Name of the new zone" hidden />
                         </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="apCluster">Cluster <span class="ops-muted">(optional)</span></label>
+                            <select class="form-select" id="apCluster" name="ClusterId" disabled></select>
+                            <input class="form-control mt-2" id="apNewCluster" name="NewClusterName" maxlength="150" placeholder="Name of the new cluster" hidden />
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-3">
                         <div class="col-md-4">
                             <label class="form-label">Guards day / night</label>
                             <div class="d-flex gap-2">

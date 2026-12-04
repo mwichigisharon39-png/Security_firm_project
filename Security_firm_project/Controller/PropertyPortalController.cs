@@ -232,7 +232,8 @@ namespace Security_firm_project.Controllers
             {
                 var normal = await AccountController.BuildUserClaimsAsync(_db, user, mustChange);
                 normal.Add(new Claim(PropertyPortal.LoginViaSlugClaim, p!.Slug!));
-                normal.Add(new Claim(PropertyPortal.CompanySlugClaim, p.Organization!.Slug));
+                if (!normal.Any(c => c.Type == PropertyPortal.CompanySlugClaim))
+                    normal.Add(new Claim(PropertyPortal.CompanySlugClaim, p.Organization!.Slug));
                 await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
                     new ClaimsPrincipal(new ClaimsIdentity(normal, CookieAuthenticationDefaults.AuthenticationScheme)),
                     new AuthenticationProperties { IsPersistent = rememberMe, ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8) });
@@ -241,7 +242,9 @@ namespace Security_firm_project.Controllers
                 await AuditAsync(user.Username ?? DisplayName(user), role == PropertyPortal.RoleGuard ? "Guard Login" : "User Login",
                     $"Credential: {cred} | Role: {user.Role} | Property sign-in: {p.Name} | IP: {ClientIp()}", "Success", p.OrganizationId, p.Id);
                 if (mustChange) return Redirect("/Account/ChangePassword");
-                return Redirect(role == PropertyPortal.RoleGuard ? "/Guard/Dashboard" : "/Supervisor/Dashboard");
+                return Redirect(role == PropertyPortal.RoleGuard
+                    ? GuardUrls.Dashboard(p.Organization!.Slug, p.Slug)
+                    : "/Supervisor/Dashboard");
             }
 
             var claims = new List<Claim>
@@ -340,7 +343,7 @@ namespace Security_firm_project.Controllers
                 .OrderByDescending(a => a.Timestamp).ToListAsync();
             // On duty = still checked in (no check-out), even if the shift started before midnight.
             var openAttendance = propertyIds.Count == 0 ? new List<Attendance>() : await _db.Attendance.AsNoTracking()
-                .Where(a => a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value) && a.CheckOutTimestamp == null && a.Timestamp >= fromUtc.AddHours(-18))
+                .Where(a => a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value) && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc())
                 .ToListAsync();
 
             var incidents = propertyIds.Count == 0 ? new List<DigitalOB>() : await ObPropertyLocation.WithPlace(_db.DigitalOB.AsNoTracking())

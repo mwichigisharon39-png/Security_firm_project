@@ -46,11 +46,17 @@ namespace Security_firm_project.Controllers
         /// <summary>Required in the UI (the DB column is nullable for older properties).</summary>
         public int? RegionId { get; set; }
 
-        /// <summary>An existing zone under the region, or -1 to add a new zone named <see cref="NewZoneName"/>.</summary>
+        /// <summary>An existing main zone under the region, or -1 to add a new zone named <see cref="NewZoneName"/>.</summary>
         public int? ZoneId { get; set; }
 
         [StringLength(150)]
         public string? NewZoneName { get; set; }
+
+        /// <summary>An existing cluster under the zone, or -1 to add a new cluster named <see cref="NewClusterName"/>. Empty means no cluster (the property sits on the zone).</summary>
+        public int? ClusterId { get; set; }
+
+        [StringLength(150)]
+        public string? NewClusterName { get; set; }
 
         // ---- map location + geofence (NAN-28: optional; 0/0 or blank = "not set yet", guards can't check in until it is set) ----
 
@@ -70,8 +76,12 @@ namespace Security_firm_project.Controllers
 
         // ---- security coverage -------------------------------------------------------------------------------
 
-        /// <summary>Optional direct supervisor (otherwise supervisors cover the property through its zone).</summary>
+        /// <summary>NAN-47: no longer posted (the old single field is kept in the database only as a read fallback).</summary>
         public int? SupervisorUserId { get; set; }
+
+        /// <summary>NAN-47: the supervisors ticked for this property (all equal). Only applied when <see cref="SupervisorsShown"/> is true.</summary>
+        public List<int>? SupervisorIds { get; set; }
+        public bool SupervisorsShown { get; set; }
 
         [Range(0, 50, ErrorMessage = "Day guards must be between 0 and 50.")]
         public int DayGuardsRequired { get; set; } = 1;
@@ -93,7 +103,34 @@ namespace Security_firm_project.Controllers
         /// <summary>NAN-28: the linked Client user, when there is one.</summary>
         public User? Client { get; set; }
         public string? RegionName { get; set; }
+        /// <summary>The main zone. For a property in a cluster this is the cluster's parent zone.</summary>
         public string? ZoneName { get; set; }
+        /// <summary>NAN-41: the cluster (child zone) the property is in, if any.</summary>
+        public string? ClusterName { get; set; }
+        /// <summary>NAN-41: open check-ins at the property (stale ones not counted).</summary>
+        public int OnDuty { get; set; }
+    }
+
+    /// <summary>NAN-41: region tabs, zone chips and cluster chips on the Ops Properties list.</summary>
+    public class OpsAreaFilter
+    {
+        public List<Region> Regions { get; set; } = new();
+        public Dictionary<int, int> RegionCounts { get; set; } = new();
+        public int AllCount { get; set; }
+        public List<Zone> Zones { get; set; } = new();
+        public Dictionary<int, int> ZoneCounts { get; set; } = new();
+        public int RegionTotal { get; set; }
+        public List<Zone> Clusters { get; set; } = new();
+        public Dictionary<int, int> ClusterCounts { get; set; } = new();
+        public int ZoneTotal { get; set; }
+        public int? RegionId { get; set; }
+        public string? RegionName { get; set; }
+        public Zone? Zone { get; set; }
+        public Zone? Cluster { get; set; }
+        public int GuardsOnDuty { get; set; }
+        public int GuardsRequired { get; set; }
+        public bool IsDay { get; set; }
+        public List<string> ZoneSupervisors { get; set; } = new();
     }
 
     /// <summary>One guard with an open check-in at the property being viewed.</summary>
@@ -271,13 +308,23 @@ namespace Security_firm_project.Controllers
             ViewBag.SubTypes = (await OrgSubTypesAsync())
                 .Where(s => s.IsActive || (keepSubTypeId is int k && s.Id == k)).ToList();
             ViewBag.Clients = await OrgUsersInRoleAsync("Client");
-            ViewBag.Supervisors = await OrgUsersInRoleAsync("Supervisor");
+            ViewBag.Supervisors = (await OrgUsersInRoleAsync("Supervisor")).Where(u => u.ReportsToUserId == null).ToList();   // NAN-47: site managers are not offered
             var orgId = OrgId;
             ViewBag.Regions = await _db.Regions.AsNoTracking()
                 .Where(r => r.OrganizationId == orgId && (r.IsActive || r.Id == keepRegionId)).OrderBy(r => r.Name).ToListAsync();
-            ViewBag.Zones = await _db.Zones.AsNoTracking()
-                .Where(z => z.OrganizationId == orgId && z.RegionId != null).OrderBy(z => z.Name).ToListAsync();
+            ViewBag.Zones = ZoneOptions(await _db.Zones.AsNoTracking().Include(z => z.ParentZone)
+                .Where(z => z.OrganizationId == orgId && z.RegionId != null).ToListAsync());
         }
+
+        /// <summary>NAN-41: zones in dropdown order, each main zone followed by its clusters.</summary>
+        internal static List<Zone> ZoneOptions(List<Zone> zones) =>
+            zones.OrderBy(z => z.ParentZone?.Name ?? z.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(z => z.ParentZoneId ?? z.Id)
+                .ThenBy(z => z.ParentZoneId.HasValue ? 1 : 0)
+                .ThenBy(z => z.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
+        /// <summary>NAN-41: "Zone › Cluster" for a cluster, the plain name for a main zone (ParentZone must be loaded).</summary>
+        internal static string ZoneLabel(Zone z) => z.ParentZone != null ? $"{z.ParentZone.Name} › {z.Name}" : z.Name;
 
         /// <param name="currentSubTypeId">On edit, the saved sub type (allowed even if it has since been switched off).</param>
         private async Task ValidatePropertyAsync(OpsPropertyInput input, int? currentSubTypeId = null, int? currentRegionId = null)
@@ -297,8 +344,9 @@ namespace Security_firm_project.Controllers
             }
             if (input.ClientUserId is int cid && cid > 0 && !await IsOrgUserInRoleAsync(cid, "Client"))
                 ModelState.AddModelError(nameof(input.ClientUserId), "The client must be a client in your organisation.");
-            if (input.SupervisorUserId is int sup && sup > 0 && !await IsOrgUserInRoleAsync(sup, "Supervisor"))
-                ModelState.AddModelError(nameof(input.SupervisorUserId), "Supervisor must be a supervisor in your organisation.");
+            foreach (var sid in (input.SupervisorIds ?? new List<int>()).Distinct())
+                if (!await IsOrgUserInRoleAsync(sid, "Supervisor"))
+                    ModelState.AddModelError(nameof(input.SupervisorIds), "Every ticked supervisor must be a supervisor in your organisation.");
             // NAN-28: the location is optional (0/0 = not set yet), but latitude and longitude go together.
             if (input.Latitude.HasValue != input.Longitude.HasValue)
                 ModelState.AddModelError(nameof(input.Latitude), "Enter both latitude and longitude, or leave both empty.");
@@ -322,6 +370,7 @@ namespace Security_firm_project.Controllers
                     ModelState.AddModelError(nameof(input.RegionId), $"Region '{region.Name}' is switched off. Choose another one.");
             }
             var zoneChoice = input.ZoneId ?? 0;
+            Zone? zoneRow = null;
             if (zoneChoice == 0)
             {
                 // no zone: allowed
@@ -340,11 +389,52 @@ namespace Security_firm_project.Controllers
                 ModelState.AddModelError(nameof(input.ZoneId), "Zone not found.");
             else
             {
-                var zone = await _db.Zones.FirstOrDefaultAsync(z => z.Id == zoneChoice);
-                if (zone == null || !_db.IsInCurrentTenant(zone) || zone.OrganizationId != OrgId)
+                zoneRow = await _db.Zones.FirstOrDefaultAsync(z => z.Id == zoneChoice);
+                if (zoneRow == null || !_db.IsInCurrentTenant(zoneRow) || zoneRow.OrganizationId != OrgId)
                     ModelState.AddModelError(nameof(input.ZoneId), "Zone not found.");
-                else if (region != null && zone.RegionId != region.Id)
+                else if (region != null && zoneRow.RegionId != region.Id)
                     ModelState.AddModelError(nameof(input.ZoneId), "The zone does not belong to the chosen region.");
+                else if (zoneRow.ParentZoneId != null)
+                    ModelState.AddModelError(nameof(input.ZoneId), "Pick a zone, then a cluster.");
+            }
+
+            // Cluster is optional. When set, it must belong to the chosen zone (or be created under it).
+            var clusterChoice = input.ClusterId ?? 0;
+            if (clusterChoice == 0)
+            {
+                // no cluster: the property sits on the zone
+            }
+            else if (zoneChoice == 0)
+                ModelState.AddModelError(nameof(input.ClusterId), "Choose the zone of the cluster.");
+            else if (clusterChoice == -1)
+            {
+                var cname = input.NewClusterName?.Trim() ?? "";
+                if (cname.Length == 0)
+                    ModelState.AddModelError(nameof(input.NewClusterName), "Enter a name for the new cluster.");
+                else if (cname.Length > 150)
+                    ModelState.AddModelError(nameof(input.NewClusterName), "Cluster name is too long (150 characters at most).");
+                else if (zoneChoice > 0)
+                {
+                    // Same name under the same zone: reuse that cluster instead of creating a second one.
+                    var existing = await _db.Zones.FirstOrDefaultAsync(z => z.OrganizationId == OrgId && z.ParentZoneId == zoneChoice && z.Name.ToLower() == cname.ToLower());
+                    if (existing != null) input.ClusterId = existing.Id;
+                }
+            }
+            else if (clusterChoice < -1)
+                ModelState.AddModelError(nameof(input.ClusterId), "Cluster not found.");
+            else if (zoneChoice == -1)
+                ModelState.AddModelError(nameof(input.ClusterId), "A new zone has no clusters yet. Choose None, or add a new cluster.");
+            else
+            {
+                var cluster = await _db.Zones.FirstOrDefaultAsync(z => z.Id == clusterChoice);
+                if (cluster == null || !_db.IsInCurrentTenant(cluster) || cluster.OrganizationId != OrgId)
+                    ModelState.AddModelError(nameof(input.ClusterId), "Cluster not found.");
+                else if (cluster.ParentZoneId == null)
+                    ModelState.AddModelError(nameof(input.ClusterId), "That is a zone, not a cluster. Pick it under Zone.");
+                else if (zoneRow != null && cluster.ParentZoneId != zoneRow.Id)
+                    ModelState.AddModelError(nameof(input.ClusterId), "The cluster does not belong to the chosen zone.");
+                else if (region != null && cluster.RegionId != region.Id)
+                    ModelState.AddModelError(nameof(input.ClusterId), "The cluster does not belong to the chosen region.");
             }
         }
 
@@ -363,33 +453,88 @@ namespace Security_firm_project.Controllers
             p.Longitude = input.Longitude ?? 0;
             p.GeofenceRadiusMeters = input.GeofenceRadiusMeters!.Value;
             p.GeofenceBufferMeters = input.GeofenceBufferMeters!.Value;
-            p.SupervisorUserId = input.SupervisorUserId is > 0 ? input.SupervisorUserId : null;
+            // NAN-47: Properties.SupervisorUserId is no longer written from the form (see SyncSupervisorTicksAsync).
             p.DayGuardsRequired = GuardCoverage.Clamp(input.DayGuardsRequired);
             p.NightGuardsRequired = GuardCoverage.Clamp(input.NightGuardsRequired);
             p.PhotoRetentionDays = input.PhotoRetentionDays;
         }
 
-        /// <summary>Sets region and zone from a validated form. Returns the zone to be created when the form asked for a new one.</summary>
-        private Zone? ApplyArea(OpsPropertyInput input, Property p)
+        /// <summary>
+        /// NAN-47: makes the property's supervisors exactly the ticked ones (equal links via SupervisorManagement).
+        /// Unticking clears the old single field too when it named that supervisor. Site managers are left alone. Caller saves.
+        /// </summary>
+        private async Task<bool> SyncSupervisorTicksAsync(OpsPropertyInput input, Property p)
         {
-            p.RegionId = input.RegionId is > 0 ? input.RegionId : null;
-            if (input.ZoneId == -1 && p.RegionId != null)
+            if (!input.SupervisorsShown) return false;
+            var want = (input.SupervisorIds ?? new List<int>()).Distinct().ToHashSet();
+            var current = p.Id > 0 ? await PropertySupervisorLinks.SupervisorIdsAsync(_db, p.Id) : new List<int>();
+            var sups = await _db.Users.Where(u => u.OrganizationId == OrgId && u.Role == "Supervisor" && (want.Contains(u.Id) || current.Contains(u.Id))).ToListAsync();
+            var changed = false;
+            foreach (var u in sups)
             {
-                var z = new Zone { Name = input.NewZoneName!.Trim(), OrganizationId = OrgId, RegionId = input.RegionId, CreatedAt = DateTime.UtcNow };
-                p.Zone = z;   // inserted together with the property in one SaveChanges
-                return z;
+                if (u.ReportsToUserId != null) continue;   // site managers are managed by their supervisor
+                if (want.Contains(u.Id) && !current.Contains(u.Id)) { await SupervisorManagement.AllocateAsync(_db, u, p, Actor); changed = true; }
+                else if (!want.Contains(u.Id) && current.Contains(u.Id)) { SupervisorManagement.Remove(_db, u, p, Actor); changed = true; }
             }
-            p.ZoneId = input.ZoneId is > 0 ? input.ZoneId : null;
-            return null;
+            return changed;
         }
 
-        private Task LogNewZoneAsync(Zone z, Property p) =>
-            OpsSupport.LogAuditAsync(_db, Actor, "Zone", "Zone Created", $"New zone: {z.Name} (ID {z.Id}) in region ID {z.RegionId}, created from property {p.Name} (ID {p.Id})");
+        /// <summary>
+        /// Sets region, zone and cluster from a validated form. The property's ZoneId is the cluster when one is chosen or created, otherwise the zone.
+        /// Returns any new zone or cluster rows so the caller can log them after save.
+        /// </summary>
+        private List<Zone> ApplyArea(OpsPropertyInput input, Property p)
+        {
+            var created = new List<Zone>();
+            p.RegionId = input.RegionId is > 0 ? input.RegionId : null;
+            p.Zone = null;
+            p.ZoneId = null;
+
+            Zone? zone = null;
+            if (input.ZoneId == -1 && p.RegionId != null)
+            {
+                zone = new Zone { Name = input.NewZoneName!.Trim(), OrganizationId = OrgId, RegionId = input.RegionId, CreatedAt = DateTime.UtcNow };
+                created.Add(zone);
+            }
+
+            var clusterChoice = input.ClusterId ?? 0;
+            if (clusterChoice == -1 && (zone != null || input.ZoneId is > 0) && p.RegionId != null)
+            {
+                var cluster = new Zone
+                {
+                    Name = input.NewClusterName!.Trim(),
+                    OrganizationId = OrgId,
+                    RegionId = input.RegionId,
+                    CreatedAt = DateTime.UtcNow
+                };
+                if (zone != null) cluster.ParentZone = zone;
+                else cluster.ParentZoneId = input.ZoneId;
+                created.Add(cluster);
+                p.Zone = cluster;   // inserted together with the property (and a new zone, if any) in one SaveChanges
+                return created;
+            }
+            if (clusterChoice > 0)
+            {
+                p.ZoneId = clusterChoice;
+                return created;
+            }
+            if (zone != null) p.Zone = zone;
+            else p.ZoneId = input.ZoneId is > 0 ? input.ZoneId : null;
+            return created;
+        }
+
+        private Task LogNewZoneAsync(Zone z, Property p)
+        {
+            var isCluster = z.ParentZone != null || z.ParentZoneId != null;
+            var parent = z.ParentZone != null ? $", in zone {z.ParentZone.Name}" : (z.ParentZoneId is int pid ? $", parent zone ID {pid}" : "");
+            return OpsSupport.LogAuditAsync(_db, Actor, "Zone", isCluster ? "Cluster Created" : "Zone Created",
+                $"New {(isCluster ? "cluster" : "zone")}: {z.Name} (ID {z.Id}){parent} in region ID {z.RegionId}, created from property {p.Name} (ID {p.Id})");
+        }
 
         // ---- list ----------------------------------------------------------------------
 
         [HttpGet("Properties")]
-        public async Task<IActionResult> Index(int? typeId, int? subTypeId, string? status)
+        public async Task<IActionResult> Index(int? typeId, int? subTypeId, string? status, int? region, int? zone, int? cluster)
         {
             if (!OpsAccess.IsOpsAdmin(User))
                 return await AssignedPropertiesAsync();
@@ -401,6 +546,54 @@ namespace Security_firm_project.Controllers
             if (status == "active") q = q.Where(p => p.IsActive);
             else if (status == "inactive") q = q.Where(p => !p.IsActive);
             var props = await q.OrderBy(p => p.Name).ToListAsync();
+
+            // NAN-41: region tabs > zone chips > cluster chips (?region=&zone=&cluster=). A property in a cluster has
+            // ZoneId = the cluster, so its parent is shown as the Zone.
+            var orgZones = await _db.Zones.AsNoTracking().Where(z => z.OrganizationId == orgId).ToListAsync();
+            var zoneById = orgZones.ToDictionary(z => z.Id);
+            Zone? ZoneRow(Property p) => p.ZoneId is int zid && zoneById.TryGetValue(zid, out var z) ? z : null;
+            Zone? TopZone(Property p) { var z = ZoneRow(p); return z?.ParentZoneId is int pid && zoneById.TryGetValue(pid, out var par) ? par : z; }
+            Zone? ClusterOf(Property p) { var z = ZoneRow(p); return z?.ParentZoneId != null ? z : null; }
+            int? RegionOf(Property p) => p.RegionId ?? TopZone(p)?.RegionId;
+
+            var regionList = await _db.Regions.AsNoTracking().Where(r => r.OrganizationId == orgId).OrderBy(r => r.Name).ToListAsync();
+            var area = new OpsAreaFilter { Regions = regionList, AllCount = props.Count, IsDay = PropertyPortal.IsDayNow() };
+            foreach (var g in props.Where(p => RegionOf(p) != null).GroupBy(p => RegionOf(p)!.Value)) area.RegionCounts[g.Key] = g.Count();
+            int? selRegion = region is int rid && regionList.Any(r => r.Id == rid) ? rid : null;
+            Zone? selZone = zone is int zid2 && zoneById.TryGetValue(zid2, out var zz) && zz.ParentZoneId == null && (selRegion == null || zz.RegionId == selRegion) ? zz : null;
+            if (selZone != null && selRegion == null) selRegion = selZone.RegionId;
+            Zone? selCluster = selZone != null && cluster is int cid && zoneById.TryGetValue(cid, out var cz) && cz.ParentZoneId == selZone.Id ? cz : null;
+
+            var inRegion = selRegion == null ? props : props.Where(p => RegionOf(p) == selRegion).ToList();
+            area.RegionTotal = inRegion.Count;
+            area.Zones = orgZones.Where(z => z.ParentZoneId == null && (selRegion == null || z.RegionId == selRegion)).OrderBy(z => z.Name).ToList();
+            foreach (var g in inRegion.Where(p => TopZone(p) != null).GroupBy(p => TopZone(p)!.Id)) area.ZoneCounts[g.Key] = g.Count();
+            var inZone = selZone == null ? inRegion : inRegion.Where(p => TopZone(p)?.Id == selZone.Id).ToList();
+            area.ZoneTotal = inZone.Count;
+            area.Clusters = selZone == null ? new() : orgZones.Where(z => z.ParentZoneId == selZone.Id).OrderBy(z => z.Name).ToList();
+            foreach (var g in inZone.Where(p => ClusterOf(p) != null).GroupBy(p => ClusterOf(p)!.Id)) area.ClusterCounts[g.Key] = g.Count();
+            var shown = selCluster == null ? inZone : inZone.Where(p => p.ZoneId == selCluster.Id).ToList();
+            area.RegionId = selRegion;
+            area.RegionName = regionList.FirstOrDefault(r => r.Id == selRegion)?.Name;
+            area.Zone = selZone;
+            area.Cluster = selCluster;
+
+            var shownIds = shown.Select(p => p.Id).ToList();
+            var onDuty = await _db.Attendance.AsNoTracking().Where(OnDuty.Open())
+                .Where(a => a.PropertyId != null && shownIds.Contains(a.PropertyId.Value))
+                .GroupBy(a => a.PropertyId!.Value).Select(g => new { g.Key, N = g.Count() })
+                .ToDictionaryAsync(x => x.Key, x => x.N);
+            area.GuardsOnDuty = onDuty.Values.Sum();
+            area.GuardsRequired = shown.Where(p => p.IsActive).Sum(p => area.IsDay ? p.DayGuardsRequired : p.NightGuardsRequired);
+            if (selZone != null)
+            {
+                var supZoneIds = selCluster != null ? new List<int> { selZone.Id, selCluster.Id } : new List<int> { selZone.Id };
+                area.ZoneSupervisors = (await _db.SupervisorZones.AsNoTracking().Include(sz => sz.User)
+                        .Where(sz => supZoneIds.Contains(sz.ZoneId)).ToListAsync())
+                    .Select(sz => Label(sz.User)).Distinct().OrderBy(n => n).ToList();
+            }
+            ViewBag.Area = area;
+            props = shown;
 
             var ids = props.Select(p => p.Id).ToList();
             var ownerIds = props.Where(p => p.ClientUserId != null).Select(p => p.ClientUserId!.Value).Distinct().ToList();
@@ -414,8 +607,10 @@ namespace Security_firm_project.Controllers
                 SubTypeName = p.PropertySubType?.Name ?? "",
                 OwnerName = p.ClientUserId is int oid && owners.TryGetValue(oid, out var n) ? Label(n) : null,
                 Client = p.ClientUserId is int cid2 && owners.TryGetValue(cid2, out var cu) ? cu : null,
-                RegionName = p.Region?.Name,
-                ZoneName = p.Zone?.Name
+                RegionName = p.Region?.Name ?? regionList.FirstOrDefault(r => r.Id == RegionOf(p))?.Name,
+                ZoneName = TopZone(p)?.Name ?? p.Zone?.Name,
+                ClusterName = ClusterOf(p)?.Name,
+                OnDuty = onDuty.TryGetValue(p.Id, out var od) ? od : 0
             }).ToList();
 
             ViewBag.Types = await OrgTypesAsync();
@@ -451,11 +646,12 @@ namespace Security_firm_project.Controllers
             var p = new Property { OrganizationId = OrgId, CreatedAt = DateTime.UtcNow };
             Apply(input, p);
             await SyncContactFromClientAsync(p);
-            var newZone = ApplyArea(input, p);
+            var createdAreas = ApplyArea(input, p);
             p.IsLoginEnabled = true;   // every new property gets its own sign-in page; Ops can switch it off later
             _db.Properties.Add(p);
             await _db.SaveChangesAsync();
-            if (newZone != null) await LogNewZoneAsync(newZone, p);
+            if (await SyncSupervisorTicksAsync(input, p)) await _db.SaveChangesAsync();
+            foreach (var z in createdAreas) await LogNewZoneAsync(z, p);
             await PropertyPortal.EnsureSlugAsync(_db, p);   // link name generated from the property name
             await OpsSupport.LogAuditAsync(_db, Actor, "Property", "Property created", $"New property: {p.Name}", organizationId: p.OrganizationId, propertyId: p.Id);
             TempData["Success"] = $"Property '{p.Name}' created.";
@@ -473,10 +669,12 @@ namespace Security_firm_project.Controllers
                 Id = p.Id, Name = p.Name, PropertyTypeId = p.PropertyTypeId, PropertySubTypeId = p.PropertySubTypeId, Address = p.Address,
                 ClientUserId = p.ClientUserId, ContactName = p.ContactName, ContactPhone = p.ContactPhone,
                 ContactEmail = p.ContactEmail, IsActive = p.IsActive,
-                RegionId = p.RegionId, ZoneId = p.ZoneId,
+                RegionId = p.RegionId,
+                ZoneId = p.Zone?.ParentZoneId ?? p.ZoneId,
+                ClusterId = p.Zone?.ParentZoneId != null ? p.ZoneId : null,
                 Latitude = p.Latitude, Longitude = p.Longitude,
                 GeofenceRadiusMeters = p.GeofenceRadiusMeters, GeofenceBufferMeters = p.GeofenceBufferMeters,
-                SupervisorUserId = p.SupervisorUserId, DayGuardsRequired = p.DayGuardsRequired, NightGuardsRequired = p.NightGuardsRequired,
+                SupervisorIds = await PropertySupervisorLinks.SupervisorIdsAsync(_db, p.Id), DayGuardsRequired = p.DayGuardsRequired, NightGuardsRequired = p.NightGuardsRequired,
                 PhotoRetentionDays = PhotoRetention.DaysOrDefault(p.PhotoRetentionDays)
             });
         }
@@ -505,12 +703,16 @@ namespace Security_firm_project.Controllers
                 await FillPropertyFormAsync(p.PropertySubTypeId, p.RegionId);
                 return View(input);
             }
+            var keepWas = p.PhotoRetentionDays;
             Apply(input, p);
+            if (keepWas != p.PhotoRetentionDays)
+                PhotoLibrary.LogSetting(_db, p, PhotoLibrary.ActorOf(User), $"Keep photos for {p.PhotoRetentionDays} days \u00B7 Was {keepWas} days");
             await SyncContactFromClientAsync(p);   // NAN-28: the client is the contact person
             await Security_firm_project.Services.GuardAllocationService.SyncDefaultsAsync(_db, p); // keep the shift requirement rows in step
-            var newZone = ApplyArea(input, p);
+            var createdAreas = ApplyArea(input, p);
+            await SyncSupervisorTicksAsync(input, p);
             await _db.SaveChangesAsync();
-            if (newZone != null) await LogNewZoneAsync(newZone, p);
+            foreach (var z in createdAreas) await LogNewZoneAsync(z, p);
             await OpsSupport.LogAuditAsync(_db, Actor, "Property", "Property updated", $"Property updated: {p.Name}", organizationId: p.OrganizationId, propertyId: p.Id);
             TempData["Success"] = $"Property '{p.Name}' saved.";
             return RedirectToAction(nameof(Detail), new { id });
@@ -530,7 +732,6 @@ namespace Security_firm_project.Controllers
 
             var properties = await _db.Properties.AsNoTracking()
                 .Include(s => s.Zone)!.ThenInclude(z => z!.Region)
-                .Include(s => s.SupervisorUser)
                 .Where(s => s.Id == id).OrderBy(s => s.Name).ToListAsync();
             var propertyIds = properties.Select(s => s.Id).ToList();
             var today = KenyaTime.TodayStartUtc(); // start of today in Kenya (EAT), as UTC
@@ -585,6 +786,8 @@ namespace Security_firm_project.Controllers
             ViewData["Title"] = p.Name;
             ViewBag.CanDownloadPhotos = PhotoRetention.CanManagePhotos(User);
             ViewBag.UsePropertyAdmins = await PropertyAdminSetting.EnabledAsync(_db, orgId);
+            // NAN-47: every supervisor on the property, all equal ("via <zone>" when it came with a zone they hold).
+            ViewBag.SupervisorLine = ZoneCoverage.Joined((await ZoneCoverage.SupervisorsByPropertyAsync(_db, new[] { id }))[id]);
             return View("Portal", vm);
         }
 
@@ -598,7 +801,7 @@ namespace Security_firm_project.Controllers
             var eatEnd = OpsSupport.TodayUtcEndEat();
 
             var openAtt = await _db.Attendance.AsNoTracking()
-                .Where(a => a.PropertyId == propertyId && a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc())
+                .Where(a => a.PropertyId == propertyId && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc())
                 .OrderByDescending(a => a.Timestamp)
                 .ToListAsync();
             var guards = orgId > 0
@@ -654,7 +857,7 @@ namespace Security_firm_project.Controllers
         /// <summary>Property admin (assigned properties) and operations admin (their organisation) set how long photos are kept.</summary>
         [HttpPost("Properties/{id:int}/PhotoDays")]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> SavePhotoDays(int id, int photoRetentionDays)
+        public async Task<IActionResult> SavePhotoDays(int id, int photoRetentionDays, string? photoDeletionMode)
         {
             var p = await PhotoRetention.AuthorizedPropertyAsync(_db, User, id);
             if (p == null) return Forbid();
@@ -663,14 +866,21 @@ namespace Security_firm_project.Controllers
                 TempData["Error"] = "Keep photos for between 1 and 90 days.";
                 return RedirectToAction(nameof(Detail), new { id });
             }
+            var actor = PhotoLibrary.ActorOf(User);
+            var keepWas = p.PhotoRetentionDays;
             p.PhotoRetentionDays = photoRetentionDays;
-            await OpsSupport.LogAuditAsync(_db, Actor, "Property", "Photo retention updated", $"{p.Name} (ID {p.Id}): keep photos for {photoRetentionDays} days.");
+            if (keepWas != photoRetentionDays)
+                PhotoLibrary.LogSetting(_db, p, actor, $"Keep photos for {photoRetentionDays} days \u00B7 Was {keepWas} days");
+            var modeChanged = photoDeletionMode != null && await PhotoLibrary.SetModeAsync(_db, p, photoDeletionMode, actor);
+            var mode = PhotoLibrary.NormalizeMode(p.PhotoDeletionMode);
+            await OpsSupport.LogAuditAsync(_db, Actor, "Property", "Photo retention updated",
+                $"{p.Name} (ID {p.Id}): keep photos for {photoRetentionDays} days; photo deletion {mode}{(modeChanged ? " (changed)" : "")}.");
             await _db.SaveChangesAsync();
-            TempData["Success"] = $"Photos for {p.Name} are kept for {photoRetentionDays} days.";
+            TempData["Success"] = $"Photos for {p.Name} are kept for {photoRetentionDays} days. Photo deletion: {mode}.";
             return RedirectToAction(nameof(Detail), new { id });
         }
 
-        /// <summary>Builds a zip of check-in, incident, and resolution photos still on disk. The zip is not stored.</summary>
+        /// <summary>Builds a zip of the property's photos still on disk (all types on Settings → Photos), and logs the download. The zip is not stored.</summary>
         [HttpPost("Properties/{id:int}/Photos")]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DownloadPhotos(int id, string? from, string? to)
@@ -688,6 +898,8 @@ namespace Security_firm_project.Controllers
                 TempData["Error"] = "No photos are still on file for that date range.";
                 return RedirectToAction(nameof(Detail), new { id });
             }
+            PhotoLibrary.LogDownload(_db, p.OrganizationId, p.Id, PhotoLibrary.ActorOf(User), "DateRangeZip", PhotoRetention.RangeLabel(fromUtc, toUtc), zip.Count, zip.ByteCount);
+            await _db.SaveChangesAsync();
             Response.Headers.CacheControl = "no-store";
             return File(zip.Bytes, "application/zip", zip.FileName);
         }
@@ -771,7 +983,7 @@ namespace Security_firm_project.Controllers
             var guards = await _db.Users.AsNoTracking()
                 .Where(u => u.Role == "Guard" && u.OrganizationId == orgId)
                 .OrderBy(u => u.Username).ToListAsync();
-            var open = await _db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).ToListAsync();
+            var open = await _db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc()).ToListAsync();
             foreach (var g in guards.Where(g => g.AssignedPropertyId == propertyId))
             {
                 var keys = OpsSupport.GuardKeys(g).ToList();

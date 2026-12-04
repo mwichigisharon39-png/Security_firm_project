@@ -22,6 +22,8 @@
                 <div class="k">Last check-in</div><div>@PatrolService.Eat(g.LastCheckIn)</div>
             </div>
         </section>
+        @* Guard photos: registered photo with Add / Replace. *@
+        <partial name="_GuardPhotoCard" model='new GuardPhotoCardModel { Guard = g.User, PhotoUrl = Model.Base + "/users/guards/" + g.User.Id + "/photo", PostUrl = Model.Base + "/users/guards/" + g.User.Id + "/photo", Style = "ops" }' />
         <section class="ops-card">
             <h2>Roster</h2>
             @if (Model.GuardRoster.Count == 0) { <p class="ops-muted mb-0">Not rostered at this property.</p> }
@@ -97,5 +99,12 @@
                 </table>
             }
         </section>
+        @if (Model.OffDays != null)
+        {
+            <section class="ops-card">
+                <h2>Off days &amp; leave</h2>
+                <partial name="_GuardOffDays" model="Model.OffDays" />
+            </section>
+        }
     </div>
 </div>

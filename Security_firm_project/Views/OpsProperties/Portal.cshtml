@@ -89,7 +89,7 @@
         <div>
             <p class="pad-crumb"><a href="/Ops/Properties">Properties</a></p>
             <h1>@pr.Name</h1>
-            <p class="ops-sub">Overall for this property. Times are Kenya time (EAT).</p>
+            <p class="ops-sub">Times in EAT.</p>
         </div>
         <div class="pad-actions">
             @if (Security_firm_project.Services.OpsAccess.IsOpsAdmin(User) && pr.IsActive)
@@ -182,6 +182,11 @@
                             <a href="tel:@pr.ContactPhone">@pr.ContactPhone</a>
                         }
                     </div>
+                </div>
+                @* NAN-47: every supervisor linked to this property, all equal (zone ones say "via <zone>"). *@
+                <div class="pad-span">
+                    <div class="pad-k">Supervisors</div>
+                    <div class="pad-v" id="portalSupervisors">@(string.IsNullOrEmpty(ViewBag.SupervisorLine as string) ? "None yet" : (string)ViewBag.SupervisorLine)</div>
                 </div>
             </div>
         </section>
@@ -279,7 +284,7 @@ else
             <a class="btn btn-sm btn-outline-warning" href="/Ops/Properties/@Model.Property.Id/Edit">Edit</a>
         }
     </h3>
-    @{ var pr = Model.Property; var sup = Model.Properties.FirstOrDefault()?.SupervisorUser; var inv = System.Globalization.CultureInfo.InvariantCulture; }
+    @{ var pr = Model.Property; var supLine = ViewBag.SupervisorLine as string ?? ""; var inv = System.Globalization.CultureInfo.InvariantCulture; }
     <div class="table-responsive">
         <table class="table table-sm mb-0">
             <tbody>
@@ -287,7 +292,7 @@ else
                 <tr><th>Map location</th><td>@pr.Latitude.ToString("0.#####", inv), @pr.Longitude.ToString("0.#####", inv) <a class="ms-2" href="https://www.google.com/maps?q=@pr.Latitude.ToString(inv),@pr.Longitude.ToString(inv)" target="_blank" rel="noopener">Open map</a></td></tr>
                 <tr><th>Geofence</th><td>@pr.GeofenceRadiusMeters m + @pr.GeofenceBufferMeters m buffer</td></tr>
                 <tr><th>Guards required</th><td>Day @pr.DayGuardsRequired / Night @pr.NightGuardsRequired</td></tr>
-                <tr><th>Direct supervisor</th><td>@(sup == null ? "None (covered through the zone)" : L(sup))</td></tr>
+                <tr><th>Supervisors</th><td id="portalSupervisors">@(supLine.Length == 0 ? "None yet" : supLine)</td></tr>
                 @if (Security_firm_project.Services.OpsAccess.IsOpsAdmin(User))
                 {
                     <tr><th>Handover checklist</th><td><a href="/Ops/Properties/@pr.Id/Handover"><i class="bi bi-list-check"></i> Edit the handover checklist</a></td></tr>
@@ -365,16 +370,21 @@ else
     <div class="data-card mb-4" id="photos">
         <h3>Photos</h3>
         <div class="p-3">
-            <form method="post" action="/Ops/Properties/@Model.Property.Id/PhotoDays" class="row g-2 align-items-end mb-3">
+            <form method="post" action="/Ops/Properties/@Model.Property.Id/PhotoDays" class="row g-2 align-items-end mb-3" id="photoSettingsForm">
                 @Html.AntiForgeryToken()
                 <div class="col-sm-4 col-md-3">
                     <label class="form-label" for="PhotoRetentionDays">Keep photos for (days)</label>
                     <input class="form-control" id="PhotoRetentionDays" name="photoRetentionDays" type="number" min="1" max="90" value="@Model.Property.PhotoRetentionDays" required />
                 </div>
+                <partial name="~/Views/Shared/Photos/_ModeSwitch.cshtml" model="Model.Property" />
                 <div class="col-auto">
                     <button type="submit" class="btn btn-sm btn-outline-warning">Save</button>
                 </div>
             </form>
+            @if (User.IsInRole("OpsAdmin"))
+            {
+                <p class="mb-3"><a class="btn btn-sm btn-outline-secondary" href="/Ops/Settings/Photos?property=@Model.Property.Id" id="openPhotos"><i class="bi bi-folder2-open me-1"></i>Open Photos</a></p>
+            }
             <form method="post" action="/Ops/Properties/@Model.Property.Id/Photos" class="row g-2 align-items-end">
                 @Html.AntiForgeryToken()
                 <div class="col-auto">
@@ -389,7 +399,7 @@ else
                     <button type="submit" class="btn btn-sm btn-outline-info"><i class="bi bi-download me-1"></i>Download photos</button>
                 </div>
             </form>
-            <p class="text-muted small mt-2 mb-0">Check-in, incident, and resolution photos still on file for this property. The zip is built when you download it and is not stored.</p>
+            <p class="text-muted small mt-2 mb-0">Check-in, incident, resolution, incident update and patrol photos still on file for this property. The zip is built when you download it and is not stored. Downloads are logged.</p>
         </div>
     </div>
 }

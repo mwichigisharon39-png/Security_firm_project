@@ -162,6 +162,20 @@ namespace Security_firm_project.Services
         public static string Color(Property? p) =>
             p?.BrandColor is { } c && ColorPattern.IsMatch(c) ? c : DefaultColor;
 
+        /// <summary>Colours used for client property cards when BrandColor is not set, in list order.</summary>
+        public static readonly string[] CardPalette =
+        {
+            "#1f6aa5", "#c05612", "#157a4c", "#6b2fa0", "#8a3a4a", "#2f6f6a"
+        };
+
+        /// <summary>Card accent: BrandColor when set, otherwise a palette colour by the property's index in the list.</summary>
+        public static string CardColor(Property? p, int index)
+        {
+            if (p?.BrandColor is { } c && ColorPattern.IsMatch(c)) return c;
+            if (index < 0) index = 0;
+            return CardPalette[index % CardPalette.Length];
+        }
+
         /// <summary>Checks extension and the file's first bytes (PNG, JPEG, GIF, WEBP). Max 2 MB.</summary>
         public static async Task<(string? Ext, string? Error)> CheckLogoAsync(IFormFile file)
         {

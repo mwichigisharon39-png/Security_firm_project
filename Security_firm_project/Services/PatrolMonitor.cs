@@ -96,7 +96,7 @@ namespace Security_firm_project.Services
 
                     // Guards on duty at the property at the slot time (open check-in covering the slot).
                     var onDuty = await db.Attendance.IgnoreQueryFilters()
-                        .Where(a => a.PropertyId == property.Id && a.Timestamp <= slot && a.Timestamp >= slot.AddHours(-16) && (a.CheckOutTimestamp == null || a.CheckOutTimestamp > slot))
+                        .Where(OnDuty.OnDutyAt(slot)).Where(a => a.PropertyId == property.Id)
                         .Select(a => a.GuardId).Distinct().ToListAsync(ct);
                     var guards = new List<User>();
                     foreach (var gid in onDuty)

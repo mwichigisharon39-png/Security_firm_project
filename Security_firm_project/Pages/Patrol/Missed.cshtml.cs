@@ -119,5 +119,14 @@ namespace Security_firm_project.Pages.Patrol
             var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();
             return File(bytes, "text/csv", $"patrol-{(kind == "points" ? "missed-checkpoints" : "missed-rounds")}-{KenyaTime.Now():yyyyMMdd-HHmm}.csv");
         }
+
+        /// <summary>NAN7: same rows and filters as the CSV, as a PDF.</summary>
+        public async Task<IActionResult> OnGetPdfAsync(string? kind)
+        {
+            var csv = await OnGetCsvAsync(kind);
+            var today = PatrolService.ToEat(DateTime.UtcNow).Date;
+            return ReportPdf.FromCsvResult(csv, await ReportPdf.OrgNameAsync(_db, User), kind == "points" ? "Missed patrol checkpoints" : "Missed patrol rounds",
+                ReportPdf.Range(F.From ?? today.AddDays(-6), F.To ?? today));
+        }
     }
 }

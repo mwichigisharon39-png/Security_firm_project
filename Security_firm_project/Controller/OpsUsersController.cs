@@ -87,6 +87,7 @@ namespace Security_firm_project.Controllers
             ViewBag.ActiveTab = key;
             ViewBag.Query = q;
             ViewBag.Tabs = UserTabs;
+            ViewBag.SiteManagers = await SiteManagers.OpsOverviewAsync(_db, orgId);
             return View("~/Views/Ops/Users.cshtml", rows);
         }
 
@@ -105,7 +106,7 @@ namespace Security_firm_project.Controllers
             var names = props.ToDictionary(p => p.Id, p => p.Name);
             var guards = await _db.Users.AsNoTracking().Where(u => u.OrganizationId == orgId && u.Role == "Guard").OrderBy(u => u.Username ?? u.Email).ToListAsync();
             var today = KenyaTime.Today();
-            var open = await _db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).ToListAsync();
+            var open = await _db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc()).ToListAsync();
             var roster = await _db.ShiftAssignments.AsNoTracking().Where(a => a.OrganizationId == orgId && a.Date >= today && a.Date < today.AddDays(1)).ToListAsync();
             foreach (var u in guards)
             {
@@ -149,7 +150,37 @@ namespace Security_firm_project.Controllers
                 ViewBag.SupAllProps = orgProps.Select(p => (p.Id, p.Name)).ToList();
             }
             ViewBag.UsePropertyAdmins = await PropertyAdminSetting.EnabledAsync(_db, OrgId);   // NAN-37
+            if (string.Equals(row.User.Role, "Guard", StringComparison.OrdinalIgnoreCase))   // NAN-43
+            {
+                var gb = $"/Ops/Users/{row.User.Id}";
+                ViewBag.OffDays = await GuardTimeOffService.LoadAsync(_db, row.User, gb + "/OffDays", gb + "/Leave", gb + "/Leave/Cancel", gb, "ops");
+            }
             return View("~/Views/Ops/UserDetails.cshtml", row);
+        }
+
+        // NAN-43: off days & leave for a guard of this company.
+        [HttpPost("Users/{id:int}/OffDays")]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> GuardOffDays(int id, string[]? days) =>
+            OffDaysActionAsync(id, g => GuardTimeOffService.SaveOffDaysAsync(_db, g, days, Actor));
+
+        [HttpPost("Users/{id:int}/Leave")]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> GuardLeaveAdd(int id, string? type, string? start, string? end, string? note) =>
+            OffDaysActionAsync(id, g => GuardTimeOffService.AddLeaveAsync(_db, g, type, start, end, note, Actor));
+
+        [HttpPost("Users/{id:int}/Leave/Cancel")]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> GuardLeaveCancel(int id, int timeOffId) =>
+            OffDaysActionAsync(id, g => GuardTimeOffService.CancelLeaveAsync(_db, g, timeOffId, Actor));
+
+        private async Task<IActionResult> OffDaysActionAsync(int id, Func<User, Task<(bool Ok, string Message)>> act)
+        {
+            var g = await _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.Role == "Guard" && u.OrganizationId == OrgId);
+            if (g == null || OrgId <= 0) return NotFound();
+            var (ok, msg) = await act(g);
+            TempData[ok ? "Success" : "Error"] = msg;
+            return Redirect($"/Ops/Users/{id}#off-days");
         }
 
         [HttpPost("Users/{id:int}/Properties/Assign")]
@@ -239,13 +270,14 @@ namespace Security_firm_project.Controllers
             var supZones = await _db.SupervisorZones.AsNoTracking().Include(x => x.Zone).ThenInclude(z => z.Region)
                 .Where(x => ids.Contains(x.UserId) && x.Zone.OrganizationId == orgId).ToListAsync();
             var kin = await _db.GuardNextOfKin.AsNoTracking().Where(k => ids.Contains(k.UserId)).ToListAsync();
+            var clientContacts = await _db.ClientContacts.AsNoTracking().Where(x => x.OrganizationId == orgId && ids.Contains(x.ClientUserId)).OrderBy(x => x.Id).ToListAsync();
             var supLinkRows = await SupervisorManagement.LinksAsync(_db, orgId);
             var propertyLinks = await _db.PropertyAdmins.AsNoTracking()
                 .Where(a => ids.Contains(a.UserId))
                 .Select(a => new { a.UserId, a.PropertyId })
                 .ToListAsync();
             var open = users.Any(u => u.Role == "Guard")
-                ? await _db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).ToListAsync()
+                ? await _db.Attendance.AsNoTracking().Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc()).ToListAsync()
                 : new List<Attendance>();
             var propertyNames = properties.ToDictionary(s => s.Id, s => s.Name);
 
@@ -271,11 +303,9 @@ namespace Security_firm_project.Controllers
                     }
                     case "Supervisor":
                     {
-                        // Scope matches SupervisorScope: directly linked properties (PropertySupervisors main/covering, Property.SupervisorUserId
-                        // plus legacy AssignedProperty name match), every property in a headed zone
-                        // (SupervisorZones), and every property in zones under a headed region
-                        // (SupervisorRegions). Property / Region / Zone / Property lists are derived
-                        // from that same covered-site set (plus directly headed region/zone names).
+                        // Scope matches SupervisorScope (NAN-47, ticked-only): linked properties (PropertySupervisors, the old
+                        // Property.SupervisorUserId field and the legacy AssignedProperty name as fallbacks). Held zones and
+                        // regions are still listed by name, but they no longer add properties by themselves.
                         var headedRegionIds = supRegions.Where(x => x.UserId == u.Id).Select(x => x.RegionId).ToHashSet();
                         var zoneIds = supZones.Where(x => x.UserId == u.Id).Select(x => x.ZoneId).ToHashSet();
                         foreach (var z in zones.Where(z => z.RegionId is int rid && headedRegionIds.Contains(rid)))
@@ -283,8 +313,7 @@ namespace Security_firm_project.Controllers
                         var legacy = (u.AssignedProperty ?? "").Trim();
                         var covered = properties.Where(s =>
                             s.SupervisorUserId == u.Id
-                            || supLinkRows.Any(l => l.SupervisorUserId == u.Id && l.PropertyId == s.Id)
-                            || (s.ZoneId is int zid && zoneIds.Contains(zid))
+                            || supLinkRows.Any(l => l.SupervisorUserId == u.Id && l.PropertyId == s.Id)   // NAN-47: ticked-only, no whole-zone grant
                             || (legacy.Length > 0 && string.Equals(s.Name, legacy, StringComparison.OrdinalIgnoreCase))
                         ).ToList();
                         row.CoveredPropertyCount = covered.Count;
@@ -317,6 +346,7 @@ namespace Security_firm_project.Controllers
                     {
                         row.OwnedProperties = properties.Where(p => p.ClientUserId == u.Id).ToList();
                         row.Properties = row.OwnedProperties.Select(p => p.Name).Distinct().OrderBy(n => n).ToList();
+                        row.ClientContacts = clientContacts.Where(x => x.ClientUserId == u.Id).ToList();
                         break;
                     }
                 }
@@ -461,7 +491,11 @@ namespace Security_firm_project.Controllers
             [Bind(Prefix = "cc")] ClientContactInput? cc,
             List<string>? perms,
             List<string>? permsShown,
-            string? returnUrl = null)
+            string? returnUrl = null,
+            IFormFile? GuardPhotoFile = null,
+            string? GuardPhotoBase64 = null,
+            IFormFile? GuardPhotoUpload = null,
+            string? GuardPhotoKeep = null)
         {
             Nav("users");
             ViewBag.ReturnUrl = SafePropertyReturn(returnUrl);
@@ -508,6 +542,13 @@ namespace Security_firm_project.Controllers
             {
                 foreach (var e in cc.Validate()) stepErrors.Add((2, e));
             }
+            if (role == "Guard")
+            {
+                // Guard photos: optional registered photo from the camera box on step 2.
+                var (photo, photoErr) = await GuardProfilePhotos.ReadOrKeptAsync(GuardPhotoFile, GuardPhotoBase64, GuardPhotoUpload, GuardPhotoKeep, Actor);
+                if (photoErr != null) stepErrors.Add((2, photoErr + " (Take the photo again before creating the guard.)"));
+                input.GuardPhoto = photo;
+            }
             if (stepErrors.Count > 0)
                 return await RedisplayAsync(input, nok, perms, permsShown, stepErrors, cc);
 
@@ -552,7 +593,7 @@ namespace Security_firm_project.Controllers
                     nok.ApplyTo(kin);
                     _db.GuardNextOfKin.Add(kin);
                     await _db.SaveChangesAsync();
-                    extras.Add("next of kin saved");
+                    extras.Add(string.IsNullOrEmpty(kin.AlternatePhoneNumber) ? "next of kin saved" : "next of kin saved (with other number)");
                 }
                 var overridable = PermissionKeys.OverridableKeysFor(role);
                 var shown = (permsShown ?? new()).Where(k => overridable.Contains(k)).ToList();
@@ -652,6 +693,209 @@ namespace Security_firm_project.Controllers
             return 2;
         }
 
+        // ---- NAN5: "Add next of kin" from the Users > Guards More row (only guards with none yet) ----
+
+        private Task<User?> FindOrgGuardAsync(int id) =>
+            _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.OrganizationId == OrgId && OrgId > 0 && u.Role == "Guard");
+
+        [HttpGet("Users/{id:int}/NextOfKin")]
+        public async Task<IActionResult> AddNextOfKin(int id)
+        {
+            Nav("users");
+            var guard = await FindOrgGuardAsync(id);
+            if (guard == null) return NotFound();
+            if (await _db.GuardNextOfKin.AnyAsync(k => k.UserId == id)) return Redirect($"/Ops/Users/{id}");
+            ViewBag.Guard = guard;
+            return View("~/Views/Ops/UserNextOfKin.cshtml", new NextOfKinInput());
+        }
+
+        [HttpPost("Users/{id:int}/NextOfKin")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AddNextOfKin(int id, [Bind(Prefix = "nok")] NextOfKinInput? nok)
+        {
+            Nav("users");
+            var guard = await FindOrgGuardAsync(id);
+            if (guard == null) return NotFound();
+            var who = guard.Username ?? guard.Email ?? RefLabels.NoName;
+            if (await _db.GuardNextOfKin.AnyAsync(k => k.UserId == id))
+            {
+                TempData["Error"] = $"{who} already has a next of kin. Open the full profile to see it.";
+                return RedirectToAction(nameof(Index), new { tab = "guards" });
+            }
+            nok ??= new NextOfKinInput();
+            var errors = new List<string>();
+            if (string.IsNullOrWhiteSpace(nok.FullName)) errors.Add("Next of kin: enter the full name.");
+            // Format check only: a next of kin's phone may be shared with other people, so no uniqueness check here.
+            if (string.IsNullOrWhiteSpace(nok.PhoneNumber)) errors.Add("Next of kin: enter a phone number.");
+            else if (PhoneNumbers.Normalize(nok.PhoneNumber) == null) errors.Add("Next of kin phone: " + PhoneNumbers.InvalidMessage);
+            // Same format check for the optional other number (blank is fine; Validate also rejects a copy of the main number).
+            if (!string.IsNullOrWhiteSpace(nok.AlternatePhoneNumber) && PhoneNumbers.Normalize(nok.AlternatePhoneNumber) == null)
+                errors.Add("Next of kin other phone: " + PhoneNumbers.InvalidMessage);
+            if (errors.Count == 0) errors.AddRange(nok.Validate());
+            if (errors.Count > 0)
+            {
+                foreach (var e in errors.Distinct()) ModelState.AddModelError("", e);
+                ViewBag.Guard = guard;
+                nok.NationalIdNumber = null; // never echo an ID back into the page
+                return View("~/Views/Ops/UserNextOfKin.cshtml", nok);
+            }
+            var kin = new GuardNextOfKin { UserId = guard.Id, CreatedAt = DateTime.UtcNow, UpdatedBy = EmergencyExitService.Trunc(Actor, 256) };
+            nok.ApplyTo(kin);
+            _db.GuardNextOfKin.Add(kin);
+            // Audit names the record, never the phone, ID or email.
+            AuditTrail.Add(_db, "Administration", "Guard Next of Kin Added", Actor,
+                $"Next of kin recorded for guard {who}: {kin.FullName} ({kin.RelationshipDisplay}){NextOfKinInput.OtherNumberNote(kin)} | By: Operations Admin", "Success", OrgId);
+            await _db.SaveChangesAsync();
+            TempData["Success"] = $"Next of kin added for {who}.";
+            return RedirectToAction(nameof(Index), new { tab = "guards" });
+        }
+
+        // ---- NAN6/6b: Users > Clients > More > Edit: the client's own contact details and their additional contacts (ClientContacts) ----
+
+        private Task<User?> FindOrgClientAsync(int id) =>
+            _db.Users.FirstOrDefaultAsync(u => u.Id == id && u.OrganizationId == OrgId && OrgId > 0 && u.Role == "Client");
+
+        private async Task<IActionResult> ClientEditViewAsync(User u, OpsClientContactsInput input)
+        {
+            Nav("users");
+            ViewBag.Client = u;
+            ViewBag.PropertyNames = await _db.Properties.AsNoTracking().Where(p => p.OrganizationId == OrgId && p.ClientUserId == u.Id)
+                .OrderBy(p => p.Name).Select(p => new { p.Id, p.Name }).ToDictionaryAsync(p => p.Id, p => p.Name);
+            // always offer one empty row to add a contact
+            if (!input.Contacts.Any(c => c.Id == 0)) input.Contacts.Add(new OpsClientContactInput());
+            return View("~/Views/Ops/ClientEdit.cshtml", input);
+        }
+
+        [HttpGet("Users/{id:int}/EditClient")]
+        public async Task<IActionResult> EditClient(int id)
+        {
+            var u = await FindOrgClientAsync(id);
+            if (u == null) return NotFound();
+            var contacts = await _db.ClientContacts.AsNoTracking().Where(x => x.ClientUserId == u.Id && x.OrganizationId == OrgId).OrderBy(x => x.Id)
+                .Select(x => new OpsClientContactInput { Id = x.Id, PropertyId = x.PropertyId, FullName = x.FullName, Relationship = x.Relationship, PhoneNumber = x.PhoneNumber, Email = x.Email })
+                .ToListAsync();
+            return await ClientEditViewAsync(u, new OpsClientContactsInput { Name = u.Username, Email = u.Email, Phone = u.PhoneNumber, Phone2 = u.SecondaryPhoneNumber, Contacts = contacts });
+        }
+
+        [HttpPost("Users/{id:int}/EditClient")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> EditClient(int id, OpsClientContactsInput input)
+        {
+            var u = await FindOrgClientAsync(id);
+            if (u == null) return NotFound();
+            input ??= new OpsClientContactsInput();
+            input.Contacts ??= new List<OpsClientContactInput>();
+            var name = input.Name?.Trim() ?? ""; var email = input.Email?.Trim().ToLowerInvariant() ?? "";
+            var errors = new List<string>();
+            if (name.Length == 0 || name.Length > 150) errors.Add("Enter the client's full name (150 characters at most).");
+            else if (await _db.Users.IgnoreQueryFilters().AnyAsync(x => x.Username != null && x.Username.ToLower() == name.ToLower() && x.Id != u.Id))
+                errors.Add($"There is already a user called '{name}'.");
+            // Login phones: format + no duplicates across all users (primary and other number).
+            var (phoneNorm, pErr) = await PhoneNumbers.ValidateAsync(_db, input.Phone, u.Id, required: true, label: "Phone");
+            if (pErr != null) errors.Add(pErr);
+            var (phone2Norm, p2Err) = await PhoneNumbers.ValidateAsync(_db, input.Phone2, u.Id, label: "Other number", sameAs: input.Phone);
+            if (p2Err != null) errors.Add(p2Err);
+            if (email.Length == 0 || email.Length > 150 || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email)) errors.Add("Enter a valid email address.");
+            else if (await _db.Users.IgnoreQueryFilters().AnyAsync(x => x.Email != null && x.Email.ToLower() == email && x.Id != u.Id))
+                errors.Add("Another account already uses this email.");
+
+            var propIds = await _db.Properties.AsNoTracking().Where(p => p.OrganizationId == OrgId && p.ClientUserId == u.Id).Select(p => p.Id).ToListAsync();
+            var existing = await _db.ClientContacts.Where(x => x.ClientUserId == u.Id && x.OrganizationId == OrgId).ToListAsync();
+            var plan = new List<(ClientContact? Row, OpsClientContactInput In, string? Phone, string? Mail)>();
+            var n = 0;
+            foreach (var ci in input.Contacts)
+            {
+                n++;
+                var row = ci.Id > 0 ? existing.FirstOrDefault(x => x.Id == ci.Id) : null;
+                if (ci.Id > 0 && row == null) continue; // not this client's contact
+                var cn = string.IsNullOrWhiteSpace(ci.FullName) ? null : ci.FullName.Trim();
+                var rel = string.IsNullOrWhiteSpace(ci.Relationship) ? null : ci.Relationship.Trim();
+                var ce = string.IsNullOrWhiteSpace(ci.Email) ? null : ci.Email.Trim().ToLowerInvariant();
+                var blank = cn == null && rel == null && ce == null && string.IsNullOrWhiteSpace(ci.PhoneNumber);
+                if (ci.Remove || (row == null && blank)) { plan.Add((row, ci, null, null)); continue; }
+                var label = $"Additional contact {n}";
+                string? cp = null;
+                // Additional contact: format check only (the number may be shared, e.g. a relative or office line).
+                if (!string.IsNullOrWhiteSpace(ci.PhoneNumber))
+                {
+                    cp = PhoneNumbers.Normalize(ci.PhoneNumber);
+                    if (cp == null) errors.Add($"{label} phone: {PhoneNumbers.InvalidMessage}");
+                }
+                if (cn == null) errors.Add($"{label}: enter a name (or tick Remove).");
+                else if (cn.Length > 150) errors.Add($"{label}: name is 150 characters at most.");
+                if (rel != null && rel.Length > 60) errors.Add($"{label}: relationship / role is 60 characters at most.");
+                if (ce != null && (ce.Length > 150 || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(ce)))
+                    errors.Add($"{label} email: enter a valid email address, or leave it empty.");
+                if (ci.PropertyId is int pid && !propIds.Contains(pid)) errors.Add($"{label}: choose one of this client's properties.");
+                plan.Add((row, ci, cp, ce));
+            }
+            if (errors.Count > 0)
+            {
+                foreach (var e in errors) ModelState.AddModelError("", e);
+                return await ClientEditViewAsync(u, input);
+            }
+
+            var changed = new List<string>();
+            if (!string.Equals(u.Username, name, StringComparison.Ordinal)) changed.Add("name");
+            if (!string.Equals(u.Email, email, StringComparison.Ordinal)) changed.Add("email");
+            if (!string.Equals(u.PhoneNumber ?? "", phoneNorm ?? "", StringComparison.Ordinal)) changed.Add("phone");
+            if (!string.Equals(u.SecondaryPhoneNumber ?? "", phone2Norm ?? "", StringComparison.Ordinal)) changed.Add("other number");
+            var oldKeys = new[] { u.Username, u.Email }.Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k!.ToLower()).ToList();
+            var keysChanged = changed.Contains("name") || changed.Contains("email");
+            u.Username = name; u.Email = email; u.PhoneNumber = phoneNorm; u.SecondaryPhoneNumber = phone2Norm;
+
+            int added = 0, updated = 0, removed = 0;
+            var actor = EmergencyExitService.Trunc(Actor, 256);
+            foreach (var (row, ci, cp, ce) in plan)
+            {
+                var cn = ci.FullName?.Trim(); var rel = string.IsNullOrWhiteSpace(ci.Relationship) ? null : ci.Relationship.Trim();
+                if (ci.Remove || (row == null && string.IsNullOrWhiteSpace(cn)))
+                {
+                    if (row != null) { _db.ClientContacts.Remove(row); removed++; }
+                    continue;
+                }
+                if (row == null)
+                {
+                    _db.ClientContacts.Add(new ClientContact
+                    {
+                        OrganizationId = OrgId, ClientUserId = u.Id, PropertyId = ci.PropertyId, FullName = cn!, Relationship = rel,
+                        PhoneNumber = cp, Email = ce, CreatedAt = DateTime.UtcNow, UpdatedBy = actor
+                    });
+                    added++;
+                }
+                else if (row.FullName != cn || row.Relationship != rel || row.PhoneNumber != cp || row.Email != ce || row.PropertyId != ci.PropertyId)
+                {
+                    row.FullName = cn!; row.Relationship = rel; row.PhoneNumber = cp; row.Email = ce; row.PropertyId = ci.PropertyId;
+                    row.UpdatedAt = DateTime.UtcNow; row.UpdatedBy = actor;
+                    updated++;
+                }
+            }
+            if (added > 0) changed.Add($"{added} additional contact(s) added");
+            if (updated > 0) changed.Add($"{updated} additional contact(s) updated");
+            if (removed > 0) changed.Add($"{removed} additional contact(s) removed");
+            if (changed.Count == 0)
+            {
+                TempData["Success"] = "No changes to save.";
+                return RedirectToAction(nameof(Index), new { tab = "clients" });
+            }
+            // Audit lists what changed, never names, phone numbers or emails of contacts.
+            AuditTrail.Add(_db, "Client", "Client Contacts Updated", Actor,
+                $"Client ID {u.Id} updated from Users > Clients: {string.Join(", ", changed)} | By: Operations Admin", "Success", OrgId);
+            await _db.SaveChangesAsync();
+            if (keysChanged)
+            {
+                // keep the in-memory sign-in lookup in step with the new name / email (same as the Properties page edit)
+                foreach (var k in oldKeys) { AccountController.Users.Remove(k); AccountController.UserOrganizations.Remove(k); }
+                foreach (var k in new[] { name.ToLower(), email })
+                {
+                    AccountController.Users[k] = (string.Empty, "Client", u.AssignedProperty ?? string.Empty, u.Region ?? string.Empty);
+                    AccountController.UserOrganizations[k] = u.OrganizationId ?? 0;
+                }
+            }
+            TempData["Success"] = $"Contact details saved for {name}.";
+            return RedirectToAction(nameof(Index), new { tab = "clients" });
+        }
+
         // ---- Per-user access (permission overrides) -------------------------------------
 
         [HttpGet("Users/{id:int}/Access")]
@@ -733,6 +977,9 @@ namespace Security_firm_project.Controllers
             await PopulateWizardAsync(selected, step, input, nok, permsShown != null && permsShown.Count > 0 ? perms ?? new() : null);
             ViewBag.ClientContact = cc ?? new ClientContactInput();
             ViewBag.StepErrors = errors.Select(e => new KeyValuePair<int, string>(e.Step, e.Error)).ToList();
+            // Guard photos: keep the checked photo so it survives the error round trip.
+            if (selected == "Guard" && input.GuardPhoto != null)
+                (ViewData["GuardPhotoKeepToken"], ViewData["GuardPhotoKeepPreview"]) = GuardProfilePhotos.Hold(input.GuardPhoto, Actor);
             return View("~/Views/Ops/CreateUser.cshtml");
         }
 
@@ -842,6 +1089,28 @@ namespace Security_firm_project.Controllers
         }
     }
 
+    /// <summary>NAN6: Users > Clients > Edit form.</summary>
+    public class OpsClientContactsInput
+    {
+        public string? Name { get; set; }
+        public string? Email { get; set; }
+        public string? Phone { get; set; }
+        public string? Phone2 { get; set; }
+        public List<OpsClientContactInput> Contacts { get; set; } = new();
+    }
+
+    /// <summary>NAN6b: one additional contact row (ClientContacts). Id 0 = new; Remove deletes an existing row.</summary>
+    public class OpsClientContactInput
+    {
+        public int Id { get; set; }
+        public int? PropertyId { get; set; }
+        public string? FullName { get; set; }
+        public string? Relationship { get; set; }
+        public string? PhoneNumber { get; set; }
+        public string? Email { get; set; }
+        public bool Remove { get; set; }
+    }
+
     /// <summary>One row on the Ops Users tabs / detail page.</summary>
     /// <summary>NAN-34: one guard on the Allocations page.</summary>
     public class OpsAllocRow
@@ -883,6 +1152,8 @@ namespace Security_firm_project.Controllers
         public List<string> Properties { get; set; } = new();
         public int CoveredPropertyCount { get; set; }
         public List<Property> OwnedProperties { get; set; } = new();
+        /// <summary>NAN6b: the client's additional contacts (ClientContacts table).</summary>
+        public List<ClientContact> ClientContacts { get; set; } = new();
         public List<Property> AssignedProperties { get; set; } = new();
         public string? PasswordState { get; set; }
 

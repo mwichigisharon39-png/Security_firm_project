@@ -3,6 +3,7 @@
 
     var path = (Context.Request.Path.Value ?? "").ToLowerInvariant();
     var unread = 0;
+    Security_firm_project.Services.SiteManagers.Info? smInfo = null;
     try
     {
         var dbx = Context.RequestServices.GetService(typeof(Security_firm_project.Data.Security_firm_projectContext)) as Security_firm_project.Data.Security_firm_projectContext;
@@ -11,11 +12,14 @@
             var nm = (User.Identity?.Name ?? "").Trim().ToLower();
             var su = dbx.Users.FirstOrDefault(u => u.Role == "Supervisor" && ((u.Email != null && u.Email.ToLower() == nm) || (u.Username != null && u.Username.ToLower() == nm)));
             if (su != null) unread = await Security_firm_project.Services.SupervisorView.UnreadCountInViewAsync(dbx, Context, su.Id);   // NAN-27: chosen property only
+            if (su != null) smInfo = await Security_firm_project.Services.SiteManagers.LoadAsync(dbx, su.Id);
         }
     }
     catch { }
 
     bool Has(params string[] keys) => keys.Any(k => A(k) == "active");
+    // Site managers: menu items their supervisor did not give them are hidden.
+    string V(string href) => Security_firm_project.Services.SiteManagers.CanOpen(smInfo, href) ? "" : "d-none";
     string A(string key)
     {
         var on = key switch
@@ -24,7 +28,10 @@
             "guards" => path.StartsWith("/supervisor/guards") || path.StartsWith("/supervisor/guarddetails"),
             "properties" => path.StartsWith("/supervisor/properties") || path.StartsWith("/propertypages"),
             "posts" => path.StartsWith("/supervisor/securityposts"),
-            "attendance" => path.StartsWith("/supervisor/attendance") || path.StartsWith("/attendancepages"),
+            "managers" => path.StartsWith("/supervisor/managers"),
+            "attendance" => path.StartsWith("/supervisor/attendance"),
+            "assist" => path.StartsWith("/supervisor/assistcheckin") || path.StartsWith("/attendancepages"),
+            "photochecks" => path.StartsWith("/supervisor/photochecks"),
             "shifts" => path.StartsWith("/supervisor/shifts"),
             "allocation" => path.StartsWith("/supervisor/allocation"),
             "shiftalloc" => path.StartsWith("/supervisor/shiftallocation"),
@@ -47,40 +54,58 @@
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#supervisorSidebar" aria-label="Close"></button>
     </div>
     <div class="offcanvas-body admin-sidebar-body p-2">
+        @if (smInfo != null)
+        {
+            <div class="small px-2 py-2 mb-2 rounded" id="siteManagerBanner" style="background:rgba(255,193,7,.15);border:1px solid rgba(255,193,7,.55);">
+                <i class="bi bi-person-badge"></i> Site manager view · under @(string.IsNullOrEmpty(smInfo.SupervisorName) ? "no supervisor" : smInfo.SupervisorName)
+            </div>
+        }
         <nav aria-label="Supervisor sidebar" data-nav-accordion>
-            <a class="admin-side-link @A("dashboard")" href="/Supervisor/Dashboard">
+            <a class="admin-side-link @A("dashboard") @V("/Supervisor/Dashboard")" href="/Supervisor/Dashboard">
                 <i class="bi bi-speedometer2"></i><span>Dashboard</span>
             </a>
-            <div class="nav-acc @(Has("guards", "properties", "posts") ? "open" : "")">
-                <button type="button" class="admin-side-link nav-acc-head" aria-expanded="@(Has("guards", "properties", "posts") ? "true" : "false")" aria-controls="supg-gp"><i class="bi bi-people"></i><span>Guards &amp; posts</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+            <div class="nav-acc @(Has("guards", "properties", "posts", "managers") ? "open" : "")">
+                <button type="button" class="admin-side-link nav-acc-head" aria-expanded="@(Has("guards", "properties", "posts", "managers") ? "true" : "false")" aria-controls="supg-gp"><i class="bi bi-people"></i><span>Guards &amp; posts</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
                 <div class="nav-acc-panel" id="supg-gp">
-                <a class="admin-side-link @A("guards")" href="/Supervisor/Guards">
+                <a class="admin-side-link @A("guards") @V("/Supervisor/Guards")" href="/Supervisor/Guards">
                     <i class="bi bi-people"></i><span>Guards</span>
                 </a>
-                <a class="admin-side-link @A("properties")" href="/Supervisor/Properties">
+                <a class="admin-side-link @A("properties") @V("/Supervisor/Properties")" href="/Supervisor/Properties">
                     <i class="bi bi-building"></i><span>Properties</span>
                 </a>
-                <a class="admin-side-link @A("posts")" href="/Supervisor/SecurityPosts">
+                <a class="admin-side-link @A("posts") @V("/Supervisor/SecurityPosts")" href="/Supervisor/SecurityPosts">
                     <i class="bi bi-geo-alt"></i><span>Security Posts</span>
                 </a>
+                @if (smInfo == null)
+                {
+                <a class="admin-side-link @A("managers")" href="/Supervisor/Managers">
+                    <i class="bi bi-person-badge"></i><span>My managers</span>
+                </a>
+                }
                 </div>
             </div>
-            <div class="nav-acc @(Has("shifts", "allocation", "shiftalloc", "attendance", "handovers") ? "open" : "")">
-                <button type="button" class="admin-side-link nav-acc-head" aria-expanded="@(Has("shifts", "allocation", "shiftalloc", "attendance", "handovers") ? "true" : "false")" aria-controls="supg-ss"><i class="bi bi-calendar2-week"></i><span>Shifts &amp; staffing</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
+            <div class="nav-acc @(Has("shifts", "allocation", "shiftalloc", "attendance", "assist", "photochecks", "handovers") ? "open" : "")">
+                <button type="button" class="admin-side-link nav-acc-head" aria-expanded="@(Has("shifts", "allocation", "shiftalloc", "attendance", "assist", "photochecks", "handovers") ? "true" : "false")" aria-controls="supg-ss"><i class="bi bi-calendar2-week"></i><span>Shifts &amp; staffing</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
                 <div class="nav-acc-panel" id="supg-ss">
-                <a class="admin-side-link @A("shifts")" href="/Supervisor/Shifts">
+                <a class="admin-side-link @A("shifts") @V("/Supervisor/Shifts")" href="/Supervisor/Shifts">
                     <i class="bi bi-calendar2-week"></i><span>Shifts &amp; Deployment</span>
                 </a>
-                <a class="admin-side-link @A("allocation")" href="/Supervisor/Allocation">
+                <a class="admin-side-link @A("allocation") @V("/Supervisor/Allocation")" href="/Supervisor/Allocation">
                     <i class="bi bi-person-check"></i><span>Guard allocation</span>
                 </a>
-                <a class="admin-side-link @A("shiftalloc")" href="/Supervisor/ShiftAllocation">
+                <a class="admin-side-link @A("shiftalloc") @V("/Supervisor/ShiftAllocation")" href="/Supervisor/ShiftAllocation">
                     <i class="bi bi-diagram-3"></i><span>Shift allocation</span>
                 </a>
-                <a class="admin-side-link @A("attendance")" href="/Supervisor/Attendance">
+                <a class="admin-side-link @A("attendance") @V("/Supervisor/Attendance")" href="/Supervisor/Attendance">
                     <i class="bi bi-clock-history"></i><span>Attendance</span>
                 </a>
-                <a class="admin-side-link @A("handovers")" href="/Supervisor/Handovers">
+                <a class="admin-side-link @A("assist") @V("/Supervisor/AssistCheckIn")" href="/Supervisor/AssistCheckIn">
+                    <i class="bi bi-person-check"></i><span>Assist check-in</span>
+                </a>
+                <a class="admin-side-link @A("photochecks") @V("/Supervisor/PhotoChecks")" href="/Supervisor/PhotoChecks">
+                    <i class="bi bi-person-bounding-box"></i><span>Photo checks</span>
+                </a>
+                <a class="admin-side-link @A("handovers") @V("/Supervisor/Handovers")" href="/Supervisor/Handovers">
                     <i class="bi bi-arrow-left-right"></i><span>Shift Handovers</span>
                 </a>
                 </div>
@@ -88,30 +113,30 @@
             <div class="nav-acc @(Has("patrols", "inspections", "ob") ? "open" : "")">
                 <button type="button" class="admin-side-link nav-acc-head" aria-expanded="@(Has("patrols", "inspections", "ob") ? "true" : "false")" aria-controls="supg-pc"><i class="bi bi-signpost-split"></i><span>Patrols &amp; checks</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
                 <div class="nav-acc-panel" id="supg-pc">
-                <a class="admin-side-link @A("patrols")" href="/Supervisor/Patrols">
+                <a class="admin-side-link @A("patrols") @V("/Supervisor/Patrols")" href="/Supervisor/Patrols">
                     <i class="bi bi-signpost-split"></i><span>Patrol Monitoring</span>
                 </a>
-                <a class="admin-side-link @A("inspections")" href="/Supervisor/Inspections">
+                <a class="admin-side-link @A("inspections") @V("/Supervisor/Inspections")" href="/Supervisor/Inspections">
                     <i class="bi bi-clipboard-check"></i><span>Inspections</span>
                 </a>
-                <a class="admin-side-link @A("ob")" href="/Supervisor/DigitalOB">
+                <a class="admin-side-link @A("ob") @V("/Supervisor/DigitalOB")" href="/Supervisor/DigitalOB">
                     <i class="bi bi-journal-text"></i><span>Digital OB</span>
                 </a>
                 </div>
             </div>
-            <a class="admin-side-link side-link-danger @A("emergency")" href="/EmergencyExits/Review">
+            <a class="admin-side-link side-link-danger @A("emergency") @V("/EmergencyExits/Review")" href="/EmergencyExits/Review">
                 <i class="bi bi-exclamation-octagon"></i><span>Emergency Management</span><partial name="_EmergencyExitBadge" />
             </a>
             <div class="nav-acc @(Has("reports", "activity", "notifications") ? "open" : "")">
                 <button type="button" class="admin-side-link nav-acc-head" aria-expanded="@(Has("reports", "activity", "notifications") ? "true" : "false")" aria-controls="supg-ra"><i class="bi bi-bar-chart-line"></i><span>Reports &amp; activity</span><i class="bi bi-chevron-down nav-acc-chev"></i></button>
                 <div class="nav-acc-panel" id="supg-ra">
-                <a class="admin-side-link @A("reports")" href="/Supervisor/Reports">
+                <a class="admin-side-link @A("reports") @V("/Supervisor/Reports")" href="/Supervisor/Reports">
                     <i class="bi bi-bar-chart-line"></i><span>Reports</span>
                 </a>
-                <a class="admin-side-link @A("activity")" href="/Supervisor/ActivityLog">
+                <a class="admin-side-link @A("activity") @V("/Supervisor/ActivityLog")" href="/Supervisor/ActivityLog">
                     <i class="bi bi-list-check"></i><span>Activity log</span>
                 </a>
-                <a class="admin-side-link @A("notifications")" href="/Supervisor/Notifications">
+                <a class="admin-side-link @A("notifications") @V("/Supervisor/Notifications")" href="/Supervisor/Notifications">
                     <i class="bi bi-bell"></i><span>Notifications</span>@if (unread > 0) { <span class="badge bg-danger">@unread</span> }
                 </a>
                 </div>
@@ -139,3 +164,58 @@
             });
         })();
     </script>
+@if (smInfo != null)
+{
+    <script>
+        // Site managers: grey out links and buttons for actions their supervisor did not give them (the server blocks them too).
+        (function () {
+            var R = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Security_firm_project.Services.SiteManagers.ClientRules(smInfo)));
+            function rule(path) {
+                path = (path || '').toLowerCase().replace(/\/+$/, '');
+                for (var i = 0; i < R.length; i++) { var p = R[i].p; if (path === p || path.indexOf(p + '/') === 0) return R[i]; }
+                return null;
+            }
+            function ok(url, post) {
+                try {
+                    var u = new URL(url, location.href);
+                    if (u.origin !== location.origin) return true;
+                    var r = rule(u.pathname);
+                    if (!r) return true;
+                    if (!post) return r.g;
+                    var h = (u.searchParams.get('handler') || '').toLowerCase();
+                    if (h && Object.prototype.hasOwnProperty.call(r.h, h)) return r.h[h];
+                    return r.po;
+                } catch (e) { return true; }
+            }
+            function grey(el) {
+                el.classList.add('disabled');
+                el.setAttribute('aria-disabled', 'true');
+                el.setAttribute('data-site-manager-blocked', '1');
+                el.style.opacity = '.45';
+                el.style.pointerEvents = 'none';
+                el.title = 'Your supervisor did not give you this action';
+                if ('disabled' in el) el.disabled = true;
+            }
+            function run() {
+                // A menu group with nothing left in it is hidden too.
+                document.querySelectorAll('#supervisorSidebar .nav-acc').forEach(function (g) { if (!g.querySelector('.nav-acc-panel a:not(.d-none)')) g.style.display = 'none'; });
+                document.querySelectorAll('a[href]').forEach(function (a) {
+                    var href = a.getAttribute('href');
+                    if (href && href.charAt(0) !== '#' && href.indexOf('javascript:') !== 0 && !ok(href, false)) grey(a);
+                });
+                document.querySelectorAll('form').forEach(function (f) {
+                    var post = (f.getAttribute('method') || 'get').toLowerCase() === 'post';
+                    var action = f.getAttribute('action') || location.href;
+                    var formOk = ok(action, post);
+                    f.querySelectorAll('button, input[type=submit]').forEach(function (b) {
+                        var fa = b.getAttribute('formaction');
+                        var t = (b.getAttribute('type') || 'submit').toLowerCase();
+                        if (t !== 'submit') return;
+                        if (fa ? !ok(fa, post) : !formOk) grey(b);
+                    });
+                });
+            }
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+        })();
+    </script>
+}

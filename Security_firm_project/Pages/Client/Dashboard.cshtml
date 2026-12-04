@@ -13,6 +13,7 @@
             : await RoleDashBuilder.ClientAllAsync(DashDb, Model.Properties, Model.DisplayName, "#complaints", Model.ClientUserId);
 }
 <link rel="stylesheet" href="~/css/role-home.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/client-portal.css" asp-append-version="true" />
 
 @if (!string.IsNullOrEmpty(Model.StatusMessage))
 {
@@ -62,6 +63,40 @@
             @if (Model.PropertyRows.Count == 0)
             {
                 <p class="rh-empty">There is nothing in that list yet.</p>
+            }
+            else if (Model.PropertyRows.Count > 1)
+            {
+                <div class="cp-prop-grid">
+                @for (var i = 0; i < Model.PropertyRows.Count; i++)
+                {
+                    var row = Model.PropertyRows[i];
+                    var p = row.Property;
+                    var color = string.IsNullOrEmpty(row.Color) ? PropertyPortal.CardColor(p, i) : row.Color;
+                    var more = row.Href ?? (p.Slug != null ? PropertyPortal.DashboardUrl(p) + "?view=one" : null);
+                    var dutyCls = row.OnDuty < row.Required ? "warn" : "ok";
+                    var compCls = row.ComplaintsOpen > 0 ? "warn" : "ok";
+                    var patrolCls = row.LastPatrolWarn ? "warn" : "ok";
+                    <article class="cp-prop" style="--pc:@color">
+                        <div class="cp-prop-top">
+                            <div>
+                                <h3><span class="cp-prop-chip"></span>@p.Name</h3>
+                                <div class="cp-prop-place">@(string.IsNullOrWhiteSpace(row.Location) ? (p.PropertyType?.Name ?? "") : row.Location)</div>
+                            </div>
+                            <div class="cp-prop-kind">@(p.PropertyType?.Name)</div>
+                        </div>
+                        <div class="cp-prop-stats">
+                            <div class="stat"><div class="lbl">On duty now</div><div class="val @dutyCls">@row.OnDuty / @row.Required</div></div>
+                            <div class="stat"><div class="lbl">Complaints</div><div class="val @compCls">@row.ComplaintsOpen</div></div>
+                            <div class="stat"><div class="lbl">Last patrol</div><div class="val sm @patrolCls">@row.LastPatrol</div></div>
+                            <div class="stat"><div class="lbl">Check-ins</div><div class="val">@row.CheckinsToday</div></div>
+                        </div>
+                        @if (!string.IsNullOrEmpty(more))
+                        {
+                            <a class="cp-prop-more" href="@more">More <i class="bi bi-chevron-right"></i></a>
+                        }
+                    </article>
+                }
+                </div>
             }
             else
             {

@@ -22,7 +22,7 @@ namespace Security_firm_project.Pages.Supervisor
         private readonly Security_firm_projectContext _db;
         public CoverageModel(Security_firm_projectContext db) => _db = db;
 
-        public sealed class GuardRow { public User User = null!; public string Id = ""; public string Name = ""; public Attendance? Open; }
+        public sealed class GuardRow { public User User = null!; public string Id = ""; public string Name = ""; public Attendance? Open; public string? Warning; }
         public sealed class PropertyRow
         {
             public Property Property = null!; public int Required; public List<GuardRow> OnProperty = new();
@@ -67,7 +67,7 @@ namespace Security_firm_project.Pages.Supervisor
 
             // Include every org guard so rostered cross-site covers appear in expected/missing math.
             var guards = await _db.Users.Where(u => u.Role == "Guard" && u.OrganizationId == orgId).ToListAsync();
-            var open = await _db.Attendance.Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).ToListAsync();
+            var open = await _db.Attendance.Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc()).ToListAsync();
             var shiftStartUtc = DateTime.UtcNow.AddHours(-16);
             var covers = await _db.DigitalOB.Where(o => o.IncidentType == Category && propertyIds.Contains(o.PropertyId)
                 && o.Timestamp >= shiftStartUtc && o.Shift == Shift.Name).OrderByDescending(o => o.Timestamp).ToListAsync();
@@ -80,6 +80,10 @@ namespace Security_firm_project.Pages.Supervisor
                     Open = open.Where(a => keys.Contains(a.GuardId.ToLower())).OrderByDescending(a => a.Timestamp).FirstOrDefault() };
             }
             var all = guards.Select(ToRow).ToList();
+            // NAN-43: disabled / suspended guards are never cover candidates; off day, leave and resting are amber warnings.
+            var nowEatCov = PatrolService.ToEat(DateTime.UtcNow);
+            var avail = await GuardAvailability.ForAsync(_db, orgId, guards, nowEatCov, nowEatCov.AddHours(OnDuty.FallbackShiftHours));
+            foreach (var r in all) if (avail.TryGetValue(r.User.Id, out var av) && !av.Blocked) r.Warning = av.Warning;
 
             foreach (var s in properties)
             {
@@ -96,7 +100,8 @@ namespace Security_firm_project.Pages.Supervisor
                 foreach (var gid in onPropertyIds.Where(id => row.OnProperty.All(r => !EmergencyExitService.GuardKeys(r.User).Contains(id))))
                     row.OnProperty.Add(new GuardRow { Id = gid, Name = gid, User = new User { Role = "Guard" } });
                 row.NotOnProperty = mine.Where(g => g.Open?.PropertyId != s.Id).ToList();
-                row.Candidates = mine.Where(g => g.Open == null && !coveringIds.Contains(g.Id.ToLower())).ToList();
+                row.Candidates = mine.Where(g => g.Open == null && !coveringIds.Contains(g.Id.ToLower()) && !g.User.IsDisabled
+                    && !(avail.TryGetValue(g.User.Id, out var avb) && avb.Blocked)).ToList();
                 row.Covers = covers.Where(c => c.PropertyId == s.Id).ToList();
                 Rows.Add(row);
             }

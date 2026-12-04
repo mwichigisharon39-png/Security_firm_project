@@ -54,8 +54,16 @@ namespace Security_firm_project.Services
         public List<int>? ScopeRegionIds { get; set; }
         public List<int>? ScopeZoneIds { get; set; }
         public List<int>? ScopePropertyIds { get; set; }
+        /// <summary>NAN-47: properties Ops left ticked in the zone / region tick list. Only read when <see cref="ScopeZoneTicksConfirmed"/> is true
+        /// (no confirmation = every property in the picked zones and regions).</summary>
+        public List<int>? ScopeZonePropertyIds { get; set; }
+        public bool ScopeZoneTicksConfirmed { get; set; }
 
         /// <summary>Client only: properties this client owns (sets Property.ClientUserId).</summary>
+
+        /// <summary>Guard photos: optional registered photo for a new guard, read and checked by the controller. Never bound from the form.</summary>
+        [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever]
+        public GuardProfilePhotos.Photo? GuardPhoto { get; set; }
     }
 
     public sealed class UserProvisionOptions

@@ -7,7 +7,7 @@
 }
 <p class="mb-1"><a href="/Ops/Handovers" class="ops-muted">&larr; Shift handovers</a></p>
 <h1>Handover · @h.Property?.Name · @h.ShiftName shift @h.ShiftDate.ToString("dd MMM") @Html.Raw(ShiftHandoverService.TypeBadgeHtml(h))</h1>
-<p class="ops-sub">@(h.Property?.Name) @(h.Property?.Zone != null ? " · " + h.Property.Zone.Region?.Name + " / " + h.Property.Zone.Name : "") · read-only record of the guards' handover. Times are Kenya time (EAT).</p>
+<p class="ops-sub">@(h.Property?.Name) @(h.Property?.Zone != null ? " · " + h.Property.Zone.Region?.Name + " / " + h.Property.Zone.Name : "") · read-only</p>
 @if (h.Status == ShiftHandoverService.NoRelief)
 {
     <div class="ops-card mb-3" style="border-color:#dc3545;">
@@ -16,6 +16,7 @@
                 @if (h.UrgentAlertedAt != null) { <span class="ops-badge critical">Escalated @ShiftHandoverService.Eat(h.UrgentAlertedAt, "HH:mm")</span> }
                 <div class="ops-muted" style="font-size:.8rem;">When the cover guard checks in, this handover closes and the time to cover is recorded.</div></div>
             @if (Model.CoverUrl != null) { <a class="ops-btn" href="@Model.CoverUrl"><i class="bi bi-person-plus"></i> Assign cover (roster)</a> }
+            @if (Model.Extend != null) { <partial name="_ExtendShift" model="Model.Extend" /> }
         </div>
     </div>
 }

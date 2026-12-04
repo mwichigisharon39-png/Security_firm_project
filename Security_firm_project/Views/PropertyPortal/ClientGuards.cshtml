@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="~/css/client-portal.css" asp-append-version="true" />
 <div class="cp">
     <partial name="~/Views/PropertyPortal/_ClientHeader.cshtml" />
+    @if (!string.IsNullOrEmpty(Model.Success)) { <div class="alert alert-success py-2" role="status"><i class="bi bi-check-circle me-1"></i>@Model.Success</div> }
+    @if (!string.IsNullOrEmpty(Model.Error)) { <div class="alert alert-danger py-2" role="alert"><i class="bi bi-exclamation-triangle me-1"></i>@Model.Error</div> }
 
     <section class="cp-card cp-green">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -40,7 +42,7 @@
         else
         {
             <table class="cp-table">
-                <thead><tr><th>Guard</th><th>Work ID</th><th>Post</th>@if (c.Multi) { <th>Property</th> }<th>Shift</th><th>Today</th></tr></thead>
+                <thead><tr><th>Guard</th><th>Work ID</th><th>Post</th>@if (c.Multi) { <th>Property</th> }<th>Shift</th><th>Today</th><th class="cp-noprint">Photos</th></tr></thead>
                 <tbody>
                 @foreach (var r in Model.Rows)
                 {
@@ -58,11 +60,147 @@
                             }
                         </td>
                         <td><span class="cp-pill @r.Tone">@r.Status</span></td>
+                        <td class="cp-noprint">
+                            <button type="button" class="cp-btn ghost sm js-compare" data-guard="@r.UserId" data-name="@r.Name"><i class="bi bi-person-bounding-box"></i> Compare photos</button>
+                            @if (!r.HasPhoto) { <div class="cp-tile-sub">No registered photo</div> }
+                        </td>
                     </tr>
                 }
                 </tbody>
             </table>
         }
-        <div class="cp-note">Names and Work IDs only. To change how many guards you need, use Request guard changes.</div>
+        <div class="cp-note">Names and Work IDs only. To change how many guards you need, use Request guard changes.
+            Compare photos shows the guard's registered photo next to their check-in photos (@(Model.HistoryDays == 0 ? "today only" : "today and the past " + Model.HistoryDays + " day" + (Model.HistoryDays == 1 ? "" : "s"))).</div>
     </section>
 </div>
+
+@* Guard photos: Compare photos pop-up (registered photo vs check-in photo) and "Report: not the right guard". *@
+<div class="modal fade" id="cmpModal" tabindex="-1" aria-labelledby="cmpTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title" id="cmpTitle">Compare photos</h5>
+                    <div class="cp-tile-sub" id="cmpSub"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                    <button type="button" class="cp-btn ghost sm" id="cmpPrev"><i class="bi bi-chevron-left"></i> <span></span></button>
+                    <b id="cmpDay"></b>
+                    <button type="button" class="cp-btn ghost sm" id="cmpNext"><span></span> <i class="bi bi-chevron-right"></i></button>
+                </div>
+                <div id="cmpBody"><p class="cp-empty">Loading…</p></div>
+                <div class="cp-note" id="cmpWindow"></div>
+            </div>
+        </div>
+    </div>
+</div>
+<form id="cmpReport" method="post" action="@(c.Base + "/guards/report" + c.Qs)" class="d-none">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="attendanceId" />
+    <input type="hidden" name="userId" />
+    <input type="hidden" name="date" />
+    <input type="hidden" name="note" />
+</form>
+<style>
+    .cmp-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    @@media (max-width:576px) { .cmp-grid { grid-template-columns:1fr; } }
+    .cmp-ph { border:1px solid color-mix(in srgb, var(--rl-fg) 18%, transparent); border-radius:10px; padding:10px; text-align:center; }
+    .cmp-ph img { width:100%; max-height:320px; object-fit:contain; border-radius:8px; background:#0002; }
+    .cmp-none { height:220px; display:flex; align-items:center; justify-content:center; border-radius:8px; background:#8881; color:var(--rl-muted); padding:10px; }
+    .cmp-ci { border-top:1px solid color-mix(in srgb, var(--rl-fg) 12%, transparent); padding-top:12px; margin-top:12px; }
+    .cmp-upd { font-size:.86rem; margin:4px 0 0; padding-left:18px; }
+</style>
+@section Scripts {
+<script>
+(function () {
+    var base = @Json.Serialize(c.Base + "/guards");
+    var vq = @Json.Serialize(vq);
+    var modalEl = document.getElementById('cmpModal');
+    var modal = new bootstrap.Modal(modalEl);
+    var state = { guard: 0, date: '' };
+    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+    function navBtn(id, date, label) {
+        var b = document.getElementById(id);
+        b.disabled = !date; b.style.visibility = date ? 'visible' : 'hidden';
+        b.querySelector('span').textContent = label || '';
+        b.onclick = function () { if (date) load(state.guard, date); };
+    }
+    function photo(url, alt, emptyText) {
+        return url ? '<img src="' + esc(url) + '" alt="' + esc(alt) + '" loading="lazy" />' : '<div class="cmp-none">' + esc(emptyText) + '</div>';
+    }
+    function render(d) {
+        state.date = d.date;
+        document.getElementById('cmpTitle').textContent = 'Compare photos: ' + d.name;
+        document.getElementById('cmpSub').textContent = [d.workId ? 'Work ID ' + d.workId : '', d.post || ''].filter(Boolean).join(' · ');
+        document.getElementById('cmpDay').textContent = d.dateLabel;
+        navBtn('cmpPrev', d.prev, d.prevLabel); navBtn('cmpNext', d.next, d.nextLabel);
+        document.getElementById('cmpWindow').textContent = d.historyDays === 0
+            ? 'Your security company shows check-in photos for today only.'
+            : 'Your security company shows check-in photos for today and the past ' + d.historyDays + ' day' + (d.historyDays === 1 ? '' : 's') + '.';
+        var reg = '<div class="cmp-ph"><div class="cp-tile-label mb-2">Registered photo</div>' +
+            photo(d.profileUrl, 'Registered photo of ' + d.name, 'No registered photo yet. Ask your security company to add one.') +
+            '<div class="cp-tile-sub mt-1">' + (d.profileWhen ? 'Taken ' + esc(d.profileWhen) : '') + '</div></div>';
+        if (!d.checkIns.length) {
+            document.getElementById('cmpBody').innerHTML = '<div class="cmp-grid">' + reg +
+                '<div class="cmp-ph"><div class="cp-tile-label mb-2">Check-in photo</div><div class="cmp-none">No check-in on this day.</div></div></div>';
+            return;
+        }
+        var html = '';
+        d.checkIns.forEach(function (ci, i) {
+            var right = '<div class="cmp-ph"><div class="cp-tile-label mb-2">Check-in photo · ' + esc(ci.time) + '</div>' +
+                photo(ci.photoUrl, 'Check-in photo of ' + d.name, ci.photoRemoved ? 'Photo removed after the keep period.' : 'No photo for this check-in.') +
+                '<div class="cp-tile-sub mt-1">' + esc(ci.when) + (ci.property ? ' · ' + esc(ci.property) : '') +
+                (ci.inside ? ' · inside the property area' : ' · outside the property area') + (ci.checkedOut ? ' · checked out ' + esc(ci.checkedOut) : '') + '</div>' +
+                (ci.assisted ? '<div class="mt-1 cmp-assist"><span class="cp-pill a">' + esc(ci.assisted) + '</span>' + (ci.assistConfirmed ? '<div class="cp-tile-sub mt-1">Confirmed · name and work ID</div>' : '') + '</div>' : '') + '</div>';
+            html += '<div class="' + (i ? 'cmp-ci' : '') + '"><div class="cmp-grid">' + (i ? '<div class="cmp-ph"><div class="cp-tile-label mb-2">Registered photo</div>' + photo(d.profileUrl, 'Registered photo', 'No registered photo yet.') + '</div>' : reg) + right + '</div>';
+            if (ci.check) {
+                html += '<div class="mt-2"><span class="cp-pill ' + (ci.check === 'Confirmed' ? 'g' : ci.check === 'Disputed' ? 'r' : 'a') + '">' + esc(ci.checkLabel) + '</span>';
+                if (ci.updates && ci.updates.length) {
+                    html += '<ul class="cmp-upd">' + ci.updates.map(function (u) {
+                        return '<li><b>' + esc(u.at) + ' · ' + esc(u.who) + ':</b> ' + esc(u.title) + (u.note ? ' · ' + esc(u.note) : '') + '</li>';
+                    }).join('') + '</ul>';
+                }
+                html += '</div>';
+            }
+            if (ci.canReport) {
+                html += '<div class="mt-2"><details><summary class="cp-btn ghost sm" style="cursor:pointer;color:var(--cp-red)"><i class="bi bi-flag"></i> Report: not the right guard</summary>' +
+                    '<div class="mt-2"><label class="form-label small" for="cmpNote' + ci.id + '">Note for the supervisor (optional)</label>' +
+                    '<textarea class="form-control" id="cmpNote' + ci.id + '" maxlength="500" rows="2" placeholder="e.g. This is not the guard who is at our gate."></textarea>' +
+                    '<button type="button" class="cp-btn sm mt-2 js-report" style="background:var(--cp-red)" data-att="' + ci.id + '"><i class="bi bi-send"></i> Send report</button>' +
+                    '<div class="cp-tile-sub mt-1">The supervisor is told straight away. You will see their answer here and in your OB.</div></div></details></div>';
+            }
+            html += '</div>';
+        });
+        document.getElementById('cmpBody').innerHTML = html;
+    }
+    function load(guard, date) {
+        state.guard = guard;
+        document.getElementById('cmpBody').innerHTML = '<p class="cp-empty">Loading…</p>';
+        var url = base + '/' + guard + '/compare?date=' + encodeURIComponent(date || '') + vq;
+        fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(render)
+            .catch(function () { document.getElementById('cmpBody').innerHTML = '<p class="cp-empty">Photos could not be loaded. Refresh the page and try again.</p>'; });
+    }
+    document.querySelectorAll('.js-compare').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.getElementById('cmpTitle').textContent = 'Compare photos: ' + b.dataset.name;
+            load(b.dataset.guard, ''); modal.show();
+        });
+    });
+    document.getElementById('cmpBody').addEventListener('click', function (e) {
+        var b = e.target.closest('.js-report'); if (!b) return;
+        if (!confirm('Send a report that this is not the right guard?')) return;
+        var f = document.getElementById('cmpReport');
+        f.attendanceId.value = b.dataset.att; f.userId.value = state.guard; f.date.value = state.date;
+        f.note.value = (document.getElementById('cmpNote' + b.dataset.att) || {}).value || '';
+        b.disabled = true; f.submit();
+    });
+    var reopen = @Json.Serialize(Model.CompareUserId), reopenDate = @Json.Serialize(Model.CompareDate ?? "");
+    if (reopen) { load(reopen, reopenDate); modal.show(); }
+})();
+</script>
+}

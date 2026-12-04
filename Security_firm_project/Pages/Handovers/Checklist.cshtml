@@ -8,7 +8,7 @@
     a.list-group-item { white-space: normal; overflow-wrap: anywhere; }
 </style>
 <h1 class="h4 mb-1"><i class="bi bi-list-check me-2"></i>Handover checklists</h1>
-<p class="small text-secondary">Keys and equipment the guards check at every handover (Present / Missing / Damaged). One item per line; add "x2" for a count. A property without its own list uses the company default.</p>
+<p class="small text-secondary">One item per line; "x2" for a count.</p>
 @if (!string.IsNullOrEmpty(Model.StatusMessage)) { <div class="alert alert-success py-2 small">@Model.StatusMessage</div> }
 <div class="row g-3">
     <div class="col-md-4">

@@ -93,7 +93,7 @@ namespace Security_firm_project.Pages.EmergencyExits
             var nowUtc = DateTime.UtcNow;
             var since = nowUtc.AddHours(-16);
             var todayStartUtc = KenyaTime.Today().AddHours(-3); // EAT midnight in UTC (Attendance basis)
-            var open = await _db.Attendance.Where(a => a.CheckOutTimestamp == null && a.Timestamp >= since).Select(a => a.GuardId.ToLower()).ToListAsync();
+            var open = await _db.Attendance.Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc()).Select(a => a.GuardId.ToLower()).ToListAsync();
             var outs = await _db.Attendance.Where(a => a.CheckOutTimestamp != null && a.CheckOutTimestamp >= todayStartUtc)
                 .Select(a => new { G = a.GuardId.ToLower(), a.CheckOutTimestamp }).ToListAsync();
             var leaving = await _db.EmergencyExitRequests.Where(r => r.OrganizationId == org && (r.Status == "Pending" ||
@@ -187,7 +187,7 @@ namespace Security_firm_project.Pages.EmergencyExits
             if (att != null)
             {
                 var rows = await _db.Attendance.Where(a => a.Id == att.Id && a.CheckOutTimestamp == null)
-                    .ExecuteUpdateAsync(u => u.SetProperty(a => a.CheckOutTimestamp, now).SetProperty(a => a.CheckOutByAdmin, true)
+                    .ExecuteUpdateAsync(u => u.SetProperty(a => a.CheckOutTimestamp, now).SetProperty(a => a.ExtraMinutes, OnDuty.ExtraMinutesAt(att, now)).SetProperty(a => a.CheckOutByAdmin, true)
                         .SetProperty(a => a.CheckOutClosedBy, actor).SetProperty(a => a.CheckOutNote, "Emergency exit (approved request)"));
                 if (rows > 0) { r.CheckedOutAt = now; r.CheckedOutAttendanceId = att.Id; }
             }

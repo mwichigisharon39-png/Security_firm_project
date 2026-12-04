@@ -6,7 +6,7 @@
 }
 <div class="container-fluid py-3">
     <h4 class="mb-1"><i class="bi bi-envelope-paper me-2"></i>Messages &amp; Warnings</h4>
-    <p class="text-muted small">Sent directly to the guard; supervisors covering the guard's assigned property (zone or direct property assignment) automatically get a copy. Messages cannot be edited or deleted after sending - add a follow-up in the thread.</p>
+    <p class="text-muted small">Supervisors get a copy. No edits after sending.</p>
     @if (!string.IsNullOrEmpty(Model.StatusMessage))
     {
         <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2">@Model.StatusMessage</div>

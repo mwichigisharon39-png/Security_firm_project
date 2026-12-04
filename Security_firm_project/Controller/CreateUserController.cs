@@ -99,12 +99,23 @@ namespace Security_firm_project.Controllers
         [HttpPost("CreateUser")]
         [ValidateAntiForgeryToken]
         [HasPermission(PermissionKeys.UsersCreate)]
-        public async Task<IActionResult> CreateUser(CreateUserInput input)
+        public async Task<IActionResult> CreateUser(CreateUserInput input, IFormFile? GuardPhotoFile = null, string? GuardPhotoBase64 = null, IFormFile? GuardPhotoUpload = null, string? GuardPhotoKeep = null)
         {
             if (!CanAccessCreateUser()) return Forbid();
             input ??= new CreateUserInput();
             var allowed = AllowedCreateRoles();
             var request = ToRequest(input);
+            if (string.Equals(_provisioning.NormalizeRole(request.Role), "Guard", StringComparison.Ordinal))
+            {
+                // Guard photos: optional registered photo from the camera box on the guard card.
+                var (photo, photoErr) = await GuardProfilePhotos.ReadOrKeptAsync(GuardPhotoFile, GuardPhotoBase64, GuardPhotoUpload, GuardPhotoKeep, User.Identity?.Name);
+                if (photoErr != null)
+                {
+                    ModelState.AddModelError("", photoErr + " Take the photo again before creating the guard.");
+                    return await RedisplayAsync(input);
+                }
+                request.GuardPhoto = photo;
+            }
             request.SentByEmail = User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "admin@security.com";
 
             var options = new UserProvisionOptions
@@ -122,6 +133,9 @@ namespace Security_firm_project.Controllers
             {
                 foreach (var err in result.Errors)
                     ModelState.AddModelError("", err);
+                // Guard photos: keep the checked photo so it survives the error round trip.
+                if (request.GuardPhoto != null)
+                    (ViewData["GuardPhotoKeepToken"], ViewData["GuardPhotoKeepPreview"]) = GuardProfilePhotos.Hold(request.GuardPhoto, User.Identity?.Name);
                 return await RedisplayAsync(input);
             }
 

@@ -73,6 +73,7 @@ namespace Security_firm_project.Services
                 .Where(a => a.Id == att.Id && a.CheckOutTimestamp == null)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(a => a.CheckOutTimestamp, now)
+                    .SetProperty(a => a.ExtraMinutes, OnDuty.ExtraMinutesAt(att, now))
                     .SetProperty(a => a.CheckOutByAdmin, true)
                     .SetProperty(a => a.CheckOutClosedBy, actor)
                     .SetProperty(a => a.CheckOutNote, note));

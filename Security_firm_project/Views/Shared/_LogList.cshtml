@@ -50,7 +50,7 @@
 </style>
 <div class="log-page">
     <h1>@Model.Title</h1>
-    <p class="log-sub">Newest first. Times are Kenya time (EAT, UTC+3). @Model.Total row@(Model.Total == 1 ? "" : "s").</p>
+    <p class="log-sub">Newest first (EAT). @Model.Total row@(Model.Total == 1 ? "" : "s").</p>
     <form method="get" action="@Model.ActionUrl" class="log-filters">
         <div>
             <label for="log-from">From</label>

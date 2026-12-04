@@ -1,0 +1,34 @@
+﻿@page
+@model Security_firm_project.Pages.Supervisor.PhotoChecksModel
+@using Security_firm_project.Services
+@{
+    ViewData["Title"] = "Photo checks";
+    var waiting = Model.Rows.Count(r => r.Waiting);
+}
+<h3 class="mb-1"><i class="bi bi-person-bounding-box me-2"></i>Photo checks</h3>
+<p class="text-muted small mb-3">A client pressed <strong>Report: not the right guard</strong> after comparing photos. Look at both photos, then answer.
+    <strong>Mark wrong guard</strong> closes that check-in; choose a relief guard to cover the post. The client sees your answer.</p>
+@if (!string.IsNullOrEmpty(Model.StatusMessage))
+{
+    <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") py-2">@Model.StatusMessage</div>
+}
+<div class="card mb-3">
+    <div class="card-header"><i class="bi bi-hourglass-split me-1"></i>Waiting for your answer <span class="badge @(waiting > 0 ? "bg-danger" : "bg-success")">@waiting</span></div>
+    <div class="card-body">
+        @if (waiting == 0) { <p class="text-muted mb-0">Nothing waiting.</p> }
+        @foreach (var r in Model.Rows.Where(r => r.Waiting))
+        {
+            <partial name="_PhotoCheckCard" model='new PhotoCheckCardModel { Row = r, Relief = Model.Relief.TryGetValue(r.Att.Id, out var rl) ? rl : new(), ReturnUrl = "/Supervisor/PhotoChecks" }' />
+        }
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-header"><i class="bi bi-check2-all me-1"></i>Answered (last 30 days)</div>
+    <div class="card-body">
+        @if (!Model.Rows.Any(r => !r.Waiting)) { <p class="text-muted mb-0">No answered reports in the last 30 days.</p> }
+        @foreach (var r in Model.Rows.Where(r => !r.Waiting))
+        {
+            <partial name="_PhotoCheckCard" model='new PhotoCheckCardModel { Row = r, ReturnUrl = "/Supervisor/PhotoChecks", CanAct = false }' />
+        }
+    </div>
+</div>

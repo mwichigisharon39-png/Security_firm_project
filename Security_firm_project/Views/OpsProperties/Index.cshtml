@@ -12,13 +12,29 @@
     bool HasGeo(Property p) => Math.Abs(p.Latitude) > 0.000001 || Math.Abs(p.Longitude) > 0.000001;
     var noClient = Model.Count(r => r.Client == null);
     var noGeo = Model.Count(r => !HasGeo(r.Property));
+    // NAN-41: region tabs > zone chips > cluster chips. Links keep the type / sub type / status filters.
+    var area = ViewBag.Area as Security_firm_project.Controllers.OpsAreaFilter ?? new Security_firm_project.Controllers.OpsAreaFilter();
+    string AreaUrl(int? rg, int? zn, int? cl)
+    {
+        var parts = new List<string>();
+        if (typeId is > 0) parts.Add("typeId=" + typeId);
+        if (subTypeId is > 0) parts.Add("subTypeId=" + subTypeId);
+        if (!string.IsNullOrEmpty(status)) parts.Add("status=" + Uri.EscapeDataString(status));
+        if (rg is > 0) parts.Add("region=" + rg);
+        if (zn is > 0) parts.Add("zone=" + zn);
+        if (cl is > 0) parts.Add("cluster=" + cl);
+        return "/Ops/Properties" + (parts.Count > 0 ? "?" + string.Join("&", parts) : "");
+    }
+    var areaPath = area.RegionName == null ? "" : " in " + area.RegionName + (area.Zone != null ? " › " + area.Zone.Name : "") + (area.Cluster != null ? " › " + area.Cluster.Name : "");
+    var supText = area.Zone == null ? "" : " · zone supervisor " + (area.ZoneSupervisors.Count > 0 ? string.Join(", ", area.ZoneSupervisors) : "none linked");
+    var areaFiltered = area.RegionId != null || area.Zone != null;
 }
 <link rel="stylesheet" href="~/lib/leaflet/leaflet.css" />
 <link rel="stylesheet" href="~/css/ops-add-property.css" asp-append-version="true" />
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
     <div>
         <h1>Properties</h1>
-        <p class="ops-sub">Every property, its geofence and its client (the property's contact person).@if (Model.Count > 0) { <span> @Model.Count properties · @noClient without a client · @noGeo without a geofence.</span> }</p>
+        <p class="ops-sub">@if (Model.Count > 0) { <span>@Model.Count properties · @noClient without a client · @noGeo without a geofence</span> }</p>
     </div>
     <button type="button" class="ops-btn nsap-primary" data-ap-open><i class="bi bi-plus-lg"></i> Add property</button>
 </div>
@@ -26,7 +42,59 @@
 @{ ViewData["PropTab"] = "properties"; }
 <partial name="_OpsPropTabs" />
 
+<style>
+.nsar-tabs{display:flex;gap:2px;border-bottom:2px solid rgba(100,116,139,.25);margin:6px 0 10px;flex-wrap:wrap}
+.nsar-tabs a{padding:8px 16px;font-weight:600;color:inherit;opacity:.75;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-2px}
+.nsar-tabs a.on{opacity:1;color:#2563eb;border-bottom-color:#2563eb}
+.nsar-tabs small,.nsar-chip small{opacity:.7;margin-left:3px;font-weight:500}
+.nsar-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.nsar-lbl{font-size:.7rem;font-weight:700;text-transform:uppercase;opacity:.65;min-width:64px}
+.nsar-chip{border:1px solid rgba(100,116,139,.45);border-radius:16px;padding:4px 12px;color:inherit;text-decoration:none;font-size:.85rem}
+.nsar-chip.on{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:600}
+.nsar-chip.sm{padding:2px 10px;font-size:.78rem}
+.nsar-chip.sm.on{background:#1e3a8a;border-color:#1e3a8a}
+.nsar-sum{font-size:.85rem;margin:2px 0 10px;opacity:.85}
+</style>
+<nav class="nsar-tabs" aria-label="Regions">
+    <a class="@(area.RegionId == null ? "on" : "")" href="@AreaUrl(null, null, null)">All <small>@area.AllCount</small></a>
+    @foreach (var rg in area.Regions)
+    {
+        <a class="@(area.RegionId == rg.Id ? "on" : "")" href="@AreaUrl(rg.Id, null, null)">@rg.Name <small>@(area.RegionCounts.TryGetValue(rg.Id, out var rc) ? rc : 0)</small></a>
+    }
+</nav>
+<div class="ops-card" style="padding:10px 14px;">
+    <div class="nsar-row">
+        <span class="nsar-lbl">Zone</span>
+        <a class="nsar-chip @(area.Zone == null ? "on" : "")" href="@AreaUrl(area.RegionId, null, null)">All zones <small>@area.RegionTotal</small></a>
+        @foreach (var zn in area.Zones)
+        {
+            <a class="nsar-chip @(area.Zone?.Id == zn.Id ? "on" : "")" href="@AreaUrl(zn.RegionId ?? area.RegionId, zn.Id, null)">@zn.Name <small>@(area.ZoneCounts.TryGetValue(zn.Id, out var zc) ? zc : 0)</small></a>
+        }
+        @if (area.Zones.Count == 0) { <span class="ops-muted" style="font-size:.8rem;">No zones@(area.RegionName != null ? " in this region" : "") yet. <a href="/Ops/Settings/Zones">Manage zones</a></span> }
+    </div>
+    <div class="nsar-row" style="margin-bottom:0;">
+        <span class="nsar-lbl">Cluster</span>
+        @if (area.Zone == null)
+        {
+            <span class="ops-muted" style="font-size:.8rem;">Pick a zone to see its clusters</span>
+        }
+        else
+        {
+            <a class="nsar-chip sm @(area.Cluster == null ? "on" : "")" href="@AreaUrl(area.RegionId, area.Zone.Id, null)">All <small>@area.ZoneTotal</small></a>
+            @foreach (var clu in area.Clusters)
+            {
+                <a class="nsar-chip sm @(area.Cluster?.Id == clu.Id ? "on" : "")" href="@AreaUrl(area.RegionId, area.Zone.Id, clu.Id)">@clu.Name <small>@(area.ClusterCounts.TryGetValue(clu.Id, out var cc) ? cc : 0)</small></a>
+            }
+            @if (area.Clusters.Count == 0) { <span class="ops-muted" style="font-size:.8rem;">No clusters in @area.Zone.Name yet. <a href="/Ops/Settings/Zones">Add one</a></span> }
+        }
+    </div>
+</div>
+<p class="nsar-sum" id="areaSummary">Showing <strong>@Model.Count</strong> @(Model.Count == 1 ? "property" : "properties")@areaPath · guards on duty <strong>@area.GuardsOnDuty / @area.GuardsRequired</strong> (@(area.IsDay ? "day" : "night") shift)@supText</p>
+
 <form method="get" class="ops-filters">
+    @if (area.RegionId is int hRegion) { <input type="hidden" name="region" value="@hRegion" /> }
+    @if (area.Zone != null) { <input type="hidden" name="zone" value="@area.Zone.Id" /> }
+    @if (area.Cluster != null) { <input type="hidden" name="cluster" value="@area.Cluster.Id" /> }
     <div>
         <label class="form-label" for="typeId">Type</label>
         <select class="form-select" name="typeId" id="typeId">
@@ -69,14 +137,14 @@
 <div class="ops-card">
     @if (Model.Count == 0)
     {
-        <p class="ops-muted mb-0">@(typeId is > 0 || subTypeId is > 0 || status != "" ? "No properties match these filters." : "No properties yet. Use Add property to add the first one.")</p>
+        <p class="ops-muted mb-0">@(typeId is > 0 || subTypeId is > 0 || status != "" || areaFiltered ? "No properties match these filters." : "No properties yet. Use Add property to add the first one.")</p>
     }
     else
     {
         <div class="table-responsive">
         <table class="ops-table" id="propertyTable">
             <thead>
-                <tr><th>Property</th><th>Type</th><th>Zone / region</th><th>Geofence</th><th>Guards required</th><th>Client</th><th>Sign-in page</th><th>Status</th></tr>
+                <tr><th>Property</th><th>Type</th><th>Zone / region</th><th>Cluster</th><th>Geofence</th><th>Guards required</th><th>Client</th><th>Sign-in page</th><th>Status</th></tr>
             </thead>
             <tbody>
             @foreach (var r in Model)
@@ -95,6 +163,7 @@
                     </td>
                     <td>@r.TypeName@if (!string.IsNullOrEmpty(r.SubTypeName)) { <div class="ops-muted" style="font-size:.75rem;">@r.SubTypeName</div> }</td>
                     <td>@if (string.IsNullOrEmpty(r.ZoneName) && string.IsNullOrEmpty(r.RegionName)) { <span class="ops-muted">Not set</span> } else { <div>@(r.ZoneName ?? "No zone")</div><div class="ops-muted" style="font-size:.75rem;">@r.RegionName</div> }</td>
+                    <td>@if (string.IsNullOrEmpty(r.ClusterName)) { <span class="ops-muted">-</span> } else { @r.ClusterName }</td>
                     <td>
                         @if (HasGeo(p))
                         {
@@ -105,7 +174,7 @@
                             <a href="/Ops/Properties/@p.Id/Edit" class="nsap-notset" title="Set the geofence"><i class="bi bi-geo-alt"></i> Not set</a>
                         }
                     </td>
-                    <td style="white-space:nowrap;">Day @p.DayGuardsRequired · Night @p.NightGuardsRequired</td>
+                    <td style="white-space:nowrap;">Day @p.DayGuardsRequired · Night @p.NightGuardsRequired<div class="ops-muted" style="font-size:.75rem;">On duty @r.OnDuty</div></td>
                     <td>
                         @if (c != null)
                         {

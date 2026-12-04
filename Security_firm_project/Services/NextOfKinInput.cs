@@ -12,6 +12,8 @@ namespace Security_firm_project.Services
         public string? Relationship { get; set; }
         public string? RelationshipDetail { get; set; }
         public string? PhoneNumber { get; set; }
+        /// <summary>Optional "Other phone" (second contact number).</summary>
+        public string? AlternatePhoneNumber { get; set; }
         public string? NationalIdNumber { get; set; }
         public string? Email { get; set; }
         public string? PhysicalAddress { get; set; }
@@ -23,13 +25,14 @@ namespace Security_firm_project.Services
         public bool IsEmpty =>
             string.IsNullOrWhiteSpace(FullName) && string.IsNullOrWhiteSpace(Relationship) &&
             string.IsNullOrWhiteSpace(RelationshipDetail) && string.IsNullOrWhiteSpace(PhoneNumber) &&
+            string.IsNullOrWhiteSpace(AlternatePhoneNumber) &&
             string.IsNullOrWhiteSpace(NationalIdNumber) && string.IsNullOrWhiteSpace(Email) &&
             string.IsNullOrWhiteSpace(PhysicalAddress);
 
         public static NextOfKinInput From(GuardNextOfKin? k) => k == null ? new NextOfKinInput() : new NextOfKinInput
         {
             FullName = k.FullName, Relationship = k.Relationship, RelationshipDetail = k.RelationshipDetail,
-            PhoneNumber = k.PhoneNumber, NationalIdNumber = k.NationalIdNumber, Email = k.Email,
+            PhoneNumber = k.PhoneNumber, AlternatePhoneNumber = k.AlternatePhoneNumber, NationalIdNumber = k.NationalIdNumber, Email = k.Email,
             PhysicalAddress = k.PhysicalAddress
         };
 
@@ -76,6 +79,19 @@ namespace Security_firm_project.Services
                 errors.Add("Next of kin: enter a valid Kenyan phone number, e.g. 0712 345 678 or +254 712 345 678.");
             else PhoneNumber = phone;
 
+            // Other phone: optional, same Kenyan format as the main number, and must differ from it.
+            // On an error the typed value is left as it was so the form shows it again.
+            if (string.IsNullOrWhiteSpace(AlternatePhoneNumber)) AlternatePhoneNumber = null;
+            else
+            {
+                var other = NormalizeKenyanPhone(AlternatePhoneNumber);
+                if (other == null)
+                    errors.Add("Next of kin: the other phone number is not valid. Enter a Kenyan number, e.g. 0712 345 678, or leave it empty.");
+                else if (phone != null && other == phone)
+                    errors.Add("Next of kin: the other phone number is the same as the main number. Enter a different number or leave it empty.");
+                else AlternatePhoneNumber = other;
+            }
+
             if (Relationship != null && !Relationships.Contains(Relationship))
                 errors.Add("Next of kin: choose a relationship from the list.");
             if (Relationship == "Other" && RelationshipDetail == null)
@@ -101,10 +117,22 @@ namespace Security_firm_project.Services
             Set("Relationship", k.Relationship, Relationship, v => k.Relationship = v);
             Set("Relationship detail", k.RelationshipDetail, RelationshipDetail, v => k.RelationshipDetail = v);
             Set("Phone", k.PhoneNumber, PhoneNumber, v => k.PhoneNumber = v ?? "");
+            // The audit gets "Other number added / changed / removed", never the number itself.
+            var oldOther = string.IsNullOrWhiteSpace(k.AlternatePhoneNumber) ? null : k.AlternatePhoneNumber;
+            var newOther = string.IsNullOrWhiteSpace(AlternatePhoneNumber) ? null : AlternatePhoneNumber;
+            if (!string.Equals(oldOther ?? "", newOther ?? "", StringComparison.Ordinal))
+            {
+                changed.Add(oldOther == null ? "Other number added" : newOther == null ? "Other number removed" : "Other number changed");
+                k.AlternatePhoneNumber = newOther;
+            }
             Set("National ID", k.NationalIdNumber, NationalIdNumber, v => k.NationalIdNumber = v);
             Set("Email", k.Email, Email, v => k.Email = v);
             Set("Address", k.PhysicalAddress, PhysicalAddress, v => k.PhysicalAddress = v);
             return changed;
         }
+
+        /// <summary>Suffix for "next of kin recorded" audit lines: notes that an other number was given, without the number.</summary>
+        public static string OtherNumberNote(GuardNextOfKin k) =>
+            string.IsNullOrWhiteSpace(k.AlternatePhoneNumber) ? "" : "; other number added";
     }
 }

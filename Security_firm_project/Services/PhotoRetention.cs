@@ -8,12 +8,12 @@ using Security_firm_project.Models;
 namespace Security_firm_project.Services
 {
     /// <summary>
-    /// How long a property keeps check-in, incident, and resolution photos, and the download of those files.
-    /// Checkout photos are not part of this. Files stay in the existing /uploads tree.
+    /// How long a property keeps its photos (check-in, check-out, incident, resolution, incident update and patrol), and the
+    /// date-range download of those files. Guard profile photos are not part of this. Files stay in the existing /uploads tree.
     /// </summary>
     public static class PhotoRetention
     {
-        public const int DefaultDays = 14;
+        public const int DefaultDays = 30;
         public const int MinDays = 1;
         public const int MaxDays = 90;
         public const string RemovedMessage = "Photo removed after the retention period.";
@@ -130,88 +130,27 @@ namespace Security_firm_project.Services
             }
         }
 
+        /// <summary>
+        /// Date-range zip for a property: check-in, check-out, incident, resolution, incident update and patrol photos still on file,
+        /// in the same folders as Settings → Photos. The zip is built on request and is not stored.
+        /// </summary>
         public static async Task<PhotoZip> BuildZipAsync(
             Security_firm_projectContext db, IUploadStorage uploads, Property property, DateTime fromUtc, DateTime toUtcExclusive, CancellationToken ct = default)
         {
             var id = property.Id;
-            var orgId = property.OrganizationId;
-            var entries = new List<(string Name, string FullPath)>();
-
-            var checkIns = await db.Attendance.IgnoreQueryFilters().AsNoTracking()
-                .Where(a => a.PropertyId == id && a.PhotoPath != null && a.PhotoPath != ""
-                    && a.Timestamp >= fromUtc && a.Timestamp < toUtcExclusive
-                    && db.Properties.IgnoreQueryFilters().Any(p => p.Id == a.PropertyId && p.OrganizationId == orgId))
-                .Select(a => new PhotoRow(a.Id, a.PhotoPath!, a.Timestamp, a.GuardId))
-                .ToListAsync(ct);
-            AddExisting(uploads, entries, checkIns, AttendanceFolder, "check-in");
-
-            var incidents = await db.DigitalOB.IgnoreQueryFilters().AsNoTracking()
-                .Where(d => d.PropertyId == id && d.PhotoPath != null && d.PhotoPath != ""
-                    && d.Timestamp >= fromUtc && d.Timestamp < toUtcExclusive
-                    && d.Property != null && d.Property.OrganizationId == orgId)
-                .Select(d => new PhotoRow(d.Id, d.PhotoPath!, d.Timestamp, "ob"))
-                .ToListAsync(ct);
-            AddExisting(uploads, entries, incidents, IncidentFolder, "incident");
-
-            var resolutions = await db.DigitalOB.IgnoreQueryFilters().AsNoTracking()
-                .Where(d => d.PropertyId == id && d.ResolutionPhotoPath != null && d.ResolutionPhotoPath != ""
-                    && d.ResolvedAt != null && d.ResolvedAt >= fromUtc && d.ResolvedAt < toUtcExclusive
-                    && d.Property != null && d.Property.OrganizationId == orgId)
-                .Select(d => new PhotoRow(d.Id, d.ResolutionPhotoPath!, d.ResolvedAt!.Value, "resolved"))
-                .ToListAsync(ct);
-            AddExisting(uploads, entries, resolutions, ResolutionFolder, "resolution");
-
-            var ms = new MemoryStream();
-            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
-            {
-                var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var (name, full) in entries)
-                {
-                    var entryName = name;
-                    var n = 2;
-                    while (!used.Add(entryName))
-                    {
-                        var slash = name.LastIndexOf('/');
-                        var folderName = slash >= 0 ? name[..(slash + 1)] : "";
-                        var file = slash >= 0 ? name[(slash + 1)..] : name;
-                        entryName = folderName + Path.GetFileNameWithoutExtension(file) + "-" + n++ + Path.GetExtension(file);
-                    }
-                    var entry = zip.CreateEntry(entryName.Replace('\\', '/'), CompressionLevel.Fastest);
-                    await using var input = File.OpenRead(full);
-                    await using var output = entry.Open();
-                    await input.CopyToAsync(output, ct);
-                }
-            }
-
+            var items = await PhotoLibrary.ListAsync(db, uploads, new[] { id }, ct);
+            var inRange = items.Where(i => i.Exists && i.OrganizationId == property.OrganizationId && i.TakenUtc >= fromUtc && i.TakenUtc < toUtcExclusive);
+            var zip = await PhotoLibrary.ZipAsync(inRange, ct);
             var fromEat = PatrolService.ToEat(fromUtc).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
             var toEat = PatrolService.ToEat(toUtcExclusive.AddTicks(-1)).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-            return new PhotoZip(ms.ToArray(), entries.Count, $"property-{id}-photos-{fromEat}-{toEat}.zip");
+            return new PhotoZip(zip.Bytes, zip.Count, $"property-{id}-photos-{fromEat}-{toEat}.zip", zip.ByteCount);
         }
 
-        private static void AddExisting(IUploadStorage uploads, List<(string Name, string FullPath)> entries, List<PhotoRow> rows, string folder, string kind)
-        {
-            foreach (var row in rows)
-            {
-                var full = ResolveUploadFile(uploads, row.Path, folder);
-                if (full == null || !File.Exists(full)) continue;
-                var ext = Path.GetExtension(full);
-                if (ext.Length is < 2 or > 5) ext = ".jpg";
-                var when = PatrolService.ToEat(row.At).ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture);
-                entries.Add(($"{kind}/{when}_{SafeToken(row.Label)}_{row.Id}{ext.ToLowerInvariant()}", full));
-            }
-        }
+        /// <summary>"5 Nov 2026 – 6 Nov 2026" for the download log.</summary>
+        public static string RangeLabel(DateTime fromUtc, DateTime toUtcExclusive) =>
+            PatrolService.ToEat(fromUtc).ToString("d MMM yyyy", CultureInfo.InvariantCulture) + " \u2013 "
+            + PatrolService.ToEat(toUtcExclusive.AddTicks(-1)).ToString("d MMM yyyy", CultureInfo.InvariantCulture);
 
-        private static string SafeToken(string? value)
-        {
-            var raw = string.IsNullOrWhiteSpace(value) ? "photo" : value.Trim();
-            var chars = raw.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray();
-            var token = new string(chars).Trim('_');
-            if (token.Length == 0) token = "photo";
-            return token.Length <= 40 ? token : token[..40];
-        }
-
-        private sealed record PhotoRow(int Id, string Path, DateTime At, string? Label);
-
-        public sealed record PhotoZip(byte[] Bytes, int Count, string FileName);
+        public sealed record PhotoZip(byte[] Bytes, int Count, string FileName, long ByteCount = 0);
     }
 }

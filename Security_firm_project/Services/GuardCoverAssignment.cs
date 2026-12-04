@@ -23,6 +23,8 @@ namespace Security_firm_project.Services
             /// <summary>Dropdown label (includes "From other property: …" when cross-site).</summary>
             public string Label { get; set; } = "";
             public User User { get; set; } = null!;
+            /// <summary>NAN-43: amber warning (off day / leave / resting after a long shift): still selectable.</summary>
+            public string? Warning { get; set; }
         }
 
         public sealed class MissingGuard
@@ -66,23 +68,38 @@ namespace Security_firm_project.Services
             var night = shift.Name.Contains("night", StringComparison.OrdinalIgnoreCase);
             var propertyIds = properties.Select(s => s.Id).ToList();
             var shiftByProp = new Dictionary<int, string>();
+            var windowByProp = new Dictionary<int, (DateTime Start, DateTime End)>();
+            var nowEat = PatrolService.ToEat(DateTime.UtcNow);
             foreach (var sp in properties)
             {
-                try { shiftByProp[sp.Id] = (await ShiftResolver.ResolveForOrgAsync(db, orgId, null, sp.Id)).Name; } catch { shiftByProp[sp.Id] = shift.Name; }
+                ShiftResolver.CurrentShift cs;
+                try { cs = await ShiftResolver.ResolveForOrgAsync(db, orgId, null, sp.Id); } catch { cs = shift; }
+                shiftByProp[sp.Id] = cs.Name;
+                // NAN-43: the cover window runs from now to the end of the shift running at the property.
+                var end = nowEat.AddHours(OnDuty.FallbackShiftHours);
+                if (cs.Start != cs.End)
+                {
+                    var iv = ShiftRoster.Interval(PatrolService.ShiftDay(nowEat, cs.Start, cs.End), cs.Start, cs.End);
+                    if (iv.End > nowEat) end = iv.End;
+                }
+                windowByProp[sp.Id] = (nowEat, end);
             }
             var requiredNow = await GuardAllocationService.RequiredNowAsync(db, properties, shiftByProp, KenyaTime.Today());
 
-            var guardsQ = db.Users.Where(u => u.Role == "Guard" && u.OrganizationId == orgId);
+            var guardsQ = db.Users.Where(u => u.Role == "Guard" && u.OrganizationId == orgId && !u.IsDisabled);
             if (!allowCrossProperty)
                 guardsQ = guardsQ.Where(u => u.AssignedPropertyId != null && propertyIds.Contains(u.AssignedPropertyId.Value));
             var guards = await guardsQ.ToListAsync();
 
-            var open = await db.Attendance.Where(a => a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc()).ToListAsync();
+            var open = await db.Attendance.Where(a => a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc()).ToListAsync();
             var shiftStartUtc = DateTime.UtcNow.AddHours(-16);
             var covers = await db.DigitalOB.Where(o => o.IncidentType == Category && propertyIds.Contains(o.PropertyId)
                 && o.Timestamp >= shiftStartUtc && o.Shift == shift.Name)
                 .OrderByDescending(o => o.Timestamp).ToListAsync();
             var coveringIds = covers.Select(c => (c.GuardId ?? "").ToLower()).ToHashSet();
+            // NAN-43: roster rows that clash with the cover window (rostered at another property) block a guard.
+            var rosterRows = await db.ShiftAssignments.AsNoTracking().Include(a => a.Property)
+                .Where(a => a.OrganizationId == orgId && a.Date >= nowEat.Date.AddDays(-1) && a.Date <= nowEat.Date.AddDays(1)).ToListAsync();
 
             foreach (var s in properties)
             {
@@ -117,9 +134,14 @@ namespace Security_firm_project.Services
                     });
                 }
 
+                var window = windowByProp.TryGetValue(s.Id, out var wv) ? wv : (nowEat, nowEat.AddHours(OnDuty.FallbackShiftHours));
+                var avail = await GuardAvailability.ForAsync(db, orgId, guards, window.Item1, window.Item2);
                 var candidates = new List<Candidate>();
                 void TryAdd(User g, bool sameProperty)
                 {
+                    if (avail.TryGetValue(g.Id, out var av0) && av0.Blocked) return; // suspended / disabled
+                    if (rosterRows.Any(r => r.GuardUserId == g.Id && r.PropertyId != s.Id
+                            && ShiftRoster.Overlaps(ShiftRoster.Interval(r.Date, r.StartTime, r.EndTime), window))) return; // rostered elsewhere now
                     var keys = EmergencyExitService.GuardKeys(g);
                     var gOpen = open.Where(a => keys.Contains(a.GuardId.ToLower())).OrderByDescending(a => a.Timestamp).FirstOrDefault();
                     // Never offer anyone currently checked in (anywhere).
@@ -132,6 +154,8 @@ namespace Security_firm_project.Services
                     var label = sameProperty
                         ? name
                         : (home == null ? $"{name} (unassigned — temp cover only)" : $"{name} (from {home} — temp cover only)");
+                    var warning = avail.TryGetValue(g.Id, out var av) ? av.Warning : null;
+                    if (warning != null) label += " ⚠ " + warning;
                     candidates.Add(new Candidate
                     {
                         UserId = g.Id,
@@ -140,7 +164,8 @@ namespace Security_firm_project.Services
                         HomeProperty = home,
                         SameProperty = sameProperty,
                         Label = label,
-                        User = g
+                        User = g,
+                        Warning = warning
                     });
                 }
 
@@ -210,7 +235,7 @@ namespace Security_firm_project.Services
             // Re-check open check-in at assign time (race-safe-ish).
             var coverKeys = EmergencyExitService.GuardKeys(cover.User);
             var stillOpen = await db.Attendance.AnyAsync(a =>
-                a.CheckOutTimestamp == null && a.Timestamp >= ShiftRoster.StaleCutoffUtc() && coverKeys.Contains(a.GuardId.ToLower()));
+                a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && coverKeys.Contains(a.GuardId.ToLower()));
             if (stillOpen)
                 return (false, "That guard just checked in and can no longer be assigned as cover.");
 
@@ -220,6 +245,7 @@ namespace Security_firm_project.Services
             var forWhom = missing == null ? "a missing slot" : $"{missing.Name} ({missing.Id})";
             var desc = $"Guard cover: {cover.Name} ({cover.Id}) assigned to cover {forWhom} at {row.Property.Name}, {shiftName} shift. "
                      + $"On site {row.OnPropertyCount}/{row.Required} at assignment. Assigned by {actor} at {EmergencyExitService.Eat(now)}."
+                     + (cover.Warning != null ? $" Warning when picked: {cover.Warning}." : "")
                      + (string.IsNullOrWhiteSpace(note) ? "" : $" Note: {note.Trim()}");
 
             var ob = new DigitalOB

@@ -23,6 +23,11 @@ namespace Security_firm_project.Pages.Supervisor
         public GuardNextOfKin? NextOfKin { get; set; }
         /// <summary>The ?guard= key the page was opened with (posted back by the next-of-kin reveal).</summary>
         public string? GuardKey { get; set; }
+        /// <summary>Guard photos: result of Add / Replace photo (set by /GuardPhotos/{id}/profile).</summary>
+        [TempData] public string? StatusMessage { get; set; }
+        [TempData] public bool IsSuccess { get; set; }
+        /// <summary>NAN-43: off days &amp; leave (editable when the guard is assigned to one of the supervisor's properties).</summary>
+        public GuardTimeOffService.Vm? OffDays { get; set; }
 
         private string Me => User.FindFirstValue(ClaimTypes.Name) ?? User.Identity?.Name ?? "";
 
@@ -33,7 +38,36 @@ namespace Security_firm_project.Pages.Supervisor
             Guard = g;
             GuardKey = guard;
             NextOfKin = await _db.GuardNextOfKin.FirstOrDefaultAsync(k => k.UserId == g.Id);
+            var q = "&guard=" + Uri.EscapeDataString(guard ?? "");
+            OffDays = await GuardTimeOffService.LoadAsync(_db, g, "/Supervisor/GuardDetails?handler=OffDays" + q, "/Supervisor/GuardDetails?handler=LeaveAdd" + q,
+                "/Supervisor/GuardDetails?handler=LeaveCancel" + q, null);
+            OffDays.CanEdit = await CoversGuardAsync(g);
             return Page();
+        }
+
+        // NAN-43: weekly off days and leave. Only for a guard assigned to one of the supervisor's properties.
+        public async Task<IActionResult> OnPostOffDaysAsync(string? guard, string[]? days) =>
+            await OffDaysActionAsync(guard, g => GuardTimeOffService.SaveOffDaysAsync(_db, g, days, Me));
+
+        public async Task<IActionResult> OnPostLeaveAddAsync(string? guard, string? type, string? start, string? end, string? note) =>
+            await OffDaysActionAsync(guard, g => GuardTimeOffService.AddLeaveAsync(_db, g, type, start, end, note, Me));
+
+        public async Task<IActionResult> OnPostLeaveCancelAsync(string? guard, int timeOffId) =>
+            await OffDaysActionAsync(guard, g => GuardTimeOffService.CancelLeaveAsync(_db, g, timeOffId, Me));
+
+        private async Task<IActionResult> OffDaysActionAsync(string? guard, Func<User, Task<(bool Ok, string Message)>> act)
+        {
+            var g = await FindScopedGuardAsync(guard);
+            if (g == null) return NotFound();
+            if (!await CoversGuardAsync(g)) { StatusMessage = "Only the supervisor of the guard's own property can change off days and leave."; IsSuccess = false; }
+            else (IsSuccess, StatusMessage) = await act(g);
+            return Redirect("/Supervisor/GuardDetails?guard=" + Uri.EscapeDataString(guard ?? "") + "#off-days");
+        }
+
+        private async Task<bool> CoversGuardAsync(User g)
+        {
+            var (_, properties) = await IncidentAssignment.SupervisorScopeAsync(_db, Me);
+            return g.AssignedPropertyId is int ap && properties.Any(p => p.Id == ap);
         }
 
         /// <summary>
@@ -70,8 +104,8 @@ namespace Security_firm_project.Pages.Supervisor
                 .Where(x => !string.IsNullOrEmpty(x)).Select(x => x!).ToList();
             var assignedHere = g.AssignedPropertyId != null && propertyIds.Contains(g.AssignedPropertyId.Value);
             var onPropertyHere = !assignedHere && await _db.Attendance.AnyAsync(a => a.PropertyId != null && propertyIds.Contains(a.PropertyId.Value)
-                                 && a.CheckOutTimestamp == null && ids.Contains(a.GuardId.ToLower()));
+                                 && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc() && ids.Contains(a.GuardId.ToLower()));
             return assignedHere || onPropertyHere ? g : null;
         }
     }
-}
+}

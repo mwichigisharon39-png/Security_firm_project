@@ -3,9 +3,10 @@
 @{
     Layout = "_PortalLayout";
     var q = $"from={Model.From:yyyy-MM-dd}&to={Model.To:yyyy-MM-dd}" + (Model.PropertyId != null ? $"&propertyId={Model.PropertyId}" : "");
+    var extOrg = ViewBag.ExtOrg as Security_firm_project.Models.Organization;
 }
 <h1>Security operations</h1>
-<p class="ops-sub">Every check in and check out at this property (EAT). Sign out a guard who forgot to sign out only after they have submitted the shift handover. The time recorded is now, marked as signed out by staff.</p>
+<p class="ops-sub">All check-ins and check-outs (EAT).</p>
 <partial name="Admin/_OpsTabs" model="Model" />
 <partial name="Admin/_PaFlash" model="Model" />
 <partial name="Admin/_RangeFilter" model="Model" />
@@ -13,7 +14,7 @@
 <section class="ops-card">
     <div class="d-flex justify-content-between align-items-center mb-2">
         <h2 class="mb-0">Check in/out log (@Model.Log.Count)</h2>
-        <a class="ops-btn" href="@Model.Base/operations/checklog.csv?@q"><i class="bi bi-download"></i> Export CSV</a>
+        <span class="d-flex gap-2"><a class="ops-btn" href="@Model.Base/operations/checklog.csv?@q"><i class="bi bi-download"></i> Export CSV</a><a class="ops-btn" href="@Model.Base/operations/checklog.pdf?@q"><i class="bi bi-filetype-pdf"></i> Export PDF</a></span>
     </div>
     @if (Model.Log.Count == 0)
     {
@@ -66,6 +67,11 @@
                                     else
                                     {
                                         <span class="ops-muted">Handover not submitted</span>
+                                    }
+                                    if (OnDuty.IsOpen(a))
+                                    {
+                                        var extVm = ShiftExtension.Form(a, extOrg, Model.Base + "/operations/checklog/extend", Model.Base + "/operations/checklog?" + q, "ops");
+                                        <div style="margin-top:4px;"><partial name="_ExtendShift" model="extVm" /></div>
                                     }
                                 }
                             </td>

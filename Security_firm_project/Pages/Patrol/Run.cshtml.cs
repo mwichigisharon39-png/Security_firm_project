@@ -12,6 +12,8 @@ namespace Security_firm_project.Pages.Patrol
     /// <summary>
     /// Guard patrol screen: start a round on the guard's property, scan checkpoint QR codes (camera) or check by GPS,
     /// add a note/photo per point, then finish. GPS is captured silently; coordinates are never sent back to the page.
+    /// NAN13: one checkpoint at a time. Only the next checkpoint (route order) is shown; after it is checked or skipped the
+    /// page moves to the following one, and the round finishes by itself after the last one (then ?done={id} shows the summary).
     /// </summary>
     [Authorize(Roles = "Guard")]
     public class RunModel : PageModel
@@ -28,6 +30,12 @@ namespace Security_firm_project.Pages.Patrol
         public string? RoundPropertyName { get; set; }
         public List<PatrolCheckpoint> Points { get; set; } = new();
         public Dictionary<int, PatrolScan> Scans { get; set; } = new();
+        /// <summary>NAN13: done / skipped / next checkpoint of the open round.</summary>
+        public PatrolScanService.RoundProgress? Progress { get; set; }
+        /// <summary>NAN13: a just-finished round of this guard, shown as the "Route complete" summary.</summary>
+        public PatrolRound? Summary { get; set; }
+        public string? SummaryPropertyName { get; set; }
+        public Dictionary<int, string> SummarySkipped { get; set; } = new();
         public List<(PatrolRoute Route, DateTime? Next, bool ShiftOk, int Points)> Routes { get; set; } = new();
         public List<PatrolRound> Recent { get; set; } = new();
         /// <summary>routeId to the other guard who already started the slot a start now would cover.</summary>
@@ -36,10 +44,12 @@ namespace Security_firm_project.Pages.Patrol
         public HashSet<int> SharedRoutes { get; set; } = new();
         [TempData] public string? Msg { get; set; }
         [TempData] public bool MsgOk { get; set; }
+        /// <summary>The scan method in force at this patrol's property: only its button is shown.</summary>
+        public ScanMethods.Flags Methods { get; set; } = ScanMethods.Flags.Default;
 
         private async Task<User?> MeAsync() => Guard ??= await GuardIdentity.FindGuardAsync(_db, User.FindFirstValue(ClaimTypes.Name));
 
-        public async Task<IActionResult> OnGetAsync()
+        public async Task<IActionResult> OnGetAsync(int? done = null)
         {
             var me = await MeAsync();
             if (me == null) return Page();
@@ -55,6 +65,8 @@ namespace Security_firm_project.Pages.Patrol
                 Points = await PatrolService.RoutePointsAsync(_db, Round.PatrolRouteId, Round.PropertyId);
                 Scans = (await _db.PatrolScans.AsNoTracking().Where(s => s.PatrolRoundId == Round.Id && s.PatrolCheckpointId != null).ToListAsync())
                     .GroupBy(s => s.PatrolCheckpointId!.Value).ToDictionary(g => g.Key, g => g.First());
+                Progress = await PatrolScanService.ProgressAsync(_db, Round);
+                Methods = await ScanMethods.FlagsAsync(_db, Round.OrganizationId, Round.PropertyId);
             }
             else
             {
@@ -74,6 +86,19 @@ namespace Security_firm_project.Pages.Patrol
                 }
             }
             var gid = GuardIdentity.CanonicalId(me);
+            if (Round == null && done is int doneId)
+            {
+                Summary = await _db.PatrolRounds.AsNoTracking()
+                    .FirstOrDefaultAsync(r => r.Id == doneId && r.Status != PatrolService.InProgress && (r.GuardUserId == me.Id || r.GuardId == gid));
+                if (Summary != null)
+                {
+                    SummaryPropertyName = await _db.Properties.Where(s => s.Id == Summary.PropertyId).Select(s => s.Name).FirstOrDefaultAsync();
+                    Points = await PatrolService.RoutePointsAsync(_db, Summary.PatrolRouteId, Summary.PropertyId);
+                    Scans = (await _db.PatrolScans.AsNoTracking().Where(s => s.PatrolRoundId == Summary.Id && s.PatrolCheckpointId != null).ToListAsync())
+                        .GroupBy(s => s.PatrolCheckpointId!.Value).ToDictionary(g => g.Key, g => g.First());
+                    SummarySkipped = PatrolScanService.SkippedFromNotes(Summary.Notes, Points);
+                }
+            }
             Recent = await _db.PatrolRounds.AsNoTracking().Include(r => r.Property)
                 .Where(r => r.Status != PatrolService.InProgress && (r.GuardUserId == me.Id || r.GuardId == gid))
                 .OrderByDescending(r => r.FinishedAt).Take(5).ToListAsync();
@@ -112,20 +137,66 @@ namespace Security_firm_project.Pages.Patrol
             return round == null ? (null, new JsonResult(new { ok = false, message = "This patrol is no longer open. Reload the page." })) : (round, null);
         }
 
-        public async Task<IActionResult> OnPostScanAsync(int roundId, string? code, string? lat, string? lng, string? acc, bool typed = false)
+        public async Task<IActionResult> OnPostScanAsync(int roundId, string? code, string? lat, string? lng, string? acc, bool typed = false, string? note = null, IFormFile? photo = null)
         {
             var (round, err) = await RoundAsync(roundId);
             if (round == null) return err!;
             var r = await PatrolScanService.RecordAsync(_db, round, typed ? "Code" : "QR", code, null, D(lat), D(lng), D(acc));
-            return new JsonResult(new { ok = r.Ok, message = r.Message, checkpointId = r.CheckpointId, done = r.Done, total = r.Total, already = r.Already });
+            return await AfterCheckAsync(round, r, note, photo);
         }
 
-        public async Task<IActionResult> OnPostGpsAsync(int roundId, int checkpointId, string? lat, string? lng, string? acc)
+        /// <summary>
+        /// A card, fob or tag read on patrol: technology NFC (phone tap or 13.56 MHz reader) or RFID (125 kHz handheld scanner).
+        /// The UID is matched to the company's active tag of that technology and its checkpoint on this route.
+        /// </summary>
+        public async Task<IActionResult> OnPostTagAsync(int roundId, string? uid, string? technology, string? lat, string? lng, string? acc, string? note = null, IFormFile? photo = null)
+        {
+            var (round, err) = await RoundAsync(roundId);
+            if (round == null) return err!;
+            var tech = ScanMethods.CleanTechnology(technology);
+            if (tech == null) return new JsonResult(new { ok = false, message = "Unknown card type." });
+            var r = await PatrolScanService.RecordAsync(_db, round, tech, uid, null, D(lat), D(lng), D(acc));
+            return await AfterCheckAsync(round, r, note, photo);
+        }
+
+        public async Task<IActionResult> OnPostGpsAsync(int roundId, int checkpointId, string? lat, string? lng, string? acc, string? note = null, IFormFile? photo = null)
         {
             var (round, err) = await RoundAsync(roundId);
             if (round == null) return err!;
             var r = await PatrolScanService.RecordAsync(_db, round, "GPS", null, checkpointId, D(lat), D(lng), D(acc));
-            return new JsonResult(new { ok = r.Ok, message = r.Message, checkpointId = r.CheckpointId, done = r.Done, total = r.Total, already = r.Already });
+            return await AfterCheckAsync(round, r, note, photo);
+        }
+
+        /// <summary>NAN13: skip the current checkpoint with a required reason (reported as missed when the round finishes).</summary>
+        public async Task<IActionResult> OnPostSkipAsync(int roundId, int checkpointId, string? reason)
+        {
+            var (round, err) = await RoundAsync(roundId);
+            if (round == null) return err!;
+            var r = await PatrolScanService.SkipAsync(_db, round, checkpointId, reason, GuardIdentity.CanonicalId(Guard!));
+            return await AfterCheckAsync(round, r, null, null);
+        }
+
+        /// <summary>
+        /// NAN13: after a check or skip: save a note/photo the guard typed on the card before checking (it belongs to the checkpoint just
+        /// recorded), then finish the round automatically once every checkpoint is done or skipped. Shared by the camera-app path (/Patrol/Scan).
+        /// </summary>
+        private async Task<IActionResult> AfterCheckAsync(PatrolRound round, PatrolScanService.ScanResult r, string? note, IFormFile? photo)
+        {
+            string? noteError = null;
+            if (r.Ok && !r.Already && r.CheckpointId is int cid && (!string.IsNullOrWhiteSpace(note) || photo is { Length: > 0 }))
+                noteError = await SaveNoteAsync(round, cid, note, photo);
+            string? redirect = null;
+            var message = r.Message;
+            if (r.Ok && r.Complete)
+            {
+                await PatrolService.FinishAsync(_db, _logger, round, GuardIdentity.CanonicalId(Guard!));
+                Msg = FinishMessage(round); MsgOk = round.Status == PatrolService.Completed;
+                redirect = Url.Page("/Patrol/Run", new { done = round.Id });
+                message += " Route complete.";
+            }
+            if (noteError != null) message += " Note not saved: " + noteError;
+            return new JsonResult(new { ok = r.Ok, warn = r.Warn, message, checkpointId = r.CheckpointId, done = r.Done, total = r.Total, already = r.Already,
+                complete = r.Complete, next = r.NextName, finished = redirect != null, redirect });
         }
 
         private static readonly string[] PhotoExt = { ".jpg", ".jpeg", ".png", ".webp", ".heic" };
@@ -134,22 +205,38 @@ namespace Security_firm_project.Pages.Patrol
         {
             var (round, err) = await RoundAsync(roundId);
             if (round == null) return err!;
+            var error = await SaveNoteAsync(round, checkpointId, note, photo);
+            return new JsonResult(new { ok = error == null, message = error ?? "Saved." });
+        }
+
+        /// <summary>Saves a note and/or photo on a checked point of the round. Returns an error message, or null when saved.</summary>
+        private async Task<string?> SaveNoteAsync(PatrolRound round, int checkpointId, string? note, IFormFile? photo)
+        {
             var scan = await _db.PatrolScans.FirstOrDefaultAsync(s => s.PatrolRoundId == round.Id && s.PatrolCheckpointId == checkpointId);
-            if (scan == null) return new JsonResult(new { ok = false, message = "Check this point first (scan or GPS), then add the note or photo." });
+            if (scan == null) return "Check this point first (scan or GPS), then add the note or photo.";
             if (!string.IsNullOrWhiteSpace(note)) scan.Note = EmergencyExitService.Trunc(note.Trim(), 500);
             if (photo != null && photo.Length > 0)
             {
                 var ext = Path.GetExtension(photo.FileName ?? "").ToLowerInvariant();
                 if (string.IsNullOrEmpty(ext) && (photo.ContentType ?? "").StartsWith("image/")) ext = ".jpg";
-                if (!PhotoExt.Contains(ext) || !(photo.ContentType ?? "image/").StartsWith("image/")) return new JsonResult(new { ok = false, message = "Photo must be an image." });
-                if (photo.Length > 8 * 1024 * 1024) return new JsonResult(new { ok = false, message = "Photo is too large (max 8 MB)." });
+                if (!PhotoExt.Contains(ext) || !(photo.ContentType ?? "image/").StartsWith("image/")) return "Photo must be an image.";
+                if (photo.Length > 8 * 1024 * 1024) return "Photo is too large (max 8 MB).";
+                byte[] raw;
+                await using (var rs = photo.OpenReadStream())
+                using (var ms = new MemoryStream()) { await rs.CopyToAsync(ms); raw = ms.ToArray(); }
+                // Shrink and burn the guard's name, the checkpoint and the time (EAT) into the JPEG, like check-in photos.
+                var guardUser = round.GuardUserId is int gid ? await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == gid) : null;
+                var who = CheckInPhoto.PersonName(guardUser, round.GuardId) + " \u00B7 " + scan.CheckpointName;
+                var stamped = CheckInPhoto.Prepare(raw, DateTime.UtcNow, who);
+                if (stamped == null) return "The photo could not be read. Retake it and try again.";
                 var dir = _uploads.GetSubdirectory("patrol");
-                var file = $"patrol_{round.Id}_{checkpointId}_{Guid.NewGuid():N}{ext}";
-                await using (var fs = System.IO.File.Create(Path.Combine(dir, file))) await photo.CopyToAsync(fs);
+                var file = CheckInPhoto.StampedName($"patrol_{round.Id}_{checkpointId}_{Guid.NewGuid():N}");
+                await System.IO.File.WriteAllBytesAsync(Path.Combine(dir, file), stamped);
                 scan.PhotoPath = "/uploads/patrol/" + file;
+                scan.PhotoRemoved = false;
             }
             await _db.SaveChangesAsync();
-            return new JsonResult(new { ok = true, message = "Saved." });
+            return null;
         }
 
         public async Task<IActionResult> OnPostFinishAsync(int roundId)
@@ -157,15 +244,26 @@ namespace Security_firm_project.Pages.Patrol
             var me = await MeAsync();
             var round = me == null ? null : await PatrolScanService.OpenRoundForGuardAsync(_db, me, roundId);
             if (round == null) { Msg = "This patrol is no longer open."; return RedirectToPage(); }
+            // NAN13b: a guard cannot complete a patrol while any checkpoint is unscanned (skipped ones included).
+            // Supervisors/admins can still close a round (Patrol/Index) and PatrolMonitor still closes abandoned rounds.
+            var pr = await PatrolScanService.ProgressAsync(_db, round);
+            if (!pr.IsComplete)
+            {
+                var left = pr.Points.Where(p => !pr.DoneIds.Contains(p.Id)).Select(p => p.Name).ToList();
+                Msg = $"Patrol not complete: {left.Count} checkpoint(s) still to scan ({string.Join(", ", left)}). Scan every checkpoint to finish.";
+                return RedirectToPage();
+            }
             await PatrolService.FinishAsync(_db, _logger, round, GuardIdentity.CanonicalId(me!));
             MsgOk = round.Status == PatrolService.Completed;
-            Msg = round.Status switch
-            {
-                PatrolService.Completed => $"Patrol complete: {round.DonePoints}/{round.TotalPoints} checkpoints in {PatrolService.FormatDuration(round.Duration)}. Logged in the Digital OB.",
-                PatrolService.Late => $"Patrol finished late ({PatrolService.FormatDuration(round.Duration)}). All {round.TotalPoints} checkpoints done. Your supervisor has been told.",
-                _ => $"Patrol finished with {round.TotalPoints - round.DonePoints} missed checkpoint(s): {round.MissedList}. Your supervisor has been told."
-            };
-            return RedirectToPage();
+            Msg = FinishMessage(round);
+            return RedirectToPage(new { done = round.Id });
         }
+
+        private static string FinishMessage(PatrolRound round) => round.Status switch
+        {
+            PatrolService.Completed => $"Patrol complete: {round.DonePoints}/{round.TotalPoints} checkpoints in {PatrolService.FormatDuration(round.Duration)}. Logged in the Digital OB.",
+            PatrolService.Late => $"Patrol finished late ({PatrolService.FormatDuration(round.Duration)}). All {round.TotalPoints} checkpoints done. Your supervisor has been told.",
+            _ => $"Patrol finished with {round.TotalPoints - round.DonePoints} missed checkpoint(s): {round.MissedList}. Your supervisor has been told."
+        };
     }
 }

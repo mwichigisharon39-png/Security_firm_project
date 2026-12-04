@@ -137,7 +137,7 @@ namespace Security_firm_project.Pages.Supervisor
         {
             var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var open = await _db.Attendance.AsNoTracking()
-                .Where(a => a.PropertyId == propertyId && a.CheckOutTimestamp == null)
+                .Where(a => a.PropertyId == propertyId && a.CheckOutTimestamp == null && a.Timestamp >= OnDuty.HardCutUtc() && (a.ExtendedUntilUtc ?? a.PlannedEndUtc ?? a.Timestamp.AddHours(OnDuty.FallbackShiftHours)) >= OnDuty.GraceCutUtc())
                 .Select(a => a.GuardId).ToListAsync();
             foreach (var id in open) if (!string.IsNullOrWhiteSpace(id)) set.Add(id.Trim());
             var assigned = await _db.Users.AsNoTracking()

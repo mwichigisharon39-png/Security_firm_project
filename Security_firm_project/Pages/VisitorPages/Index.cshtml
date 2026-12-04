@@ -105,10 +105,7 @@
                 <div class="col-12 col-md-4"><label class="lbl">Time in <span class="text-muted">(Kenya time, EAT)</span></label>
                     <div class="d-flex gap-1"><input asp-for="NewEntry.TimeIn" id="TimeInInput" class="form-control form-control-sm" type="datetime-local" step="60" /><button type="button" class="btn btn-sm btn-outline-secondary text-nowrap now-btn">Now</button></div>
                     <span asp-validation-for="NewEntry.TimeIn" class="text-danger small"></span></div>
-                <div class="col-12 col-md-4" id="visitorPhotoBox"><label class="lbl">ID / visitor photo <span class="text-muted">(optional)</span></label>
-                    <partial name="_CameraCapture" view-data='new ViewDataDictionary(ViewData) { ["Name"] = "Photo", ["Base64Name"] = "PhotoBase64", ["FileName"] = "visitor.jpg", ["UploadName"] = "PhotoUpload", ["Hint"] = "Point the camera at the visitor or ID card, then Capture." }' />
-                    <span asp-validation-for="Photo" class="text-danger small"></span></div>
-                <div class="col-12 col-md-4"><label class="lbl">Notes <span class="text-muted">(optional)</span></label><input asp-for="NewEntry.Notes" class="form-control form-control-sm" maxlength="500" placeholder="Escorted by, items carried, etc." /><span asp-validation-for="NewEntry.Notes" class="text-danger small"></span></div>
+                <div class="col-12 col-md-8"><label class="lbl">Notes <span class="text-muted">(optional)</span></label><input asp-for="NewEntry.Notes" class="form-control form-control-sm" maxlength="500" placeholder="Escorted by, items carried, etc." /><span asp-validation-for="NewEntry.Notes" class="text-danger small"></span></div>
             </div>
             <div class="d-flex justify-content-end gap-2 mt-2">
                 <button type="submit" class="btn btn-sm btn-primary" id="logVisitorBtn" disabled title="Send the email to the host first"><i class="bi bi-check2-circle me-1"></i>Log Visitor</button>
@@ -327,8 +324,6 @@
                 sendBtn.disabled = true;
                 setStatus('Sending email...', 'text-muted');
                 const fd = new FormData(form);
-                fd.delete('Photo');
-                fd.delete('PhotoBase64');
                 try {
                     const res = await fetch(location.pathname + '?handler=SendHostEmail', { method: 'POST', body: fd, credentials: 'same-origin' });
                     const data = await res.json().catch(() => ({ ok: false, message: 'Unexpected server response.' }));

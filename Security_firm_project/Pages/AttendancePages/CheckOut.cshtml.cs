@@ -88,7 +88,7 @@ namespace Security_firm_project.Pages.AttendancePages
             // Only close it if still open (guards against a double-submit racing in).
             var rows = await _context.Attendance
                 .Where(a => a.Id == att.Id && a.CheckOutTimestamp == null)
-                .ExecuteUpdateAsync(s => s.SetProperty(a => a.CheckOutTimestamp, now));
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.CheckOutTimestamp, now).SetProperty(a => a.ExtraMinutes, OnDuty.ExtraMinutesAt(att, now)));
 
             if (rows == 0)
             {
@@ -104,11 +104,15 @@ namespace Security_firm_project.Pages.AttendancePages
             await ShiftHandoverService.OnGuardCheckedOutAsync(_context, HttpContext.RequestServices.GetRequiredService<ILogger<CheckOutModel>>(), att.Id, now);
 
             var worked = now - att.Timestamp;
-            var longShift = worked > MaxShiftLength;
+            var extra = OnDuty.ExtraMinutesAt(att, now);
+            // NAN-43: flagged when over 24h without an approved extension, or past the company maximum.
+            var org = property != null ? await _context.Organizations.AsNoTracking().FirstOrDefaultAsync(o => o.Id == property.OrganizationId) : null;
+            var longShift = worked > TimeSpan.FromHours(OnDuty.MaxHours(org)) || (att.ExtendedUntilUtc == null && worked > MaxShiftLength);
             IsSuccess = !longShift;
             StatusMessage = $"Checked out at {now.ToLocalTime():dd MMM HH:mm} from {property?.Name ?? "your property"}. " +
-                            $"Time on shift: {FormatDuration(worked)}." +
-                            (longShift ? " This is longer than 24 hours, so it has been flagged for admin review — please confirm the times with your supervisor." : "") +
+                            $"Time on shift: {FormatDuration(worked)}" +
+                            (extra > 0 ? $" ({FormatDuration(TimeSpan.FromMinutes(extra))} extra{(att.ExtendedUntilUtc != null ? ", approved by " + att.ExtendedBy : ", not approved")})." : ".") +
+                            (longShift ? " This is longer than allowed, so it has been flagged for admin review — please confirm the times with your supervisor." : "") +
                             "";
             return RedirectToPage();
         }
